@@ -1826,3 +1826,7 @@ adcpwr_dev (Candas1 dev-gd32 66eb425, Vbus PA4 + PB1 read at every loop), 26 V (
   CCxNP when flipped: **correction** of the line above, LO is not "pulled high by the board". It keeps the level set by
   the polarity before the flip (latched by the timer, or a floating node holding its charge; gate drivers unpowered).
   Driven or floating in PHASE_OFF: still open. MOE=0: follows OISxN in both builds.
+- Rerun with tools/ab_run.py (dev then branch, active low): same results for tests 1-3. PHASE_OFF + MOE=1 depends on
+  the history: dev read LO 1 at the OFF / duty 0.3 step, then 0 right after at OFF / duty 0 (floating test), the branch
+  1 at both. A driven pin would not do that: points to a **released (floating) LO in PHASE_OFF**, holding its last
+  level with the gate drivers unpowered. Needs a resistor or a powered gate driver to confirm.
