@@ -1830,3 +1830,10 @@ adcpwr_dev (Candas1 dev-gd32 66eb425, Vbus PA4 + PB1 read at every loop), 26 V (
   the history: dev read LO 1 at the OFF / duty 0.3 step, then 0 right after at OFF / duty 0 (floating test), the branch
   1 at both. A driven pin would not do that: points to a **released (floating) LO in PHASE_OFF**, holding its last
   level with the gate drivers unpowered. Needs a resistor or a powered gate driver to confirm.
+
+## 2026-12-01 - #60 under power: MOE=0 brake test (Candas1/simplefoc-work#60)
+- STM32F103VCT6 gen 1 board, right motor, 26 V / 1 A (board reads 23.5 V, uncalibrated), owner present, wheel turned
+  by hand. Envs idle60_brake_{ref,br}_f103 (cloud 46740404384), tools/phase_brake.py [--moe]. Idle 60 / 56 mA.
+- dev (ae7b3ad): OFF MOE=1 free; ON 0 % brakes (reference); **OFF + MOE=0 brakes hard** (idle low sides on).
+- branch (e2b7ec0): OFF MOE=1 free; ON 0 % brakes; **OFF + MOE=0 free**. Bug confirmed and fixed under power.
+- PHASE_OFF with MOE=1 free on both: the low sides stay off with the gate drivers powered.
