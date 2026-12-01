@@ -1,4 +1,4 @@
-// GD32F130 split board: PhaseState check of the GD32 6PWM driver (PHASE_ON / OFF / HI / LO per phase).
+// GD32F130 split board (and gen 1 F103 board, BOARD_STM32F103_SPLIT): PhaseState check of the 6PWM driver (PHASE_ON / OFF / HI / LO per phase).
 // No motor control: the driver only. tools/phase_hilo.py writes the requested states into req_state / req_duty
 // over SWD and reads back the TIMER0 output enable bits (CHCTL2) and the pin levels.
 // SAFETY: only with the main supply OFF (board on the ST-Link 3.3 V, gate drivers unpowered). The driver is never
@@ -6,9 +6,16 @@
 #include <Arduino.h>
 #include <SimpleFOC.h>
 
+#ifdef BOARD_STM32F103_SPLIT
+// gen 1 hoverboard mainboard (STM32F103RC / GD32F103RC), pins from include/board_stm32f103_split.h
+#define SELF_HOLD_PIN PA5
+#define VBUS_PIN PC2
+#define VBUS_GAIN 29.3f
+#else
 #define SELF_HOLD_PIN PB2
 #define VBUS_PIN PA4
 #define VBUS_GAIN 31.0f
+#endif
 #define VBUS_MAX 10.0f
 
 BLDCDriver6PWM driver = BLDCDriver6PWM(PA10, PB15, PA9, PB14, PA8, PB13);

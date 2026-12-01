@@ -34,6 +34,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `trap_test.py` ⚡: trapezoidal 120 modulation check (GD32).
 - `bug_repro.py` ⚡: reproduces the dev bugs of docs/equiv-tests.md (F103).
 - GD32 PhaseState: `phase_state.py` ⚡ (0 V), `phase_hilo.py` (phase states written in firmware), `phase_brake.py` ⚡ (under power).
+- `idle_states.py`: F103 6PWM idle states (PHASE_OFF / HI / ON, MOE=0 over SWD), main supply off, #60.
 
 ## Analysis (PC only)
 - `plot_trace.py`, `plot_ab.py`: figures from recordings.
