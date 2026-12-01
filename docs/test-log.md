@@ -1821,3 +1821,8 @@ adcpwr_dev (Candas1 dev-gd32 66eb425, Vbus PA4 + PB1 read at every loop), 26 V (
 - Without resistor, core halted, all phases OFF: MOE=1, flipping CCxNP: LO stays 1 (not following the timer: released,
   pulled high by the board). MOE=0: LO follows OISxN (1 / 0) whatever CCER: set by the timer even with OSSI=0 and
   CCxE = CCxNE = 0, unlike the plan's reading of RM0008 Tab. 83.
+- Test 5, default polarity (envs idle60_{ref,br}_hi_f103, cloud 46738023762): CR2 0x0000, CCER and BDTR identical dev /
+  branch at every step. PHASE_OFF + MOE=1 now reads LO 0 (1 with the active low build), and again does not follow
+  CCxNP when flipped: **correction** of the line above, LO is not "pulled high by the board". It keeps the level set by
+  the polarity before the flip (latched by the timer, or a floating node holding its charge; gate drivers unpowered).
+  Driven or floating in PHASE_OFF: still open. MOE=0: follows OISxN in both builds.
