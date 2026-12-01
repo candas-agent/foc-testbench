@@ -6,9 +6,16 @@
 #include <Arduino.h>
 #include <SimpleFOC.h>
 
+#ifdef BOARD_STM32F103_SPLIT
+// gen 1 hoverboard mainboard (STM32F103RC / GD32F103RC), pins from include/board_stm32f103_split.h
+#define SELF_HOLD_PIN PA5
+#define VBUS_PIN PC2
+#define VBUS_GAIN 29.3f
+#else
 #define SELF_HOLD_PIN PB2
 #define VBUS_PIN PA4
 #define VBUS_GAIN 31.0f
+#endif
 #define VBUS_MAX 30.0f
 
 BLDCDriver6PWM driver = BLDCDriver6PWM(PA10, PB15, PA9, PB14, PA8, PB13);
