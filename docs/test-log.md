@@ -1811,3 +1811,13 @@ adcpwr_dev (Candas1 dev-gd32 66eb425, Vbus PA4 + PB1 read at every loop), 26 V (
 - Rigol (DS1104Z firmware 00.04.05.SP2) on the USB-Ethernet adapter (ASIX AX88179, direct cable, 100 Mbps), Auto-IP
   169.254.58.172, raw socket port 5555 (pyvisa `TCPIP0::169.254.58.172::5555::SOCKET`).
 - Screen waveform download (CH1, NORM, BYTE, 1200 points): **20/20 OK, 15 ms each** (USB: 2/20).
+
+## 2026-12-01 - STM32 6PWM idle states, active low low sides (Candas1/simplefoc-work#60)
+- STM32F103VCT6 gen 1 board (IDCODE 0x414, RDPRT 0, ST-Link 580053001000004E51544E4E), main supply off (vbus 1.8 V),
+  envs idle60_ref_f103 (simplefoc dev ae7b3ad) / idle60_br_f103 (candas-agent e2b7ec0), cloud 46732244654,
+  tools/idle_states.py. BDTR 0x8835 (OSSR 1, OSSI 0), CR2 0x0000 dev / 0x2A00 branch (OIS1N-3N).
+- MOE=1: same levels on both (OFF: LO 1, HI: LO 1, ON at 0 %: LO 0). PA6 / PB12 (break) at rest = 1.
+- MOE=0 (BDTR written over SWD), phases ON or OFF: LO = **0 on dev (all low sides on)**, 1 on the branch.
+- Without resistor, core halted, all phases OFF: MOE=1, flipping CCxNP: LO stays 1 (not following the timer: released,
+  pulled high by the board). MOE=0: LO follows OISxN (1 / 0) whatever CCER: set by the timer even with OSSI=0 and
+  CCxE = CCxNE = 0, unlike the plan's reading of RM0008 Tab. 83.

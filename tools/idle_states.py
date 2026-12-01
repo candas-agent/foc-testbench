@@ -88,6 +88,41 @@ def main():
                     print(f"  phase {ph}  high P{hpin[0]}{hpin[1]} {pct[hpin]:5.1f} %   "
                           f"low P{lpin[0]}{lpin[1]} {pct[lpin]:5.1f} %  (% high)")
                 print(f"  break inputs PA6 {pct[('A', 6)]:5.1f} %  PB12 {pct[('B', 12)]:5.1f} %")
+            # driven or floating, without an external resistor: with all phases OFF (CCxE = CCxNE = 0), flip CCxNP
+            # (then OISxN with MOE=0) with the core halted (the firmware loop rewrites CCER every 1 ms; TIM1 keeps
+            # running, DBGMCU_CR TIMx_STOP = 0 by default) and see whether the low side pins follow the bit
+            print("\nfloating test, all phases OFF, core halted (low side pins PB15 / PB14 / PB13, % high)")
+            apply((OFF, OFF, OFF), 0.0)
+            t.halt()
+            try:
+                ccer0, cr20 = rd32(CCER), rd32(CR2)
+                lows = [("B", 15), ("B", 14), ("B", 13)]
+
+                def lows_pct():
+                    c = [0, 0, 0]
+                    for _ in range(SAMPLES):
+                        pb = rd32(GPIOB_IDR)
+                        for i, (_, bit) in enumerate(lows):
+                            c[i] += (pb >> bit) & 1
+                    return " / ".join(f"{100 * x / SAMPLES:5.1f}" for x in c)
+
+                np_bits = 0x888   # CC1NP, CC2NP, CC3NP
+                ois_n = 0x2A00    # OIS1N, OIS2N, OIS3N
+                for moe in (1, 0):
+                    set_moe(moe)
+                    for ccer in (ccer0 | np_bits, ccer0 & ~np_bits):
+                        t.write32(CCER, ccer)
+                        if moe:
+                            print(f"  MOE 1  CCER 0x{ccer:04X}: {lows_pct()}")
+                        else:
+                            for cr2 in (cr20 | ois_n, cr20 & ~ois_n):
+                                t.write32(CR2, cr2)
+                                print(f"  MOE 0  CCER 0x{ccer:04X} CR2 0x{cr2:04X}: {lows_pct()}")
+                t.write32(CR2, cr20)
+                t.write32(CCER, ccer0)
+            finally:
+                set_moe(True)
+                t.resume()
         finally:
             set_moe(True)
             apply((OFF, OFF, OFF), 0.0)
