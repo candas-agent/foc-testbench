@@ -1837,3 +1837,15 @@ adcpwr_dev (Candas1 dev-gd32 66eb425, Vbus PA4 + PB1 read at every loop), 26 V (
 - dev (ae7b3ad): OFF MOE=1 free; ON 0 % brakes (reference); **OFF + MOE=0 brakes hard** (idle low sides on).
 - branch (e2b7ec0): OFF MOE=1 free; ON 0 % brakes; **OFF + MOE=0 free**. Bug confirmed and fixed under power.
 - PHASE_OFF with MOE=1 free on both: the low sides stay off with the gate drivers powered.
+
+## 2026-12-02 - GD32F103 at 108 MHz on the STM32 core (Candas1/simplefoc-work#63)
+- GD32F103RCT6 gen 1 board 3946, 3.3 V from the ST-Link only, motor disabled. Envs perf_dev_f103 (64 MHz reference)
+  and perf_gd32f103_108 (lib/testbench/src/clock_gd32f103.c), cloud 46850139828, SimpleFOC ae7b3ad.
+- 108 MHz: RCC_CFGR 0x0828C40A (HSI/2, PLLMUL 1010 + bit 27 = x27, APB1 /2, ADC /8), SysTick LOAD 107999,
+  SystemCoreClock 108000000, FLASH_ACR 0x32. DWT vs host clock over 10 s: 108.35 MHz (64 MHz build: 64.19, HSI).
+- TIM1: 16 kHz centre-aligned in both (ARR 1999 / 3374), DTG 40 / 67 = 0.625 / 0.620 us: same dead time.
+- XB microbench: identical cycle counts at 64 and 108 MHz (no flash wait penalty seen).
+- XP (motor disabled): loopFOC 27.3 -> 16.1 us, move 7.0 -> 4.1 us, total 67.8 -> 40.0 us (/1.70).
+- Not tested: Serial baud rate (env uses RTT), loop with the motor enabled (owner present), ADC accuracy (#64).
+- Seen on both builds: run-time Vbus (PC2) reads 53-56 V with the bus off, phase currents ~45 A at rest: readings are
+  meaningless on 3.3 V only, not related to the clock.
