@@ -17,6 +17,10 @@
 
 #include "stm32_def.h"
 
+#if defined(USBCON)
+#error "BENCH_GD32F103_108M: no 48 MHz USB clock at 108 MHz (the variant uses HSI/2 x 12 with USB)"
+#endif
+
 #define GD32_RCC_CFGR_PLLMF4 (1UL << 27)
 
 void SystemClock_Config(void) {
