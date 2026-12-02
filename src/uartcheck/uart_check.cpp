@@ -56,6 +56,9 @@ void setup() {
 }
 
 void loop() {
+  // again at every run: a debugger disconnect (pyOCD) clears DEMCR.TRCENA, the counter then stops
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
   for (int k = 0; k < NB; k++) {
     uart2.begin(BAUDS[k]);
     uart3.begin(BAUDS[k]);
