@@ -1849,3 +1849,8 @@ adcpwr_dev (Candas1 dev-gd32 66eb425, Vbus PA4 + PB1 read at every loop), 26 V (
 - Not tested: Serial baud rate (env uses RTT), loop with the motor enabled (owner present), ADC accuracy (#64).
 - Seen on both builds: run-time Vbus (PC2) reads 53-56 V with the bus off, phase currents ~45 A at rest: readings are
   meaningless on 3.3 V only, not related to the clock.
+- UART (USART2 <-> USART3 crossed cable, envs uartcheck_f103 / uartcheck_gd32f103_108, cloud 46853247496): 9600 to
+  921600 baud, 32/32 bytes both ways at 64 and 108 MHz; BRR = PCLK1 / baud (PCLK1 32 / 54 MHz). Transfer time in DWT
+  cycles gives the same rate at both clocks (8750 for 9600, 104.8k for 115200): ~1.1 frame of 10 bits per byte on both,
+  i.e. a ~1 bit gap between back-to-back frames or 2 stop bits (not checked), not related to the clock.
+- pyOCD clears DEMCR.TRCENA at disconnect: a firmware timing with DWT must enable it again before each measurement.
