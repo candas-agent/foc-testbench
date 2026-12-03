@@ -23,6 +23,8 @@ Traps that cost time on this bench, with the way around them. One line each; det
   (`pyocd reset -t cortex_m -m sw`) to read it.
 - With R_ds_on current sense, the phase currents read while the motor is disabled are meaningless (tens of A).
 
+- EFeru firmware (hoverboard-firmware-hack-FOC) on 3.3 V only: the power button input (PA1, ADC) reads "pressed", so `main()` waits forever at "Loop until button is released" and the main loop never runs (the watchdog is fed in `HAL_Delay`). Driving PA1 low does not help on the GD32F103; switch ADC2 regular rank 1 to channel 17 by SWD (`selftest58.py release`, simplefoc-work#58).
+
 ## Building
 - **PowerShell 5.1 loses the quotes** of `gh workflow run ... -f envs='["a","b"]'`: start cloud builds from Bash.
 - Any change of `platformio.ini` wipes every local `.pio/build`: build in the cloud.
