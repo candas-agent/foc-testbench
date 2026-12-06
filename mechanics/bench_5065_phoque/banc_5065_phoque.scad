@@ -6,7 +6,8 @@
 // Le moteur s'étend vers les z négatifs jusqu'au bout de l'arbre arrière.
 
 /* [Pièce à afficher] */
-piece = "tout"; // ["tout", "support", "porte_aimant", "cale"]
+piece = "tout"; // ["tout", "cadre", "plaque_arriere", "porte_aimant", "cale"]
+// Les pièces seules sortent dans leur orientation d'impression (sans support).
 
 /* [Moteur] */
 motor_len      = 62;   // face avant -> bout de l'arbre arrière
@@ -54,6 +55,8 @@ arm_w          = 8;
 axis_h         = 45;   // hauteur de l'axe au-dessus de la table
 base_t         = 5;
 slot_w         = 5.5;  // fentes de bridage
+joint_hole_d   = 4.0;  // assemblage plaque arrière -> bras : insert laiton M3 dans le bout des bras
+joint_depth    = 6;    // profondeur du trou d'insert
 
 $fn = 64;
 
@@ -73,6 +76,9 @@ m3_csk_h     = (m3_head_d - m3_d) / 2 / tan(m3_csk_ang / 2);
 front_wall   = bolt_circle_d/2 - bolt_head_d/2 - front_hole_d/2;  // paroi fraisure M4 / trou central
 disc_gap     = mag_face_z - board_z;                // disque tournant -> face capteur du PCB
 
+assert(m3_csk_h < rear_t - 0.8, "Plaque arrière trop fine pour les fraisures M3");
+assert(joint_hole_d + 3 <= arm_w, "Bras trop fins pour les inserts");
+assert(arm_off + m3_head_d/2 > board_hole_sq/2 + post_d/2 + 1, "Têtes de vis des bras sur les plots");
 assert(clamp_t + m3_csk_h + 0.4 <= cup_h, "Disque trop fin pour les têtes M3 fraisées");
 assert(rear_open_d > cup_od + 4, "Ouverture arrière trop petite pour le porte-aimant");
 assert(post_h >= 1, str("Plots trop courts (", post_h, " mm) : augmenter air_gap ou réduire rear_t"));
@@ -87,23 +93,18 @@ echo(str("Vis M3 porte-aimant : +", clamp_t + m3_csk_h, " mm par rapport aux vis
 echo(str("Jeu disque -> PCB = ", disc_gap, " mm ; paroi trou central = ", front_wall, " mm"));
 echo(str("Longueur des plots = ", post_h, " mm ; PCB à z = ", board_z));
 
-module support() {
+// Cadre : plaque avant + 4 bras + semelle. Imprimé plaque avant sur le plateau.
+module cadre() {
     difference() {
         union() {
             // plaque avant (le moteur se visse derrière)
             translate([-plate/2, -axis_h, 0]) cube([plate, plate/2 + axis_h, front_t]);
-            // plaque arrière
-            translate([-plate/2, -axis_h, rear_back_z]) cube([plate, plate/2 + axis_h, rear_t]);
             // 4 bras
             for (x = [-1, 1], y = [-1, 1])
-                translate([x*arm_off - arm_w/2, y*arm_off - arm_w/2, rear_back_z])
-                    cube([arm_w, arm_w, front_t - rear_back_z]);
+                translate([x*arm_off - arm_w/2, y*arm_off - arm_w/2, rear_front_z])
+                    cube([arm_w, arm_w, front_t - rear_front_z]);
             // semelle
-            translate([-plate/2, -axis_h, rear_back_z]) cube([plate, base_t, front_t - rear_back_z]);
-            // plots pour la carte
-            for (x = [-1, 1], y = [-1, 1])
-                translate([x*board_hole_sq/2, y*board_hole_sq/2, board_z])
-                    cylinder(d = post_d, h = post_h + 0.01);
+            translate([-plate/2, -axis_h, rear_front_z]) cube([plate, base_t, front_t - rear_front_z]);
         }
         // passage moyeu avant
         translate([0, 0, -1]) cylinder(d = front_hole_d, h = front_t + 2);
@@ -113,17 +114,39 @@ module support() {
                 translate([0, 0, -1]) cylinder(d = bolt_d, h = front_t + 2);
                 translate([0, 0, front_t - bolt_csk_h]) fraisure(bolt_d, bolt_head_d, bolt_csk_h);
             }
-        // ouverture centrale arrière (porte-aimant + vue)
+        // inserts M3 au bout des bras (assemblage plaque arrière)
+        for (x = [-1, 1], y = [-1, 1])
+            translate([x*arm_off, y*arm_off, rear_front_z - 1]) cylinder(d = joint_hole_d, h = joint_depth + 1);
+        // fentes de bridage dans la semelle
+        for (x = [-1, 1])
+            translate([x*(plate/2 - 10), -axis_h - 1, rear_front_z + 9])
+                hull() for (dz = [0, front_t - rear_front_z - 18])
+                    translate([0, 0, dz]) rotate([-90, 0, 0]) cylinder(d = slot_w, h = base_t + 2);
+    }
+}
+
+// Plaque arrière + plots de la carte, vissée sur les bras (4 vis M3 tête fraisée).
+// Imprimée face "moteur" sur le plateau, plots vers le haut.
+module plaque_arriere() {
+    difference() {
+        union() {
+            translate([-plate/2, -axis_h, rear_back_z]) cube([plate, plate/2 + axis_h, rear_t]);
+            for (x = [-1, 1], y = [-1, 1])
+                translate([x*board_hole_sq/2, y*board_hole_sq/2, board_z])
+                    cylinder(d = post_d, h = post_h + 0.01);
+        }
+        // ouverture centrale (porte-aimant + vue)
         translate([0, 0, rear_back_z - 1]) cylinder(d = rear_open_d, h = rear_t + 2);
-        // trous des plots
+        // trous des plots (inserts)
         for (x = [-1, 1], y = [-1, 1])
             translate([x*board_hole_sq/2, y*board_hole_sq/2, board_z - 1])
                 cylinder(d = post_hole_d, h = post_h + rear_t + 2);
-        // fentes de bridage dans la semelle
-        for (x = [-1, 1])
-            translate([x*(plate/2 - 10), -axis_h - 1, rear_back_z + 12])
-                hull() for (dz = [0, front_t - rear_back_z - 24])
-                    translate([0, 0, dz]) rotate([-90, 0, 0]) cylinder(d = slot_w, h = base_t + 2);
+        // vis M3 vers les bras, fraisure côté carte
+        for (x = [-1, 1], y = [-1, 1])
+            translate([x*arm_off, y*arm_off, 0]) {
+                translate([0, 0, rear_back_z - 1]) cylinder(d = m3_d, h = rear_t + 2);
+                translate([0, 0, rear_back_z + m3_csk_h]) mirror([0, 0, 1]) fraisure(m3_d, m3_head_d, m3_csk_h);
+            }
     }
 }
 
@@ -158,11 +181,13 @@ module cale(h = 0.5) {
     difference() { cylinder(d = post_d, h = h); translate([0,0,-1]) cylinder(d = 3.4, h = h + 2); }
 }
 
-if (piece == "support") support();
+if (piece == "cadre") translate([0, 0, front_t]) rotate([180, 0, 0]) cadre();
+else if (piece == "plaque_arriere") translate([0, 0, rear_front_z]) rotate([180, 0, 0]) plaque_arriere();
 else if (piece == "porte_aimant") porte_aimant();
 else if (piece == "cale") for (i = [0:3]) translate([i*10, 0, 0]) cale();
 else {
-    support();
+    cadre();
+    plaque_arriere();
     // aperçu moteur (transparent) et porte-aimant en place
     %translate([0, 0, -can_len]) cylinder(d = can_d, h = can_len);
     %translate([0, 0, -motor_len]) cylinder(d = boss_d, h = boss_h);

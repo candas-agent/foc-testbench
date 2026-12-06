@@ -5,13 +5,17 @@ angle, to compare **hall sensors, magnetic encoder and sensorless** on the same 
 printed yet (rendered with OpenSCAD 2021.01: all parts compile as single solids, the `assert`s pass).
 
 Model: [`banc_5065_phoque.scad`](banc_5065_phoque.scad) (parametric OpenSCAD, comments in French). Pick the part with
-`piece` = `tout` (assembly preview), `support`, `porte_aimant`, `cale`.
+`piece` = `tout` (assembly preview), `cadre`, `plaque_arriere`, `porte_aimant`, `cale`. The single parts come out in
+their print orientation; **none needs support**.
 
 ## Parts
 
-- **support**: front plate screwed on the motor face (4× M4 countersunk, 90° chamfer on the outer face), 4 arms
-  around the can (3 mm radial clearance, the can turns), rear plate with 4 posts holding the Phoque board (sensor side
-  towards the motor), base with clamping slots. Central hole Ø18 for the front hub (`front_hole_d`, to measure; an
+- **cadre** (frame): front plate screwed on the motor face (4× M4 countersunk, 90° chamfer on the outer face), 4 arms
+  around the can (3 mm radial clearance, the can turns), base with clamping slots. M3 brass insert at the end of each
+  arm.
+- **plaque_arriere** (rear plate): screwed on the arms with 4× M3 countersunk (chamfers on the board side), 4 posts
+  holding the Phoque board (sensor side towards the motor). Separate from the frame so that both print flat: in one
+  piece the rear plate is a 76 × 83 mm roof on 4 arms. The frame holes position it (±0.2 mm, like the M4 holes). Central hole Ø18 for the front hub (`front_hole_d`, to measure; an
   `assert` keeps ≥ 1.5 mm between it and the M4 chamfers). M4 screws: head flush with the 5 mm plate, so 5 mm
   longer than the originals, never deeper into the motor than the originals (windings).
 - **porte_aimant** (magnet holder): Ø30 disc screwed **on the back of the can** with its 4 M3 countersunk screws (it
@@ -32,9 +36,10 @@ the board and the post (the `cale` washers go there). H3 (brake MOSFET drain) is
 from the others.
 
 ### Printing
-- support: front plate on the bed (the chamfers then print as a 45° overhang, fine), supports only under the rear
-  plate.
+- cadre: front plate on the bed, arms up (the M4 chamfers print as a 45° overhang, fine).
+- plaque_arriere: motor face on the bed, posts up.
 - porte_aimant: Ø14 recess on the bed.
+- Brass inserts: 4 in the posts, 4 at the arm ends (Ø4 holes, 6 mm deep in the arms).
 
 ## Measured dimensions (calipers, motor BDUAV 5065-320KV)
 
@@ -65,7 +70,8 @@ assumed). Only the SC60228 is on the sensor side of the Phoque: the rotating dis
 ## Rendering from the command line (for Claude Code)
 
 ```sh
-openscad -o support.stl -D 'piece="support"' banc_5065_phoque.scad
+openscad -o cadre.stl -D 'piece="cadre"' banc_5065_phoque.scad
+openscad -o plaque_arriere.stl -D 'piece="plaque_arriere"' banc_5065_phoque.scad
 openscad -o porte_aimant.stl -D 'piece="porte_aimant"' banc_5065_phoque.scad
 openscad -o preview.png --imgsize=1200,900 --viewall --autocenter --camera=0,0,0,60,0,30,0 banc_5065_phoque.scad
 ```
