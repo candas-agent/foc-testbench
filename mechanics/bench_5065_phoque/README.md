@@ -71,13 +71,15 @@ assumed). Only the SC60228 is on the sensor side of the Phoque: the rotating dis
 ## Next: 6354 variant (once the 5065 mount works)
 
 Measured (calipers): can Ø63, front face to shaft tip 55 mm, front 4× M4 on a Ø30 circle (same as the 5065), rear
-central boss Ø30 with the 4× **M4** on a Ø20 circle **on the boss** (inside it, unlike the 5065). Missing: height of
-the boss above the can face, shaft tip protrusion above the boss face and shaft diameter, front hub diameter, winding
-(12N14P?).
+central boss Ø30 with the 4× **M4** on a Ø20 circle **on the boss** (inside it, unlike the 5065). From a photo of the rear: the
+boss is flat, 1-1.5 mm high above the can face, the shaft tip is flush with it (so 55 mm = front face to boss face),
+the cooling openings start right around the boss with the windings visible through them. Missing: front hub diameter,
+whether the M4 holes are blind (check by hand / through the openings), winding (12N14P?).
 Changes expected: `can_d` 63, `plate` ~88 (the can no longer passes between two arms: insert it from the rear before
-the rear plate). Magnet holder: skirt over the Ø30 boss for the centring, disc ~Ø36, M4 countersunk screws through its
-floor into the boss face (the screw seat counted from the boss face, not the can face), small central pocket for the
-shaft tip; `rear_open_d` ~42.
+the rear plate). Magnet holder: flat floor on the boss face (no shaft pocket), centring skirt over the Ø30 boss only
+0.8 mm deep (less than the lowest boss height, so the disc bears on the boss and not on the can), disc ~Ø35 to cover
+as little of the cooling openings as possible, M4 countersunk screws through the floor into the boss; fit test ring
+first. `rear_open_d` ~41.
 
 ## Phoque boards (robonomicon.eu, Phoque1/2/3 manuals)
 
