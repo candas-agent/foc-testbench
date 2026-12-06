@@ -68,6 +68,14 @@ To check / still unknown: orientation of the hole patterns (`bolt_angle`, `rotor
 (`front_hole_d`), screw head dimensions, SC60228 air gap range (datasheet; 1.5 mm assumed), pole pairs (12N14P → 7
 assumed). Only the SC60228 is on the sensor side of the Phoque: the rotating disc is 2.5 mm from the board.
 
+## Next: 6354 variant (once the 5065 mount works)
+
+Measured (calipers): can Ø63, length 55 mm (to the rear of the can or to the shaft tip: to check), front 4× M4 on a
+Ø30 circle (same as the 5065), can 4× **M4** on a Ø20 circle. Missing: can length and shaft tip separately, diameter
+and height of the rear central boss, front hub diameter, winding (12N14P?).
+Changes expected: `can_d` 63, `plate` ~88 (the can no longer passes between two arms: insert it from the rear before
+the rear plate), magnet holder with M4 countersunk screws (`m3_*` parameters → M4), `cup_od` ~34, `rear_open_d` ~40.
+
 ## Phoque boards (robonomicon.eu, Phoque1/2/3 manuals)
 
 - 43 mm square M3 holes, SC60228 at the exact centre of the back. Power through the mounting holes: H2 = +, H1/H4 =
