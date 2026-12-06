@@ -1854,3 +1854,10 @@ adcpwr_dev (Candas1 dev-gd32 66eb425, Vbus PA4 + PB1 read at every loop), 26 V (
   cycles gives the same rate at both clocks (8750 for 9600, 104.8k for 115200): ~1.1 frame of 10 bits per byte on both,
   i.e. a ~1 bit gap between back-to-back frames or 2 stop bits (not checked), not related to the clock.
 - pyOCD clears DEMCR.TRCENA at disconnect: a firmware timing with DWT must enable it again before each measurement.
+
+## 2026-12-06 - Phoque2 env, step 1 firmware (build only)
+- Phoque2 (STM32G431CB + DRV8323RS) for the 5065 mount (PR #1). Env `phoque2`, docs/phoque2.md. Not run on a board.
+- ststm32 20.1.0, core Moddingear/Arduino_Core_STM32 309332a (3.0.1-dev, variant_PHOQUE2), gcc 12.3.1,
+  Moddingear/Arduino-FOC e40c42d, Moddingear/Arduino-FOC-drivers d559eb3. Cloud 47678438174 / 47678763147 (with esc1).
+- RAM 5548 B (16.9 %), flash 69004 B (52.6 %). The global build_src_filter now excludes src/phoque2: esc1 still builds.
+

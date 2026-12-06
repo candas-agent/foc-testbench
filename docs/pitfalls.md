@@ -56,3 +56,12 @@ Traps that cost time on this bench, with the way around them. One line each; det
 ## Scripts on this PC
 - `python` is not on the PATH: use `.venv/Scripts/python.exe` (bench) or `~/.platformio/penv/Scripts/python.exe`.
 - `python -I` ignores `PYTHONIOENCODING`: call `sys.stdout.reconfigure(encoding="utf-8")` before printing accents.
+
+## Phoque2 build
+- simplefoc/Arduino-FOC-drivers dev has `phoque2a` (other pinout), not `phoque2`: use the Moddingear drivers fork dev.
+- The Phoque current sense needs `current_sense/hardware_specific/stm32/stm32_handle_types.h`, only in the Moddingear
+  Arduino-FOC fork (dev), not in simplefoc dev.
+- `Phoque_CurrentSense.hpp` tests `STM32G4` before any include: build with `-D STM32G4` (and `-D ARDUINO_PHOQUE`,
+  the board JSON extra flags are not applied by the core builder).
+- The Moddingear Phoque example aligns at 3 V and runs at 4-6 V: tens of amps on the 5065 / 6354.
+
