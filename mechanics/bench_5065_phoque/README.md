@@ -2,20 +2,39 @@
 
 Printed mount to run a 5065 outrunner on a Phoque board with the on-board SC60228 magnetic encoder as the reference
 angle, to compare **hall sensors, magnetic encoder and sensorless** on the same motor. Status: design only, not
-printed yet (first version written without an OpenSCAD render: check it before printing).
+printed yet (rendered with OpenSCAD 2021.01: all parts compile as single solids, the `assert`s pass).
 
 Model: [`banc_5065_phoque.scad`](banc_5065_phoque.scad) (parametric OpenSCAD, comments in French). Pick the part with
 `piece` = `tout` (assembly preview), `support`, `porte_aimant`, `cale`.
 
 ## Parts
 
-- **support**: front plate screwed on the motor face (4× M4), 4 arms around the can (3 mm radial clearance, the can
-  turns), rear plate with 4 posts holding the Phoque board (sensor side towards the motor), base with clamping slots.
-- **porte_aimant** (magnet holder): Ø30 disc screwed **on the back of the can** with its 4 M3 screws (it stays on the
-  motor and turns with it), centred by a Ø14 recess on the central boss, magnet pocket on the board side, 1.5 mm
-  floor between the shaft tip and the magnet. Use M3 screws ~3 mm longer than the original ones, never deeper into
-  the can than the originals (windings). Print flat, Ø14 recess on the bed.
+- **support**: front plate screwed on the motor face (4× M4 countersunk, 90° chamfer on the outer face), 4 arms
+  around the can (3 mm radial clearance, the can turns), rear plate with 4 posts holding the Phoque board (sensor side
+  towards the motor), base with clamping slots. Central hole Ø18 for the front hub (`front_hole_d`, to measure; an
+  `assert` keeps ≥ 1.5 mm between it and the M4 chamfers). M4 screws: head flush with the 5 mm plate, so 5 mm
+  longer than the originals, never deeper into the motor than the originals (windings).
+- **porte_aimant** (magnet holder): Ø30 disc screwed **on the back of the can** with its 4 M3 countersunk screws (it
+  stays on the motor and turns with it), centred by a Ø14 recess on the central boss, magnet pocket on the board
+  side, 1.5 mm floor between the shaft tip and the magnet. M3 screws 4.3 mm longer than the original ones (the
+  console `echo` gives the value), never deeper into the can than the originals (windings). **Glue the magnet**
+  (epoxy or cyanoacrylate): it turns at up to ~8000 rpm (320 KV × 26 V). Print flat, Ø14 recess on the bed.
 - **cale**: 0.5 mm washers under the board to increase the air gap.
+
+Screw heads: countersunk ISO 10642 (90°, head Ø8 for M4, Ø6 for M3) by default; set `bolt_head_d`, `m3_head_d` and
+the `*_csk_ang` angles to the measured screws.
+
+### Power through the mounting holes
+The Phoque takes its power through its mounting holes (see below): the posts are made for **M3 brass heat-set
+inserts** (`post_hole_d = 4.0`, post Ø8.5), not self-tapping screws (the plastic creeps under a ring terminal, the
+contact loosens and heats). Put the ring terminals on the outer side of the board, under the screw head, not between
+the board and the post (the `cale` washers go there). H3 (brake MOSFET drain) is live too: keep its screw isolated
+from the others.
+
+### Printing
+- support: front plate on the bed (the chamfers then print as a 45° overhang, fine), supports only under the rear
+  plate.
+- porte_aimant: Ø14 recess on the bed.
 
 ## Measured dimensions (calipers, motor BDUAV 5065-320KV)
 
@@ -28,9 +47,9 @@ Model: [`banc_5065_phoque.scad`](banc_5065_phoque.scad) (parametric OpenSCAD, co
 | Rear of the can | central boss Ø14 (with the shaft tip), 4× M3 on a Ø20 circle |
 | Magnet | Ø6 × 3 mm, diametrically magnetised (one supplied per Phoque board) |
 
-To check / still unknown: orientation of the hole patterns (`bolt_angle`, `rotor_bolt_ang`), SC60228 air gap range
-(datasheet; 1.5 mm assumed), height of the components on the sensor side of the board (rear plate opening Ø36),
-pole pairs (12N14P → 7 assumed).
+To check / still unknown: orientation of the hole patterns (`bolt_angle`, `rotor_bolt_ang`), front hub diameter
+(`front_hole_d`), screw head dimensions, SC60228 air gap range (datasheet; 1.5 mm assumed), pole pairs (12N14P → 7
+assumed). Only the SC60228 is on the sensor side of the Phoque: the rotating disc is 2.5 mm from the board.
 
 ## Phoque boards (robonomicon.eu, Phoque1/2/3 manuals)
 
@@ -51,5 +70,7 @@ openscad -o porte_aimant.stl -D 'piece="porte_aimant"' banc_5065_phoque.scad
 openscad -o preview.png --imgsize=1200,900 --viewall --autocenter --camera=0,0,0,60,0,30,0 banc_5065_phoque.scad
 ```
 
-The `echo` in the console gives the post length and the board position; the `assert`s stop on a collision of the
-arms with the can or posts that are too short.
+Without a display, prefix the PNG command with `xvfb-run -a` and add `--render`. The `echo` in the console gives the
+post length, the board position, the disc-to-board clearance, the wall around the front central hole and the extra
+length of the M3 screws; the `assert`s stop on a collision of the arms with the can, posts that are too short,
+chamfers breaking into the central hole or a disc too close to the sensor.
