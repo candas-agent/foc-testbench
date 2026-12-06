@@ -46,6 +46,13 @@ from the others.
 - porte_aimant: Ø14 recess on the bed.
 - Brass inserts: 4 in the posts, 4 at the arm ends (Ø4 holes, 6 mm deep in the arms).
 
+### STL files
+[`stl/`](stl): `cadre.stl`, `plaque_arriere.stl`, `porte_aimant.stl`, `cale.stl` (4 washers), exported with the
+default parameters of the `.scad`, already in print orientation. Suggested materials: porte_aimant in PETG (screwed on
+the can, which heats up), plaque_arriere in PLA, cadre in PLA for low-current tests (its front plate takes the stator
+heat: PETG for long tests under load). porte_aimant: 100 % infill or ≥ 5 perimeters. **Change a parameter → export
+the STL again** (commands below) and commit both together.
+
 ## Measured dimensions (calipers, motor BDUAV 5065-320KV)
 
 | What | Value |
