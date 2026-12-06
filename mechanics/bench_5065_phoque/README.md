@@ -23,7 +23,8 @@ their print orientation; **none needs support**.
   side, 1.5 mm floor between the shaft tip and the magnet (the magnet does not touch the steel shaft). **Glue the
   magnet** in its pocket with epoxy (cyanoacrylate sticks badly to PETG, per the Phoque manual): it turns at up to ~8000 rpm (320 KV × 26 V). Print flat, Ø14
   recess on the bed.
-- **cale**: 0.5 mm washers under the board to increase the air gap.
+- **cale**: 0.5 mm washers under the board to increase the air gap. The mount gives 1.5 mm magnet-to-IC; the
+  Moddingear Phoque example says ~2 mm is optimal: one washer per post. Compare with the noise test (docs/phoque2.md).
 
 ### Screws
 | Where | Screw | Length | Note |
