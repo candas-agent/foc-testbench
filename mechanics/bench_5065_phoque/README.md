@@ -10,23 +10,28 @@ their print orientation; **none needs support**.
 
 ## Parts
 
-- **cadre** (frame): front plate screwed on the motor face (4× M4 countersunk, 90° chamfer on the outer face), 4 arms
+- **cadre** (frame): front plate screwed on the motor face (4× M4 cylinder head, heads on the outer face), 4 arms
   around the can (3 mm radial clearance, the can turns), base with clamping slots. M3 brass insert at the end of each
-  arm.
-- **plaque_arriere** (rear plate): screwed on the arms with 4× M3 countersunk (chamfers on the board side), 4 posts
-  holding the Phoque board (sensor side towards the motor). Separate from the frame so that both print flat: in one
-  piece the rear plate is a 76 × 83 mm roof on 4 arms. The frame holes position it (±0.2 mm, like the M4 holes). Central hole Ø18 for the front hub (`front_hole_d`, to measure; an
-  `assert` keeps ≥ 1.5 mm between it and the M4 chamfers). M4 screws: head flush with the 5 mm plate, so 5 mm
-  longer than the originals, never deeper into the motor than the originals (windings).
-- **porte_aimant** (magnet holder): Ø30 disc screwed **on the back of the can** with its 4 M3 countersunk screws (it
-  stays on the motor and turns with it), centred by a Ø14 recess on the central boss, magnet pocket on the board
-  side, 1.5 mm floor between the shaft tip and the magnet. M3 screws 4.3 mm longer than the original ones (the
-  console `echo` gives the value), never deeper into the can than the originals (windings). **Glue the magnet**
-  (epoxy or cyanoacrylate): it turns at up to ~8000 rpm (320 KV × 26 V). Print flat, Ø14 recess on the bed.
+  arm. Central hole Ø18 for the front hub (`front_hole_d`, to measure; an `assert` keeps ≥ 1.5 mm of bearing between
+  it and the M4 heads).
+- **plaque_arriere** (rear plate): screwed on the arms with 4× M3 cylinder head (heads on the board side, outside the
+  board), 4 posts holding the Phoque board (sensor side towards the motor). Separate from the frame so that both
+  print flat: in one piece the rear plate is a 76 × 83 mm roof on 4 arms. The screws position it (±0.2 mm, like the
+  M4 holes).
+- **porte_aimant** (magnet holder): Ø30 disc screwed **on the back of the can** with 4 M3 countersunk screws (it
+  stays on the motor and turns with it), centred by a Ø14 recess on the central boss, magnet pocket open on the board
+  side, 1.5 mm floor between the shaft tip and the magnet (the magnet does not touch the steel shaft). **Glue the
+  magnet** in its pocket (epoxy or cyanoacrylate): it turns at up to ~8000 rpm (320 KV × 26 V). Print flat, Ø14
+  recess on the bed.
 - **cale**: 0.5 mm washers under the board to increase the air gap.
 
-Screw heads: countersunk ISO 10642 (90°, head Ø8 for M4, Ø6 for M3) by default; set `bolt_head_d`, `m3_head_d` and
-the `*_csk_ang` angles to the measured screws.
+### Screws
+| Where | Screw | Length | Note |
+|---|---|---|---|
+| Frame on the motor face | 4× M4 cylinder head | original thread depth + 5 mm (plate) | never deeper into the motor than the originals (windings) |
+| Magnet holder on the can | 4× M3 countersunk 90° (head Ø5.5-6, `m3_head_d` = 6) | 8 mm with head → 3.7 mm into the can | 4.3 mm under the head (`clamp_t` + cone, `echo`); check against the depth of the can holes, 12 mm is too long |
+| Rear plate on the arms | 4× M3 cylinder head | 8 mm → 5 mm into the insert | 12 mm bottoms out (6 mm holes) |
+| Board on the posts | 4× M3 cylinder head + washer | 8 mm (PCB 1.6 + ring terminal) | no countersunk head: the cone clamps the terminal badly |
 
 ### Power through the mounting holes
 The Phoque takes its power through its mounting holes (see below): the posts are made for **M3 brass heat-set
@@ -36,7 +41,7 @@ the board and the post (the `cale` washers go there). H3 (brake MOSFET drain) is
 from the others.
 
 ### Printing
-- cadre: front plate on the bed, arms up (the M4 chamfers print as a 45° overhang, fine).
+- cadre: front plate on the bed, arms up.
 - plaque_arriere: motor face on the bed, posts up.
 - porte_aimant: Ø14 recess on the bed.
 - Brass inserts: 4 in the posts, 4 at the arm ends (Ø4 holes, 6 mm deep in the arms).
@@ -77,6 +82,6 @@ openscad -o preview.png --imgsize=1200,900 --viewall --autocenter --camera=0,0,0
 ```
 
 Without a display, prefix the PNG command with `xvfb-run -a` and add `--render`. The `echo` in the console gives the
-post length, the board position, the disc-to-board clearance, the wall around the front central hole and the extra
+post length, the board position, the disc-to-board clearance, the M4 head bearing around the front central hole and the extra
 length of the M3 screws; the `assert`s stop on a collision of the arms with the can, posts that are too short,
-chamfers breaking into the central hole or a disc too close to the sensor.
+M4 heads overhanging the central hole or a disc too close to the sensor.

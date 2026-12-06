@@ -15,11 +15,10 @@ can_d          = 50;   // diamètre de la cloche
 can_clear      = 3;    // jeu radial autour de la cloche (elle tourne !)
 bolt_circle_d  = 30;   // trous opposés
 bolt_d         = 4.4;  // M4 passage
-bolt_head_d    = 8;    // M4 tête fraisée : diamètre de tête (ISO 10642 : 8, à mesurer)
-bolt_csk_ang   = 90;   // angle de la fraisure (90° ISO)
+bolt_head_d    = 7;    // M4 tête cylindrique (ISO 4762 : 7), posée sur la face avant
 bolt_angle     = 45;   // rotation du motif de trous (ajuster si besoin)
 front_hole_d   = 18;   // passage du moyeu / arbre avant (à mesurer ; laisser >= 1.5 mm
-                       // de paroi avec les fraisures M4, voir assert)
+                       // d'appui sous les têtes M4, voir assert)
 can_len        = 59;   // face avant -> face arrière de la cloche
 boss_d         = 14;   // partie centrale qui dépasse à l'arrière (centrage)
 rotor_bc_d     = 20;   // cercle des 4 vis M3 de la cloche (trous opposés)
@@ -33,7 +32,7 @@ mag_clear      = 0.15; // jeu du logement
 cup_floor      = 1.5;  // fond entre bout d'arbre et aimant
 cup_od         = 30;   // diamètre du disque porte-aimant
 m3_d           = 3.4;
-m3_head_d      = 6;    // M3 tête fraisée : diamètre de tête (ISO 10642 : 6, à mesurer)
+m3_head_d      = 6;    // M3 tête fraisée du porte-aimant (ISO 10642 : 5.54 à 6, mesuré 5.5-6)
 m3_csk_ang     = 90;   // angle de la fraisure
 clamp_t        = 3;    // épaisseur pleine sous le cône de la tête
 air_gap        = 1.5;  // aimant -> surface du SC60228 (vérifier datasheet)
@@ -71,12 +70,10 @@ rear_front_z = -can_len - 3;                        // face avant plaque arrièr
 rear_back_z  = rear_front_z - rear_t;
 post_h       = rear_back_z - board_z;               // longueur des plots
 arm_off      = plate/2 - arm_w/2;
-bolt_csk_h   = (bolt_head_d - bolt_d) / 2 / tan(bolt_csk_ang / 2);
 m3_csk_h     = (m3_head_d - m3_d) / 2 / tan(m3_csk_ang / 2);
-front_wall   = bolt_circle_d/2 - bolt_head_d/2 - front_hole_d/2;  // paroi fraisure M4 / trou central
+front_wall   = bolt_circle_d/2 - bolt_head_d/2 - front_hole_d/2;  // appui tête M4 / trou central
 disc_gap     = mag_face_z - board_z;                // disque tournant -> face capteur du PCB
 
-assert(m3_csk_h < rear_t - 0.8, "Plaque arrière trop fine pour les fraisures M3");
 assert(joint_hole_d + 3 <= arm_w, "Bras trop fins pour les inserts");
 assert(arm_off + m3_head_d/2 > board_hole_sq/2 + post_d/2 + 1, "Têtes de vis des bras sur les plots");
 assert(clamp_t + m3_csk_h + 0.4 <= cup_h, "Disque trop fin pour les têtes M3 fraisées");
@@ -84,13 +81,12 @@ assert(rear_open_d > cup_od + 4, "Ouverture arrière trop petite pour le porte-a
 assert(post_h >= 1, str("Plots trop courts (", post_h, " mm) : augmenter air_gap ou réduire rear_t"));
 assert(arm_off - arm_w/2 > (can_d/2 + can_clear) / sqrt(2),
        "Les bras touchent la cloche : augmenter 'plate'");
-assert(front_wall >= 1.5, str("Fraisures M4 trop près du trou central (paroi ", front_wall,
+assert(front_wall >= 1.5, str("Têtes M4 trop près du trou central (appui ", front_wall,
        " mm) : réduire front_hole_d"));
-assert(bolt_csk_h < front_t - 1, "Plaque avant trop fine pour la fraisure M4");
 assert(disc_gap > comp_h_max + 0.5, str("Le disque porte-aimant est trop près du capteur (jeu ", disc_gap,
        " mm) : augmenter air_gap"));
 echo(str("Vis M3 porte-aimant : +", clamp_t + m3_csk_h, " mm par rapport aux vis d'origine"));
-echo(str("Jeu disque -> PCB = ", disc_gap, " mm ; paroi trou central = ", front_wall, " mm"));
+echo(str("Jeu disque -> PCB = ", disc_gap, " mm ; appui tête M4 / trou central = ", front_wall, " mm"));
 echo(str("Longueur des plots = ", post_h, " mm ; PCB à z = ", board_z));
 
 // Cadre : plaque avant + 4 bras + semelle. Imprimé plaque avant sur le plateau.
@@ -108,12 +104,9 @@ module cadre() {
         }
         // passage moyeu avant
         translate([0, 0, -1]) cylinder(d = front_hole_d, h = front_t + 2);
-        // trous M4 + fraisures côté avant
+        // trous M4 (têtes cylindriques posées sur la face avant)
         for (a = [0:90:270]) rotate([0, 0, a + bolt_angle])
-            translate([bolt_circle_d/2, 0, 0]) {
-                translate([0, 0, -1]) cylinder(d = bolt_d, h = front_t + 2);
-                translate([0, 0, front_t - bolt_csk_h]) fraisure(bolt_d, bolt_head_d, bolt_csk_h);
-            }
+            translate([bolt_circle_d/2, 0, -1]) cylinder(d = bolt_d, h = front_t + 2);
         // inserts M3 au bout des bras (assemblage plaque arrière)
         for (x = [-1, 1], y = [-1, 1])
             translate([x*arm_off, y*arm_off, rear_front_z - 1]) cylinder(d = joint_hole_d, h = joint_depth + 1);
@@ -125,7 +118,7 @@ module cadre() {
     }
 }
 
-// Plaque arrière + plots de la carte, vissée sur les bras (4 vis M3 tête fraisée).
+// Plaque arrière + plots de la carte, vissée sur les bras (4 vis M3 tête cylindrique).
 // Imprimée face "moteur" sur le plateau, plots vers le haut.
 module plaque_arriere() {
     difference() {
@@ -141,12 +134,9 @@ module plaque_arriere() {
         for (x = [-1, 1], y = [-1, 1])
             translate([x*board_hole_sq/2, y*board_hole_sq/2, board_z - 1])
                 cylinder(d = post_hole_d, h = post_h + rear_t + 2);
-        // vis M3 vers les bras, fraisure côté carte
+        // vis M3 tête cylindrique vers les bras (têtes côté carte, hors de son empreinte)
         for (x = [-1, 1], y = [-1, 1])
-            translate([x*arm_off, y*arm_off, 0]) {
-                translate([0, 0, rear_back_z - 1]) cylinder(d = m3_d, h = rear_t + 2);
-                translate([0, 0, rear_back_z + m3_csk_h]) mirror([0, 0, 1]) fraisure(m3_d, m3_head_d, m3_csk_h);
-            }
+            translate([x*arm_off, y*arm_off, rear_back_z - 1]) cylinder(d = m3_d, h = rear_t + 2);
     }
 }
 
