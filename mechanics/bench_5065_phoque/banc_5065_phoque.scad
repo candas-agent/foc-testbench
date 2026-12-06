@@ -153,7 +153,7 @@ module porte_aimant() {
         cylinder(d = cup_od, h = cup_h);
         // logement de centrage sur la partie centrale (+ bout d'arbre)
         translate([0, 0, -0.01]) cylinder(d = boss_d + 0.3, h = recess_h);
-        // logement de l'aimant, côté capteur (aimant COLLÉ : époxy ou cyano, ~8000 tr/min)
+        // logement de l'aimant, côté capteur (aimant COLLÉ : époxy (la cyano colle mal sur le PETG), ~8000 tr/min)
         translate([0, 0, cup_h - mag_h]) cylinder(d = mag_d + mag_clear, h = mag_h + 1);
         // 4 vis M3 tête fraisée : fraisure à clamp_t puis puits jusqu'en haut
         for (i = [0 : rotor_bolt_n - 1]) rotate([0, 0, rotor_bolt_ang + i * 360 / rotor_bolt_n])

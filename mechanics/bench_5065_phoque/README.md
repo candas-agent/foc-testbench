@@ -21,7 +21,7 @@ their print orientation; **none needs support**.
 - **porte_aimant** (magnet holder): Ø30 disc screwed **on the back of the can** with 4 M3 countersunk screws (it
   stays on the motor and turns with it), centred by a Ø14 recess on the central boss, magnet pocket open on the board
   side, 1.5 mm floor between the shaft tip and the magnet (the magnet does not touch the steel shaft). **Glue the
-  magnet** in its pocket (epoxy or cyanoacrylate): it turns at up to ~8000 rpm (320 KV × 26 V). Print flat, Ø14
+  magnet** in its pocket with epoxy (cyanoacrylate sticks badly to PETG, per the Phoque manual): it turns at up to ~8000 rpm (320 KV × 26 V). Print flat, Ø14
   recess on the bed.
 - **cale**: 0.5 mm washers under the board to increase the air gap.
 
@@ -82,14 +82,28 @@ the rear plate). Magnet holder: flat floor on the boss face (no shaft pocket), c
 as little of the cooling openings as possible, M4 countersunk screws through the floor into the boss; fit test ring
 first. `rear_open_d` ~41.
 
-## Phoque boards (robonomicon.eu, Phoque1/2/3 manuals)
+## Phoque boards (robonomicon.eu, Phoque1/2/3 user manuals)
 
-- 43 mm square M3 holes, SC60228 at the exact centre of the back. Power through the mounting holes: H2 = +, H1/H4 =
-  GND, H3 = brake MOSFET drain.
-- Hall input: J5 (ABZ) on Phoque2/3, pin 1 supply 3.3 V or 5 V (solder jumper). Hall connector of the motor is not
-  ZH: adapter cable needed. Open collector halls: STM32 internal pull-ups (`Pullup::USE_INTERN`) for short cables,
-  2.2-4.7 kΩ to 3.3 V otherwise.
-- Phoque3 (STM32C5): no Arduino / SimpleFOC support yet.
+| | Phoque1 | Phoque2 | Phoque3 |
+|---|---|---|---|
+| MCU / gate driver | STSPIN32G4 (STM32G431 + gate driver, set over internal I2C) | STM32G431CB + DRV8323RS (SPI, CS PC14, nFAULT PC15) | STM32C552 + DRV8323RS |
+| Arduino / SimpleFOC | yes (board defs, Arduino-FOC-drivers) | yes (board defs, Arduino-FOC-drivers, `DRV832xDriver6PWM`) | **no** (MCU too recent) |
+| Current sense | MCU opamps, 8/16/32 V/V, offset so asymmetric (−14.4 / +16.3 A at 32 V/V) | DRV8323 amps, 5/10/20/40 V/V, symmetric (±11.25 A at 40 V/V) | as Phoque2 |
+| SC60228 (SPI) | PB3/PB4/PB5, CS PD2; **shares J6 with the external ABZ** | SPI3 PC10/PC11, CS PC6, own bus | shared SPI, CS PB2 |
+| Hall / ABZ input | J5 spare pins (PC3, PA4, PA6) usable as GPIO | **J5 ABZ** PB3/PA6/PA4 (TIM3), pin 1 3.3 V or 5 V (jumper) | J5 ABZ |
+| Supply | 5.5-36 V | 6-36 V | 6-36 V |
+
+Common: 3 mΩ shunts, 2 mΩ MOSFETs (peak 120 A), back-EMF sensing, NTC, bus voltage, potentiometer, USB-C (serial +
+DFU: hold BOOT, press RESET, board powered), SWD on J2, CAN-FD, brake MOSFET on H3 driven by a comparator. 43 mm
+square M3 holes: H2 = +, H1/H4 = GND, H3 = brake MOSFET drain; on plastic use soldered/brass standoffs or inserts (the
+manual warns plastic under the power screws melts and loosens). SC60228 at the exact centre of the back.
+
+**First board for this bench: Phoque2.** Same MCU as the B-G431B-ESC1 (STM32G431CB, env `esc1`), its own SPI bus
+for the SC60228 and a separate J5 ABZ/hall input (with 5 V option), so hall, encoder and sensorless can run together,
+and symmetric current sense.
+
+- Motor halls on J5: adapter cable (motor connector is not ZH). Open collector halls: STM32 internal pull-ups
+  (`Pullup::USE_INTERN`) for short cables, 2.2-4.7 kΩ to 3.3 V otherwise.
 - Very low phase resistance on the 5065 / 6354: start with a low `voltage_limit` (0.5-1 V) and the supply current
   limit, then current control.
 
