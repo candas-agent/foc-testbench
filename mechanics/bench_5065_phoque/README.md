@@ -31,14 +31,23 @@ their print orientation; **none needs support**.
 | Frame on the motor face | 4× M4 cylinder head | original thread depth + 5 mm (plate) | never deeper into the motor than the originals (windings) |
 | Magnet holder on the can | 4× M3 countersunk 90° (head Ø5.5-6, `m3_head_d` = 6) | 8 mm with head → 3.7 mm into the can | 4.3 mm under the head (`clamp_t` + cone, `echo`); check against the depth of the can holes, 12 mm is too long |
 | Rear plate on the arms | 4× M3 cylinder head | 8 mm → 5 mm into the insert | 12 mm bottoms out (6 mm holes) |
-| Board on the posts | 4× M3 cylinder head + washer | 8 mm (PCB 1.6 + ring terminal) | no countersunk head: the cone clamps the terminal badly |
+| Board on the posts (no shield) | 4× M3 cylinder head + washer | 8 mm (PCB 1.6 + ring terminal) | no countersunk head: the cone clamps the terminal badly |
+| Board + Power Shield | 4× M3 male-female brass standoffs 4 mm + 4× M3 cylinder head ~6 mm | male thread ≥ 5 mm | power through the standoffs |
 
 ### Power through the mounting holes
-The Phoque takes its power through its mounting holes (see below): the posts are made for **M3 brass heat-set
-inserts** (`post_hole_d = 4.0`, post Ø8.5), not self-tapping screws (the plastic creeps under a ring terminal, the
-contact loosens and heats). Put the ring terminals on the outer side of the board, under the screw head, not between
-the board and the post (the `cale` washers go there). H3 (brake MOSFET drain) is live too: keep its screw isolated
-from the others.
+The Phoque takes its power through its mounting holes: H2 = +, H1/H4 = GND, H3 = brake MOSFET drain. The manual asks
+that **no plastic be in compression in the power path** (it creeps when warm and the contact loosens): the posts are
+made for **M3 brass heat-set inserts** (`post_hole_d = 4.0`, post Ø8.5). Set each insert **flush with the post top or
+0.1-0.2 mm proud**: the board pad then bears on the brass, so the clamping loop (screw or standoff → PCB → insert) is
+all metal and the plastic only holds the insert. H3 is live too: keep it isolated from the others.
+
+With the **Phoque Power Shield** ([Moddingear/Phoque-PowerShield](https://github.com/Moddingear/Phoque-PowerShield):
+50 × 50 mm, same 43 mm holes, XT60, 3× 470 µF Ø10 × 17 mm capacitors, 2.8 Ω PCB brake resistor): stack it on the
+outer side of the Phoque with **4 mm M3 male-female brass standoffs**. The male thread goes through the Phoque into
+the insert (≥ 3 mm of thread in the insert), the shield is screwed on top with 4× M3 cylinder head ~6 mm. Power comes
+through the XT60 and the standoffs: no ring terminals. The capacitors stand on the outer side (17 mm, free space
+behind the rear plate). Trim the through-hole leads of the shield short (4 mm gap to the Phoque top side). The PCB
+resistor heats quickly (26 V / 2.8 Ω ≈ 9 A ≈ 240 W): short brakes only, driven by the comparator threshold.
 
 ### Printing
 - cadre: front plate on the bed, arms up.
