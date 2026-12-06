@@ -1,0 +1,94 @@
+# Bench mount: 5065 motor + Phoque board
+
+Printed mount to run a 5065 outrunner on a Phoque board with the on-board SC60228 magnetic encoder as the reference
+angle, to compare **hall sensors, magnetic encoder and sensorless** on the same motor. Status: design only, not
+printed yet (rendered with OpenSCAD 2021.01: all parts compile as single solids, the `assert`s pass).
+
+Model: [`banc_5065_phoque.scad`](banc_5065_phoque.scad) (parametric OpenSCAD, comments in French). Pick the part with
+`piece` = `tout` (assembly preview), `cadre`, `plaque_arriere`, `porte_aimant`, `cale`. The single parts come out in
+their print orientation; **none needs support**.
+
+## Parts
+
+- **cadre** (frame): front plate screwed on the motor face (4× M4 cylinder head, heads on the outer face), 4 arms
+  around the can (3 mm radial clearance, the can turns), base with clamping slots. M3 brass insert at the end of each
+  arm. Central hole Ø18 for the front hub (`front_hole_d`, to measure; an `assert` keeps ≥ 1.5 mm of bearing between
+  it and the M4 heads).
+- **plaque_arriere** (rear plate): screwed on the arms with 4× M3 cylinder head (heads on the board side, outside the
+  board), 4 posts holding the Phoque board (sensor side towards the motor). Separate from the frame so that both
+  print flat: in one piece the rear plate is a 76 × 83 mm roof on 4 arms. The screws position it (±0.2 mm, like the
+  M4 holes).
+- **porte_aimant** (magnet holder): Ø30 disc screwed **on the back of the can** with 4 M3 countersunk screws (it
+  stays on the motor and turns with it), centred by a Ø14 recess on the central boss, magnet pocket open on the board
+  side, 1.5 mm floor between the shaft tip and the magnet (the magnet does not touch the steel shaft). **Glue the
+  magnet** in its pocket (epoxy or cyanoacrylate): it turns at up to ~8000 rpm (320 KV × 26 V). Print flat, Ø14
+  recess on the bed.
+- **cale**: 0.5 mm washers under the board to increase the air gap.
+
+### Screws
+| Where | Screw | Length | Note |
+|---|---|---|---|
+| Frame on the motor face | 4× M4 cylinder head | original thread depth + 5 mm (plate) | never deeper into the motor than the originals (windings) |
+| Magnet holder on the can | 4× M3 countersunk 90° (head Ø5.5-6, `m3_head_d` = 6) | 8 mm with head → 3.7 mm into the can | 4.3 mm under the head (`clamp_t` + cone, `echo`); check against the depth of the can holes, 12 mm is too long |
+| Rear plate on the arms | 4× M3 cylinder head | 8 mm → 5 mm into the insert | 12 mm bottoms out (6 mm holes) |
+| Board on the posts | 4× M3 cylinder head + washer | 8 mm (PCB 1.6 + ring terminal) | no countersunk head: the cone clamps the terminal badly |
+
+### Power through the mounting holes
+The Phoque takes its power through its mounting holes (see below): the posts are made for **M3 brass heat-set
+inserts** (`post_hole_d = 4.0`, post Ø8.5), not self-tapping screws (the plastic creeps under a ring terminal, the
+contact loosens and heats). Put the ring terminals on the outer side of the board, under the screw head, not between
+the board and the post (the `cale` washers go there). H3 (brake MOSFET drain) is live too: keep its screw isolated
+from the others.
+
+### Printing
+- cadre: front plate on the bed, arms up.
+- plaque_arriere: motor face on the bed, posts up.
+- porte_aimant: Ø14 recess on the bed.
+- Brass inserts: 4 in the posts, 4 at the arm ends (Ø4 holes, 6 mm deep in the arms).
+
+### STL files
+[`stl/`](stl): `cadre.stl`, `plaque_arriere.stl`, `porte_aimant.stl`, `cale.stl` (4 washers), exported with the
+default parameters of the `.scad`, already in print orientation. Suggested materials: porte_aimant in PETG (screwed on
+the can, which heats up), plaque_arriere in PLA, cadre in PLA for low-current tests (its front plate takes the stator
+heat: PETG for long tests under load). porte_aimant: 100 % infill or ≥ 5 perimeters. **Change a parameter → export
+the STL again** (commands below) and commit both together.
+
+## Measured dimensions (calipers, motor BDUAV 5065-320KV)
+
+| What | Value |
+|---|---|
+| Front face to shaft tip (rear) | 62 mm (measurements vary 61-62) |
+| Front face to rear face of the can | 59 mm |
+| Can diameter | 50 mm |
+| Front mounting holes | 4× M4 on a Ø30 circle (opposite holes) |
+| Rear of the can | central boss Ø14 (with the shaft tip), 4× M3 on a Ø20 circle |
+| Magnet | Ø6 × 3 mm, diametrically magnetised (one supplied per Phoque board) |
+
+To check / still unknown: orientation of the hole patterns (`bolt_angle`, `rotor_bolt_ang`), front hub diameter
+(`front_hole_d`), screw head dimensions, SC60228 air gap range (datasheet; 1.5 mm assumed), pole pairs (12N14P → 7
+assumed). Only the SC60228 is on the sensor side of the Phoque: the rotating disc is 2.5 mm from the board.
+
+## Phoque boards (robonomicon.eu, Phoque1/2/3 manuals)
+
+- 43 mm square M3 holes, SC60228 at the exact centre of the back. Power through the mounting holes: H2 = +, H1/H4 =
+  GND, H3 = brake MOSFET drain.
+- Hall input: J5 (ABZ) on Phoque2/3, pin 1 supply 3.3 V or 5 V (solder jumper). Hall connector of the motor is not
+  ZH: adapter cable needed. Open collector halls: STM32 internal pull-ups (`Pullup::USE_INTERN`) for short cables,
+  2.2-4.7 kΩ to 3.3 V otherwise.
+- Phoque3 (STM32C5): no Arduino / SimpleFOC support yet.
+- Very low phase resistance on the 5065 / 6354: start with a low `voltage_limit` (0.5-1 V) and the supply current
+  limit, then current control.
+
+## Rendering from the command line (for Claude Code)
+
+```sh
+openscad -o cadre.stl -D 'piece="cadre"' banc_5065_phoque.scad
+openscad -o plaque_arriere.stl -D 'piece="plaque_arriere"' banc_5065_phoque.scad
+openscad -o porte_aimant.stl -D 'piece="porte_aimant"' banc_5065_phoque.scad
+openscad -o preview.png --imgsize=1200,900 --viewall --autocenter --camera=0,0,0,60,0,30,0 banc_5065_phoque.scad
+```
+
+Without a display, prefix the PNG command with `xvfb-run -a` and add `--render`. The `echo` in the console gives the
+post length, the board position, the disc-to-board clearance, the M4 head bearing around the front central hole and the extra
+length of the M3 screws; the `assert`s stop on a collision of the arms with the can, posts that are too short,
+M4 heads overhanging the central hole or a disc too close to the sensor.

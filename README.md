@@ -230,3 +230,7 @@ python tools/compare_currents.py off.csv on.csv --labels "comp off" "comp on" \
 ```
 
 The script resamples the data, averages all electrical periods into one, and reports the **THD** and the share of the period where `|i| < 10 %` of the peak (6.4 % for a pure sine, more with a dead-time plateau). Check the column names and the time unit of your export (`--time-scale` converts to seconds).
+
+## Mechanics
+
+- [mechanics/bench_5065_phoque](mechanics/bench_5065_phoque/README.md): printed mount for a 5065 outrunner on a Phoque board (hall / magnetic encoder / sensorless comparison).
