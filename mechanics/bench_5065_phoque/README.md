@@ -8,6 +8,9 @@ Model: [`banc_5065_phoque.scad`](banc_5065_phoque.scad) (parametric OpenSCAD, co
 `piece` = `tout` (assembly preview), `cadre`, `plaque_arriere`, `porte_aimant`, `cale`. The single parts come out in
 their print orientation; **none needs support**.
 
+**Status (2026-12-06)**: rear plate being printed, nothing assembled yet. Firmware, board choice (Phoque2), open
+measurements and next steps: `docs/phoque2.md` on branch `claude/great-brahmagupta-p7zr9b`.
+
 ## Parts
 
 - **cadre** (frame): front plate screwed on the motor face (4× M4 cylinder head, heads on the outer face), 4 arms
