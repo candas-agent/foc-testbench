@@ -36,6 +36,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - GD32 PhaseState: `phase_state.py` ⚡ (0 V), `phase_hilo.py` (phase states written in firmware), `phase_brake.py` ⚡ (under power).
 - `idle_states.py`: F103 6PWM idle states (PHASE_OFF / HI / ON, MOE=0 over SWD), main supply off, #60.
 - `break_check.py`: F103 TIM1 hardware break (enable, software and PB12 break, rearm), main supply off, #66.
+- `sketch_break_test.py`: same checks on the Split_Hoverboard_SimpleFOC sketch (issue-66-break, RTT command b), #66.
 - `ab_run.py`: flashes several ELFs in turn (F103), runs the same tool on each, diffs the chosen lines (dev vs branch).
 
 ## Analysis (PC only)

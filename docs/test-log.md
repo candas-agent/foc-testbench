@@ -1861,3 +1861,15 @@ adcpwr_dev (Candas1 dev-gd32 66eb425, Vbus PA4 + PB1 read at every loop), 26 V (
 - Software break (EGR.BG) and PB12 driven low: MOE=0, BIF=1, isBroken=1, high sides 0 %, low sides 100 % (idle = off).
 - rearm with PB12 still low: returns 0, MOE stays 0; after release: returns 1, MOE=1, PWM back.
 - 9f7ef63: rearm returned 0 with MOE=1 (MOE read back right after the write) -> 1 µs wait before the read (224136f).
+
+## 2026-12-07 — #66 hardware break in the Split_Hoverboard_SimpleFOC sketch, F103VCT6, 3.3 V only
+- Sketch candas-agent/Split_Hoverboard_SimpleFOC issue-66-break 45bd785 (on Candas1 main 78b16cb), Arduino-FOC
+  candas-agent e2b7ec0 (issue-60-idle-states); break code in the sketch, no library change. Local build (env
+  STM32F103RC) with `DEBUG_STLINK rtt` enabled for the test only (config.h:21, not committed). `tools/sketch_break_test.py`.
+- Boot: initFOC "Success: 1", motor enabled; BKE=1 BKP=0 AOE=0 MOE=1 BIF=0, PWM ≈ 45-50 %.
+- Software break (EGR.BG) and PB12 forced low over SWD: MOE=0, BIF=1, high sides 0 %, low sides 100 %, RTT
+  "Hardware break (overcurrent): motor disabled".
+- Command b with PB12 low: "break input still active", MOE stays 0. After release: "break rearmed", MOE=1, PWM back.
+- Without DEBUG_STLINK (branch config for gen 1) command b is not built: only a reset rearms.
+- pyocd FileProgrammer from Python: "flash erase sector timed out" with this firmware running; `pyocd flash` CLI works.
+- End state: software break (motor disabled, MOE=0); firmware on the board = this test build.
