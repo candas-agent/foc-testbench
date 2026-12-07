@@ -1854,3 +1854,10 @@ adcpwr_dev (Candas1 dev-gd32 66eb425, Vbus PA4 + PB1 read at every loop), 26 V (
   cycles gives the same rate at both clocks (8750 for 9600, 104.8k for 115200): ~1.1 frame of 10 bits per byte on both,
   i.e. a ~1 bit gap between back-to-back frames or 2 stop bits (not checked), not related to the clock.
 - pyOCD clears DEMCR.TRCENA at disconnect: a firmware timing with DWT must enable it again before each measurement.
+
+## 2026-12-07 — #66 hardware break STM32 (break66_f103), F103VCT6, 3.3 V only (main supply off, vbus read 1.80 V)
+- Arduino-FOC candas-agent issue-66-stm32-break 224136f (on issue-60-idle-states e2b7ec0), cloud 47807188469, `tools/break_check.py`.
+- TIM1, BKIN = PB12 active low. enableBreak: BKE=1 BKP=0 AOE=0, MOE=1, BIF=0, PWM unchanged (≈30 %).
+- Software break (EGR.BG) and PB12 driven low: MOE=0, BIF=1, isBroken=1, high sides 0 %, low sides 100 % (idle = off).
+- rearm with PB12 still low: returns 0, MOE stays 0; after release: returns 1, MOE=1, PWM back.
+- 9f7ef63: rearm returned 0 with MOE=1 (MOE read back right after the write) -> 1 µs wait before the read (224136f).
