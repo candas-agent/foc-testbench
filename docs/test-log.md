@@ -1873,3 +1873,14 @@ adcpwr_dev (Candas1 dev-gd32 66eb425, Vbus PA4 + PB1 read at every loop), 26 V (
 - Without DEBUG_STLINK (branch config for gen 1) command b is not built: only a reset rearms.
 - pyocd FileProgrammer from Python: "flash erase sector timed out" with this firmware running; `pyocd flash` CLI works.
 - End state: software break (motor disabled, MOE=0); firmware on the board = this test build.
+
+## 2026-12-07 — #66 sketch break on TIM8 (left motor pins), F103VCT6, 3.3 V only
+- Temporary build (not committed): defines_1-0.h with the left motor pins of EFeru defines.h (high PC6/PC7/PC8,
+  low PA7/PB0/PB1, BKIN PA6 = TIM8_BKIN) + DEBUG_STLINK rtt. `tools/sketch_break_test.py <elf> tim8`.
+- The driver lands on TIM8 (enableBreak sets BKE on TIM8, the break moves the TIM8 pins). STM32-CS: "cannot sync any
+  timer to injected channels" with TIM8 (F103 ADC1/2 injected triggers: TIM1/2/3/4 only) -> setup() stops after
+  motor.init(), no FOC (duty 0: high 0 %, low 0 % = on).
+- First run: command b missing (added at the end of setup()). Fix 4e8c63c: b registered right after enableBreak.
+- With 4e8c63c: software break and PA6 low -> MOE=0, BIF=1, high 0 %, low 100 %, "motor disabled"; b with PA6 low
+  refused; b after release -> MOE=1. Same 7 steps as TIM1.
+- TIM1 rerun on 4e8c63c (right motor pins): all 7 steps pass as before. End state: TIM1 build, software break (MOE=0).
