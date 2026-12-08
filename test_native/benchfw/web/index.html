@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Banc virtuel GD32</title>
-<meta name="claude:search" content="Banc moteur virtuel dans le navigateur : le firmware de banc SimpleFOC compilé en WebAssembly pilote un modèle de carte hoverboard GD32 et de moteur. On tape les commandes du banc, on suit les courants de phase, Id/Iq, tensions et vitesse en courbes défilantes, une coupe du moteur hub (rotor à 30 aimants, stator à 27 dents bobinées, capteurs hall) tourne à l’angle réel, et une vue vectorielle montre courant, tension et angle du firmware. Sorte d'oscilloscope et de simulateur FOC.">
+<title>GD32 Virtual Bench</title>
+<meta name="claude:search" content="Virtual motor bench in the browser: the SimpleFOC bench firmware compiled to WebAssembly drives a model of a GD32 hoverboard board and hub motor. Type the bench commands and watch phase currents, Id/Iq, voltages and speed as scrolling traces, with a 2D cross-section of the motor (magnets, wound teeth, hall sensors) turning at the true angle and a vector view. English and French, like an oscilloscope next to a FOC simulator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -49,7 +49,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--true);outline-o
 button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #en{min-height:48px;font-weight:800;flex:1}
 #en.run{background:var(--meas);border-color:var(--meas);color:#fff}
-label.sl{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5em;gap:8px;align-items:center;font-size:14px}
+label.sl{display:grid;grid-template-columns:8.6em minmax(0,1fr) 5em;gap:8px;align-items:center;font-size:14px}
 label.sl output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 .banner{display:none;margin-top:10px;padding:10px 12px;border-radius:5px;background:var(--warn);color:#fff;font-weight:600;align-items:center;gap:10px;flex-wrap:wrap}
@@ -68,53 +68,86 @@ h2{font-size:17px;margin:0 0 8px;font-weight:800}
 </head>
 <body>
 <div class="band top">
-  <div><h1>Banc virtuel GD32</h1>
-  <p class="sub">Le vrai firmware du banc (bench.cpp + SimpleFOC) tourne dans la page, sur un modèle de la carte split et du moteur.</p></div>
-  <div class="figs" id="figs"></div>
+  <div><h1 data-t="title">GD32 virtual bench</h1>
+  <p class="sub" data-t="sub">Le vrai firmware du banc (bench.cpp + SimpleFOC) tourne dans la page, sur un modèle de la carte split et du moteur.</p></div>
+  <div class="row"><div class="figs" id="figs"></div><button id="lang" aria-label="Language">FR</button></div>
 </div>
-<div id="load">Chargement du firmware…</div>
+<div id="load" data-t="load">Loading the firmware…</div>
 <div class="band main" id="app" hidden>
   <div class="mv">
     <div class="card">
-      <div class="row views" id="views"><button data-v="mech" class="on">Moteur</button><button data-v="vec">Vecteurs</button></div>
+      <div class="row views" id="views"><button data-v="mech" class="on" data-t="vMech">Motor</button><button data-v="vec" data-t="vVec">Vectors</button></div>
       <svg id="mech" viewBox="0 0 300 300" role="img" aria-label="Coupe du moteur hub : rotor extérieur à 30 aimants, stator à 27 dents"></svg>
       <svg id="motor" viewBox="0 0 300 300" role="img" aria-label="Moteur dans le repère électrique" hidden></svg>
-      <div class="leg" id="legm"><span><i style="background:var(--meas)"></i>bobines A</span><span><i style="background:var(--true)"></i>B</span><span><i style="background:var(--ochre)"></i>C (intensité = courant)</span><span><i style="background:var(--ink)"></i>aimant N</span><span><i style="background:var(--steel)"></i>S</span></div>
-      <div class="leg" id="legv" hidden><span><i style="background:var(--true)"></i>courant réel</span><span><i style="background:var(--ink)"></i>tension appliquée</span><span><i style="background:var(--meas)"></i>angle vu par le firmware</span></div>
-      <p class="note" id="mnote">Coupe du moteur hub, angle mécanique réel. Les points dans l’entrefer sont les 3 hall (allumés = niveau haut lu par le firmware).</p>
+      <div class="leg" id="legm"><span><i style="background:var(--meas)"></i><span data-t="lA">coils A</span></span><span><i style="background:var(--true)"></i>B</span><span><i style="background:var(--ochre)"></i><span data-t="lC">C (brightness = current)</span></span><span><i style="background:var(--ink)"></i><span data-t="lN">magnet N</span></span><span><i style="background:var(--steel)"></i>S</span></div>
+      <div class="leg" id="legv" hidden><span><i style="background:var(--true)"></i><span data-t="lI">true current</span></span><span><i style="background:var(--ink)"></i><span data-t="lU">applied voltage</span></span><span><i style="background:var(--meas)"></i><span data-t="lF">angle seen by the firmware</span></span></div>
+      <p class="note" id="mnote"></p>
     </div>
     <div class="ctl card">
       <div class="row"><button id="en">Activer (ME1)</button></div>
       <div class="row" id="modes"></div>
       <label class="sl"><span id="tlab">Consigne</span><input type="range" id="tg"><output id="tgv"></output></label>
-      <label class="sl"><span>Compensation</span><input type="range" id="dc" min="0" max="0.8" step="0.005" value="0"><output id="dcv">0 V</output></label>
-      <div class="row"><button id="cal">Calibrer (DC1.5)</button><button id="rst">Redémarrer</button></div>
-      <div class="banner" id="ban"><span id="bant"></span><button id="rearm">Réarmer</button></div>
+      <label class="sl"><span data-t="comp">Dead-time comp.</span><input type="range" id="dc" min="0" max="0.8" step="0.005" value="0"><output id="dcv">0 V</output></label>
+      <div class="row"><button id="cal" data-t="cal">Calibrate (DC1.5)</button><button id="rst" data-t="rst">Restart</button></div>
+      <div class="banner" id="ban"><span id="bant"></span><button id="rearm" data-t="rearm">Re-arm</button></div>
     </div>
   </div>
   <div class="traces">
-    <div class="tr"><h3>Courants de phase A et B <small>réel / mesuré par le firmware (R_ds_on, bruit) [A]</small></h3><div class="cv"><canvas id="c0"></canvas></div></div>
-    <div class="tr"><h3>Iq et Id <small>mesurés, consigne en tirets, Iq réel [A]</small></h3><div class="cv"><canvas id="c1"></canvas></div></div>
-    <div class="tr"><h3>Tensions Uq et Ud <small>sortie des régulateurs [V]</small></h3><div class="cv"><canvas id="c2"></canvas></div></div>
-    <div class="tr"><h3>Vitesse <small>réelle / estimée par les hall, consigne en tirets [rad/s]</small></h3><div class="cv"><canvas id="c3"></canvas></div></div>
-    <div class="row"><span style="font-size:13px;color:var(--mute)">Fenêtre</span><span id="wins"></span><span style="font-size:13px;color:var(--mute);margin-left:10px">Vitesse de simulation</span><span id="spds"></span><button id="pause">Pause</button></div>
+    <div class="tr"><h3><span data-t="h0">Phase currents A and B</span> <small data-t="s0"></small></h3><div class="cv"><canvas id="c0"></canvas></div></div>
+    <div class="tr"><h3><span data-t="h1">Iq and Id</span> <small data-t="s1"></small></h3><div class="cv"><canvas id="c1"></canvas></div></div>
+    <div class="tr"><h3><span data-t="h2">Voltages Uq and Ud</span> <small data-t="s2"></small></h3><div class="cv"><canvas id="c2"></canvas></div></div>
+    <div class="tr"><h3><span data-t="h3">Speed</span> <small data-t="s3"></small></h3><div class="cv"><canvas id="c3"></canvas></div></div>
+    <div class="row"><span style="font-size:13px;color:var(--mute)" data-t="win">Window</span><span id="wins"></span><span style="font-size:13px;color:var(--mute);margin-left:10px" data-t="spd">Sim speed</span><span id="spds"></span><button id="pause">Pause</button></div>
   </div>
 </div>
 <div class="band low" id="low" hidden>
-  <div class="card"><h2>Console du banc</h2>
+  <div class="card"><h2 data-t="con">Bench console</h2>
     <pre id="log"></pre>
-    <input id="cmd" placeholder="Commande : ME1, MC1, M2, D0.6, DE1, X, S…" autocomplete="off" spellcheck="false" aria-label="Commande">
-    <p class="note">Mêmes commandes que sur la carte (RTT). Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).</p>
+    <input id="cmd" placeholder="Command: ME1, MC1, M2, D0.6, DE1, X, S…" autocomplete="off" spellcheck="false" aria-label="Commande">
+    <p class="note" data-t="conn">Mêmes commandes que sur la carte (RTT). Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).</p>
   </div>
-  <div class="card"><h2>Modèle (pas le firmware)</h2>
+  <div class="card"><h2 data-t="mod">Model (not the firmware)</h2>
     <div class="ctl" id="model" style="margin-top:0"></div>
-    <p class="note">Moteur hoverboard 15 paires de pôles, R 0,48 Ω, L 0,37 mH ; carte GD32F130, 25,8 V, temps mort 0,83 µs + 0,75 µs, boucle 219 µs. Valeurs calées sur le journal du banc du 18/11 ; J et frottement estimés.</p>
+    <p class="note" data-t="modn">Moteur hoverboard 15 paires de pôles, R 0,48 Ω, L 0,37 mH ; carte GD32F130, 25,8 V, temps mort 0,83 µs + 0,75 µs, boucle 219 µs. Valeurs calées sur le journal du banc du 18/11 ; J et frottement estimés.</p>
   </div>
 </div>
 <script src="simfw.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
+const LANGS = {
+ en: {title:'GD32 virtual bench', sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page, on a model of the split board and the hoverboard hub motor.',
+  load:'Loading the firmware…', vMech:'Motor', vVec:'Vectors', lA:'coils A', lC:'C (brightness = current)', lN:'magnet N', lI:'true current', lU:'applied voltage', lF:'angle seen by the firmware',
+  noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).',
+  noteVec:(e,h)=>`Electrical frame (1 turn = 1/15 wheel turn). Firmware angle − true angle: ${e}° · hall state ${h}`,
+  comp:'Dead-time comp.', cal:'Calibrate (DC1.5)', rst:'Restart', rearm:'Re-arm', on:'Enable (ME1)', off:'Disable (ME0)',
+  h0:'Phase currents A and B', s0:'true / measured by the firmware (R_ds_on, noise) [A]', h1:'Iq and Id', s1:'measured, setpoint dashed, true Iq [A]',
+  h2:'Voltages Uq and Ud', s2:'current controller outputs [V]', h3:'Speed', s3:'true / estimated from the halls, target dashed [rad/s]',
+  win:'Window', spd:'Sim speed', pause:'Pause', resume:'Resume', con:'Bench console', cmd:'Command: ME1, MC1, M2, D0.6, DE1, X, S…',
+  conn:'Same commands as on the board (RTT). The safety features are active: 30 s run timeout, 4 A overcurrent cut, heartbeat (XH1).',
+  mod:'Model (not the firmware)', modn:'Hoverboard hub motor, 15 pole pairs, R 0.48 Ω, L 0.37 mH; GD32F130 board, 25.8 V, dead time 0.83 µs + 0.75 µs, 219 µs loop. Fitted to the bench log of 18 Nov; inertia and friction are estimates.',
+  modes:['Velocity (halls)','Torque','Open loop U','Open loop I'], tl:{Vitesse:'Speed', Courant:'Current'},
+  model:['Load','Offset A','Offset B','Inertia J','Dry friction','Sense noise'],
+  fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost'], faultN:'Fault ',
+  figs:['sim time','true speed [rad/s]','measured Iq [A]','|U| [V]','rate'], rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: '},
+ fr: {title:'Banc virtuel GD32', sub:'Le vrai firmware du banc (bench.cpp + SimpleFOC) tourne dans la page, sur un modèle de la carte split et du moteur hub.',
+  load:'Chargement du firmware…', vMech:'Moteur', vVec:'Vecteurs', lA:'bobines A', lC:'C (intensité = courant)', lN:'aimant N', lI:'courant réel', lU:'tension appliquée', lF:'angle vu par le firmware',
+  noteMech:'Coupe du moteur hub, angle mécanique réel. Les points dans l’entrefer sont les 3 hall (allumés = niveau haut lu par le firmware).',
+  noteVec:(e,h)=>`Repère électrique (1 tour = 1/15 de roue). Angle firmware − angle réel : ${e}° · état hall ${h}`,
+  comp:'Compensation', cal:'Calibrer (DC1.5)', rst:'Redémarrer', rearm:'Réarmer', on:'Activer (ME1)', off:'Désactiver (ME0)',
+  h0:'Courants de phase A et B', s0:'réel / mesuré par le firmware (R_ds_on, bruit) [A]', h1:'Iq et Id', s1:'mesurés, consigne en tirets, Iq réel [A]',
+  h2:'Tensions Uq et Ud', s2:'sortie des régulateurs [V]', h3:'Vitesse', s3:'réelle / estimée par les hall, consigne en tirets [rad/s]',
+  win:'Fenêtre', spd:'Vitesse de simulation', pause:'Pause', resume:'Reprendre', con:'Console du banc', cmd:'Commande : ME1, MC1, M2, D0.6, DE1, X, S…',
+  conn:'Mêmes commandes que sur la carte (RTT). Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).',
+  mod:'Modèle (pas le firmware)', modn:'Moteur hub d’hoverboard, 15 paires de pôles, R 0,48 Ω, L 0,37 mH ; carte GD32F130, 25,8 V, temps mort 0,83 µs + 0,75 µs, boucle 219 µs. Valeurs calées sur le journal du banc du 18/11 ; inertie et frottement estimés.',
+  modes:['Vitesse (hall)','Couple','Boucle ouverte U','Boucle ouverte I'], tl:{Vitesse:'Vitesse', Courant:'Courant'},
+  model:['Charge','Offset A','Offset B','Inertie J','Frottement sec','Bruit mesure'],
+  fault:['', 'Coupé par le timeout de marche (30 s)', 'Coupé par la surintensité (> 4 A)', 'Coupé : heartbeat perdu'], faultN:'Défaut ',
+  figs:['temps simulé','vitesse réelle [rad/s]','Iq mesuré [A]','|U| [V]','cadence'], rt:'temps réel', rpm:'tr/min', turn:'tour ', err:'Le firmware n’a pas pu démarrer : '}};
+let lang = 'en';
+try { lang = localStorage.getItem('benchsim.lang') || ((navigator.language || '').startsWith('fr') ? 'fr' : 'en'); } catch (e) { lang = (navigator.language || '').startsWith('fr') ? 'fr' : 'en'; }
+const L = () => LANGS[lang];
+
 const CAP = 40000, NCH = 21;
 const CH = {t:0,ia:1,ib:2,ic:3,mia:4,mib:5,id:6,iq:7,mid:8,miq:9,ud:10,uq:11,w:12,west:13,th:14,thf:15,hall:16,en:17,tg:18,sp:19,thm:20};
 const MODES = [
@@ -129,12 +162,11 @@ const MODEL = [
   {k:'J', n:'Inertie J', min:0.002, max:0.02, step:0.001, v:0.01, u:'kg·m²'},
   {k:'tc', n:'Frottement sec', min:0, max:0.3, step:0.01, v:0.05, u:'N·m'},
   {k:'noise', n:'Bruit mesure', min:0, max:0.5, step:0.01, v:0.25, u:'A'}];
-const FAULT = ['', 'Coupé par le timeout de marche (30 s)', 'Coupé par la surintensité (> 4 A)', 'Coupé : heartbeat perdu'];
 let M = null, buf = Array.from({length:NCH}, () => new Float32Array(CAP)), n = 0, head = 0;
 let view = 'mech', turns = 0, lastThm = null, win = 1, speed = 1, paused = false, mode = MODES[0], last = null, st = null, hist = [], hp = 0, lateness = 1;
 const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
 const css = k => { probe.style.color = `var(${k})`; return getComputedStyle(probe).color; };  // light-dark() resolved
-const fmt = (v, d = 2) => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(d).replace('.', ',');
+const fmt = (v, d = 2) => { const x = (Math.abs(v) < 1e-9 ? 0 : v).toFixed(d); return lang === 'fr' ? x.replace('.', ',') : x; };
 
 function logLine(t, cls) {
   const L = $('log'), atEnd = L.scrollTop + L.clientHeight >= L.scrollHeight - 8;
@@ -162,7 +194,7 @@ function setMode(m) {
   mode = m;
   document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.k === m.k));
   const t = $('tg'); t.min = m.min; t.max = m.max; t.step = m.step; t.value = m.v;
-  $('tlab').textContent = m.tl; $('tgv').textContent = fmt(m.v) + ' ' + m.u;
+  $('tlab').textContent = L().tl[m.tl]; $('tgv').textContent = fmt(m.v) + ' ' + m.u;
   sendAll(m.cmds.concat('M' + m.v));
 }
 
@@ -263,7 +295,7 @@ function drawMotor() {
   h += `<line x1="${fx}" y1="${fy}" x2="${fx2}" y2="${fy2}" stroke="${Mc}" stroke-width="4" stroke-linecap="round"/>`;
   s.innerHTML = h;
   const err = md((thf - th) / deg + 180) - 180;
-  $('mnote').textContent = `Repère électrique (1 tour = 1/15 de roue). Angle firmware − angle réel : ${fmt(err, 0)}° · état hall ${hall}`;
+  $('mnote').textContent = L().noteVec(fmt(err, 0), hall);
 }
 
 // ---------------------------------------------------------------- motor cross-section (mechanical angle)
@@ -298,20 +330,20 @@ function drawMech() {
   const ip = [at(CH.ia, i), at(CH.ib, i), at(CH.ic, i)];
   for (let j = 0; j < SL; j++) $('cl' + j).setAttribute('fill-opacity', (0.18 + 0.82 * Math.min(1, Math.abs(ip[Math.floor(j / 3) % 3]) / 2)).toFixed(2));
   for (const [, bit, nm] of HALLS) $('h' + nm).style.fill = (hall & bit) ? css('--meas') : css('--panel');
-  $('mt').textContent = fmt(at(CH.w, i) * 60 / (2 * Math.PI), 1) + ' tr/min';
-  $('mt2').textContent = 'tour ' + (turns + thm / (2 * Math.PI)).toFixed(2).replace('.', ',');
+  $('mt').textContent = fmt(at(CH.w, i) * 60 / (2 * Math.PI), 1) + ' ' + L().rpm;
+  $('mt2').textContent = L().turn + fmt(turns + thm / (2 * Math.PI), 2);
 }
 
 function draw() {
   TR.forEach(drawTrace); if (view === 'mech') drawMech(); else drawMotor();
   if (!st || !n) return;
   const i = n - 1, en = st[11] > 0, f = st[5] | 0;
-  const figs = [[fmt(st[8], 1) + ' s', 'temps simulé'], [fmt(at(CH.w, i), 2), 'vitesse réelle [rad/s]'],
-    [fmt(at(CH.miq, i), 2), 'Iq mesuré [A]'], [fmt(Math.hypot(at(CH.uq, i), at(CH.ud, i)), 2), '|U| [V]'],
-    [lateness > 0.97 ? 'temps réel' : '×' + fmt(lateness * speed, 2), 'cadence']];
+  const F = L().figs, figs = [[fmt(st[8], 1) + ' s', F[0]], [fmt(at(CH.w, i), 2), F[1]],
+    [fmt(at(CH.miq, i), 2), F[2]], [fmt(Math.hypot(at(CH.uq, i), at(CH.ud, i)), 2), F[3]],
+    [lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2), F[4]]];
   $('figs').innerHTML = figs.map(([v, l]) => `<div class="fg"><b>${v}</b><span>${l}</span></div>`).join('');
-  $('en').textContent = en ? 'Désactiver (ME0)' : 'Activer (ME1)'; $('en').classList.toggle('run', en);
-  $('ban').classList.toggle('show', f > 0 && !en); $('bant').textContent = FAULT[f] || ('Défaut ' + f);
+  $('en').textContent = en ? L().off : L().on; $('en').classList.toggle('run', en);
+  $('ban').classList.toggle('show', f > 0 && !en); $('bant').textContent = L().fault[f] || (L().faultN + f);
 }
 
 // ---------------------------------------------------------------- controls
@@ -319,14 +351,14 @@ buildMech();
 $('views').onclick = e => { const b = e.target.closest('button'); if (!b) return; view = b.dataset.v;
   document.querySelectorAll('#views button').forEach(x => x.classList.toggle('on', x === b));
   $('mech').hidden = view !== 'mech'; $('motor').hidden = view === 'mech'; $('legm').hidden = view !== 'mech'; $('legv').hidden = view === 'mech';
-  $('mnote').textContent = view === 'mech' ? 'Coupe du moteur hub, angle mécanique réel. Les points dans l’entrefer sont les 3 hall (allumés = niveau haut lu par le firmware).' : ''; };
+  if (view === 'mech') $('mnote').textContent = L().noteMech; };
 $('modes').innerHTML = MODES.map(m => `<button data-k="${m.k}">${m.n}</button>`).join('');
 $('modes').onclick = e => { const b = e.target.closest('button'); if (b) setMode(MODES.find(m => m.k === b.dataset.k)); };
 $('wins').innerHTML = [0.1, 0.5, 1, 4].map(w => `<button data-w="${w}" class="${w === win ? 'on' : ''}">${fmt(w, w < 1 ? 1 : 0)} s</button>`).join(' ');
 $('wins').onclick = e => { const b = e.target.closest('button'); if (!b) return; win = +b.dataset.w; document.querySelectorAll('#wins button').forEach(x => x.classList.toggle('on', x === b)); };
 $('spds').innerHTML = [1, 0.25, 0.05].map(v => `<button data-s="${v}" class="${v === speed ? 'on' : ''}">×${fmt(v, v < 0.1 ? 2 : v < 1 ? 2 : 0)}</button>`).join(' ');
 $('spds').onclick = e => { const b = e.target.closest('button'); if (!b) return; speed = +b.dataset.s; document.querySelectorAll('#spds button').forEach(x => x.classList.toggle('on', x === b)); };
-$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Reprendre' : 'Pause'; $('pause').classList.toggle('on', paused); };
+$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? L().resume : L().pause; $('pause').classList.toggle('on', paused); };
 $('en').onclick = () => send(st && st[11] > 0 ? 'ME0' : 'ME1');
 let tgTimer = null;
 $('tg').oninput = e => { const v = +e.target.value; $('tgv').textContent = fmt(v) + ' ' + mode.u; clearTimeout(tgTimer); tgTimer = setTimeout(() => send('M' + v), 80); };
@@ -335,14 +367,28 @@ $('dc').onchange = e => sendAll(['D' + (+e.target.value), 'DE' + (mode.k === 'ol
 $('cal').onclick = () => send('DC1.5');
 $('rst').onclick = () => boot();
 $('rearm').onclick = () => sendAll(['XC', 'ME1']);
-$('model').innerHTML = MODEL.map(m => `<label class="sl"><span>${m.n}</span><input type="range" id="m_${m.k}" min="${m.min}" max="${m.max}" step="${m.step}" value="${m.v}"><output id="o_${m.k}">${fmt(m.v, 3)} ${m.u}</output></label>`).join('');
+$('model').innerHTML = MODEL.map(m => `<label class="sl"><span id="mn_${m.k}">${m.n}</span><input type="range" id="m_${m.k}" min="${m.min}" max="${m.max}" step="${m.step}" value="${m.v}"><output id="o_${m.k}">${fmt(m.v, 3)} ${m.u}</output></label>`).join('');
 MODEL.forEach(m => { $('m_' + m.k).oninput = e => { const v = +e.target.value; $('o_' + m.k).textContent = fmt(v, 3) + ' ' + m.u; if (M) M.ccall('sim_set', 'number', ['string', 'number'], [m.k, v]); }; });
 $('cmd').onkeydown = e => {
   if (e.key === 'Enter') { const c = e.target.value.trim(); if (c) { send(c); hist.push(c); hp = hist.length; } e.target.value = ''; }
   else if (e.key === 'ArrowUp' && hp > 0) { e.target.value = hist[--hp]; e.preventDefault(); }
   else if (e.key === 'ArrowDown') { hp = Math.min(hist.length, hp + 1); e.target.value = hist[hp] || ''; }
 };
-boot().catch(e => { $('load').textContent = 'Le firmware n’a pas pu démarrer : ' + e; });
+function applyLang() {
+  document.documentElement.lang = lang; $('lang').textContent = lang === 'fr' ? 'EN' : 'FR';
+  document.querySelectorAll('[data-t]').forEach(el => { const v = L()[el.dataset.t]; if (typeof v === 'string') el.textContent = v; });
+  $('cmd').placeholder = L().cmd; $('pause').textContent = paused ? L().resume : L().pause;
+  document.querySelectorAll('#modes button').forEach((b, k) => b.textContent = L().modes[k]);
+  MODEL.forEach((m, k) => { $('mn_' + m.k).textContent = L().model[k]; $('o_' + m.k).textContent = fmt(+$('m_' + m.k).value, 3) + ' ' + m.u; });
+  document.querySelectorAll('#wins button').forEach(b => b.textContent = fmt(+b.dataset.w, +b.dataset.w < 1 ? 1 : 0) + ' s');
+  document.querySelectorAll('#spds button').forEach(b => b.textContent = '×' + fmt(+b.dataset.s, +b.dataset.s < 1 ? 2 : 0));
+  $('tlab').textContent = L().tl[mode.tl]; $('tgv').textContent = fmt(+$('tg').value) + ' ' + mode.u;
+  $('dcv').textContent = fmt(+$('dc').value, 3) + ' V';
+  if (view === 'mech') $('mnote').textContent = L().noteMech;
+}
+$('lang').onclick = () => { lang = lang === 'fr' ? 'en' : 'fr'; try { localStorage.setItem('benchsim.lang', lang); } catch (e) {} applyLang(); };
+applyLang();
+boot().catch(e => { $('load').textContent = L().err + e; });
 requestAnimationFrame(frame);
 }
 </script>
