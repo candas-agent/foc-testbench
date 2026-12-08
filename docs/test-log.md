@@ -2109,3 +2109,5 @@ page height 1787 px at 1440 px width.
 2026-12-08, benchfw web: "General device settings" moved into a "Device" tab of the Configuration group (after PID).
 Checked in Chromium: MLV7 sent from the tab and read back 7 (log "Limits| vel: 7.000"), tabs switch, no page errors.
 Page height unchanged (1787 px at 1440 px width): the custom commands column sets it now.
+
+2026-12-08, benchfw web: the "Jogging" group renamed "Target" (target field, increment, jog buttons), easier to find.
