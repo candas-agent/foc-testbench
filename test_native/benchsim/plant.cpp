@@ -37,18 +37,20 @@ void Plant::phaseCurrents(double& a, double& b, double& c) const {
 // settings (HallSensor + SmoothingSensor, zero_electric_angle 2.09 = 2pi/3, Direction::CCW) sees the sector centres
 // at the true angle: A high on [30, 210) deg, B on [270, 90), C on [150, 330), i.e. forward (theta rising)
 // 2-6-4-5-1-3. Each bit switches with an optional hysteresis (a bit only changes once the angle is hhyst/2 past
-// its nominal edge, in the direction of travel).
+// its nominal edge, in the direction of travel). hea/heb/hec move the rising edge of A/B/C, hda/hdb/hdc the falling
+// one (duty error).
 void Plant::updateHall() {
   auto m = [](double x) { x = std::fmod(x, 360.0); return x < 0 ? x + 360 : x; };
   const double d = th * 180 / M_PI, hy = P.hhyst / 2;
   const double ph[3] = {30 + P.hoff + P.hea, 270 + P.hoff + P.heb, 150 + P.hoff + P.hec};
+  const double hd[3] = {P.hda, P.hdb, P.hdc};
   int code = 0;
   for (int k = 0; k < 3; k++) {
     int bit = 4 >> k, old = hall < 0 ? -1 : (hall & bit) ? 1 : 0;
-    double x = m(d - ph[k]);
-    int on = x < 180;
+    double x = m(d - ph[k]), fall = 180 + hd[k];
+    int on = x < fall;
     if (old >= 0 && on != old && hy > 0) {  // inside the hysteresis band of an edge: keep the old level
-      double dist = std::min(std::fabs(x), std::min(std::fabs(x - 180), std::fabs(x - 360)));
+      double dist = std::min(std::fabs(x), std::min(std::fabs(x - fall), std::fabs(x - 360)));
       if (dist < hy) on = old;
     }
     code |= on ? bit : 0;
@@ -175,6 +177,7 @@ void Plant::sub(double h, const int* st) {
   double dw = 0;
   if (!P.locked) {
     double tl = t >= P.tload ? P.tl : 0, fr = P.tc + (P.brake ? tl : 0), net = te - (P.brake ? 0 : tl) - P.B * w + (P.cog != 0 ? P.cog * std::sin(P.ncog * th / P.pp + P.cogph) : 0);
+    if (P.ts > P.tc) { const double x = P.vs > 0 ? w / P.vs : 1e9; fr += (P.ts - P.tc) * std::exp(-x * x); }
     if (std::fabs(w) < 1e-4) { if (std::fabs(net) <= fr) { dw = 0; w = 0; } else dw = (net - fr * (net > 0 ? 1 : -1)) / P.J; }
     else { dw = (net - fr * (w > 0 ? 1 : -1)) / P.J; if ((w + dw * h) * w < 0) { w = 0; dw = 0; } }
   }

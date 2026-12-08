@@ -8,6 +8,9 @@ tool before flashing. Not a replacement for the board: validate there (CLAUDE.md
 
     ./build.sh <Arduino-FOC checkout> <Arduino-FOC-drivers checkout>   # commits of the env (platformio.ini)
     ./build.sh <Arduino-FOC checkout> <Arduino-FOC-drivers checkout> esc1   # B-G431B-ESC1 -> ./simfw_esc1
+    OBJTAG=dev ./build.sh <SimpleFOC dev> <drivers dev> f103-dev  # Gen 1 board, plain SimpleFOC -> ./simfw_f103-dev_dev
+    OBJTAG=combo ./build.sh <compensation + hall decay> <drivers dev> f103          # -> ./simfw_f103_combo
+    ./sim_lowspeed.py --fw ./simfw_f103-dev_dev        # tools/lowspeed_campaign.py protocol and metrics
     ./simfw script=examples/smoke.txt                  # calibration, open/closed loop, safety cuts
     printf 'ME1\n@2\n?\n' | ./simfw                    # or commands on stdin / typed
     ./simfw serve=5555                                 # real time server for the Python tools (below)
@@ -15,17 +18,18 @@ tool before flashing. Not a replacement for the board: validate there (CLAUDE.md
 ## Boards
 
 The board header (`include/board_*.h`) is chosen at build time as on the MCU (`gd32f130`: `BOARD_GD32F130_SPLIT`,
-`esc1`: none, the default of config.h). What the headers do not say comes from the board profile at the top of
+`esc1`: none, the default of config.h, `f103` / `f103-dev`: `BOARD_STM32F103_SPLIT`, the latter with
+`BENCH_NO_DEADTIME` for plain SimpleFOC). What the headers do not say comes from the board profile at the top of
 simfw.cpp (all can be changed with `key=value`):
 
-| | GD32F130 split (`simfw`) | B-G431B-ESC1 (`simfw_esc1`) |
-|---|---|---|
-| bus, PWM, programmed dead time | 25.8 V (firmware 26), 16 kHz, 0.83 us | 12 V, 25 kHz, 0.8 us (dead_zone 2 %) |
-| switching delay `tsw` (adds to the dead time) | +0.75 us, fitted (calibration 0.576 V, bench 0.605) | **-0.43 us**, fitted (calibration 0.111 V, bench 0.113) |
-| current sense | R_ds_on, 2 phases, noise 0.20 A (fitted, `noise_check.py`), +0.2 V with the MOSFETs off | 3 shunts + op-amps, noise 0.04 A, 0 A when off |
-| position sensor | halls (SmoothingSensor) | none: open loop, observer in parallel |
-| commands (on the board) | RTT | Serial |
-| loop `loop_us` / `loop_obs_us` | 219 / 286 us (measured) | 60 / 80 us (**estimate**, not measured) |
+| | GD32F130 split (`simfw`) | B-G431B-ESC1 (`simfw_esc1`) | Gen 1 STM32F103 (`simfw_f103*`) |
+|---|---|---|---|
+| bus, PWM, programmed dead time | 25.8 V (firmware 26), 16 kHz, 0.83 us | 12 V, 25 kHz, 0.8 us (dead_zone 2 %) | 26 V, 16 kHz, 0.625 us (dead_zone 1 %) |
+| switching delay `tsw` (adds to the dead time) | +0.75 us, fitted (calibration 0.576 V, bench 0.605) | **-0.43 us**, fitted (calibration 0.111 V, bench 0.113) | +0.5 us, fitted (calibration 0.392 V, Est. R 0.56; bench 0.38 V, R 0.57) |
+| current sense | R_ds_on, 2 phases, noise 0.20 A (fitted, `noise_check.py`), +0.2 V with the MOSFETs off | 3 shunts + op-amps, noise 0.04 A, 0 A when off | R_ds_on, 2 phases, noise 0.18 A, +0.2 V off |
+| position sensor | halls (SmoothingSensor) | none: open loop, observer in parallel | halls with the measured edge errors (`hall_calib.py` table) |
+| commands (on the board) | RTT | Serial | RTT |
+| loop `loop_us` / `loop_obs_us` | 219 / 286 us (measured) | 60 / 80 us (**estimate**, not measured) | 431 us measured, +31 us (`loop_comp_us`) with the compensation active |
 
 The library generic code is the same for both envs (test/gd32-deadtime = feat/deadtime-compensation + the GD32
 driver, which the simulation replaces): one checkout builds both.

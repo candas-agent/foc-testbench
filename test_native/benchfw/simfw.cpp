@@ -53,6 +53,23 @@ void loop();
 #define SIM_ADC_OFF_SHIFT 0.2
 // bus capacitance: estimate (hoverboard boards: large electrolytics), not measured
 #define SIM_CBUS 1000e-6
+#elif defined(BOARD_STM32F103_SPLIT)
+// Gen 1 hoverboard mainboard, STM32F103RC 64 MHz without FPU (envs *_f103): whole bench loop 431 us measured
+// 2026-11-20 (perf_dev_f103, loopFOC 297 + move 81 + bench), +31 us in loopFOC with the dead-time compensation
+// active (loop_comp_us); R_ds_on sensing on 2 phases (sample sd ~0.18 A), dead_zone 1 % = 0.625 us; effective dead
+// time ~1.45 x the programmed one (calibration DC1.5 0.38 V): tsw fitted on that calibration
+#define SIM_BOARD "f103"
+#define SIM_LOOP_US 431
+#define SIM_LOOP_OBS_US 500  // observer not measured on this board (off by default)
+#define SIM_TSW 0.5e-6  // fitted: DC1.5 0.392 V (no noise; 6 draws 0.34-0.43), Est. R 0.56 (bench 0.382 / 0.375 V, R 0.57)
+#define SIM_COSS 5e-9
+#define SIM_VBUS 26.0
+// hall edges measured with tools/hall_calib.py (board_stm32f103_split.h BENCH_HALL_TABLE_*, 2026-11-20) against the
+// ideal grid of the model (edges 30 + 60 k deg): common offset -2 deg, rising / falling edge errors of A, B, C
+#define SIM_HALL_ERR -2, -1.1, -1.7, 2.3, 1.9, 6.5, -7.4
+#define SIM_NOISE 0.18
+#define SIM_ADC_OFF_SHIFT 0.2
+#define SIM_CBUS 1000e-6
 #else
 // B-G431B-ESC1 (12 V lab supply, 25 kHz, dead_zone 2 % = 0.8 us): 3 shunts + op-amps, quiet, 0 A with the
 // MOSFETs off. Effective dead time only 0.47 x the programmed one (calibration 0.113 V, 2026-11-18): fast
@@ -70,18 +87,30 @@ void loop();
 #define SIM_CBUS 100e-6
 #endif
 
+#ifndef SIM_HALL_ERR
+#define SIM_HALL_ERR 0, 0, 0, 0, 0, 0, 0
+#endif
+static const double sim_hall_err[7] = {SIM_HALL_ERR};
+#ifndef SIM_LOOP_COMP_US
+#if defined(BOARD_STM32F103_SPLIT)
+#define SIM_LOOP_COMP_US 31  // extra loop time while the dead-time compensation is active (soft float)
+#else
+#define SIM_LOOP_COMP_US 0
+#endif
+#endif
 typedef std::map<std::string, double> Cfg;
 static Cfg cfg = {
     // firmware loop period [us] (board profile), duration of `@` steps
-    {"loop_us", SIM_LOOP_US}, {"loop_obs_us", SIM_LOOP_OBS_US},
+    {"loop_us", SIM_LOOP_US}, {"loop_obs_us", SIM_LOOP_OBS_US}, {"loop_comp_us", SIM_LOOP_COMP_US},
     // plant (same keys as benchsim)
     {"R", 0.48}, {"Ld", 0.36858e-3}, {"Lq", 0.36858e-3}, {"kv", 17}, {"pp", 15}, {"rds", 0.005}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
     {"lsat", 0}, {"isat", 10}, {"h5", 0}, {"h7", 0}, {"tset", 0},
-    {"J", 0.01}, {"B", 0.002}, {"tc", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", 0}, {"ncog", 270}, {"cogph", 0},
-    {"hoff", 0}, {"hea", 0}, {"heb", 0}, {"hec", 0}, {"hhyst", 0}, {"th0", 20},
+    {"J", 0.01}, {"B", 0.002}, {"tc", 0.05}, {"ts", 0}, {"vs", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", 0}, {"ncog", 270}, {"cogph", 0},
+    {"hoff", sim_hall_err[0]}, {"hea", sim_hall_err[1]}, {"heb", sim_hall_err[2]}, {"hec", sim_hall_err[3]},
+    {"hda", sim_hall_err[4]}, {"hdb", sim_hall_err[5]}, {"hdc", sim_hall_err[6]}, {"hhyst", 0}, {"th0", 20},
     // current sense: offset / gain errors appearing after the start-up offset calibration [A], [-]
     {"offa", 0}, {"offb", 0}, {"gaina", 0}, {"gainb", 0},
 #ifdef BOARD_SIM
@@ -173,6 +202,14 @@ int analogRead(int pin) {  // 10 bit as the Arduino default
   (void)pin;
   return 0;
 }
+#ifdef BENCH_VBUS_RUNTIME_PIN
+// regular conversion on the current sense ADC (STM32 SimpleFOC dev): bus voltage / board divider, 12 bit
+float _readRegularADCVoltage(const int pin) {
+  if (pin != BENCH_VBUS_RUNTIME_PIN || !g_plant) return -1;
+  double v = g_plant->vb / BENCH_VBUS_RUNTIME_GAIN + std::normal_distribution<double>(0, 0.002)(adc_rng);
+  return (float)std::max(0.0, std::min(3.3, v));
+}
+#endif
 static std::map<int, void (*)()> g_isr;
 void attachInterrupt(int irq, void (*isr)(), int) { g_isr[irq] = isr; }
 static void hallEdge(int k) {  // interrupt at the edge time
@@ -248,7 +285,11 @@ static void traceRow() {
 // one firmware loop: loop() then the time it takes on the MCU
 static void step() {
   loop();
-  g_plant->advance((observer_on ? cfg["loop_obs_us"] : cfg["loop_us"]) * 1e-6);
+  double us = observer_on ? cfg["loop_obs_us"] : cfg["loop_us"];
+#ifndef BENCH_NO_DEADTIME
+  if (motor.deadtime_compensation > 0) us += cfg["loop_comp_us"];
+#endif
+  g_plant->advance(us * 1e-6);
   if (g_trace && g_plant->time() >= g_trace_next) { traceRow(); g_trace_next += g_trace_dt; }
 }
 
@@ -273,9 +314,9 @@ static double* plantParam(const std::string& k) {
   PlantParams& P = g_plant->P;
   std::map<std::string, double*> m = {{"R", &P.R}, {"Ld", &P.Ld}, {"Lq", &P.Lq}, {"kv", &P.kv}, {"rds", &P.rds},
       {"tsw", &P.tsw}, {"coss", &P.coss}, {"vf", &P.vf}, {"vbus", &P.vbus}, {"noise", &P.noise}, {"J", &P.J},
-      {"B", &P.B}, {"tc", &P.tc}, {"tl", &P.tl}, {"cog", &P.cog}, {"ncog", &P.ncog}, {"cogph", &P.cogph},
+      {"B", &P.B}, {"tc", &P.tc}, {"ts", &P.ts}, {"vs", &P.vs}, {"tl", &P.tl}, {"cog", &P.cog}, {"ncog", &P.ncog}, {"cogph", &P.cogph},
       {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
-      {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hhyst", &P.hhyst}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
+      {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hda", &P.hda}, {"hdb", &P.hdb}, {"hdc", &P.hdc}, {"hhyst", &P.hhyst}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
       {"isink", &P.isink}, {"isrc", &P.isrc}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"h5", &P.h5}, {"h7", &P.h7},
       {"tset", &P.tset}};
   auto it = m.find(k);
@@ -306,9 +347,10 @@ static void startFirmware() {
   pp.R = cfg["R"]; pp.Ld = cfg["Ld"]; pp.Lq = cfg["Lq"]; pp.kv = cfg["kv"]; pp.rds = cfg["rds"]; pp.tsw = cfg["tsw"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
   pp.cbus = cfg["cbus"]; pp.rsup = cfg["rsup"]; pp.isink = cfg["isink"]; pp.isrc = cfg["isrc"];
   pp.lsat = cfg["lsat"]; pp.isat = cfg["isat"]; pp.h5 = cfg["h5"]; pp.h7 = cfg["h7"]; pp.tset = cfg["tset"];
-  pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"];
+  pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"]; pp.ts = cfg["ts"]; pp.vs = cfg["vs"];
   pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
   pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"];
+  pp.hda = cfg["hda"]; pp.hdb = cfg["hdb"]; pp.hdc = cfg["hdc"];
   pp.th0 = cfg["th0"] * M_PI / 180;
   pp.pp = (int)cfg["pp"];
 #ifdef BOARD_SIM

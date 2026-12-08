@@ -26,6 +26,8 @@ struct PlantParams {
   double kv = 17;            // rpm/V (SimpleFOC convention, back-EMF ~0.324 V per rad/s)
   int pp = 15;
   double J = 0.01, B = 0.002, tc = 0.05;  // wheel inertia, viscous and dry friction (estimates)
+  double ts = 0, vs = 0.05;  // static friction (breakaway torque, 0: = tc) and Stribeck velocity [rad/s]: the dry
+                             // friction falls from ts at rest to tc in motion, tc + (ts - tc) exp(-(w / vs)^2)
   // cogging: torque cog * sin(ncog * mechanical angle + cogph) [Nm], zero mean, holds the rotor at rest up to its
   // amplitude (on top of the dry friction). ncog = LCM(slots, poles) per turn: 270 for 27 slots / 30 poles
   double cog = 0, ncog = 270, cogph = 0;
@@ -45,7 +47,8 @@ struct PlantParams {
   uint32_t seed = 12345;
   // hall sensors (GD32 bench alignment: zero_electric_angle 2.09, CCW, sequence 2-6-4-5-1-3 forward)
   double hoff = 0;           // common hall offset [electrical deg]
-  double hea = 0, heb = 0, hec = 0;  // individual placement errors of A, B, C [electrical deg]
+  double hea = 0, heb = 0, hec = 0;  // individual placement errors of A, B, C [electrical deg] (rising edge)
+  double hda = 0, hdb = 0, hdc = 0;  // duty errors of A, B, C: high for 180 + hd [electrical deg] (falling edge)
   double hhyst = 0;          // hysteresis of each hall [electrical deg]
   double ppr = 0;            // incremental encoder lines per turn (A/B quadrature, 4 x ppr counts; 0: none)
   double rec_dt = 0;         // record the true state every rec_dt [s] (0: off)

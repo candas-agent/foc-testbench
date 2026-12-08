@@ -37,7 +37,7 @@ control algorithms in the library itself without the board; validate on the boar
 - **Cogging (optional, off by default)**: `cog` [Nm] * sin(`ncog` * mechanical angle + `cogph`), zero mean;
   `ncog` 270 = LCM(27 slots, 30 poles) per turn (slot count to be checked on the motor). With `cog` > 0 the rotor
   starts in the nearest detent. Amplitude not measured on this motor.
-- **Not modelled**: magnetic saturation, ADC quantisation and sampling point, loop
+- **Not modelled**: ADC sampling point (only the settling `tset`), loop
   jitter, MCU time (219 us loopFOC on the GD32: check the cost of an algorithm with `tools/perf_run.py`), hall
   edge jitter and interrupt latency.
 
@@ -60,11 +60,11 @@ control algorithms in the library itself without the board; validate on the boar
 | tl, tload | 0, 0 | load torque [Nm] (brake) from time [s] |
 | sensor | 1 | modes 1-2: 1 halls + SmoothingSensor (bench), 0 ideal encoder |
 | zero | 2.09 | zero_electric_angle given to the library (SENSOR_ZERO_ANGLE); the true one is 2.0944 |
-| hoff, hea, heb, hec, hhyst | 0 | hall common offset, A/B/C placement errors, hysteresis [electrical deg] |
+| hoff, hea, heb, hec, hda, hdb, hdc, hhyst | 0 | hall common offset, A/B/C rising edge errors, A/B/C falling edge errors (high for 180 + hd), hysteresis [electrical deg] |
 | vp, vi, vtf, mds | 0.5, 10, 0.005, 0 | velocity PI and filter (library defaults), motion_downsample |
 | th0 | 20 | initial electrical angle [deg] |
 | cog, ncog, cogph | 0, 270, 0 | cogging amplitude [Nm], periods per mechanical turn, phase [rad] |
-| tc, J, B | 0.05, 0.01, 0.002 | dry friction [Nm], inertia [kg m2], viscous friction [Nm s] (estimates, not measured) |
+| tc, ts, vs, J, B | 0.05, 0, 0.05, 0.01, 0.002 | dry friction in motion [Nm], static friction (breakaway, 0: = tc) [Nm] and Stribeck velocity [rad/s] (friction tc + (ts - tc) exp(-(w / vs)^2)), inertia [kg m2], viscous friction [Nm s] |
 | offa, offb, gaina, gainb | 0 | current sense errors left after the start-up calibration: offset [A], relative gain error of phases A, B |
 | tstat | 0.6 tsim | start of the statistics window [s] |
 | out, rec, quiet | | CSV trace of the true state (every `rec` samples of Ts/4), quiet=0 prints the library debug |

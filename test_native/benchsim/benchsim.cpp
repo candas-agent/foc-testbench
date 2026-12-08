@@ -93,8 +93,8 @@ static Cfg defaults() {
           {"comp", 0}, {"thr", 0.2}, {"dm", 0}, {"de", 0}, {"cmax", 1.5}, {"ilim", 2}, {"vlim", 4}, {"bw", 100},
           {"tl", 0}, {"tload", 0}, {"seed", 12345}, {"noise", 0.20}, {"R", 0.48}, {"tsw", 0.75e-6}, {"coss", 5e-9},
           {"vf", 0.8}, {"vbus", 25.8}, {"cbus", 0}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0}, {"quiet", 1}, {"rec", 0},
-          {"sensor", 1}, {"zero", 2.09}, {"hoff", 0}, {"hea", 0}, {"heb", 0}, {"hec", 0}, {"hhyst", 0},
-          {"vp", 0.5}, {"vi", 10}, {"vtf", 0.005}, {"mds", 0}, {"th0", 20}, {"cog", 0}, {"ncog", 270}, {"cogph", 0}, {"tc", 0.05}, {"offa", 0}, {"offb", 0}, {"gaina", 0}, {"gainb", 0}, {"tstat", -1}, {"J", 0.01}, {"B", 0.002},
+          {"sensor", 1}, {"zero", 2.09}, {"hoff", 0}, {"hea", 0}, {"heb", 0}, {"hec", 0}, {"hda", 0}, {"hdb", 0}, {"hdc", 0}, {"hhyst", 0},
+          {"vp", 0.5}, {"vi", 10}, {"vtf", 0.005}, {"mds", 0}, {"th0", 20}, {"cog", 0}, {"ncog", 270}, {"cogph", 0}, {"tc", 0.05}, {"ts", 0}, {"vs", 0.05}, {"offa", 0}, {"offb", 0}, {"gaina", 0}, {"gainb", 0}, {"tstat", -1}, {"J", 0.01}, {"B", 0.002},
           {"lsat", 0}, {"isat", 10}, {"h5", 0}, {"h7", 0}, {"tset", 0}};
 }
 // sensor (modes 1, 2): 1 halls + SmoothingSensor as on the bench, 0 ideal encoder
@@ -141,8 +141,9 @@ static Result run(const Cfg& c, FILE* trace = nullptr) {
   pp.seed = (uint32_t)g("seed"); pp.tl = g("tl"); pp.tload = g("tload"); pp.locked = mode >= 3;
   pp.rec_dt = 1.0 / pp.fpwm / 4;
   pp.hoff = g("hoff"); pp.hea = g("hea"); pp.heb = g("heb"); pp.hec = g("hec"); pp.hhyst = g("hhyst");
+  pp.hda = g("hda"); pp.hdb = g("hdb"); pp.hdc = g("hdc");
   pp.th0 = g("th0") * M_PI / 180;
-  pp.cog = g("cog"); pp.ncog = g("ncog"); pp.cogph = g("cogph"); pp.tc = g("tc");
+  pp.cog = g("cog"); pp.ncog = g("ncog"); pp.cogph = g("cogph"); pp.tc = g("tc"); pp.ts = g("ts"); pp.vs = g("vs");
   pp.J = g("J"); pp.B = g("B"); pp.offa = g("offa"); pp.offb = g("offb"); pp.gaina = g("gaina"); pp.gainb = g("gainb");
   Plant plant(pp);
   g_plant = &plant;
