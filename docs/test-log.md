@@ -2074,3 +2074,8 @@ commands (DC1.5, D, DE1, DB<board open loop U>, DO1/DO0, X, XC; user list kept i
 tabs (Real motor, Mechanics, Power stage, Halls) next to the PID tab. Checked in Chromium: custom command DC1.5 ->
 0.559 V (motor running in velocity mode during the calibration), comp. field 0.6 -> D0.6 read back 0.6, user custom
 command added, ESC1 open loop read back, EN / FR, 400 px wide layout. No console errors.
+
+## 2026-12-08 — Web virtual bench: English only
+
+French texts and the language button removed (one text table). Same checks as the previous entry, both boards, no
+console errors (the calibration while running varies with the moment it starts: 0.559 / 0.623 V).
