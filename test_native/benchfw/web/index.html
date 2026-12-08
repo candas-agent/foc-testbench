@@ -164,7 +164,7 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
       <div class="row cbar"><span id="mmod" class="note"></span><span class="row"><button id="mhelp">Show help</button><button id="mlink" data-t="mlink">Copy link</button><button id="mall" data-t="mall">Reset all</button></span></div>
     </fieldset>
     <div class="col">
-      <fieldset class="card"><legend data-t="sGc">General controls</legend><div class="row"><button id="sen">Enable</button><button id="szero" data-t="sZero">Sensor zero</button><button id="sztg" data-t="sZtg">Zero target</button></div></fieldset>
+      <fieldset class="card"><legend data-t="sGc">General controls</legend><div class="row"><button id="sen">Enable</button><button id="szero" data-t="sZero">Sensor zero</button><button id="sztg" data-t="sZtg">Zero target</button><button id="slearn" hidden>Learn offsets (70 s)</button></div><p class="note" id="slearnn" hidden style="margin:6px 0 0"></p></fieldset>
     </div>
     <div class="col cli">
       <fieldset class="card"><legend data-t="sCli">Command line interface</legend>
@@ -236,11 +236,12 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
    board:'Power source, bus and MOSFETs. Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
    pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Loop time: one loop() of the firmware on the MCU.',
    cs:'Low-side sensing: sense resistance (a shunt, or the R_ds_on of the low-side MOSFETs) and inverting amplifier gain, as given to LowsideCurrentSense; 2 phases (the 3rd from Kirchhoff) or 3. Reading with the MOSFETs off: R_ds_on sensing reads high while the driver is disabled. The offsets and gain errors appear after the start-up calibration (drift; phase C without error).',
-   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees.', f103:'STM32F103 hoverboard mainboard model (fitted to the bench: J 0.004, friction 0.12 N·m, current offsets -0.03 A left after the start-up calibration, hall edge errors of the measured table). Firmware with the dead-time compensation and the hall velocity decay; the power stage values are those of the board (not settable here). Offset learning test: ME0, ST1 (measured hall table), SV5 (velocity observer), D0.38, MVP0.2, MVI0.3, M2, XA20,1, then ME1 for 22 s three times (30 s run timeout), XA (shift found, about +0.03 / +0.03 A), XA0, then M1 / M-1. Compare with Current sense offsets at 0.', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
+   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees.', f103:'Model of the STM32F103 hoverboard board, fitted to the bench (current sense offsets of -0.03 A left after the start-up calibration). It starts at 1 rad/s with the measured hall table, the velocity observer and the soft velocity PI. “Learn offsets” (General controls) runs at 2 rad/s for 3 x 22 s while the firmware corrects the offsets (XA20,1), then goes back to 1 rad/s: compare the velocity curve before and after. Restart forgets the learning.', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
 // one firmware build per position sensor (include/board_sim.h); the power stage values are parameters (tabs)
 const SENSORS = {
  hall: {file:'simfw_sim-hall.js', name:'Hall', halls:true, closed:true, init:['MT2','MC1','M2','ME1']},
- f103: {file:'simfw_f103.js', name:'Hall F103 (table)', halls:true, closed:true, init:['MT2','MC1','M2','ME1']},
+ f103: {file:'simfw_f103.js', name:'Hall F103 (table)', halls:true, closed:true, learn:true,
+   init:['ST1','SV5','D0.38','DM0','DT0.2','MVP0.2','MVI0.3','MT2','MC1','M1','ME1']},
  encoder: {file:'simfw_sim-encoder.js', name:'Encoder', halls:false, closed:true, init:['MT2','MC1','M2','ME1']},
  sensorless: {file:'simfw_sim-sensorless.js', name:'Sensorless', halls:false, closed:true, init:['MT2','MC1','M2','ME1']}};
 let sensor = 'hall';
@@ -316,10 +317,7 @@ const CC_DEF = [
   {n:'Calibrate dead time', c:'DC1.5'}, {n:'Dead-time settings', c:'D'},
   {n:'Equal amplitude in open loop', c:'DE1'}, {n:'Open loop voltage', c:'DB*'},
   {n:'Observer on', c:'DO1'}, {n:'Observer off', c:'DO0'},
-  {n:'Safety status', c:'X'}, {n:'Clear fault', c:'XC'},
-  {n:'F103: hall table + observer (motor off)', c:'ST1'}, {n:'F103: observer velocity', c:'SV5'},
-  {n:'F103: soft velocity PI', c:'MVP0.2'}, {n:'F103: soft velocity PI (I)', c:'MVI0.3'},
-  {n:'F103: offset learning on', c:'XA20,1'}, {n:'F103: offset learning state', c:'XA'}, {n:'F103: offset learning off', c:'XA0'}];
+  {n:'Safety status', c:'X'}, {n:'Clear fault', c:'XC'}];
 
 let M = null, buf = Array.from({length:NCH}, () => new Float32Array(CAP)), n = 0, head = 0;
 let view = 'graph', turns = 0, lastThm = null, speed = 1, paused = false, last = null, st = null, prm = null, hist = [], hp = 0, lateness = 1;
@@ -356,6 +354,26 @@ function logLine(t, cls) {
   while (L.childNodes.length > 600) L.removeChild(L.firstChild);
   if (atEnd) L.scrollTop = L.scrollHeight;
 }
+// learning macro (F103 build): commands and waits in sim time, run from the animation loop (learnTick)
+let learn = null;
+const LEARN = ['ME0', 'XC', 'M2', 'XA20,1', 'ME1', {w:22, k:1}, 'ME0', {w:0.3}, 'ME1', {w:22, k:2}, 'ME0', {w:0.3}, 'ME1', {w:22, k:3},
+  'ME0', 'XA', 'XA0', 'XC', 'M1', 'ME1'];
+function learnTick() {
+  if (!learn || !st) return;
+  const t = st[8];
+  while (learn.i < LEARN.length) {
+    const x = LEARN[learn.i];
+    if (typeof x === 'object') {
+      if (learn.until == null) { learn.until = t + x.w; if (x.k) learnNote('Learning the offsets at 2 rad/s: ' + x.k + ' / 3 (22 s each)…'); }
+      if (t < learn.until) return;
+      learn.until = null;
+    } else send(x);
+    learn.i++;
+  }
+  learn = null; $('slearn').disabled = false;
+  learnNote('Done: offsets corrected (shift printed by XA in the command line), back to 1 rad/s. Restart to compare without.');
+}
+function learnNote(t) { $('slearnn').hidden = false; $('slearnn').textContent = t; }
 function send(c) { if (!M) return; logLine('> ' + c + '\n', 'c'); M.ccall('sim_cmd', null, ['string'], [c]); }
 function sendAll(cs) { cs.forEach(send); }
 const factories = {};
@@ -370,6 +388,7 @@ function factory(b) {  // each build defines createSim: keep the one of each sen
 }
 function readOut() { const s = M.UTF8ToString(M.ccall('sim_output', 'number', [], [])); if (s) logLine(s); }
 async function boot() {
+  learn = null; $('slearn').disabled = false; $('slearnn').hidden = true; $('slearn').hidden = !B().learn;
   M = null; $('load').hidden = false; $('app').hidden = true;
   n = 0; head = 0; turns = 0; lastThm = null; $('log').textContent = '';
   const m = await (await factory(sensor))();
@@ -403,6 +422,7 @@ function frame(ts) {
   last = ts;
   if (M) {
     st = M.HEAPF32.subarray(M.ccall('sim_status', 'number', [], []) >> 2).slice(0, 12);
+    learnTick();
     const pp = M.ccall('sim_params', 'number', [], []) >> 2; prm = M.HEAPF32.slice(pp, pp + 46);
     draw();
   }
@@ -710,6 +730,7 @@ $('smc').onchange = e => send('MC' + e.target.value);
 $('smt').onchange = e => send('MT' + e.target.value);
 $('spid').onchange = e => { pidSel = e.target.value; document.querySelectorAll('#cpid input').forEach(i => i.classList.remove('dirty')); };
 $('sen').onclick = () => send(prm && prm[PRM.en] > 0 ? 'ME0' : 'ME1');
+$('slearn').onclick = () => { if (learn || !M) return; learn = {i:0, until:null}; $('slearn').disabled = true; learnNote('Starting…'); };
 $('szero').onclick = () => { if (prm) send('MSM' + +(prm[PRM.soff] + prm[PRM.ang]).toFixed(4)); };
 $('sztg').onclick = () => send('M0');
 document.querySelectorAll('.jog button').forEach(b => b.onclick = () => {
