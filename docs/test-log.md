@@ -2341,4 +2341,4 @@ Virtual bench, XR0 MT2:
   bench PID MVP0.4 MVI1 MVF0.01 defaults); to compare with the board.
 Cloud build run 48157700918 ok (perf_dev_f103, gd32f130, esc1). Page republished.
 To check on the board: no cut in the usual campaigns (lowspeed_campaign, perf_run, trace_run, hall_calib), XS0 if one
-trips, then a provoked case at low current (e.g. MSE offset on the F103 encoder-less? halls: hall_calib offset).
+trips, then a provoked case at low values (wrong zero electric angle with MSE, MLC0.5, target 1 rad/s).
