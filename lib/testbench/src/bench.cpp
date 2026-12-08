@@ -477,11 +477,17 @@ static void doSensor(char* cmd) {
   }
 #ifdef BENCH_HALL_TABLE_LOWER
   // ST0 SmoothingSensor (known alignment), ST1 measured hall table, ST2 ideal 60 deg grid (rotor frame, CW, zero 0)
-  if (cmd[0] == 'V' && hasArg(cmd + 1)) hall_table.vel_mode = (uint8_t)atoi(cmd + 1);  // SV0..5 velocity estimate
+  if (cmd[0] == 'V' && hasArg(cmd + 1)) hall_table.vel_mode = (uint8_t)atoi(cmd + 1);  // SV0..6 velocity estimate
   // observer (SV5): SJ<J> inertia [kg m^2], SG<l1>,<l2>,<l3> edge gains, SU<s> longest border time scale;
-  // SJ / SG / SU alone print the settings and the estimates (commands are limited to 20 characters)
-  if (cmd[0] == 'J' || cmd[0] == 'G' || cmd[0] == 'U') {
+  // SK<deg>,<sa>,<sd> Kalman filter (SV6); SJ / SG / SU / SK alone print the settings and the estimates (commands are limited to 20 characters)
+  if (cmd[0] == 'J' || cmd[0] == 'G' || cmd[0] == 'U' || cmd[0] == 'K') {
     if (hasArg(cmd + 1)) {
+      if (cmd[0] == 'K') {  // SK<edge error deg>,<accel noise>,<d walk>: Kalman filter (SV6)
+        const char* c = cmd;
+        hall_table.kf_sth = (float)atof(c + 1) * _PI / 180.0f; c = strchr(c + 1, ',');
+        if (c) { hall_table.kf_sa = (float)atof(c + 1); c = strchr(c + 1, ','); }
+        if (c) hall_table.kf_sd = (float)atof(c + 1);
+      }
       if (cmd[0] == 'J') hall_table.obs_J = (float)atof(cmd + 1);
       if (cmd[0] == 'U') hall_table.obs_tmax = (float)atof(cmd + 1);
       if (cmd[0] == 'G') {
@@ -499,6 +505,11 @@ static void doSensor(char* cmd) {
     bench_io.print(F(" d [A] ")); bench_io.print(hall_table.obs_d, 4);
     bench_io.print(F(" edges ")); bench_io.print(hall_table.obs_edges);
     bench_io.print(F(" clamps ")); bench_io.println(hall_table.obs_clamps);
+    bench_io.print(F("kalman edge err [deg] ")); bench_io.print(hall_table.kf_sth * 180.0f / _PI, 2);
+    bench_io.print(F(" accel noise ")); bench_io.print(hall_table.kf_sa, 2);
+    bench_io.print(F(" d walk ")); bench_io.print(hall_table.kf_sd, 3);
+    bench_io.print(F(", last gains ")); bench_io.print(hall_table.kf_k1, 3); bench_io.print(' ');
+    bench_io.println(hall_table.kf_k2, 5);
     return;
   }
   if (cmd[0] == 'T' && hasArg(cmd + 1)) {
@@ -631,7 +642,7 @@ static void offsetTracking() {
   if (offtrack_src == 1) {
     // source 1: per-sector disturbance of the SV5 observer at the middle of each sector (independent of the
     // velocity loop gains); needs the table sensor with SV5
-    if (hall_mode == 0 || hall_table.vel_mode != 5) return;
+    if (hall_mode == 0 || hall_table.vel_mode < 5) return;
     if (hall_table.obs_nsec != offtrack_nsec) {
       offtrack_nsec = hall_table.obs_nsec;
       float ss, cc, ks = _constrain(hall_table.obs_dsec_t / OFFTRACK_FILTER_S, 0.0f, 0.2f);

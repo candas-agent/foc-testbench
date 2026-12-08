@@ -2471,3 +2471,15 @@ After learning (source 1 with SV5 at 2 rad/s, XA0), then +-1 / +-2 / 5 rad/s:
 - To try on the board (F103, combo_f103, comp 0.38 V, ST1): SV5, soft PI, M2, XA20,1, 3 x ME1 22 s / ME0, XA (shift),
   XA0, then lowspeed_campaign.py at +-1 rad/s with SV2 and SV5; also XA20,1 with PI 0.4 / 1 at 2 rad/s (should give
   the same shift). Shift on the board can also be compared with offset_drift.py --mode zero.
+
+### Kalman filter SV6 (virtual bench, same model and protocol as above)
+
+SV6: Kalman filter on (velocity, disturbance), updated at the edges only (2x2 covariance, cheap without FPU),
+measurement = mean velocity over the sector (noise from the edge angle error, SK<deg>), process noise = white
+acceleration + random walk of d; between edges the open loop prediction bounded as V2. First version (prediction
+of the linear model, ignoring the bound): 3-4 stalls at +-1 rad/s, true speed 0.88. With the bounded output as the
+predicted end value and mean: +1 / -1 rad/s stalls 1.2-2.0 / 1.0-1.6, cv 41-44 %, true speed 0.89-0.93, for edge
+error 1-5 deg, acceleration noise 5-100, d walk 0.1-1 (almost insensitive); SV5 0.6 / 1.0, cv 32-34 %, 0.96. 2 and
+5 rad/s unchanged. XA source 1 with SV6 at 2 rad/s: shift +0.012 / +0.042 (soft PI), +0.024 / +0.032 (PI 0.4 / 1)
+for +0.03 / +0.03. Conclusion: no gain over SV5. The 1x offset ripple is a periodic disturbance, not a random walk;
+a Kalman filter would need sin / cos states for it, which is what XA source 1 removes at the source. Kept as SV6.

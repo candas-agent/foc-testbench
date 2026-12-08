@@ -15,6 +15,7 @@ void HallTableSensor::setTable(const float lower_edge_deg[8], const float width_
   _ring_n = 0;
   _v1 = _v6 = _vh_edge = 0;
   obs_w = obs_d = obs_vb = _obs_out = 0; _obs_us = 0;
+  _kf_w = _kf_d = _kf_u1 = _kf_u2 = _kf_t = 0; _kf_p11 = 1e4f; _kf_p12 = 0; _kf_p22 = 1.0f;
 }
 
 void HallTableSensor::update() {
@@ -53,6 +54,7 @@ void HallTableSensor::update() {
     _last_state = s;
   }
   if (vel_mode == 5) observe(edge, th_edge, (_micros() - _hall.lastTransitionUs()) * 1e-6f, t_prev);
+  if (vel_mode == 6) kalman(edge, t_prev);
   float w = _width[s];
   float vel_el = _motor.shaft_velocity * _motor.pole_pairs;  // rotor frame (sensor_direction CW)
   float el = _lower_cont + 0.5f * w;                          // standstill: middle of the sector
@@ -84,7 +86,7 @@ float HallTableSensor::getVelocity() {
     case 1: return decay(_vh_edge) / pp;                    // V1: HallSensor value at the edge + decay
     case 2: return decay(_v1) / pp;                         // V2: last sector, measured width + decay
     case 3: return decay(_v6) / pp;                         // V3: 6 sector average + decay
-    case 5: return _obs_out / pp;                           // V5: observer
+    case 5: case 6: return _obs_out / pp;                   // V5: observer, V6: Kalman filter
     case 4: {                                               // V4: V3 below 2.5 rad/s, HallSensor above 4
       float v = decay(_v6) / pp;
       float a = _constrain((fabsf(v) - 2.5f) / 1.5f, 0.0f, 1.0f);
@@ -144,4 +146,71 @@ void HallTableSensor::observe(bool edge, float th_edge, float t_since_edge, floa
   _obs_int += obs_w * dt; _obs_int_t += dt;
   _obs_out = obs_w - obs_vb;
   obs_th += _obs_out * dt;
+}
+
+// Kalman filter (SV6), updated at the edges only. State at the edge: x = (w, d), electrical velocity and disturbance
+// [A]; model J dw/dt = kt (i_sp - d), b = pp kt / J. Over a sector of duration T, with U1 = int(u), U2 = int(U1):
+//   w1 = w0 + b U1 - b T d,  mean velocity  m = w0 + b U2 / T - b T d / 2 = w1 + b (U2 / T - U1) + b T d / 2.
+// The measurement is the mean velocity over the sector, z = width / T, its noise from the edge angle errors
+// (kf_sth [rad el.] at both edges): R = 2 sth^2 / T^2. Process noise over T: white acceleration (kf_sa^2 T on w) and
+// a random walk of d (kf_sd^2 T). Between edges the output is the open loop prediction w0 + b (U1 - d t), bounded as
+// V2; the end value and the mean used at the edge are those of this bounded output. Covariance work only at the
+// edges (2x2): cheap on an MCU without FPU.
+void HallTableSensor::kalman(bool edge, float t_prev_sector) {
+  long now = _micros();
+  float dt = (_obs_us == 0) ? 0.0f : (now - _obs_us) * 1e-6f;
+  _obs_us = now;
+  if (dt < 0 || dt > 0.05f) dt = 0;
+  float b = _motor.pole_pairs * obs_kt / obs_J;
+  if (edge) {
+    obs_edges++;
+    float T = t_prev_sector;
+    if (T > 0 && _kf_t > 0) {
+      // predict to the end of the sector
+      // the predicted end value and mean are those of the bounded output (the bound is the stop information the
+      // linear model does not have); the sensitivities to d are those of the linear model
+      float w1 = _kf_wout;
+      float a = -b * T;                                  // dw1/dd
+      float q11 = kf_sa * kf_sa * T, q22 = kf_sd * kf_sd * T;
+      float p11 = _kf_p11 + 2 * a * _kf_p12 + a * a * _kf_p22 + q11;
+      float p12 = _kf_p12 + a * _kf_p22;
+      float p22 = _kf_p22 + q22;
+      // measurement: z = w1 + c + h2 d
+      float h2 = 0.5f * b * T;
+      float m = _kf_int / _kf_t;
+      float e = _v1 - m;
+      if (_prev_state >= 1) {  // disturbance that fits this sector alone (offset tracking, XA source 1)
+        obs_dsec = _kf_d - 2.0f * e / (b * T);
+        obs_dsec_el = _lower[_prev_state] + 0.5f * _width[_prev_state];
+        obs_dsec_t = T;
+        obs_nsec++;
+      }
+      float R = 2.0f * kf_sth * kf_sth / (T * T);
+      float s1 = p11 + h2 * p12, s2 = p12 + h2 * p22;   // P H'
+      float S = s1 + h2 * s2 + R;
+      float k1 = s1 / S, k2 = s2 / S;
+      _kf_w = w1 + k1 * e;
+      _kf_d = _constrain(_kf_d + k2 * e, -5.0f, 5.0f);
+      _kf_p11 = p11 - k1 * s1; _kf_p12 = p12 - k1 * s2; _kf_p22 = p22 - k2 * s2;
+      kf_k1 = k1; kf_k2 = k2;
+    } else {
+      _kf_w = 0;
+    }
+    _kf_u1 = _kf_u2 = _kf_t = _kf_int = 0;
+  }
+  float u = _motor.current_sp;
+  _kf_u2 += (_kf_u1 + 0.5f * u * dt) * dt;
+  _kf_u1 += u * dt;
+  _kf_t += dt;
+  if (_obs_start_us == 0 || (!_motor.enabled)) _obs_start_us = now;
+  if (!_motor.enabled) _kf_t = 0;  // no sector model across a disable
+  float w = _kf_w + b * (_kf_u1 - _kf_d * _kf_t);
+  if (_last_state >= 1) {
+    float t = (now - (_prev_edge_us != 0 ? _prev_edge_us : _obs_start_us)) * 1e-6f;
+    if (t > 0) { float bound = _width[_last_state] / t; w = _constrain(w, -bound, bound); }
+  }
+  _kf_int += w * dt;
+  _kf_wout = w;
+  obs_w = w; obs_d = _kf_d;
+  _obs_out = w;
 }
