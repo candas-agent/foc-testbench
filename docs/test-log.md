@@ -2100,3 +2100,8 @@ energy before the gain change), none on the ESC1 (25 kHz, above the audio band).
 
 2026-12-08, benchfw web: the sound button and volume slider moved from the Device group to the motor view header
 (right of Cross-section / Vectors). Checked in Chromium: sound starts, view switching unchanged, no page errors.
+
+2026-12-08, benchfw web: real-time monitor, cross-section and vectors merged into one full-width "Motor (simulated)"
+panel with three tabs (monitor by default, sound button on the right). Only the visible tab is drawn; the
+recording and the sound go on in the background. Checked in Chromium on both boards: tabs switch, no page errors;
+page height 1787 px at 1440 px width.

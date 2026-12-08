@@ -84,8 +84,8 @@ the wall clock; `speed=` changes the ratio). Tools that use pyOCD directly (regi
 same sources to `web/simfw_<board>.js` (wasm embedded, ~150 KB each); `web/index.html`: one view laid out like SimpleFOC Studio's form view (digital read out, control loop / torque
 mode, device, real time graph with signal checkboxes, PID configuration, general controls and settings, jogging,
 command line, custom commands), every change sent as a Commander command and read back from the firmware each frame
-(`sim_params`); dashed curves are the true values of the simulated motor. Added to the Studio layout: the motor
-cross-section / vector view next to the graph, dead-time compensation and threshold in the settings, the bench
+(`sim_params`); wide pale curves are the true values of the simulated motor. Added to the Studio layout: the motor
+cross-section / vector views as tabs beside the real-time monitor (one full-width panel), dead-time compensation and threshold in the settings, the bench
 commands as default custom commands (kept in the browser when edited), and configuration tabs for the simulated
 hardware next to the PID tab. Sound (button in the motor view header): synthesised from the true state of the model, torque
 ripple (true iq averaged over each loop, high-passed), radial force (|i|^2) and a PWM whine at the PWM frequency

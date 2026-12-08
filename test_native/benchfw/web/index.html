@@ -39,7 +39,7 @@ button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 button.run{background:var(--meas);border-color:var(--meas);color:#fff}
 select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);width:100%}
 .s1{display:grid;grid-template-columns:minmax(0,auto) minmax(0,auto) minmax(0,auto) minmax(0,1fr);gap:12px}
-.s2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,330px);gap:12px;margin-top:12px}
+.s2{margin-top:12px}
 .s3{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.2fr);gap:12px;margin-top:12px}
 .col{display:grid;gap:12px;align-content:start}
 .dro{display:flex;flex-wrap:wrap;gap:6px 16px}
@@ -54,7 +54,8 @@ select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radiu
 .sig i{display:inline-block;width:16px;height:3px;border-radius:2px}
 .sig i.dash{height:7px;opacity:.45}
 .tabs{margin-bottom:8px}.tabs button{min-height:36px;padding:4px 10px}
-#motor,#mech{width:100%;aspect-ratio:1;display:block}
+#motor,#mech{height:min(50vh,430px);min-height:240px;max-width:100%;aspect-ratio:1;display:block;margin:0 auto}
+#vmot .leg,#vmot .note{justify-content:center;text-align:center}
 #motor text,#mech text{font:600 12px "Libre Franklin",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3px}
 .leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:6px}
 .leg i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
@@ -77,7 +78,7 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
 #load{padding:40px max(3vw,16px);font-weight:600}
 @media(max-width:1100px){.s3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.s3>.cli{grid-column:1/-1}}
-@media(max-width:900px){.s1{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.s2{grid-template-columns:minmax(0,1fr)}#mfs{max-width:420px}}
+@media(max-width:900px){.s1{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(max-width:640px){.s1,.s3{grid-template-columns:minmax(0,1fr)}.fg b{font-size:18px}}
 </style>
 </head>
@@ -100,21 +101,23 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
       <div class="banner" id="ban"><span id="bant"></span><button id="rearm" data-t="rearm">Re-arm</button></div></fieldset>
   </div>
   <div class="s2">
-    <fieldset class="card"><legend data-t="sRt">Real time motor variables</legend>
+    <fieldset class="card" id="mfs"><legend data-t="mot">Motor (simulated)</legend>
+      <div class="row tabs"><span class="row" id="views"><button data-v="graph" class="on" data-t="vGraph">Real-time monitor</button><button data-v="mech" data-t="vMech">Cross-section</button><button data-v="vec" data-t="vVec">Vectors</button></span>
+        <span class="row" style="margin-left:auto"><button id="snd" aria-pressed="false">Sound off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.5" aria-label="Volume" style="width:80px"></span></div>
+      <div id="vgraph">
       <div class="cv"><canvas id="sg"></canvas></div>
       <div class="row sig" id="ssig" style="margin-top:6px"></div>
       <div class="row" style="margin-top:4px"><button id="sstop" data-t="sStop">Stop</button><button id="spause" data-t="pause">Pause</button><button id="sall" data-t="sAll">View all</button>
         <span style="font-size:13px;color:var(--mute);margin-left:8px" data-t="win">Window</span><span id="swins"></span>
         <span style="font-size:13px;color:var(--mute);margin-left:8px" data-t="spd">Sim speed</span><span id="spds"></span></div>
-    </fieldset>
-    <fieldset class="card" id="mfs"><legend data-t="mot">Motor (simulated)</legend>
-      <div class="row tabs"><span class="row" id="views"><button data-v="mech" class="on" data-t="vMech">Cross-section</button><button data-v="vec" data-t="vVec">Vectors</button></span>
-        <span class="row" style="margin-left:auto"><button id="snd" aria-pressed="false">Sound off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.5" aria-label="Volume" style="width:80px"></span></div>
+      </div>
+      <div id="vmot" hidden>
       <svg id="mech" viewBox="0 0 300 300" role="img" aria-label="Hub motor cross-section"></svg>
       <svg id="motor" viewBox="0 0 300 300" role="img" aria-label="Motor in the electrical frame" hidden></svg>
       <div class="leg" id="legm"><span><i style="background:var(--meas)"></i><span data-t="lA">coils A</span></span><span><i style="background:var(--true)"></i>B</span><span><i style="background:var(--ochre)"></i><span data-t="lC">C (brightness = current)</span></span><span><i style="background:var(--ink)"></i><span data-t="lN">magnet N</span></span><span><i style="background:var(--steel)"></i>S</span></div>
       <div class="leg" id="legv" hidden><span><i style="background:var(--true)"></i><span data-t="lI">true current</span></span><span><i style="background:var(--ink)"></i><span data-t="lU">applied voltage</span></span><span><i style="background:var(--meas)"></i><span data-t="lF">angle seen by the firmware</span></span></div>
       <p class="note" id="mnote"></p>
+      </div>
     </fieldset>
   </div>
   <div class="s3">
@@ -166,7 +169,7 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 {
 const $ = id => document.getElementById(id);
 const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rst:'Restart', rearm:'Re-arm', pause:'Pause', resume:'Resume', win:'Window', spd:'Sim speed',
-  vMech:'Cross-section', vVec:'Vectors', mot:'Motor (simulated)', lA:'coils A', lC:'C (brightness = current)', lN:'magnet N', lI:'true current', lU:'applied voltage', lF:'angle seen by the firmware',
+  vGraph:'Real-time monitor', vMech:'Cross-section', vVec:'Vectors', mot:'Motor (simulated)', lA:'coils A', lC:'C (brightness = current)', lN:'magnet N', lI:'true current', lU:'applied voltage', lF:'angle seen by the firmware',
   noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The firmware has no position sensor on this board.',
   noteVec:(e,h)=>`Electrical frame (1 turn = 1/15 wheel turn). Firmware angle − true angle: ${e}°` + (h == null ? '' : ` · hall state ${h}`),
   cmd:'Command: ME1, MC1, M2, MVP0.3, D0.6, X…',
@@ -175,7 +178,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost'], faultN:'Fault ',
   figs:['sim time','true speed [rad/s]','measured Iq [A]','|U| [V]','rate'], rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
   sDro:'Digital read out', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop mode', sMt:'Torque mode',
-  sDev:'Device', sCmdId:'command M', sRt:'Real time motor variables', sStop:'Stop', sStart:'Start', sAll:'View all', sCfg:'Configuration', sSel:'Select PID',
+  sDev:'Device', sCmdId:'command M', sStop:'Stop', sStart:'Start', sAll:'View all', sCfg:'Configuration', sSel:'Select PID',
   sP:'Proportional gain', sI:'Integral gain', sD:'Derivative gain', sR:'Output ramp', sL:'Output limit', sF:'Low pass filter', pidn:'Firmware values, sent with the Commander (MVP…, MQI…) and read back.',
   sGc:'General controls', sZero:'Sensor zero', sZtg:'Zero target', sGs:'General device settings', sMd:'Motion downsample', sCl:'Current limit', sVl:'Velocity limit', sUl:'Voltage limit',
   sDc:'Dead-time comp. [V]', sDt:'Comp. threshold', sJog:'Jogging', sInc:'Increment', sCli:'Command line interface', sSend:'Send', sClr:'Clear', sList:'List commands', sEn:'Enable device', sDis:'Disable device',
@@ -250,7 +253,7 @@ const CC_DEF = [
   {n:'Safety status', c:'X'}, {n:'Clear fault', c:'XC'}];
 
 let M = null, buf = Array.from({length:NCH}, () => new Float32Array(CAP)), n = 0, head = 0;
-let view = 'mech', turns = 0, lastThm = null, speed = 1, paused = false, last = null, st = null, prm = null, hist = [], hp = 0, lateness = 1;
+let view = 'graph', turns = 0, lastThm = null, speed = 1, paused = false, last = null, st = null, prm = null, hist = [], hp = 0, lateness = 1;
 let ctab = 'pid', defs = {}, over = {}, pidSel = 'V', sFreeze = false, sAllView = false, sWin = 4, sSnap = null, cc = null;
 const sOn = {}; SIG.forEach(([k, , on]) => sOn[k] = !!on);
 try { cc = JSON.parse(localStorage.getItem('benchsim.cc') || 'null'); } catch (e) {}
@@ -524,7 +527,7 @@ function sync() {
 }
 function draw() {
   const now = performance.now(); slow = now - lastTxt > 125; if (slow) lastTxt = now;
-  drawGraph(); if (view === 'mech') drawMech(); else drawMotor(); sync();
+  if (view === 'graph') drawGraph(); else if (view === 'mech') drawMech(); else drawMotor(); sync();
   if (!st || !n || !slow) return;
   const i = n - 1, en = st[11] > 0, f = st[5] | 0;
   const F = L().figs, figs = [[fmt(st[8], 1) + ' s', F[0]], [fmt(at(CH.w, i), 2), F[1]],
@@ -613,8 +616,9 @@ $('cmd').onkeydown = e => {
 };
 $('views').onclick = e => { const b = e.target.closest('button'); if (!b) return; view = b.dataset.v;
   document.querySelectorAll('#views button').forEach(x => x.classList.toggle('on', x === b));
-  $('mech').toggleAttribute('hidden', view !== 'mech'); $('motor').toggleAttribute('hidden', view === 'mech');  // SVG: no .hidden property
-  $('legm').hidden = view !== 'mech'; $('legv').hidden = view === 'mech';
+  $('vgraph').hidden = view !== 'graph'; $('vmot').hidden = view === 'graph';
+  $('mech').toggleAttribute('hidden', view !== 'mech'); $('motor').toggleAttribute('hidden', view !== 'vec');  // SVG: no .hidden property
+  $('legm').hidden = view !== 'mech'; $('legv').hidden = view !== 'vec';
   if (view === 'mech') $('mnote').textContent = B().halls ? L().noteMech : L().noteMechNH; };
 
 // custom commands: default list (bench commands) until the user changes it
