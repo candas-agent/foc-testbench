@@ -119,7 +119,8 @@ the firmware again; all are kept on Restart and on a sensor change (passed to `s
 before the start-up. Every parameter has a help text (tooltip, or "Show help" for a line under each slider);
 the changed parameters are listed under the tabs (• on the tab), "Reset all" restores the defaults, and the address
 holds the sensor and the changed values (`#encoder&pp=7&h5=0.05`, "Copy link") so that a configuration can be shared
-or bookmarked. Sound (button in the motor view header):
+or bookmarked (a link opened in the same tab reloads the page). The start-up sends MT2, MC1, M2, ME1 (MT2 first:
+see docs/test-log.md 2026-12-08, velocity PID limit). Sound (button in the motor view header):
 synthesised from the true state of the model, torque ripple (true iq averaged over each loop, high-passed), radial
 force (|i|^2) and a PWM whine at the PWM frequency (level from Vbus / (8 L f_pwm) and the modulation); played at the
 sim speed. Serve the folder (`python -m http.server`) or publish the four files. Same safety behaviour as the board

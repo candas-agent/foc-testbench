@@ -90,7 +90,7 @@ class Plant {
   void newPeriod();
   void sub(double h, const int* st);
   void busStep(double h, double ibus);
-  void blockOff(const double* old);
+  void blockOff(const double* old, const int* st);
   double t = 0, Ts, tdf, per_end = 0, rec_next = 0;
   double D[3] = {.5, .5, .5}, Dp[3] = {.5, .5, .5}, vn[3] = {0, 0, 0};
   int en = 0, pend_en = 0;

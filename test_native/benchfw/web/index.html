@@ -239,9 +239,9 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
    sensor:{hall:'Placement errors of the hall sensors, in electrical degrees.', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
 // one firmware build per position sensor (include/board_sim.h); the power stage values are parameters (tabs)
 const SENSORS = {
- hall: {file:'simfw_sim-hall.js', name:'Hall', halls:true, closed:true, init:['MC1','M2','ME1']},
- encoder: {file:'simfw_sim-encoder.js', name:'Encoder', halls:false, closed:true, init:['MC1','M2','ME1']},
- sensorless: {file:'simfw_sim-sensorless.js', name:'Sensorless', halls:false, closed:true, init:['MC1','M2','ME1']}};
+ hall: {file:'simfw_sim-hall.js', name:'Hall', halls:true, closed:true, init:['MT2','MC1','M2','ME1']},
+ encoder: {file:'simfw_sim-encoder.js', name:'Encoder', halls:false, closed:true, init:['MT2','MC1','M2','ME1']},
+ sensorless: {file:'simfw_sim-sensorless.js', name:'Sensorless', halls:false, closed:true, init:['MT2','MC1','M2','ME1']}};
 let sensor = 'hall';
 let help = false;
 try { const q = location.hash.slice(1).split('&')[0], b = localStorage.getItem('benchsim.sensor'); sensor = SENSORS[q] ? q : SENSORS[b] ? b : sensor; help = localStorage.getItem('benchsim.help') === '1'; } catch (e) {}
@@ -322,6 +322,9 @@ let view = 'graph', turns = 0, lastThm = null, speed = 1, paused = false, last =
 // power source presets of the Power stage tab (Custom shows the three source sliders)
 const SOURCES = {lab:{rsup:0.1, isink:0, isrc:0}, bat:{rsup:0.2, isink:50, isrc:0}};
 let src = 'lab';
+// a link pasted in the tab already showing the bench, or back / forward: only the address hash changes (no new page
+// load), so the configuration it holds is loaded by reloading (replaceState in saveHash does not fire this event)
+addEventListener('hashchange', () => location.reload());
 function saveHash() {
   const h = '#' + sensor + Object.keys(over).filter(k => MKEYS.includes(k)).map(k => '&' + k + '=' + +(+over[k]).toPrecision(6)).join('');
   try { history.replaceState(null, '', h); } catch (e) {}

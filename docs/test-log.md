@@ -2235,3 +2235,33 @@ a bar under the configuration tabs with the changed parameters, Copy link and Re
 the configuration in the address (#encoder&h5=0.05&pp=7&rsup=0.2&isink=50 loads with the battery preset). Checked in
 Chromium: link loads 4 changes, PP check OK at pp 7, Copy link puts the address in the clipboard, Reset all goes
 back to #encoder; height 1663 px at 1440 (1942 with help), 3192 at 400 (motor tab), no overflow, no page errors.
+
+2026-12-08, benchfw / benchsim: scenario sweep for bugs (no hardware).
+Native: 3 builds x 29 parameter sets (pp 1 / 30, pwm 4 / 50 kHz, dz 0, csn 3, cbus 0, source limit, battery,
+fw_vsup 12, vbus 12 / 42, saturation, harmonics, tset 5 us, noise 0, loop 20 / 1000 us, R 0.05 / 1.5, kv 60, ppr 16,
+hall errors, cogging 0.2, load 0.4, J 0.001, L x4, current sense errors) x 15 steps (velocity +-2/5/10, torque +-1 A
+in the 3 torque modes, angle, open loop velocity / angle, disable, re-enable while spinning). Checks: nan/inf, exit
+code, faults, |w| > 60, bus out of 5-45 V, firmware vs true velocity. Browser (Playwright): every control loop x
+torque mode x sensor, jog buttons, views, every slider to min and max on every tab (firmware restarts included),
+garbage address, restart storm + sensor change during the start-up, bad commands (ZZZ, MC9, M1e9), run timeout
+(XT1: banner), custom commands, sensor zero, zero target, copy to the firmware, PID selector, info dialog.
+Bugs found and fixed:
+1. Plant: bus voltage rising at standstill (lab supply, 0 V command: 25.8 -> 28.0 V in 10 s). Hard turn-on charged
+   the node capacitance for free (now drawn from the bus: Cn (V - vn) at the high side turn-on), and with coss 0 a
+   current crossing zero in the dead time switched the diode clamp rail to rail at each step (now held at zero).
+   After: 25.80 V, supply 4 mA (default), 25.81 V with coss 0. benchsim modes 0-3 identical (ideal bus); simfw with
+   a bus capacitor changes slightly (gd32f130 smoke: overcurrent cut 16.2821 s, was 16.2818).
+2. Page: a configuration link pasted in the tab already showing the bench (or back / forward) only changed the hash:
+   nothing loaded. Now reloads on hashchange (garbage hash -> defaults, own changes do not reload).
+3. Page: the start-up sends MT2 before MC1. Found (bench.cpp, real boards too): doMotor forces foc_current by
+   writing motor.torque_controller, not updateTorqueControlType(): after the voltage open loop start the velocity
+   PID limit stays at the open loop voltage, 0.3, read as 0.3 A (MVL: 0.300) instead of CURRENT_LIMIT 2 A. With
+   cogging 0.2 Nm the hall velocity loop never started; with MT2 first: limit 2 A, starts. The tools send MT2 before
+   MC1 (campaign, lowspeed_campaign, bug_repro...): bench measurements not affected. Firmware not changed (to decide).
+Not bugs (physics / known limits): PP check fail for pp <= 5 at kv 17 (alignment at 1 el. turn/s: back-EMF > align
+voltage at low pp), sensorless not starting or drifting with inconsistent data (pwm 50 kHz, wrong vbus, kv 60,
+noise 0), hall velocity loop hunting at target 0, unstable with J / 10, open loop overcurrent when switched in while
+spinning the other way, "Pause" freezes the graph only (as Studio). Dead-time calibration in the page while the motor
+ran: 0.65 / 0.49 / 0.52 V (hall / encoder / sensorless), at rest 0.576; after ME0 at other rotor positions 0.34-0.64
+V: the known simulated spread (0.542 +- 0.091 V, 10 noise draws) is much larger than the bench (0.382 / 0.375 V):
+the sense noise model is probably too strong or too white (fidelity item).

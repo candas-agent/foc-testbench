@@ -64,12 +64,17 @@ void Plant::updateHall() {
 // diode, so it decays to zero and stays there (below the back-EMF that would rectify into the bus: > V + 2 vf
 // line to line, ~46 rad/s here). Without this the explicit step lets the inductance ring with the node
 // capacitance and the current grows with the driver off.
-void Plant::blockOff(const double* old) {
+// Same in the dead time without node capacitance (the diode clamps at once): a current crossing zero would switch
+// the clamp from one rail to the other at each step and pump energy into the bus; it stops at zero instead (the node
+// floats, as the real one does once the diode stops conducting).
+void Plant::blockOff(const double* old, const int* st) {
   double nw[3];
   phaseCurrents(nw[0], nw[1], nw[2]);
   bool ch = false;
-  for (int x = 0; x < 3; x++)
+  for (int x = 0; x < 3; x++) {
     if (!(en >> x & 1) && (old[x] * nw[x] <= 0 || std::fabs(nw[x]) > std::fabs(old[x]))) { nw[x] = 0; ch = true; }
+    else if ((en >> x & 1) && st[x] == 2 && P.coss <= 0 && old[x] * nw[x] <= 0 && nw[x] != 0) { nw[x] = 0; ch = true; }
+  }
   if (!ch) return;
   const double al = (2 * nw[0] - nw[1] - nw[2]) / 3, be = (nw[1] - nw[2]) / S3, cs = std::cos(th), sn = std::sin(th);
   id = al * cs + be * sn; iq = -al * sn + be * cs;
@@ -129,7 +134,10 @@ void Plant::sub(double h, const int* st) {
   const double V = vb, Cn = P.coss;
   double ibus = 0;  // inverter input current: phases tied to the + rail (high side on or upper diode)
   for (int x = 0; x < 3; x++) {
-    if (st[x] == 1) { vv[x] = V - ii[x] * P.rds; vn[x] = V; ibus += ii[x]; }
+    if (st[x] == 1) {  // hard turn-on: the bus charges the node capacitance to V (half of that energy is lost)
+      if (Cn > 0 && vn[x] < V) ibus += Cn * (V - vn[x]) / h;
+      vv[x] = V - ii[x] * P.rds; vn[x] = V; ibus += ii[x];
+    }
     else if (st[x] == 0) { vv[x] = -ii[x] * P.rds; vn[x] = 0; }
     else {  // both off: the current charges the node capacitance until a body diode clamps it
       double v0 = vn[x];
@@ -173,7 +181,7 @@ void Plant::sub(double h, const int* st) {
   iq_acc += iq * h; i2_acc += (id * id + iq * iq) * h;
   busStep(h, ibus);
   id += did * h; iq += diq * h; th += we * h; w += dw * h; t += h;
-  if (en != 7) blockOff(ii);
+  if (en != 7 || (Cn <= 0 && (st[0] == 2 || st[1] == 2 || st[2] == 2))) blockOff(ii, st);
   updateHall();
   if (P.ppr > 0) updateEnc();
   if (P.rec_dt > 0) while (t >= rec_next) {
