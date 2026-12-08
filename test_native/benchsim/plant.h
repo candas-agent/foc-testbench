@@ -1,0 +1,59 @@
+// Model of the GD32F130 split board + hoverboard motor, calibrated on the bench log of 2026-11-18
+// (docs/test-log.md): same model as the interactive simulator page. Units: SI.
+#pragma once
+#include <vector>
+#include <cstdint>
+
+struct PlantParams {
+  double vbus = 25.8;        // real bus voltage (the firmware assumes SUPPLY_VOLTAGE 26)
+  double fpwm = 16000;       // center-aligned PWM
+  double td = 0.83e-6;       // dead time (DEAD_ZONE, 60 cycles)
+  double tsw = 0.75e-6;      // turn-on minus turn-off delay, adds to the dead time (fitted)
+  double vf = 0.8;           // body diode drop
+  double rds = 0.005;        // MOSFET on resistance
+  double coss = 5e-9;        // phase node capacitance, sets the commutation time during the dead time (fitted)
+  double R = 0.48;           // real phase resistance incl. wiring (fitted, calibration gives ~0.50)
+  double Ld = 0.36858e-3, Lq = 0.36858e-3;
+  double kv = 17;            // rpm/V (SimpleFOC convention, back-EMF ~0.324 V per rad/s)
+  int pp = 15;
+  double J = 0.01, B = 0.002, tc = 0.05;  // wheel inertia, viscous and dry friction (estimates)
+  double tl = 0, tload = 0;  // load torque [Nm] from time tload [s]
+  bool brake = true;         // load opposes the motion (true) or constant torque (false)
+  bool locked = false;       // rotor held (calibration, static vector)
+  double th0 = 20.0 * 3.14159265358979 / 180;  // initial electrical angle
+  double noise = 0.25;       // current sense noise sigma [A] (R_ds_on sensing)
+  uint32_t seed = 12345;
+  double rec_dt = 0;         // record the true state every rec_dt [s] (0: off)
+};
+
+struct Sample { float t, ia, ib, ic, id, iq, w, th, te; };
+
+class Plant {
+ public:
+  explicit Plant(const PlantParams& p);
+  void setDuty(double a, double b, double c);  // applied at the next PWM update event
+  void setEnabled(bool e) { pend_en = e; }
+  void advance(double dt);                     // run the model for dt seconds
+  double time() const { return t; }
+  // current sense: phase currents sampled at the start of the period (low sides on) + noise
+  double adc_a = 0, adc_b = 0;
+  // true state
+  double id = 0, iq = 0, th = 0, w = 0, te = 0;
+  void phaseCurrents(double& a, double& b, double& c) const;
+  double mechAngle() const { return th / P.pp; }
+  int hallCode(double hoff = 0) const;
+  std::vector<Sample> rec;
+  PlantParams P;
+
+ private:
+  void newPeriod();
+  void sub(double h, const int* st);
+  double t = 0, Ts, tdf, per_end = 0, rec_next = 0;
+  double D[3] = {.5, .5, .5}, Dp[3] = {.5, .5, .5}, vn[3] = {0, 0, 0};
+  bool en = false, pend_en = false;
+  struct Seg { double a, b; int st[3]; };
+  std::vector<Seg> segs;
+  size_t si = 0;
+  uint32_t seed;
+  double gauss();
+};

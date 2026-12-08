@@ -1,0 +1,48 @@
+# Virtual bench (benchsim)
+
+The real SimpleFOC sources (BLDCMotor, FOCMotor, PID, low pass filters, CurrentSense base class) compiled for the
+PC and run against a model of the GD32F130 split board and the hoverboard motor. Use it to write and compare
+control algorithms in the library itself without the board; validate on the board before any claim
+(docs/equiv-tests.md, CLAUDE.md).
+
+    ./build.sh <Arduino-FOC checkout>     # e.g. candas-agent/Arduino-FOC test/gd32-deadtime (dec72e1)
+    ./benchsim compare                    # replays the GD32 bench log of 2026-11-18, exit 1 if out of tolerance
+    ./benchsim mode=0 olv=1.8 comp=0.605 de=1 out=trace.csv
+
+## What is real and what is modelled
+
+- **Firmware (real code)**: the motor setup of `lib/testbench/src/bench.cpp` for the GD32 env (SUPPLY_VOLTAGE 26,
+  driver limit 0.95, ALIGN_VOLTAGE 1.5, current limit 2 A, voltage limit 4 V, SVPWM, `tuneCurrentController(100)`
+  after `CURRENT_LPF_TF`, the bench `updateVoltageLimit()` with `DE`), `loopFOC()` + `move()` every `loop_us`
+  (not synchronised with the PWM), `calibrateDeadtimeCompensation()` with `_delay()` advancing the model. The
+  objects are built in zeroed memory like the firmware globals.
+- **Board and motor (model, plant.cpp)**: center-aligned PWM 16 kHz, duties applied at the next update event,
+  dead time 0.83 us + 0.75 us turn-on/turn-off delay, phase node 5 nF charged by the phase current during the dead
+  time then clamped by the body diodes (0.8 V), R_ds_on 5 mOhm, real bus 25.8 V; phase currents sampled at the
+  start of each period (low sides on) with 0.25 A gaussian noise, 2 phases measured; dq motor R 0.48 Ohm,
+  L 0.369 mH, KV 17, 15 pole pairs, sinusoidal back-EMF; wheel J 0.01, dry friction 0.05 Nm (estimates).
+  R, the delay and the node capacitance were fitted to the bench log together: other close combinations fit
+  almost as well.
+- **Not modelled**: cogging (the wheel jerks), magnetic saturation, ADC quantisation and sampling point, loop
+  jitter, MCU time (219 us loopFOC on the GD32: check the cost of an algorithm with `tools/perf_run.py`), hall
+  sensors (ideal encoder only in closed loop for now).
+
+## Arguments (key=value)
+
+| key | default | meaning |
+|---|---|---|
+| mode | 0 | 0 velocity open loop, 1 velocity closed loop (ideal encoder), 2 torque closed loop, 3 DC calibration (rotor locked), 4 static vector (uq = olv at angle 0, rotor locked) |
+| mt | 0 | torque control: 0 voltage (MT0), 2 foc_current (MT2) |
+| wref, target, olv | 0.5, 1, 1.2 | velocity [rad/s], torque target [A or V], open loop / static voltage [V] |
+| comp, thr, dm, de | 0, 0.2, 0, 0 | D, DT, DM, DE bench settings |
+| cmax | 1.5 | calibration current (DC) |
+| loop_us | 250 | loopFOC period (796 for the 2026-11-18 firmware) |
+| tsim, ilim, vlim, bw | 3, 2, 4, 100 | duration [s], current limit, voltage limit, current bandwidth [Hz] |
+| R, tsw, coss, vf, vbus, noise, seed | model | plant parameters |
+| tl, tload | 0, 0 | load torque [Nm] (brake) from time [s] |
+| out, rec, quiet | | CSV trace of the true state (every `rec` samples of Ts/4), quiet=0 prints the library debug |
+
+## Results (2026-12-08, library dec72e1)
+
+`./benchsim compare`: all within tolerance, see docs/test-log.md. The calibration result depends on the noise draw
+(0.54 +- 0.09 V over 10 draws): the coarse ramp stops on a single noisy reading.

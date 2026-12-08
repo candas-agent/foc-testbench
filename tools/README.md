@@ -18,6 +18,10 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `equiv_foc_compare.py`: loopFOC scenario traces dev vs PR, bit for bit.
 - On a PC: `normalize_equiv.py`, `pid_equiv.py`, `pid_isset_equiv.py` (all 2^32 floats), `setpwm_equiv.py`.
 
+## Simulation (no board)
+- `test_native/benchsim`: virtual bench, the real SimpleFOC sources against a model of the GD32 board fitted to the
+  bench log (`./build.sh <lib>`, `./benchsim compare`). See its README.
+
 ## Measurements ⚡
 - `perf_run.py` ⚡: loop cost of a change while running (XP profile, DWT cycles).
 - `loop_time.py` ⚡: loop time in open loop on the GD32 board.

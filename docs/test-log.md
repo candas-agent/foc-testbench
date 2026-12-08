@@ -1884,3 +1884,33 @@ adcpwr_dev (Candas1 dev-gd32 66eb425, Vbus PA4 + PB1 read at every loop), 26 V (
 - With 4e8c63c: software break and PA6 low -> MOE=0, BIF=1, high 0 %, low 100 %, "motor disabled"; b with PA6 low
   refused; b after release -> MOE=1. Same 7 steps as TIM1.
 - TIM1 rerun on 4e8c63c (right motor pins): all 7 steps pass as before. End state: TIM1 build, software break (MOE=0).
+
+## 2026-12-08 — Virtual bench (test_native/benchsim), no board
+- Real SimpleFOC sources (candas-agent/Arduino-FOC test/gd32-deadtime dec72e1: BLDCMotor, FOCMotor, pid,
+  lowpass_filter, CurrentSense) built for the PC with the GD32 setup of bench.cpp, against a board/motor model fitted
+  to the 2026-11-18 GD32 log: R 0.48 Ohm, dead time 0.83 us + 0.75 us turn-on/turn-off delay, node 5 nF, diodes
+  0.8 V, R_ds_on 5 mOhm, Vbus 25.8 V, current noise 0.25 A. R, delay and node capacitance fitted together (not
+  unique). Not modelled: cogging, saturation, ADC quantisation, loop jitter, MCU time, halls.
+- `./benchsim compare` (4 s):
+
+  | Test | Quantity | Bench | Sim |
+  |---|---|---|---|
+  | Calibration DC1.5, 10 noise draws | compensation | 0.605 V | 0.542 +- 0.091 V |
+  | Calibration DC1.5, 10 noise draws | R estimate | 0.50 Ohm | 0.61 +- 0.14 Ohm |
+  | Static vector 1.2 V (phases B/C) | current | 0.72 A | 0.77 A |
+  | MT0 1.2 V 0.5 rad/s | fundamental | 0.70 A | 0.75 A |
+  | MT0 1.2 V + D0.605 DE1 | fundamental | 0.64 A | 0.71 A |
+  | MT0 1.8 V | fundamental / THD | 2.05 A / 10.0 % | 1.91 A / 9.2 % |
+  | MT0 1.8 V + D0.605 DE1 | fundamental / THD | 2.02 A / 2.7 % | 1.89 A / 4.4 % |
+  | MT2 1 A 2 rad/s, loop 796 us | abs(u) | 1.51 V | 1.53 V |
+  | MT2 1 A + D0.605 (DT 0.2) | abs(u) / THD | 0.83 V / 21.0 % | 0.92 V / 3.9 % |
+
+- Not reproduced: the 21 % THD of MT2 + D0.605 on the bench (zero crossing step): its cause is outside the model
+  (wheel jerks / cogging, R_ds_on sensing, ...). To investigate on the board.
+- Findings from the code and the model (no board):
+  - calibrateDeadtimeCompensation: the coarse ramp stops on a single current reading. With 0.25 A noise it stops
+    early on a noise peak (e.g. at 0.75 A instead of 1.5 A), the points then include the knee: spread 0.39-0.64 V and
+    R 0.46-0.82 Ohm over 12 draws; without noise 0.583 V / 0.58 Ohm. Averaging the ramp reading would fix it.
+  - PHASE_RESISTANCE 0.1664 in config.h vs ~0.5 Ohm measured (both calibrations, static vector). Used by
+    tuneCurrentController (Ki), the voltage mode compensation gain and the DM1 limit Udt/R.
+  - CURRENT_LPF_TF (2 ms) is overwritten by tuneCurrentController(100 Hz): effective Tf 0.32 ms.

@@ -1,0 +1,117 @@
+#include "plant.h"
+#include <cmath>
+#include <algorithm>
+
+static const double S3 = 1.7320508075688772;
+
+Plant::Plant(const PlantParams& p) : P(p) {
+  Ts = 1.0 / P.fpwm;
+  tdf = (P.td + P.tsw) / Ts;
+  th = P.locked ? 0 : P.th0;
+  seed = P.seed ? P.seed : 1;
+}
+
+double Plant::gauss() {
+  auto rnd = [&]() { seed = (uint32_t)((uint64_t)seed * 16807 % 2147483647); return seed / 2147483647.0; };
+  double u1 = rnd() + 1e-12, u2 = rnd();
+  return std::sqrt(-2 * std::log(u1)) * std::cos(2 * M_PI * u2);
+}
+
+void Plant::setDuty(double a, double b, double c) { Dp[0] = a; Dp[1] = b; Dp[2] = c; }
+
+void Plant::phaseCurrents(double& a, double& b, double& c) const {
+  double cs = std::cos(th), sn = std::sin(th);
+  a = id * cs - iq * sn;
+  b = -a / 2 + S3 / 2 * (id * sn + iq * cs);
+  c = -a - b;
+}
+
+int Plant::hallCode(double hoff) const {
+  auto m = [](double x) { x = std::fmod(x, 360.0); return x < 0 ? x + 360 : x; };
+  double d = th * 180 / M_PI;
+  return (m(d - hoff) < 180 ? 4 : 0) | (m(d - 120 - hoff) < 180 ? 2 : 0) | (m(d - 240 - hoff) < 180 ? 1 : 0);
+}
+
+// start of a PWM period: update event (new duties), ADC sample, switching segments of the period
+void Plant::newPeriod() {
+  for (int x = 0; x < 3; x++) D[x] = std::min(1.0, std::max(0.0, Dp[x]));
+  en = pend_en;
+  double a, b, c;
+  phaseCurrents(a, b, c);
+  adc_a = a + P.noise * gauss();
+  adc_b = b + P.noise * gauss();
+  double t0 = per_end;
+  per_end = t0 + Ts;
+  std::vector<double> pts = {0, Ts};
+  double hh[3], ll[3];
+  for (int x = 0; x < 3; x++) {
+    hh[x] = D[x] - tdf; ll[x] = D[x] + tdf;  // high side on when carrier < hh, low side on when carrier > ll
+    for (double v : {hh[x], ll[x]}) if (v > 0 && v < 1) { pts.push_back((1 - v) * Ts / 2); pts.push_back((1 + v) * Ts / 2); }
+  }
+  std::sort(pts.begin(), pts.end());
+  segs.clear(); si = 0;
+  for (size_t i = 0; i + 1 < pts.size(); i++) {
+    double s0 = pts[i], s1 = pts[i + 1];
+    if (s1 - s0 < 1e-12) continue;
+    double tm = (s0 + s1) / 2, cm = tm < Ts / 2 ? 1 - 2 * tm / Ts : 2 * tm / Ts - 1;
+    Seg g{t0 + s0, t0 + s1, {0, 0, 0}};
+    for (int x = 0; x < 3; x++) g.st[x] = !en ? 2 : cm < hh[x] ? 1 : cm > ll[x] ? 0 : 2;
+    segs.push_back(g);
+  }
+}
+
+void Plant::sub(double h, const int* st) {
+  double cs = std::cos(th), sn = std::sin(th), ii[3], vv[3];
+  phaseCurrents(ii[0], ii[1], ii[2]);
+  const double V = P.vbus, Cn = P.coss;
+  for (int x = 0; x < 3; x++) {
+    if (st[x] == 1) { vv[x] = V - ii[x] * P.rds; vn[x] = V; }
+    else if (st[x] == 0) { vv[x] = -ii[x] * P.rds; vn[x] = 0; }
+    else {  // both off: the current charges the node capacitance until a body diode clamps it
+      double v0 = vn[x];
+      if (Cn <= 0) { vv[x] = vn[x] = ii[x] > 0 ? -P.vf : ii[x] < 0 ? V + P.vf : v0; }
+      else {
+        double sl = -ii[x] / Cn;
+        if (sl == 0) vv[x] = v0;
+        else {
+          double vb = sl < 0 ? -P.vf : V + P.vf, tr = (vb - v0) / sl;
+          if (tr <= 0) { vv[x] = vn[x] = vb; }
+          else if (tr >= h) { vv[x] = v0 + sl * h / 2; vn[x] = v0 + sl * h; }
+          else { vv[x] = ((v0 + vb) / 2 * tr + vb * (h - tr)) / h; vn[x] = vb; }
+        }
+      }
+    }
+  }
+  double al = (2 * vv[0] - vv[1] - vv[2]) / 3, be = (vv[1] - vv[2]) / S3;
+  double vd = al * cs + be * sn, vq = -al * sn + be * cs;
+  double psi = 1 / (P.kv * S3 * 0.104719755) / P.pp, we = w * P.pp;
+  double did = (vd - P.R * id + we * P.Lq * iq) / P.Ld, diq = (vq - P.R * iq - we * P.Ld * id - we * psi) / P.Lq;
+  te = 1.5 * P.pp * (psi * iq + (P.Ld - P.Lq) * id * iq);
+  double dw = 0;
+  if (!P.locked) {
+    double tl = t >= P.tload ? P.tl : 0, fr = P.tc + (P.brake ? tl : 0), net = te - (P.brake ? 0 : tl) - P.B * w;
+    if (std::fabs(w) < 1e-4) { if (std::fabs(net) <= fr) { dw = 0; w = 0; } else dw = (net - fr * (net > 0 ? 1 : -1)) / P.J; }
+    else { dw = (net - fr * (w > 0 ? 1 : -1)) / P.J; if ((w + dw * h) * w < 0) { w = 0; dw = 0; } }
+  }
+  id += did * h; iq += diq * h; th += we * h; w += dw * h; t += h;
+  if (P.rec_dt > 0) while (t >= rec_next) {
+    double a, b, c; phaseCurrents(a, b, c);
+    rec.push_back({(float)t, (float)a, (float)b, (float)c, (float)id, (float)iq, (float)w, (float)th, (float)te});
+    rec_next += P.rec_dt;
+  }
+}
+
+void Plant::advance(double dt) {
+  const double target = t + dt, hmax = Ts / 48;
+  while (target - t > 1e-12) {
+    if (t >= per_end - 1e-12) { t = per_end; newPeriod(); }
+    while (si < segs.size() && segs[si].b <= t + 1e-12) si++;
+    if (si >= segs.size()) { t = per_end; continue; }
+    const Seg& g = segs[si];
+    bool dead = g.st[0] == 2 || g.st[1] == 2 || g.st[2] == 2;
+    double hm = dead ? std::min(hmax, (g.b - g.a) / 6) : hmax;
+    double h = std::min({hm, g.b - t, target - t});
+    if (h <= 0) { t = g.b; continue; }
+    sub(h, g.st);
+  }
+}
