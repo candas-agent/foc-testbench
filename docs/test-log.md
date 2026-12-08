@@ -2490,3 +2490,11 @@ New sensor option "Hall F103 (table)" in the web page (web/simfw_f103.js, build_
 d0f4aa3 + b691018). Checked in headless Chromium through the command line at real time: ME0 ST1 SV5 D0.38 MVP0.2
 MVI0.3 M2 XA20,1, 3 x (ME1 22 s, ME0), XA: shift +0.0260 / +0.0315 A for the -0.03 / -0.03 A model offsets, then
 XA0 M1 ME1: 1 rad/s running, no fault, no page error. Published (artifact version 1796771522-3a89).
+
+### Higher speeds (virtual bench, F103 model, soft PI, ST1)
+
+5 / 10 / -10 rad/s, 3 passes: SV2 and SV5 identical (0 stalls, true speed 5.00 / 9.99, cv 15 / 30 %: at 10 rad/s
+the 4 ms PC reads are close to the 7 ms sector, the cv is a sampling artefact); same after a 60 s XA20,1 learning
+at 2 rad/s (XT0 in the simulation), with SV5 or SV2. Learning at 5 / 10 rad/s: shift +0.022 / +0.036 and
++0.021 / +0.041 A for +0.03 / +0.03. 14 rad/s not reachable with the bench limits (VELOCITY_LIMIT 10, voltage
+limit 4 V, overspeed cut 15): 11.7 rad/s.
