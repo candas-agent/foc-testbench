@@ -2198,3 +2198,11 @@ opening a dialog "What this tool does, and does not do" (what runs, what is simu
 in the page any more (defaults described as a hoverboard hub motor and power stage fitted to one test bench).
 Checked in Chromium: no "GD32" / "ESC1" in the visible text, the dialog opens and closes (Escape), page height
 1670 px at 1440 px width (was 1787), no page errors.
+
+2026-12-08, benchfw web: one read out. The header figures (true velocity, measured / true Iq, |U|, bus, sim time)
+were duplicates of the read out or the graph: true velocity and Iq now sit under the firmware Velocity and Current,
+a Bus item (true) was added, |U| dropped (Vq/Vd in the graph), sim time / rate is a small status next to Restart.
+Sensor buttons replaced by a Sensor select at the top of the Control card (above control loop and torque mode).
+Checked in Chromium: height 1663 px at 1440 px width (was 1670), 2279 at 1000, 2899 at 400, no horizontal
+overflow; selecting Encoder reboots (#encoder, "Align sensor" in the log); read out "1.958 | true 1.959 | 0.168 |
+true 0.116 | 25.8"; no page errors.

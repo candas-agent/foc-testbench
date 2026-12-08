@@ -50,6 +50,9 @@ select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radiu
 .dro{display:flex;flex-wrap:wrap;gap:6px 16px}
 .dro div{display:flex;flex-direction:column}.dro span{font-size:13px;color:var(--mute)}
 .dro b{font:800 22px/1.1 ui-monospace,Menlo,Consolas,monospace;color:var(--meas);font-variant-numeric:tabular-nums;min-width:5.5ch}
+.dro b.tru{color:var(--ink);min-width:4ch}.dro i{font:normal 12px/1.2 ui-monospace,Menlo,Consolas,monospace;color:var(--mute);white-space:nowrap}
+.ctl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;font-size:14px}.ctl select{min-height:32px;padding:2px 6px}
+.stat{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
 .kv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,8.5em);gap:6px 10px;align-items:center;font-size:14px}
 .kv input{min-height:36px;padding:4px 8px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);text-align:right;font-variant-numeric:tabular-nums;width:100%}
 .kv input.dirty{border-color:var(--meas)}
@@ -90,16 +93,19 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 <div class="band top">
   <div class="row" style="align-items:center;gap:10px"><h1 data-t="title">SimpleFOC virtual bench</h1>
     <button id="info" class="info" aria-label="What this tool does and does not do" aria-haspopup="dialog">i</button></div>
-  <div class="row"><div class="figs" id="figs"></div><span class="row" id="boards" role="group" aria-label="Position sensor"></span><button id="srst" data-t="rst" title="Restart the firmware (motor M)">Restart</button></div>
+  <div class="row"><span id="stat" class="stat"></span><button id="srst" data-t="rst" title="Restart the firmware (motor M)">Restart</button></div>
 </div>
 <div id="load" data-t="load">Loading the firmware…</div>
 <div class="band" id="app" hidden style="padding-top:0">
   <div class="s1">
     <fieldset class="card"><legend data-t="sDro">Digital read out</legend><div class="dro">
-      <div><span data-t="sAng">Angle</span><b id="dA">0</b></div><div><span data-t="sVel">Velocity</span><b id="dV">0</b></div>
-      <div><span data-t="sCur">Current</span><b id="dC">0</b></div><div><span data-t="sTgt">Target</span><b id="dT">0</b></div></div></fieldset>
-    <fieldset class="card"><legend data-t="sMc">Control loop mode</legend><select id="smc"></select></fieldset>
-    <fieldset class="card"><legend data-t="sMt">Torque mode</legend><select id="smt"></select></fieldset>
+      <div><span data-t="sAng">Angle</span><b id="dA">0</b><i>&nbsp;</i></div><div><span data-t="sVel">Velocity</span><b id="dV">0</b><i id="tV"></i></div>
+      <div><span data-t="sCur">Current</span><b id="dC">0</b><i id="tC"></i></div><div><span data-t="sTgt">Target</span><b id="dT">0</b><i>&nbsp;</i></div>
+      <div><span data-t="sBus">Bus</span><b id="dB" class="tru">0</b><i data-t="sBusN">V, true</i></div></div></fieldset>
+    <fieldset class="card"><legend data-t="sCtl">Control</legend><div class="ctl">
+      <span data-t="sSens">Sensor</span><select id="ssens"></select>
+      <span data-t="sMc">Control loop</span><select id="smc"></select>
+      <span data-t="sMt">Torque</span><select id="smt"></select></div></fieldset>
     <fieldset class="card"><legend data-t="sJog">Target</legend><div class="row tgt">
       <input id="stg" data-g="2" data-c="M" inputmode="decimal" autocomplete="off" aria-label="Target">
       <span class="jog"><button data-j="-2" aria-label="Fast reverse">◀◀</button><button data-j="-1" aria-label="Reverse">◀</button><button data-j="0" aria-label="Stop">■</button><button data-j="1" aria-label="Forward">▶</button><button data-j="2" aria-label="Fast forward">▶▶</button></span>
@@ -206,8 +212,8 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
 
 
   fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost'], faultN:'Fault ',
-  figs:['sim time','true speed [rad/s]','measured Iq [A]','|U| [V]','bus [V]','rate'], rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
-  sDro:'Digital read out', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop mode', sMt:'Torque mode',
+  tru:'true ', simt:'sim time ', sBus:'Bus', sBusN:'V, true', sCtl:'Control', sSens:'Sensor', rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
+  sDro:'Digital read out', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop', sMt:'Torque',
   sStop:'Stop', sStart:'Start', sAll:'View all', sCfg:'Configuration', sSel:'Select PID',
   sP:'Proportional gain', sI:'Integral gain', sD:'Derivative gain', sR:'Output ramp', sL:'Output limit', sF:'Low pass filter', pidn:'Firmware values, sent with the Commander (MVP…, MQI…) and read back.',
   sGc:'General controls', sZero:'Sensor zero', sZtg:'Zero target', sGs:'General device settings', sMd:'Motion downsample', sCl:'Current limit', sVl:'Velocity limit', sUl:'Voltage limit',
@@ -579,10 +585,10 @@ function draw() {
   if (view === 'graph') drawGraph(); else if (view === 'mech') drawMech(); else drawMotor(); sync();
   if (!st || !n || !slow) return;
   const i = n - 1, en = st[11] > 0, f = st[5] | 0;
-  const F = L().figs, figs = [[fmt(st[8], 1) + ' s', F[0]], [fmt(at(CH.w, i), 2), F[1]],
-    [fmt(at(CH.miq, i), 2), F[2]], [fmt(Math.hypot(at(CH.uq, i), at(CH.ud, i)), 2), F[3]], [fmt(st[9], 1), F[4]],
-    [lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2), F[5]]];
-  $('figs').innerHTML = figs.map(([v, l]) => `<div class="fg"><b>${v}</b><span>${l}</span></div>`).join('');
+  // firmware values in the read out (sync), true values of the model under them
+  $('tV').textContent = L().tru + fmt(at(CH.w, i), 3); $('tC').textContent = L().tru + fmt(at(CH.iq, i), 3);
+  $('dB').textContent = fmt(st[9], 1);
+  $('stat').textContent = L().simt + fmt(st[8], 1) + ' s · ' + (lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2));
   $('ban').classList.toggle('show', f > 0 && !en); $('bant').textContent = L().fault[f] || (L().faultN + f);
 }
 
@@ -699,14 +705,14 @@ $('cc').onclick = e => { const b = e.target.closest('button'); if (!b) return;
 $('cca').onclick = () => { const c = $('ccv').value.trim(); if (!c) return; saveCc(ccList().concat({n: $('ccn').value.trim() || c, c})); $('ccn').value = ''; $('ccv').value = ''; };
 
 // ---------------------------------------------------------------- position sensor (firmware build), texts
-$('boards').innerHTML = `<span style="font-size:13px;color:var(--mute)">${TXT.sensor}</span>` + Object.keys(SENSORS).map(k => `<button data-b="${k}">${SENSORS[k].name}</button>`).join('');
+$('ssens').innerHTML = Object.keys(SENSORS).map(k => `<option value="${k}">${SENSORS[k].name}</option>`).join('');
 function setSensor(b) {  // the parameters are kept: only the firmware build changes
   sensor = b; LL = null;
   try { localStorage.setItem('benchsim.sensor', b); history.replaceState(null, '', '#' + b); } catch (e) {}
-  document.querySelectorAll('#boards button').forEach(x => x.classList.toggle('on', x.dataset.b === b));
+  $('ssens').value = b;
   applyText();
 }
-$('boards').onclick = e => { const b = e.target.closest('button[data-b]'); if (!b || b.dataset.b === sensor) return; setSensor(b.dataset.b); boot().catch(er => { $('load').textContent = L().err + er; }); };
+$('ssens').onchange = e => { if (e.target.value === sensor) return; setSensor(e.target.value); boot().catch(er => { $('load').textContent = L().err + er; }); };
 function applyText() {
   LL = null;
   document.querySelectorAll('[data-t]').forEach(el => { const v = L()[el.dataset.t]; if (typeof v === 'string') el.textContent = v; });
