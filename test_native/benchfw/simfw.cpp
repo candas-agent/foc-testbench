@@ -310,6 +310,13 @@ static void startFirmware() {
   sim_cs_shunt = (float)cfg["shunt"]; sim_cs_gain = -(float)cfg["csgain"]; sim_cs_pin_c = cfg["csn"] >= 3 ? PA5 : _NC;
   sim_encoder_ppr = (float)cfg["ppr"];
   currentSense = LowsideCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);  // constructed before these values were known
+  // the firmware knows the motor: R, Ld, Lq, KV of the model at the start-up (changed later in the page: model only,
+  // a wrong motor data set for the firmware, until "Copy to the firmware" or the next start-up)
+  motor.phase_resistance = (float)cfg["R"];
+  motor.axis_inductance = {(float)cfg["Ld"], (float)cfg["Lq"]};
+  motor.phase_inductance = (float)cfg["Lq"];
+  motor.KV_rating = (float)cfg["kv"];
+  observer.flux_linkage = 60 / (_SQRT3 * _PI * motor.KV_rating * motor.pole_pairs * 2);  // as its constructor
 #endif
 #ifdef ENCODER_A_PIN
   encoder.cpr = ENCODER_PPR;  // lines: init() multiplies by 4 (quadrature)

@@ -2183,3 +2183,12 @@ by the loop averages). After: 0.000 A 10 ms after ME0; page sound after ME0: rms
 705 Hz line). benchsim outputs identical (mode 0, 1, 3); simfw gd32f130 smoke.txt: calibration 0.5756 V unchanged,
 closed loop values move slightly (the start-up has disabled phases), overcurrent cut 16.2818 s (was 16.2834).
 Target 0 with the motor enabled still sounds (velocity loop hunting on the halls, 20-60 Hz rumble, as before).
+
+2026-12-08, benchfw sim board: the firmware starts with the model's motor data (simfw before setup(): R, Ld, Lq,
+KV from the model, observer flux linkage recomputed as its constructor does). A Real motor change in the page
+changes only the model (wrong data for the firmware) until "Copy to the firmware" or the next start-up. Real boards
+and the gd32f130 / esc1 native builds unchanged (config.h R 0.1664).
+Effect: current PI from R 0.48 (Pq 0.23, Iq 301.6, was 104.6). Velocity 2 then 5 rad/s (true w after 3 s / 2 s):
+sim-hall 2.31 / 4.96; sim-encoder 1.97 / 4.99 (no more +-0.3 rad/s oscillation at 2 rad/s); sim-sensorless velocity
+does not start (0.00 / 0.09), torque 1 A starts (10.3 rad/s at 2 s), 0.5 A does not. Page: model R set to 0.96,
+`MR` still answers 0.480.
