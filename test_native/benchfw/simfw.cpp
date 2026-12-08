@@ -1,7 +1,8 @@
 // Native firmware: the bench firmware (src/main.cpp + lib/testbench) and SimpleFOC compiled for the PC, the
 // hardware replaced at the lowest SimpleFOC level (hardware_api: 6PWM, low side ADC) and the Arduino pins by the
-// model of the GD32F130 split board + motor (../benchsim/plant.cpp). Commands come from a script or the keyboard.
-// See README.md.
+// model of the power stage + motor (../benchsim/plant.cpp). The board (include/board_*.h, chosen at build time as
+// on the MCU) sets the firmware side; the board profile below sets the model side. Commands come from a script or
+// the keyboard. See README.md.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -34,18 +35,45 @@ void setup();
 void loop();
 
 // ---------------------------------------------------------------- configuration
+// Board profile: what the firmware headers do not say (loop time, switching delays, sensing noise, real Vbus).
+#if defined(BOARD_GD32F130_SPLIT)
+// GD32F130 split board: loop measured 2026-11-18 (219 us observer off, 286 on); R_ds_on sensing on 2 phases,
+// noisy (+-0.8 A), reads ~0.2 V high with the MOSFETs off; effective dead time 1.75 x the programmed one (tsw fitted)
+#define SIM_BOARD "gd32f130"
+#define SIM_LOOP_US 219
+#define SIM_LOOP_OBS_US 286
+#define SIM_TSW 0.75e-6
+#define SIM_COSS 5e-9
+#define SIM_VBUS 25.8
+#define SIM_NOISE 0.25
+#define SIM_ADC_OFF_SHIFT 0.2
+#else
+// B-G431B-ESC1 (12 V lab supply, 25 kHz, dead_zone 2 % = 0.8 us): 3 shunts + op-amps, quiet, 0 A with the
+// MOSFETs off. Effective dead time only 0.47 x the programmed one (calibration 0.113 V, 2026-11-18): fast
+// MOSFETs whose turn-off delay exceeds the turn-on delay -> negative tsw (fitted on that calibration).
+// Loop time not measured on this board: estimate for a 170 MHz Cortex-M4F (FPU).
+#define SIM_BOARD "esc1"
+#define SIM_LOOP_US 60
+#define SIM_LOOP_OBS_US 80
+#define SIM_TSW -0.43e-6
+#define SIM_COSS 2e-9
+#define SIM_VBUS 12.0
+#define SIM_NOISE 0.04
+#define SIM_ADC_OFF_SHIFT 0
+#endif
+
 typedef std::map<std::string, double> Cfg;
 static Cfg cfg = {
-    // firmware loop period [us] (GD32F130 measured 2026-11-18: 219 observer off, 286 on), duration of `@` steps
-    {"loop_us", 219}, {"loop_obs_us", 286},
+    // firmware loop period [us] (board profile), duration of `@` steps
+    {"loop_us", SIM_LOOP_US}, {"loop_obs_us", SIM_LOOP_OBS_US},
     // plant (same keys as benchsim)
-    {"R", 0.48}, {"tsw", 0.75e-6}, {"coss", 5e-9}, {"vf", 0.8}, {"vbus", 25.8}, {"noise", 0.25}, {"seed", 12345},
+    {"R", 0.48}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
     {"J", 0.01}, {"B", 0.002}, {"tc", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", 0}, {"ncog", 270}, {"cogph", 0},
     {"hoff", 0}, {"hea", 0}, {"heb", 0}, {"hec", 0}, {"hhyst", 0}, {"th0", 20},
     // current sense: offset / gain errors appearing after the start-up offset calibration [A], [-]
     {"offa", 0}, {"offb", 0}, {"gaina", 0}, {"gainb", 0},
     // ADC: mid-scale voltage, low side off shift (R_ds_on sense reads ~0.2 V high with the MOSFETs off), 12 bit
-    {"adc_mid", 1.65}, {"adc_off_shift", 0.2}, {"adc_bits", 12},
+    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_bits", 12},
     // console: time stamps on the firmware output, echo of the script commands
     {"stamp", 1}, {"echo", 1},
     // serve=<TCP port>: real time server for the Python tools (BENCH_SIM=127.0.0.1:<port>), speed = sim / wall time
@@ -56,7 +84,9 @@ double simNow() { return g_plant ? g_plant->time() : 0; }
 double (*RTTStream::now)() = simNow;
 
 // ---------------------------------------------------------------- Arduino core
-Stream Serial;
+// Serial (ESC1: commands over the ST-Link virtual COM port) shares the input/output of the RTT stub
+static RTTStream serial_;
+Stream& Serial = serial_;
 unsigned long micros() { return g_plant ? (unsigned long)(uint32_t)(g_plant->time() * 1e6) : 0; }
 unsigned long millis() { return micros() / 1000; }
 void delay(unsigned long ms) { if (g_plant) g_plant->advance(ms * 1e-3); }
@@ -106,9 +136,10 @@ static void hallEdge(int k) {  // interrupt at the edge time
 struct SimPwm { long freq; float dead_zone; };
 static SimPwm g_pwm;
 void* _configure6PWM(long pwm_frequency, float dead_zone, const int, const int, const int, const int, const int, const int) {
-  if (!pwm_frequency || pwm_frequency == NOT_SET) pwm_frequency = 16000;
+  if (!pwm_frequency || pwm_frequency == NOT_SET) pwm_frequency = BENCH_PWM_FREQUENCY;
   g_pwm = {pwm_frequency, dead_zone};
-  // dead_zone: fraction of the PWM period (GD32 driver: dead_zone * timer clock / pwm frequency cycles)
+  // dead_zone: fraction of the PWM period (GD32 driver: dead_zone * timer clock / pwm frequency cycles, STM32
+  // driver: dead_zone / pwm frequency in ns)
   g_plant->configure((double)pwm_frequency, dead_zone / (double)pwm_frequency);
   return &g_pwm;
 }
@@ -126,13 +157,14 @@ void* _configureADCLowSide(const void*, const int pinA, const int pinB, const in
 }
 void* _driverSyncLowSide(void*, void* cs_params) { return cs_params; }
 void _startADC3PinConversionLowSide() {}
-// ADC voltage of the last sample (start of the PWM period, low sides on): mid-scale + current * R_ds_on * gain,
+// ADC voltage of the last sample (start of the PWM period, low sides on): mid-scale + current * CS_SHUNT * gain,
 // +adc_off_shift on a phase whose MOSFETs are off (driver disabled), quantised
 float _readADCVoltageLowSide(const int pin, const void*) {
   double i = 0;
   int x = -1;
   if (pin == g_adc.pinA) { i = g_plant->adc_a; x = 0; }
   else if (pin == g_adc.pinB) { i = g_plant->adc_b; x = 1; }
+  else if (pin == g_adc.pinC && _isset(pin)) { i = g_plant->adc_c; x = 2; }
   double v = cfg["adc_mid"] + i * CS_SHUNT * CS_GAIN;
   if (x >= 0 && !g_plant->phaseEnabled(x)) v += cfg["adc_off_shift"];
   double q = 3.3 / std::pow(2.0, cfg["adc_bits"]);
@@ -197,11 +229,12 @@ static void startFirmware() {
   pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
   pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"];
   pp.th0 = cfg["th0"] * M_PI / 180;
+  { const int cs[3] = {CS_PINS}; pp.adc3 = _isset(cs[2]); }  // 3 measured phases (shunt boards)
   g_plant = new Plant(pp);
   g_plant->onHall = hallEdge;
   RTTStream::stamp = cfg["stamp"] != 0;
   setup();
-  // offset / gain errors that appear after the start-up calibration (drift of the R_ds_on sensing)
+  // offset / gain errors that appear after the start-up calibration (e.g. drift of the R_ds_on sensing)
   Plant& plant = *g_plant;
   plant.P.offa = cfg["offa"]; plant.P.offb = cfg["offb"]; plant.P.gaina = cfg["gaina"]; plant.P.gainb = cfg["gainb"];
 }

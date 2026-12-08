@@ -2015,3 +2015,24 @@ model is ../benchsim/plant.cpp. Loop period 219 us (286 us with the observer), f
   bench_cmd.py X D S unchanged output; ol_run.py 1.8 V 0.5 rad/s D0.605 DE1: ia fundamental 1.883 A, sensor - open
   loop angle 79.8 deg el., spread 0.0 (bench 2026-11-18 without compensation: 74.6 deg, spread 17 deg from the
   wheel jerks, not modelled).
+
+## 2026-12-08 — Native firmware: B-G431B-ESC1 profile (test_native/benchfw, simfw_esc1), no board
+
+Same sources built with the esc1 flags (board_esc1.h: 12 V, 25 kHz, dead_zone 0.02, 3 shunts 3 mOhm x -64/7, Serial),
+same library checkouts (dec72e1 / 624b912: generic code identical to feat/deadtime-compensation 52c1205 of the esc1
+measurements, only the GD32 driver differs, replaced here). Model side (board profile in simfw.cpp): Vbus 12.0 V,
+3rd phase current measured, noise 0.04 A, no offset shift with the MOSFETs off, coss 2 nF; no halls (open loop and
+observer only, as on the bench).
+
+- Switching delay fitted on the 2026-11-18 calibration (DC1.5, 0.113 V, ratio 0.47: effective dead time shorter than
+  programmed): tsw -0.45 us -> 0.105 V, -0.30 us -> 0.155 V, **-0.43 us -> 0.111 V** (R est. 0.50 Ohm, bench 0.49).
+- Open loop MT0 0.5 rad/s, peak true phase current (bench: peak measured): DB0.3 D0 0.30 A / D0.113 0.33 A (bench
+  0.40 / 0.43 A, wheel only oscillated; sim mean speed 0.38 / 0.34 rad/s: slips too); DB0.6 D0 0.83 A / D0.113 0.85 A
+  (bench 0.70-1.0 / 0.79 A, wheel turns, sim 0.50 rad/s).
+- Loop time 60 / 80 us (observer) is an estimate for the STM32G431 at 170 MHz: **not measured** (`XP` on the ESC1
+  would give it). Native speed ~5x real time; the browser build runs in real time.
+- bench_cmd.py D through `simfw_esc1 serve` + BENCH_SIM (`--port rtt --env esc1`): expected Vbus x dead_zone 0.24 V,
+  observer on.
+- GD32 build unchanged: smoke.txt calibration 0.5756 V as before (3rd ADC noise only drawn on shunt boards).
+- Web page: board buttons (GD32F130 split / B-G431B-ESC1, `#esc1`), one wasm build per board; ESC1: open loop presets
+  only, no halls drawn. Fixed: the Vectors view never showed (SVG elements have no `.hidden` property).

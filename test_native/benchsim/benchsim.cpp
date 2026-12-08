@@ -22,7 +22,8 @@
 #undef max
 
 // ---------------------------------------------------------------- Arduino time from the plant
-Stream Serial;
+static Stream serial_;
+Stream& Serial = serial_;
 void pinMode(int, int) {}
 void digitalWrite(int, int) {}
 int analogRead(int) { return 0; }

@@ -48,14 +48,16 @@ class Stream : public Print {
   virtual int peek() { return -1; }
   void begin(unsigned long) {}
 };
-extern Stream Serial;
+extern Stream& Serial;  // the native firmware binds it to its RTT stub (boards with a serial port)
 
 // pin names of the boards (any distinct numbers: the simulated hardware maps them)
 enum : int {
   PA0 = 0, PA1, PA2, PA3, PA4, PA5, PA6, PA7, PA8, PA9, PA10, PA11, PA12, PA13, PA14, PA15,
   PB0, PB1, PB2, PB3, PB4, PB5, PB6, PB7, PB8, PB9, PB10, PB11, PB12, PB13, PB14, PB15,
   PC0, PC1, PC2, PC3, PC4, PC5, PC6, PC7, PC8, PC9, PC10, PC11, PC12, PC13, PC14, PC15,
-  PF0 = 80, PF1, PF2, PF3, PF4, PF5, PF6, PF7
+  PF0 = 80, PF1, PF2, PF3, PF4, PF5, PF6, PF7,
+  // B-G431B-ESC1 variant names (board_esc1.h)
+  A_PHASE_UH = 100, A_PHASE_UL, A_PHASE_VH, A_PHASE_VL, A_PHASE_WH, A_PHASE_WL, A_OP1_OUT, A_OP2_OUT, A_OP3_OUT
 };
 #define INPUT_ANALOG 4
 int analogRead(int pin);

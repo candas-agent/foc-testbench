@@ -66,6 +66,7 @@ void Plant::newPeriod() {
   phaseCurrents(a, b, c);
   adc_a = (1 + P.gaina) * a + P.offa + P.noise * gauss();
   adc_b = (1 + P.gainb) * b + P.offb + P.noise * gauss();
+  if (P.adc3) adc_c = c + P.noise * gauss();  // only drawn when used: same random sequence for 2 phases
   double t0 = per_end;
   per_end = t0 + Ts;
   std::vector<double> pts = {0, Ts};

@@ -22,7 +22,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `test_native/benchsim`: virtual bench, the real SimpleFOC sources against a model of the GD32 board fitted to the
   bench log, halls included (`./build.sh <lib> <drivers>`, `./benchsim compare`). See its README.
 - `test_native/benchfw`: the bench firmware itself (src/main.cpp + lib/testbench + SimpleFOC) built for the PC on the
-  same board model: commands from a script, or `./simfw serve=5555` + `BENCH_SIM=127.0.0.1:5555` to run the tools
+  same board model, GD32F130 split board or B-G431B-ESC1 (`./build.sh <lib> <drivers> esc1`): commands from a script, or `./simfw serve=5555` + `BENCH_SIM=127.0.0.1:5555` to run the tools
   that use `BoardMemory`/`RttPort` (bench_cmd.py, ol_run.py, ...) against it. See its README.
 
 ## Measurements ⚡

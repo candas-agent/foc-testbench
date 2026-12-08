@@ -1,5 +1,5 @@
-// Model of the GD32F130 split board + hoverboard motor, calibrated on the bench log of 2026-11-18
-// (docs/test-log.md): same model as the interactive simulator page. Units: SI.
+// Model of a 6PWM power stage + hoverboard motor. Defaults: GD32F130 split board, calibrated on the bench log of
+// 2026-11-18 (docs/test-log.md); other boards set their own values (benchfw: board profiles). Units: SI.
 #pragma once
 #include <vector>
 #include <cstdint>
@@ -26,8 +26,9 @@ struct PlantParams {
   double th0 = 20.0 * 3.14159265358979 / 180;  // initial electrical angle
   // current sense errors left after the start-up offset calibration (R_ds_on sensing drifts with temperature and
   // switching): offset [A] and relative gain error of the two measured phases
-  double offa = 0, offb = 0, gaina = 0, gainb = 0;
+  double offa = 0, offb = 0, gaina = 0, gainb = 0;  // (3rd phase, when measured: no error)
   double noise = 0.25;       // current sense noise sigma [A] (R_ds_on sensing)
+  bool adc3 = false;         // 3rd phase current measured too (adc_c)
   uint32_t seed = 12345;
   // hall sensors (GD32 bench alignment: zero_electric_angle 2.09, CCW, sequence 2-6-4-5-1-3 forward)
   double hoff = 0;           // common hall offset [electrical deg]
@@ -51,7 +52,7 @@ class Plant {
   void advance(double dt);                     // run the model for dt seconds
   double time() const { return t; }
   // current sense: phase currents sampled at the start of the period (low sides on) + noise
-  double adc_a = 0, adc_b = 0;
+  double adc_a = 0, adc_b = 0, adc_c = 0;
   // true state
   double id = 0, iq = 0, th = 0, w = 0, te = 0;
   void phaseCurrents(double& a, double& b, double& c) const;
