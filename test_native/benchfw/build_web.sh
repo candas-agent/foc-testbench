@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the native firmware for the browser (web/simfw_<board>.js, wasm embedded) with Emscripten.
-#   source <emsdk>/emsdk_env.sh; ./build_web.sh <Arduino-FOC checkout> <Arduino-FOC-drivers checkout> [gd32f130|esc1|sim-hall|sim-encoder|sim-sensorless]
+#   source <emsdk>/emsdk_env.sh; ./build_web.sh <Arduino-FOC checkout> <Arduino-FOC-drivers checkout> [gd32f130|esc1|f103|sim-hall|sim-encoder|sim-sensorless]
 set -e
 LIB=${1:?path to the Arduino-FOC checkout}
 DRV=${2:?path to the Arduino-FOC-drivers checkout}
@@ -13,11 +13,13 @@ T=$ROOT/lib/testbench/src
 case "$BOARD" in
   gd32f130) DEFS="-DBOARD_GD32F130_SPLIT -DSIMPLEFOC_PWM_LOWSIDE_ACTIVE_HIGH=false -DBENCH_FAST_MATH -DBENCH_SMALL_ATOF" ;;
   esc1)     DEFS="" ;;  # env esc1: board_esc1.h (default of include/config.h)
+  # STM32F103 hoverboard mainboard (env *_f103 with the dead-time compensation): measured hall table (ST1), SV5, XA
+  f103)     DEFS="-DBOARD_STM32F103_SPLIT -DSIMPLEFOC_PWM_LOWSIDE_ACTIVE_HIGH=false" ;;
   # simulated board (include/board_sim.h, power stage values set at run time), one build per sensor
   sim-hall)       DEFS="-DBOARD_SIM -DSIM_SENSOR_HALL" ;;
   sim-encoder)    DEFS="-DBOARD_SIM -DSIM_SENSOR_ENCODER" ;;
   sim-sensorless) DEFS="-DBOARD_SIM" ;;
-  *) echo "board: gd32f130, esc1, sim-hall, sim-encoder or sim-sensorless"; exit 2 ;;
+  *) echo "board: gd32f130, esc1, f103, sim-hall, sim-encoder or sim-sensorless"; exit 2 ;;
 esac
 DEFS="$DEFS -DBENCH_FORCE_SERIAL"  # all boards on Serial (RTT not simulated)
 INC="-I stub -I ../benchsim/stub -I ../benchsim -I $ROOT/include -I $T -I $S -I $D"

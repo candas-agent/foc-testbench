@@ -2483,3 +2483,10 @@ error 1-5 deg, acceleration noise 5-100, d walk 0.1-1 (almost insensitive); SV5 
 5 rad/s unchanged. XA source 1 with SV6 at 2 rad/s: shift +0.012 / +0.042 (soft PI), +0.024 / +0.032 (PI 0.4 / 1)
 for +0.03 / +0.03. Conclusion: no gain over SV5. The 1x offset ripple is a periodic disturbance, not a random walk;
 a Kalman filter would need sin / cos states for it, which is what XA source 1 removes at the source. Kept as SV6.
+
+### Web page: F103 profile with XA source 1 (virtual bench)
+
+New sensor option "Hall F103 (table)" in the web page (web/simfw_f103.js, build_web.sh f103, combo library
+d0f4aa3 + b691018). Checked in headless Chromium through the command line at real time: ME0 ST1 SV5 D0.38 MVP0.2
+MVI0.3 M2 XA20,1, 3 x (ME1 22 s, ME0), XA: shift +0.0260 / +0.0315 A for the -0.03 / -0.03 A model offsets, then
+XA0 M1 ME1: 1 rad/s running, no fault, no page error. Published (artifact version 1796771522-3a89).

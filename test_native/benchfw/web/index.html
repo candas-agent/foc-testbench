@@ -236,10 +236,11 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
    board:'Power source, bus and MOSFETs. Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
    pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Loop time: one loop() of the firmware on the MCU.',
    cs:'Low-side sensing: sense resistance (a shunt, or the R_ds_on of the low-side MOSFETs) and inverting amplifier gain, as given to LowsideCurrentSense; 2 phases (the 3rd from Kirchhoff) or 3. Reading with the MOSFETs off: R_ds_on sensing reads high while the driver is disabled. The offsets and gain errors appear after the start-up calibration (drift; phase C without error).',
-   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees.', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
+   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees.', f103:'STM32F103 hoverboard mainboard model (fitted to the bench: J 0.004, friction 0.12 N·m, current offsets -0.03 A left after the start-up calibration, hall edge errors of the measured table). Firmware with the dead-time compensation and the hall velocity decay; the power stage values are those of the board (not settable here). Offset learning test: ME0, ST1 (measured hall table), SV5 (velocity observer), D0.38, MVP0.2, MVI0.3, M2, XA20,1, then ME1 for 22 s three times (30 s run timeout), XA (shift found, about +0.03 / +0.03 A), XA0, then M1 / M-1. Compare with Current sense offsets at 0.', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
 // one firmware build per position sensor (include/board_sim.h); the power stage values are parameters (tabs)
 const SENSORS = {
  hall: {file:'simfw_sim-hall.js', name:'Hall', halls:true, closed:true, init:['MT2','MC1','M2','ME1']},
+ f103: {file:'simfw_f103.js', name:'Hall F103 (table)', halls:true, closed:true, init:['MT2','MC1','M2','ME1']},
  encoder: {file:'simfw_sim-encoder.js', name:'Encoder', halls:false, closed:true, init:['MT2','MC1','M2','ME1']},
  sensorless: {file:'simfw_sim-sensorless.js', name:'Sensorless', halls:false, closed:true, init:['MT2','MC1','M2','ME1']}};
 let sensor = 'hall';
@@ -315,7 +316,10 @@ const CC_DEF = [
   {n:'Calibrate dead time', c:'DC1.5'}, {n:'Dead-time settings', c:'D'},
   {n:'Equal amplitude in open loop', c:'DE1'}, {n:'Open loop voltage', c:'DB*'},
   {n:'Observer on', c:'DO1'}, {n:'Observer off', c:'DO0'},
-  {n:'Safety status', c:'X'}, {n:'Clear fault', c:'XC'}];
+  {n:'Safety status', c:'X'}, {n:'Clear fault', c:'XC'},
+  {n:'F103: hall table + observer (motor off)', c:'ST1'}, {n:'F103: observer velocity', c:'SV5'},
+  {n:'F103: soft velocity PI', c:'MVP0.2'}, {n:'F103: soft velocity PI (I)', c:'MVI0.3'},
+  {n:'F103: offset learning on', c:'XA20,1'}, {n:'F103: offset learning state', c:'XA'}, {n:'F103: offset learning off', c:'XA0'}];
 
 let M = null, buf = Array.from({length:NCH}, () => new Float32Array(CAP)), n = 0, head = 0;
 let view = 'graph', turns = 0, lastThm = null, speed = 1, paused = false, last = null, st = null, prm = null, hist = [], hp = 0, lateness = 1;
@@ -647,7 +651,8 @@ function buildConfig() {
   const srcRow = ctab !== 'board' ? '' : `<label class="sl"><span>${l.src}</span><select id="msrc" style="grid-column:2/4">${
     ['lab', 'bat', 'custom'].map(k => `<option value="${k}"${k === src ? ' selected' : ''}>${l.srcs[k]}</option>`).join('')}</select></label>
     <p class="note" style="margin:0">${l.srcn[src]}</p>`;
-  const shown = p => (!p.src || src === 'custom') && (ctab !== 'sensor' || (p.enc ? sensor === 'encoder' : sensor === 'hall'));
+  // a parameter the build does not have (sim_get NaN: firmware side of the simulated board on a real board profile) is not shown
+  const shown = p => !Number.isNaN(defs[p.k]) && (!p.src || src === 'custom') && (ctab !== 'sensor' || (p.enc ? sensor === 'encoder' : B().halls));
   $('model').innerHTML = srcRow + MT[ctab].filter(shown).map(p => { const v = pval(p.k) * p.sc;
     return `<label class="sl"><span title="${p.h || ''}">${p.n}${p.fw ? ' ↻' : ''}${over[p.k] != null ? ' •' : ''}</span><input type="range" id="m_${p.k}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><output id="o_${p.k}">${fmt(v, p.d)} ${p.u}</output></label>` + (help && p.h ? `<p class="ph">${p.h}</p>` : ''); }).join('');
   if ($('msrc')) $('msrc').onchange = e => {
