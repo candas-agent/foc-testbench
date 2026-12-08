@@ -2424,3 +2424,50 @@ change counts (amplifier / ADC / reference drift; useless if saturated). `--mode
 offset_trim.py, ~5 s enabled per point (total drift, MOSFETs included). `both`: the two per point. Checked against
 simfw_f103_combo (serve): 0 V reading -0.022 / -0.029 A for the -0.03 A model offsets, +-5 mA between points.
 To run on the board: cold board (> 30 min off), start the tool, then power on; `--mode both` if the owner is there.
+
+## 2026-12-08 - virtual bench: velocity observer SV5, offset tracking from the observer (XA source 1), no board
+
+STM32F103 model (J 0.004, tc 0.12, offsets -0.03 / -0.03 A), combo library (d0f4aa3 + b691018), compensation 0.38 V
+(DM0 DT0.2), ST1 (measured hall table), sim_lowspeed.py, 5 passes, stalls / interval cv / true speed.
+New SV5 (lib/testbench/src/hall_table.cpp): between edges the velocity follows J dw/dt = kt (i_sp - d), bounded as
+V2 (sector width / time since the edge: a stopped rotor is seen); at each edge the mean of the prediction over the
+sector is compared with the measured mean: shift (SG l2 = 1) and disturbance d (l3 = 0.6, reduced in proportion
+below 70 ms sectors). SJ<J> (default 0.004), SG<l1>,<l2>,<l3>, SU (commands limited to 20 characters: pitfalls.md).
+Tried and dropped: Luenberger on the angle with a sector constraint (velocity bias +/-20 % depending on the gains),
+angle integral correction (l1: removes the 5 % bias but more stalls, interacts with the 1x ripple).
+
+| soft PI 0.2 / 0.3 / 0.01 | +1 | -1 | 2 / 5 rad/s |
+|---|---|---|---|
+| SV2 | 2.8 / 58 % / 0.95 | 2.8 / 59 % / 0.94 | 0 stalls, cv 10 / 15 % |
+| SV5 | 0.6 / 32 % / 0.96 | 1.0 / 34 % / 0.96 | same |
+| SV5, observer J 0.002 / 0.006 | 1.4 / 2.4 stalls | 0.2 / 0.4 stalls | same |
+| model J 0.003: SV2 / SV5 | 4.8 / 1.8 | 7.2 / 2.4 | |
+| model J 0.006: SV2 / SV5 | 0.6 / 0 | 1.2 / 0 | |
+| model tc 0.06: SV2 / SV5 | 2.6 / 0.2 | 3.2 / 0 | |
+| model tc 0.18: SV2 / SV5 | 5.6 / 0.6 | 7.0 / 1.0 | |
+| noise 0.3 A: SV2 / SV5 | 5.6 / 2.4 | 6.2 / 2.6 | |
+| offsets 0: SV2 / SV5 | 0 / 21 % : 0 / 14 % | 0 / 19 % : 0 / 12 % | |
+
+XA source 1 (`XA20,1`): correlation of the per-sector disturbance of SV5 (d that fits the sector alone, at the
+middle angle of the sector) instead of the PI setpoint; sign opposite to source 0 (the soft PI answers the ripple
+~180 deg late, which is also why source 0 depends on the PI gains). Learning at 2 rad/s, 3 x 22 s (the 30 s run
+timeout cut the 45 s single run of the earlier procedure: use several runs), shift found vs true error:
+- -0.03 / -0.03 A: +0.025 / +0.030 (PI soft) and +0.023 / +0.030 (PI 0.4 / 1); also at 5 rad/s (+0.025..0.027 /
+  +0.031..0.034, both PI) and at 1 rad/s soft PI (+0.023 / +0.030); diverges at 1 rad/s with PI 0.4 / 1 (stalls).
+- +0.04 / -0.02: -0.049 / +0.021 (soft), -0.048 / +0.020 (0.4 / 1); -0.05 / +0.02: +0.046 / -0.023, +0.044 / -0.021.
+- J 0.003 / 0.006, observer J 0.002 / 0.006, tc 0.06 / 0.18, noise 0.3, other seed: within 0.005-0.015 A.
+- offsets 0: -0.006..-0.007 / 0.000 (residual bias).
+With source 0, SV5 instead of SV2 breaks the convergence (J 0.003: 6.8 / 17.4 stalls after learning).
+
+After learning (source 1 with SV5 at 2 rad/s, XA0), then +-1 / +-2 / 5 rad/s:
+| | +1 | -1 | 2 / 5 rad/s |
+|---|---|---|---|
+| SV2 soft PI | 0 / 18 % / 0.99 | 0 / 18 % / 0.99 | 0, cv 10 / 16 % |
+| SV5 soft PI | 0 / 12 % / 0.99 | 0 / 16 % / 0.97 | 0, cv 10 / 15 % |
+| SV5 soft PI, model J 0.003 / offsets +0.04 -0.02 / noise 0.3 | 0 / 17, 11, 18 % | 1.4, 0, 0 stalls | 0 |
+| SV2 soft PI, model J 0.003 | 0 / 23 % | 0 / 25 % | 0 |
+| SV2 / SV5, PI 0.4 / 1 | 12.8 / 14.2 stalls | 14.4 / 35.6 stalls | 0 |
+- Learned offsets remove the 1 rad/s stalls with either estimate; the 1 rad/s limit with PI 0.4 / 1 is the PI.
+- To try on the board (F103, combo_f103, comp 0.38 V, ST1): SV5, soft PI, M2, XA20,1, 3 x ME1 22 s / ME0, XA (shift),
+  XA0, then lowspeed_campaign.py at +-1 rad/s with SV2 and SV5; also XA20,1 with PI 0.4 / 1 at 2 rad/s (should give
+  the same shift). Shift on the board can also be compared with offset_drift.py --mode zero.
