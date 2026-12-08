@@ -2162,3 +2162,15 @@ Start from standstill, 0.5 A torque (MC0) 3 s then velocity 3 rad/s (MC1) 3 s, t
 - MR0.48 + D0.58 (calibrated compensation): 12.07 rad/s in torque, velocity 3.01 (est 2.87).
 The dead-time distortion and the resistance error stop the observer at low speed, the sensing noise matters less.
 Page: sensorless closed loop modes enabled, start-up MC1 M2 ME1; with Copy to the firmware + D0.58: true 2.09 rad/s.
+
+2026-12-08, benchfw sim-sensorless, start in torque mode (MC0, MLC4) from standstill, true w / observer estimate at
+0.5 s and 2 s (board_sim.h: TORQUE_TARGET_MAX removed, the target is limited by the current limit only):
+| firmware R / comp | 0.5 A | 1 A | 2 A | 3 A |
+|---|---|---|---|---|
+| 0.1664 (default) / 0 | 0.4 / 3.1, no | 0.0 / 63, no | 0.0 / 103, no | -0.1 / 143, no |
+| 0.48 (MR) / 0 | 0.5 / 2.6, no | -0.4 then 10.3 / 10.0 (late) | 10.3 / 9.8 at 0.5 s | 10.3 / 10.6 at 0.5 s |
+| 0.48 / D0.58 | 6.4 then 13.0 | 12.0 at 0.5 s | 12.3 at 0.5 s | 12.4 at 0.5 s |
+With the right resistance a high current starts it (the dead-time voltage error acts like an extra resistance
+~Vdt / I, smaller at high current); with the firmware R a third of the model's the estimate runs away whatever the
+current. Model R 0.48 (fitted to the bench calibration) vs firmware 0.1664 (MXLEMMING README value): to check which
+one the real setups have.

@@ -30,7 +30,7 @@ extern int sim_cs_pin_c;
 #define CURRENT_BANDWIDTH   100.0f  // [Hz]
 #define ALIGN_VOLTAGE       1.5f    // [V] (large dead time of the default power stage)
 #define DRIVER_VOLTAGE_LIMIT_RATIO 0.95f
-#define TORQUE_TARGET_MAX   1.0f    // [A]
+// no TORQUE_TARGET_MAX: the torque target is limited by the current limit only (MLC), the model has no hardware to protect
 #define RECORD_SAMPLES      800
 
 #if defined(SIM_SENSOR_HALL)
