@@ -37,6 +37,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `zero_torque.py` ⚡: zero torque test (wheel turned by hand).
 - `hall_calib.py` ⚡: hall edge calibration (rotor dragged slowly).
 - `offset_trim.py` ⚡ (0 V) / `offset_ripple.py` ⚡: current sense offsets.
+- `offset_drift.py` (⚡ 0 V with `--mode zero/both`): offset drift after a cold start, reads only (no XO).
 - `sampling_sweep.py` ⚡: GD32 driver sampling point sweep.
 - `trap_test.py` ⚡: trapezoidal 120 modulation check (GD32).
 - `bug_repro.py` ⚡: reproduces the dev bugs of docs/equiv-tests.md (F103).

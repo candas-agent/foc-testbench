@@ -2411,3 +2411,16 @@ b691018, compensation 0.38 V (DM0, DT0.2), soft PI 0.2 / 0.3 / 0.01, sim_lowspee
   iq 0.6): test artefact, avoid switching sensors between the tracking and the test.
 To try on the board (F103, combo_f103 env, compensation 0.38 V, soft PI, low values): ST1 SV2, M2, XA20, ME1 45 s,
 XA, XA0, then lowspeed_campaign.py --targets 1:15,-1:15 without reflashing, and the stall map; compare with XA not run.
+
+## 2026-12-08 - offset drift tool (no board)
+
+Question: do the current sense offsets drift in the first minutes after power-on (MCU, amplifier, ADC warming)?
+Data so far: error at 0 V -0.021 / -0.025 A just after a reflash (board already warm, so not only warm-up), -0.047 /
+-0.047 A after ~1 h of tests; no time series after a cold start. The firmware calibrates ~1 s after reset, over 2 s
+(2000 x 1 ms, driver enabled at 50 %), after the F1 ADC self-calibration.
+New `tools/offset_drift.py`: mean measured currents every 20 s for 15 min from the first read after power-on, reads
+only (no XO). `--mode off` (default, motor never enabled): driver disabled, R_ds_on reading not 0 A (~-11 A), only its
+change counts (amplifier / ADC / reference drift; useless if saturated). `--mode zero` ⚡: 0 V open loop as
+offset_trim.py, ~5 s enabled per point (total drift, MOSFETs included). `both`: the two per point. Checked against
+simfw_f103_combo (serve): 0 V reading -0.022 / -0.029 A for the -0.03 A model offsets, +-5 mA between points.
+To run on the board: cold board (> 30 min off), start the tool, then power on; `--mode both` if the owner is there.
