@@ -2323,3 +2323,22 @@ back-EMF meets the 2 A current limit, whatever the target, and the current stays
 only the 30 s run timeout stops it (no overspeed / direction cut in bench.cpp safety()). With the library ones
 (MCD-1, MQF-0.01) these are the runaway cases found. Proposal (not done, safety change to agree first): an overspeed
 cut, |shaft_velocity| > limit or sign opposite to a velocity target for > N ms -> fault 4.
+
+2026-12-08, runaway cuts added to bench.cpp safety() (not yet on a board). Closed loop only, XS<rad/s> (0 = both
+off): overspeed |shaft_velocity| > 15 rad/s (1.5 x VELOCITY_LIMIT, angle mode on halls overshoots 10) for 100 ms ->
+fault 4; wrong direction: more than 2 rad/s against or above the velocity target, or away from the angle target (error
+> 1 rad), without slowing down by 0.5 rad/s within a 500 ms window -> fault 5. Same library commits (dec72e1 / 624b912).
+Virtual bench, XR0 MT2:
+- cut: hall offset 120 deg (fault 4), 150 / 180 deg (fault 5), 120 deg angle mode (4); encoder zero +2.1 rad el. vel
+  and angle (4), +3.14 (5); MCD-1 then target 0 (5, was 5 -> 10.6 rad/s); MQF-0.01 cut earlier by overcurrent.
+- not cut: encoder zero +1.57 rad el. (exactly 90 deg: -1.4 rad/s after 6 s, below the 2 rad/s threshold); hall offset
+  0-90 deg.
+- no false cut: reversals +-3 / +-7 / +-9 rad/s on the 3 builds, also at MLC0.4; step 9 -> 1; target 0 10 s; angle
+  0 -> 20 -> -20 rad; halls 0.5 / 1 / 1.5 / 2 / 3 rad/s 25 s x 3 seeds; run_fuzz.py 40 seeds x 3 builds (random
+  modes, limits, MCD, targets up to +-8 rad/s / 20 rad): only overcurrent cuts, as before. smoke.txt unchanged
+  (overcurrent cut 16.2843 s). Margin on halls at 0.5-1 rad/s: longest wrong-direction episode 113 ms for 500 ms.
+- side finding: velocity mode on the halls at 0.5-1 rad/s hunts (true speed -3.3 to +5.1 rad/s for a 1 rad/s target,
+  bench PID MVP0.4 MVI1 MVF0.01 defaults); to compare with the board.
+Cloud build run 48157700918 ok (perf_dev_f103, gd32f130, esc1). Page republished.
+To check on the board: no cut in the usual campaigns (lowspeed_campaign, perf_run, trace_run, hall_calib), XS0 if one
+trips, then a provoked case at low current (e.g. MSE offset on the F103 encoder-less? halls: hall_calib offset).
