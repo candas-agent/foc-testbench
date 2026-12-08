@@ -90,7 +90,7 @@ static Cfg defaults() {
           {"tl", 0}, {"tload", 0}, {"seed", 12345}, {"noise", 0.25}, {"R", 0.48}, {"tsw", 0.75e-6}, {"coss", 5e-9},
           {"vf", 0.8}, {"vbus", 25.8}, {"quiet", 1}, {"rec", 0},
           {"sensor", 1}, {"zero", 2.09}, {"hoff", 0}, {"hea", 0}, {"heb", 0}, {"hec", 0}, {"hhyst", 0},
-          {"vp", 0.5}, {"vi", 10}, {"vtf", 0.005}, {"mds", 0}, {"th0", 20}, {"cog", 0}, {"ncog", 270}, {"cogph", 0}, {"tc", 0.05}};
+          {"vp", 0.5}, {"vi", 10}, {"vtf", 0.005}, {"mds", 0}, {"th0", 20}, {"cog", 0}, {"ncog", 270}, {"cogph", 0}, {"tc", 0.05}, {"offa", 0}, {"offb", 0}, {"gaina", 0}, {"gainb", 0}, {"tstat", -1}, {"J", 0.01}, {"B", 0.002}};
 }
 // sensor (modes 1, 2): 1 halls + SmoothingSensor as on the bench, 0 ideal encoder
 // mode: 0 velocity open loop, 1 velocity closed loop, 2 torque closed loop, 3 calibration, 4 static vector
@@ -100,6 +100,9 @@ struct Result {
   double cal_R = NAN, cal_U = NAN, stat_i = NAN, f1 = NAN, thd = NAN, z = NAN, vm = NAN, w = NAN, iq = NAN;
   double wsd = NAN, west = NAN, westsd = NAN, stopped = NAN, aerr = NAN, aerrsd = NAN;  // closed loop statistics
   long edges = 0;
+  // hall edge metrics of the bench tools (lowspeed_campaign.py, stall_sectors.py): stall = edge interval > 3x
+  // nominal; mean time spent in each hall state / nominal (index = hall code 1..6)
+  int stalls = -1; double cv = NAN, sector[8] = {NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN};
   double ud = NAN, uq = NAN, idm = NAN, iqm = NAN;  // means over the last 40 %
   int periods = 0;
 };
@@ -133,6 +136,7 @@ static Result run(const Cfg& c, FILE* trace = nullptr) {
   pp.hoff = g("hoff"); pp.hea = g("hea"); pp.heb = g("heb"); pp.hec = g("hec"); pp.hhyst = g("hhyst");
   pp.th0 = g("th0") * M_PI / 180;
   pp.cog = g("cog"); pp.ncog = g("ncog"); pp.cogph = g("cogph"); pp.tc = g("tc");
+  pp.J = g("J"); pp.B = g("B"); pp.offa = g("offa"); pp.offb = g("offb"); pp.gaina = g("gaina"); pp.gainb = g("gainb");
   Plant plant(pp);
   g_plant = &plant;
 
@@ -219,13 +223,14 @@ static Result run(const Cfg& c, FILE* trace = nullptr) {
   updateVoltageLimit();
   motor.enable();
   const double T = g("tsim"), dt = g("loop_us") * 1e-6, t_start = plant.time();
+  const double t_stat = g("tstat") >= 0 ? g("tstat") : 0.6 * T;
   double vm = 0; long nvm = 0, e0 = plant.hall_edges;
   double sud = 0, suq = 0, sid = 0, siq = 0, ws = 0, ws2 = 0, es = 0, es2 = 0, ns = 0, nstop = 0, aes = 0, aes2 = 0;
   while (plant.time() - t_start < T) {
     updateVoltageLimit();
     motor.loopFOC();
     motor.move(plant.time() - t_start >= 5e-3 ? target : 0);
-    if (plant.time() - t_start > 0.6 * T) {
+    if (plant.time() - t_start > t_stat) {
       vm += std::hypot(motor.voltage.q, motor.voltage.d); nvm++;
       sud += motor.voltage.d; suq += motor.voltage.q; sid += plant.id; siq += plant.iq;
       if (motor.sensor) {  // speed (true and estimated) and electrical angle error, sampled every loop
@@ -238,6 +243,19 @@ static Result run(const Cfg& c, FILE* trace = nullptr) {
     plant.advance(dt);
   }
   o.edges = plant.hall_edges - e0;
+  if (motor.sensor && target != 0 && mode == 1) {
+    const double nominal = (2 * M_PI / 90) / std::fabs(target);
+    double acc[8] = {0}, n[8] = {0}, si = 0, si2 = 0; int ni = 0, st = 0;
+    for (size_t i = 0; i + 1 < plant.edges.size(); i++) {
+      if (plant.edges[i].t < t_start + t_stat) continue;
+      double d = (plant.edges[i + 1].t - plant.edges[i].t) / nominal;
+      int c = plant.edges[i].code;
+      acc[c] += d; n[c]++; si += d; si2 += d * d; ni++; st += d > 3;
+    }
+    o.stalls = st;
+    if (ni > 1) { double m = si / ni; o.cv = std::sqrt(std::max(0.0, si2 / ni - m * m)) / m * 100; }
+    for (int c = 1; c <= 6; c++) o.sector[c] = n[c] ? acc[c] / n[c] : NAN;
+  }
   if (nvm) { o.ud = sud / nvm; o.uq = suq / nvm; o.idm = sid / nvm; o.iqm = siq / nvm; }
   if (ns > 0) {
     auto sd = [&](double s, double s2) { return std::sqrt(std::max(0.0, s2 / ns - (s / ns) * (s / ns))); };
@@ -335,8 +353,13 @@ int main(int argc, char** argv) {
   printf("w %.3f rad/s, fundamental %.3f A, THD %.2f %%, |i|<10%% %.1f %% (%d periods), |u| %.3f V, cal %.4f V, static %.3f A, cal R %.3f Ohm\n",
          r.w, r.f1, r.thd, r.z, r.periods, r.vm, r.cal_U, r.stat_i, r.cal_R);
   printf("means: ud %.3f uq %.3f V, true id %.3f iq %.3f A\n", r.ud, r.uq, r.idm, r.iqm);
+  if (r.stalls >= 0) {
+    printf("hall edges: interval cv %.0f %%, stalls (> 3x nominal) %d, mean time per hall state / nominal:", r.cv, r.stalls);
+    for (int c : {1, 5, 4, 6, 2, 3}) printf(" %d:%.2f", c, r.sector[c]);
+    printf("\n");
+  }
   if (std::isfinite(r.wsd))
-    printf("closed loop (last 40 %%): true w sd %.3f, stopped %.1f %%, estimated w %.3f sd %.3f, angle error %.1f sd %.1f deg el., %ld hall edges\n",
+    printf("closed loop (stats window): true w sd %.3f, stopped %.1f %%, estimated w %.3f sd %.3f, angle error %.1f sd %.1f deg el., %ld hall edges\n",
            r.wsd, r.stopped, r.west, r.westsd, r.aerr, r.aerrsd, r.edges);
   return 0;
 }

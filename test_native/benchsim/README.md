@@ -60,7 +60,9 @@ control algorithms in the library itself without the board; validate on the boar
 | vp, vi, vtf, mds | 0.5, 10, 0.005, 0 | velocity PI and filter (library defaults), motion_downsample |
 | th0 | 20 | initial electrical angle [deg] |
 | cog, ncog, cogph | 0, 270, 0 | cogging amplitude [Nm], periods per mechanical turn, phase [rad] |
-| tc | 0.05 | dry friction [Nm] |
+| tc, J, B | 0.05, 0.01, 0.002 | dry friction [Nm], inertia [kg m2], viscous friction [Nm s] (estimates, not measured) |
+| offa, offb, gaina, gainb | 0 | current sense errors left after the start-up calibration: offset [A], relative gain error of phases A, B |
+| tstat | 0.6 tsim | start of the statistics window [s] |
 | out, rec, quiet | | CSV trace of the true state (every `rec` samples of Ts/4), quiet=0 prints the library debug |
 
 ## Results (2026-12-08, library dec72e1)
@@ -69,5 +71,7 @@ control algorithms in the library itself without the board; validate on the boar
 (0.54 +- 0.09 V over 10 draws): the coarse ramp stops on a single noisy reading.
 
 Closed loop (modes 1-2) also prints, over the last 40 %: true speed sd, time stopped (|w| < 0.05 rad/s), the
-library's speed estimate (mean, sd), the error of `motor.electrical_angle` against the true angle and the number of
+library's speed estimate (mean, sd), and for mode 1 the hall edge metrics of the bench tools
+(lowspeed_campaign.py / stall_sectors.py: interval cv, stalls = interval > 3x nominal, mean time per hall state /
+nominal), the error of `motor.electrical_angle` against the true angle and the number of
 hall edges.

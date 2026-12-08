@@ -1967,3 +1967,33 @@ measured on this motor: off by default. Same libraries as above, P 0.6 I 5 Tf 0.
   current then coast-down: J, tc, B).
 - `./benchsim compare` unchanged (cog 0). Open loop 1.8 V with cog 0.1: fundamental 1.915 A, THD 10.8 % (9.2 %
   without).
+
+### Virtual bench: current sense offset errors, 1 rad/s stall maps replayed, no board
+
+New plant parameters `offa/offb` (offset error left after the start-up calibration) and `gaina/gainb`, `J`, `B`;
+benchsim mode 1 prints the hall edge metrics of lowspeed_campaign.py / stall_sectors.py (cv, stalls = interval > 3x
+nominal, mean time per hall state / nominal). Protocol of the 2026-11-20 stall maps: velocity +-1 rad/s, PI 0.2 / 0.3 /
+0.01, MT2, compensation on (0.605 V, GD32 plant; the bench used 0.38 V on the F103 board with the hall velocity decay,
+not in this library). Mean time per hall state / nominal in the order 1 5 4 6 2 3; sim 44 s per direction.
+
+| case | sim forward | sim backward | bench forward | bench backward |
+|---|---|---|---|---|
+| no offset, J 0.01 (default) | 1.00 everywhere, cv 6 %, 0 stalls | same | | |
+| -0.047 / -0.047 A, J 0.01 | slow 1 (1.75), cv 35 %, 0 stalls | slow 1 (1.76), 0 stalls | | |
+| -0.047 / -0.047 A, **J 0.003** | **5 / 4 (2.23 / 1.79)**, cv 83 %, 47 stalls | **2 / 3 (1.91 / 2.07)**, 42 stalls | 5 / 4 (1.21 / **2.27**), 56 stalls (boot offsets, warm) | 2 / 3 (1.37 / **1.75**), 48 stalls |
+| -0.047 / -0.047 A, J 0.002, tc 0.15 (88 s) | 4 (2.83), 81 stalls | 2 (2.88), 80 stalls | | |
+| -0.008 / -0.007 (XO), J 0.002, tc 0.15 (88 s) | flat (<= 1.18), 7 stalls | flat (<= 1.21), 15 | 2 / 3 (1.66 / 1.42), 21 | 5 (2.61), 71 |
+| -0.027 / -0.010 (XO + shift), same | 4 / 6 (1.41 / 1.30), 26 | 2 / 3 (1.49 / 1.30), 19 | 4 / 6 (1.46 / 1.54), 23 | 5 (2.17), 50 |
+| no offset, same | flat, cv 63 %, 12 stalls | flat, 13 | | |
+
+- A current sense offset of a few tens of mA gives the bench signature: a slow hall state once per electrical period,
+  opposite between the two directions, cv ~80 %, tens of stalls, and offsets of 0.02-0.04 A move it by 1-2 states.
+  The ideal encoder (sensor=0) gives the same: it is the current measurement, not the halls.
+- **Only with a lighter rotor**: with the default J 0.01 the 2.4 Hz torque ripple is filtered by the inertia (speed
+  ripple +-, same slow state in both directions, no stall). J 0.002-0.005 reproduces the bench; the slow state
+  location depends on J (5/4 vs 2/3 at 0.003, 5/3 at 0.005) and on the friction.
+- Conflict: with J 0.003 the 5 rad/s loop with P 0.6 I 5 oscillates in the sim (sd 1.5 rad/s, bench GD32F103: 0.16);
+  tc 0.15 breaks the compare check MT2 + D0.605 (|u| 1.00 vs 0.83 V). Defaults unchanged (J 0.01, tc 0.05):
+  J, tc and B need a measurement on the GD32 board (spin-up at known current, coast-down).
+- The XO cases match less well: the bench offsets while running are not the ones measured at 0 V (conclusion of
+  2026-11-20), the sim uses the 0 V values.

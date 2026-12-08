@@ -24,6 +24,9 @@ struct PlantParams {
   bool brake = true;         // load opposes the motion (true) or constant torque (false)
   bool locked = false;       // rotor held (calibration, static vector)
   double th0 = 20.0 * 3.14159265358979 / 180;  // initial electrical angle
+  // current sense errors left after the start-up offset calibration (R_ds_on sensing drifts with temperature and
+  // switching): offset [A] and relative gain error of the two measured phases
+  double offa = 0, offb = 0, gaina = 0, gainb = 0;
   double noise = 0.25;       // current sense noise sigma [A] (R_ds_on sensing)
   uint32_t seed = 12345;
   // hall sensors (GD32 bench alignment: zero_electric_angle 2.09, CCW, sequence 2-6-4-5-1-3 forward)
@@ -51,6 +54,8 @@ class Plant {
   int hallCode() const { return hall; }      // bits A=4, B=2, C=1
   void (*onHall)(int which) = nullptr;       // called at the edge time, which = 0 (A), 1 (B), 2 (C)
   long hall_edges = 0;
+  struct Edge { double t; int code; };
+  std::vector<Edge> edges;  // every hall code change (time, new code)
   std::vector<Sample> rec;
   PlantParams P;
 

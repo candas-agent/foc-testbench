@@ -54,6 +54,7 @@ void Plant::updateHall() {
   if (hall < 0) { hall = code; return; }
   int ch = code ^ hall;
   hall = code;
+  if (ch) edges.push_back({t, code});
   for (int k = 0; k < 3; k++) if (ch & (4 >> k)) { hall_edges++; if (onHall) onHall(k); }
 }
 
@@ -63,8 +64,8 @@ void Plant::newPeriod() {
   en = pend_en;
   double a, b, c;
   phaseCurrents(a, b, c);
-  adc_a = a + P.noise * gauss();
-  adc_b = b + P.noise * gauss();
+  adc_a = (1 + P.gaina) * a + P.offa + P.noise * gauss();
+  adc_b = (1 + P.gainb) * b + P.offb + P.noise * gauss();
   double t0 = per_end;
   per_end = t0 + Ts;
   std::vector<double> pts = {0, Ts};
