@@ -2301,3 +2301,25 @@ torque kept (target 0 -> motor accelerates 5 -> 7 rad/s); MC6 without callback h
 negative LPF Tf (MVF / MQF) diverges (MQF-0.01: -7 rad/s at the voltage limit for a +2 target). Design notes: Uq / Ud
 limited separately in foc_current (|U| 1.044 V for 1 V), estimated_current (MT3) at standstill gives 0.10 A for 1 A
 (dead-time loss larger than R I = 0.48 V, no compensation in XR1).
+
+2026-12-08, runaway search on the virtual bench (no hardware). Same library commits as above (dec72e1 / 624b912),
+simfw sim-encoder / sim-hall / sim-sensorless, XR0, MT2 (foc_current, 2 A limit). True speed after the given times.
+| case | target | true speed [rad/s] | cut |
+|---|---|---|---|
+| encoder zero_electric_angle + 0 / +1.0 rad el. (MSE at runtime) | vel 1 | ~1.0 / ~1.0 | - |
+| encoder zero + 1.57 rad el. | vel 1 | -0.25 -> -2.76 in 4 s (growing) | - |
+| encoder zero + 2.1 rad el. | vel 1 | -15.8 | - |
+| encoder zero + 2.1 rad el. | angle 3 rad | -15.8 | - |
+| encoder zero + 3.14 rad el. | vel 1 | -10.0 | - |
+| hall offset (model hoff) 0 / 30 / 60-110 deg el. | vel 1 | 4.6 overshoot / -1.3 / 0 (stalls) | - |
+| hall offset 120 / 150 / 180 deg el. | vel 1 | -15.4 / -11.6 / -10.0 | - |
+| hall offset 120 | angle 3 rad | -15.4 | - |
+| hall offset 120 | voltage 0.3 V | -4.6 after 2 s | - |
+| hall offset 120, 35 s | vel 1 | stopped at 30 s | run timeout (fault 1) |
+| encoder MSD-1 flip while running | vel 1 | 1.0 (no effect after init) | - |
+| ME0 at 5 rad/s, coast 0.2 s, ME1 | vel 5 | 3.8 -> 5.0, no transient | - |
+A sensor-to-rotor error beyond ~90 deg el. turns the feedback positive: the motor runs backwards at the speed where
+back-EMF meets the 2 A current limit, whatever the target, and the current stays below the 6 A overcurrent cut, so
+only the 30 s run timeout stops it (no overspeed / direction cut in bench.cpp safety()). With the library ones
+(MCD-1, MQF-0.01) these are the runaway cases found. Proposal (not done, safety change to agree first): an overspeed
+cut, |shaft_velocity| > limit or sign opposite to a velocity target for > N ms -> fault 4.
