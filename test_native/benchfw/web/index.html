@@ -164,7 +164,7 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
       <div class="row cbar"><span id="mmod" class="note"></span><span class="row"><button id="mhelp">Show help</button><button id="mlink" data-t="mlink">Copy link</button><button id="mall" data-t="mall">Reset all</button></span></div>
     </fieldset>
     <div class="col">
-      <fieldset class="card"><legend data-t="sGc">General controls</legend><div class="row"><button id="sen">Enable</button><button id="szero" data-t="sZero">Sensor zero</button><button id="sztg" data-t="sZtg">Zero target</button><button id="slearn" hidden>Learn offsets (70 s)</button></div><p class="note" id="slearnn" hidden style="margin:6px 0 0"></p></fieldset>
+      <fieldset class="card"><legend data-t="sGc">General controls</legend><div class="row"><button id="sen">Enable</button><button id="szero" data-t="sZero">Sensor zero</button><button id="sztg" data-t="sZtg">Zero target</button><button id="slearn" hidden>Learn offsets (60 s)</button></div><p class="note" id="slearnn" hidden style="margin:6px 0 0"></p></fieldset>
     </div>
     <div class="col cli">
       <fieldset class="card"><legend data-t="sCli">Command line interface</legend>
@@ -181,7 +181,7 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
   <h2 id="aboutT">What this tool does, and does not do</h2>
   <h3>What runs</h3>
   <ul>
-    <li>The real firmware of the test bench (SimpleFOC <code>BLDCMotor</code>, <code>LowsideCurrentSense</code>, <code>HallSensor</code> / <code>Encoder</code>, the SimpleFOC drivers <code>SmoothingSensor</code> and <code>MXLEMMINGObserverSensor</code>, <code>Commander</code>, and the bench code with its safety features: 30 s run timeout, 4 A overcurrent cut, overspeed and wrong direction cuts, heartbeat), compiled to WebAssembly. Same source as on a microcontroller; only the lowest hardware layer (6PWM driver, low-side ADC, pins, time) is replaced by the simulation.</li>
+    <li>The real firmware of the test bench (SimpleFOC <code>BLDCMotor</code>, <code>LowsideCurrentSense</code>, <code>HallSensor</code> / <code>Encoder</code>, the SimpleFOC drivers <code>SmoothingSensor</code> and <code>MXLEMMINGObserverSensor</code>, <code>Commander</code>, and the bench code with its safety features: run timeout (30 s on the board, turned off in this page with XT0 at the start-up; XT30 turns it back on), 4 A overcurrent cut, overspeed and wrong direction cuts, heartbeat), compiled to WebAssembly. Same source as on a microcontroller; only the lowest hardware layer (6PWM driver, low-side ADC, pins, time) is replaced by the simulation.</li>
     <li>One firmware build per position sensor: hall sensors, A/B encoder (no index, aligned at start-up), or sensorless (MXLEMMING flux observer as the sensor, no open-loop start).</li>
     <li>Every control in the page is a Commander command, as on a real board, and every value shown is read back from the firmware. The command line accepts the same commands (<code>?</code> lists the bench commands).</li>
   </ul>
@@ -236,14 +236,14 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
    board:'Power source, bus and MOSFETs. Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
    pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Loop time: one loop() of the firmware on the MCU.',
    cs:'Low-side sensing: sense resistance (a shunt, or the R_ds_on of the low-side MOSFETs) and inverting amplifier gain, as given to LowsideCurrentSense; 2 phases (the 3rd from Kirchhoff) or 3. Reading with the MOSFETs off: R_ds_on sensing reads high while the driver is disabled. The offsets and gain errors appear after the start-up calibration (drift; phase C without error).',
-   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees.', f103:'Model of the STM32F103 hoverboard board, fitted to the bench (current sense offsets of -0.03 A left after the start-up calibration). It starts at 1 rad/s with the measured hall table, the velocity observer and the soft velocity PI. “Learn offsets” (General controls) runs at 2 rad/s for 3 x 22 s while the firmware corrects the offsets (XA20,1), then goes back to 1 rad/s: compare the velocity curve before and after. Restart forgets the learning.', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
+   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees.', f103:'Model of the STM32F103 hoverboard board, fitted to the bench (current sense offsets of -0.03 A left after the start-up calibration). It starts at 1 rad/s with the measured hall table, the velocity observer and the soft velocity PI. “Learn offsets” (General controls) runs at 2 rad/s for 60 s while the firmware corrects the offsets (XA20,1), then goes back to 1 rad/s: compare the velocity curve before and after. Restart forgets the learning.', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
 // one firmware build per position sensor (include/board_sim.h); the power stage values are parameters (tabs)
 const SENSORS = {
- hall: {file:'simfw_sim-hall.js', name:'Hall', halls:true, closed:true, init:['MT2','MC1','M2','ME1']},
+ hall: {file:'simfw_sim-hall.js', name:'Hall', halls:true, closed:true, init:['XT0','MT2','MC1','M2','ME1']},
  f103: {file:'simfw_f103.js', name:'Hall F103 (table)', halls:true, closed:true, learn:true,
-   init:['ST1','SV5','D0.38','DM0','DT0.2','MVP0.2','MVI0.3','MT2','MC1','M1','ME1']},
- encoder: {file:'simfw_sim-encoder.js', name:'Encoder', halls:false, closed:true, init:['MT2','MC1','M2','ME1']},
- sensorless: {file:'simfw_sim-sensorless.js', name:'Sensorless', halls:false, closed:true, init:['MT2','MC1','M2','ME1']}};
+   init:['XT0','ST1','SV5','D0.38','DM0','DT0.2','MVP0.2','MVI0.3','MT2','MC1','M1','ME1']},
+ encoder: {file:'simfw_sim-encoder.js', name:'Encoder', halls:false, closed:true, init:['XT0','MT2','MC1','M2','ME1']},
+ sensorless: {file:'simfw_sim-sensorless.js', name:'Sensorless', halls:false, closed:true, init:['XT0','MT2','MC1','M2','ME1']}};
 let sensor = 'hall';
 let help = false;
 try { const q = location.hash.slice(1).split('&')[0], b = localStorage.getItem('benchsim.sensor'); sensor = SENSORS[q] ? q : SENSORS[b] ? b : sensor; help = localStorage.getItem('benchsim.help') === '1'; } catch (e) {}
@@ -356,15 +356,14 @@ function logLine(t, cls) {
 }
 // learning macro (F103 build): commands and waits in sim time, run from the animation loop (learnTick)
 let learn = null;
-const LEARN = ['ME0', 'XC', 'M2', 'XA20,1', 'ME1', {w:22, k:1}, 'ME0', {w:0.3}, 'ME1', {w:22, k:2}, 'ME0', {w:0.3}, 'ME1', {w:22, k:3},
-  'ME0', 'XA', 'XA0', 'XC', 'M1', 'ME1'];
+const LEARN = ['XC', 'M2', 'XA20,1', 'ME1', {w:20, k:1}, {w:20, k:2}, {w:20, k:3}, 'XA', 'XA0', 'M1'];
 function learnTick() {
   if (!learn || !st) return;
   const t = st[8];
   while (learn.i < LEARN.length) {
     const x = LEARN[learn.i];
     if (typeof x === 'object') {
-      if (learn.until == null) { learn.until = t + x.w; if (x.k) learnNote('Learning the offsets at 2 rad/s: ' + x.k + ' / 3 (22 s each)…'); }
+      if (learn.until == null) { learn.until = t + x.w; if (x.k) learnNote('Learning the offsets at 2 rad/s: ' + x.k * 20 + ' / 60 s…'); }
       if (t < learn.until) return;
       learn.until = null;
     } else send(x);

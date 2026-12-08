@@ -109,7 +109,7 @@ laid out like SimpleFOC Studio's form view (digital read out, control loop / tor
 buttons on the top row, real time graph with signal checkboxes, PID configuration, general controls and settings,
 command line, custom commands), every change sent as a Commander command and read back from the firmware each frame
 (`sim_params`); wide pale curves are the true values of the simulated motor, and the read out shows the true
-velocity, Iq and bus voltage under the firmware values. Sensor option "Hall F103 (table)" (`web/simfw_f103.js`, F103 profile, built with the combo library d0f4aa3 + b691018): the STM32F103 model fitted to the bench, with the measured hall table (`ST1`), the observer (`SV5`) and offset learning (`XA20,1`): it starts at 1 rad/s with ST1 SV5 D0.38 and the soft PI, and a "Learn offsets (70 s)" button (General controls) runs XA20,1 at 2 rad/s for 3 x 22 s then goes back to 1 rad/s; the power stage parameters of the simulated board are hidden there (fixed by the profile). Otherwise no board choice: the Sensor select in the Control card, above
+velocity, Iq and bus voltage under the firmware values. Sensor option "Hall F103 (table)" (`web/simfw_f103.js`, F103 profile, built with the combo library d0f4aa3 + b691018): the STM32F103 model fitted to the bench, with the measured hall table (`ST1`), the observer (`SV5`) and offset learning (`XA20,1`): it starts at 1 rad/s with ST1 SV5 D0.38 and the soft PI, and a "Learn offsets (60 s)" button (General controls) runs XA20,1 at 2 rad/s for 60 s then goes back to 1 rad/s; the power stage parameters of the simulated board are hidden there (fixed by the profile). Otherwise no board choice: the Sensor select in the Control card, above
 the control loop mode (Hall, Encoder, Sensorless; `#encoder` in the URL), picks the firmware build; the header holds
 the sim time / real-time status and Restart, and every hardware value is a parameter. Added to the Studio layout: the motor cross-section / vector views as tabs beside the
 real-time monitor, a Device configuration tab (limits, motion downsample, dead-time compensation and threshold), the
@@ -129,8 +129,8 @@ or bookmarked (a link opened in the same tab reloads the page). The start-up sen
 see docs/test-log.md 2026-12-08, velocity PID limit). Sound (button in the motor view header):
 synthesised from the true state of the model, torque ripple (true iq averaged over each loop, high-passed), radial
 force (|i|^2) and a PWM whine at the PWM frequency (level from Vbus / (8 L f_pwm) and the modulation); played at the
-sim speed. Serve the folder (`python -m http.server`) or publish the four files. Same safety behaviour as the board
-(timeout 30 s, ...).
+sim speed. Serve the folder (`python -m http.server`) or publish the four files. Same safety behaviour as the board, except
+the run timeout: the page sends XT0 at the start-up (a 30 s cut got in the way of using the page; XT30 restores it).
 
 ## Results (2026-12-08, libraries dec72e1 / 624b912)
 
