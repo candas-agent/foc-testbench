@@ -2206,3 +2206,13 @@ Sensor buttons replaced by a Sensor select at the top of the Control card (above
 Checked in Chromium: height 1663 px at 1440 px width (was 1670), 2279 at 1000, 2899 at 400, no horizontal
 overflow; selecting Encoder reboots (#encoder, "Align sensor" in the log); read out "1.958 | true 1.959 | 0.168 |
 true 0.116 | 25.8"; no page errors.
+
+2026-12-08, benchfw sim board: pole pairs as a parameter (`pp`, default 15). Model and firmware together at the
+start-up (board_sim.h: POLE_PAIRS = sim_pole_pairs, set before setup(); motor.pole_pairs, observer flux linkage,
+hall cpr = 6 pp in bench_setup() under BOARD_SIM only). Real boards unchanged (config.h POLE_PAIRS 15 under
+#ifndef; gd32f130 smoke.txt overcurrent cut 16.2818 s as before). Page: "Pole pairs ↻" in Real motor, cross-section
+drawn with 2 pp magnets and 3 round(1.8 pp / 3) teeth (27 for 15, same phase colouring), halls 120 deg el. apart.
+Velocity 2 then 5 rad/s, true w (native): sim-hall pp 15 / 7 / 4: 2.31 / 1.32 / 0.63 then 4.96 / 4.90 / 5.58
+(fewer hall edges: worse at low speed); sim-encoder 1.97 / 1.91 / 2.03 then 4.99 / 4.93 / 4.97 (PP check: OK at
+15 and 7, "fail - est. pp 4.57" at 4); sim-sensorless torque 1 A: 10.2 / 10.3 / 10.2 rad/s at 2 s. Page, hall
+pp 7, velocity 3: 3.51 firmware / 3.53 true, 14 magnets, 12 teeth, no errors.

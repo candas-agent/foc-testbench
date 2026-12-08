@@ -8,7 +8,10 @@
 
 extern float sim_supply_voltage, sim_dead_zone, sim_cs_shunt, sim_cs_gain, sim_encoder_ppr;
 extern long sim_pwm_frequency;
-extern int sim_cs_pin_c;
+extern int sim_cs_pin_c, sim_pole_pairs;
+
+// Motor: pole pairs of the simulated motor (the other data: config.h, replaced by the model's at the start-up)
+#define POLE_PAIRS          sim_pole_pairs
 
 // Power stage (simulation parameters)
 #define SUPPLY_VOLTAGE      sim_supply_voltage   // [V] what the firmware assumes (the real bus is the model's)

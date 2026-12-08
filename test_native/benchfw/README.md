@@ -108,7 +108,8 @@ the control loop mode (Hall, Encoder, Sensorless; `#encoder` in the URL), picks 
 the sim time / real-time status and Restart, and every hardware value is a parameter. Added to the Studio layout: the motor cross-section / vector views as tabs beside the
 real-time monitor, a Device configuration tab (limits, motion downsample, dead-time compensation and threshold), the
 bench commands as default custom commands (kept in the browser when edited), and configuration tabs for the
-simulated hardware: Real motor (R, Ld, Lq, KV; "Copy to the firmware" sends MR/MID/MIQ/MK), Mechanics (load, J,
+simulated hardware: Real motor (R, Ld, Lq, KV; "Copy to the firmware" sends MR/MID/MIQ/MK; pole pairs, motor and
+firmware together at a new start-up, the cross-section drawn with 2 x pp magnets), Mechanics (load, J,
 frictions, cogging), Power stage (power source preset, source voltage, firmware supply voltage, bus capacitance,
 R_ds_on, diode), PWM (frequency, dead zone, switching delay, node capacitance, loop times), Current sense (sense
 resistance, amplifier gain, measured phases, reading with the MOSFETs off, noise, offsets, gain errors), Sensor (hall

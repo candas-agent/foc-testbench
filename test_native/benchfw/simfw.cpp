@@ -75,7 +75,7 @@ static Cfg cfg = {
     // firmware loop period [us] (board profile), duration of `@` steps
     {"loop_us", SIM_LOOP_US}, {"loop_obs_us", SIM_LOOP_OBS_US},
     // plant (same keys as benchsim)
-    {"R", 0.48}, {"Ld", 0.36858e-3}, {"Lq", 0.36858e-3}, {"kv", 17}, {"rds", 0.005}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
+    {"R", 0.48}, {"Ld", 0.36858e-3}, {"Lq", 0.36858e-3}, {"kv", 17}, {"pp", 15}, {"rds", 0.005}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     {"J", 0.01}, {"B", 0.002}, {"tc", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", 0}, {"ncog", 270}, {"cogph", 0},
@@ -97,6 +97,7 @@ static Cfg cfg = {
 
 static Plant* g_plant = nullptr;
 #ifdef BOARD_SIM
+int sim_pole_pairs = 15;
 float sim_supply_voltage = 26, sim_dead_zone = 0.01335f, sim_cs_shunt = 0.008f, sim_cs_gain = -2.5f, sim_encoder_ppr = 1024;
 long sim_pwm_frequency = 16000;
 int sim_cs_pin_c = _NC;
@@ -305,6 +306,7 @@ static void startFirmware() {
   pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
   pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"];
   pp.th0 = cfg["th0"] * M_PI / 180;
+  pp.pp = (int)cfg["pp"];
 #ifdef BOARD_SIM
   sim_supply_voltage = (float)cfg["fw_vsup"]; sim_pwm_frequency = (long)cfg["pwm"]; sim_dead_zone = (float)cfg["dz"];
   sim_cs_shunt = (float)cfg["shunt"]; sim_cs_gain = -(float)cfg["csgain"]; sim_cs_pin_c = cfg["csn"] >= 3 ? PA5 : _NC;
@@ -316,6 +318,8 @@ static void startFirmware() {
   motor.axis_inductance = {(float)cfg["Ld"], (float)cfg["Lq"]};
   motor.phase_inductance = (float)cfg["Lq"];
   motor.KV_rating = (float)cfg["kv"];
+  sim_pole_pairs = (int)cfg["pp"];  // hall cpr: bench_setup()
+  motor.pole_pairs = sim_pole_pairs;
   observer.flux_linkage = 60 / (_SQRT3 * _PI * motor.KV_rating * motor.pole_pairs * 2);  // as its constructor
 #endif
 #ifdef ENCODER_A_PIN

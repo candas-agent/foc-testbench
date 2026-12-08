@@ -182,7 +182,7 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
   </ul>
   <h3>What is simulated</h3>
   <ul>
-    <li><b>Motor</b>: three-phase PMSM in the d/q frame (R, Ld, Lq, KV, 15 pole pairs, sinusoidal back-EMF), wheel inertia, dry and viscous friction, optional cogging and load torque. The firmware starts with the motor's true data; changing them afterwards simulates wrong motor data.</li>
+    <li><b>Motor</b>: three-phase PMSM in the d/q frame (R, Ld, Lq, KV, pole pairs, sinusoidal back-EMF), wheel inertia, dry and viscous friction, optional cogging and load torque. The firmware starts with the motor's true data; changing R, Ld, Lq or KV afterwards simulates wrong motor data (a pole pairs change restarts the firmware with the new value).</li>
     <li><b>Power stage</b>: centre-aligned PWM switched edge by edge in each period, dead time plus switching delay, node capacitance, body diodes, R_ds_on.</li>
     <li><b>Bus</b>: capacitor fed by a lab supply (absorbs nothing: braking raises the bus) or a battery; the firmware reads the bus voltage at start-up only.</li>
     <li><b>Current sense</b>: low-side, sampled at the start of each period, sense resistance and amplifier gain, 2 or 3 phases, 12-bit ADC, noise, offset and gain errors appearing after the start-up calibration.</li>
@@ -207,7 +207,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   sensor:'Sensor',
   modn:'Defaults: a hoverboard power stage fitted to bench measurements: R_ds_on current sensing on 2 phases, 25.8 V, 16 kHz, dead time 0.83 µs + 0.75 µs switching delay, 219 µs loop.',
   noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The hall sensors are not used by this build (encoder or sensorless). Vectors view: angle seen by the firmware against the true angle.',
-  noteVec:(e,h)=>`Electrical frame (1 turn = 1/15 wheel turn). Firmware angle − true angle: ${e}°` + (h == null ? '' : ` · hall state ${h}`),
+  noteVec:(e,h)=>`Electrical frame (1 turn = 1/${PPN} wheel turn). Firmware angle − true angle: ${e}°` + (h == null ? '' : ` · hall state ${h}`),
   cmd:'Command: ME1, MC1, M2, MVP0.3, D0.6, X…',
 
 
@@ -226,7 +226,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
    bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
    custom:'Source resistance, current it can absorb and current limit (0: none).'},
   gsn:'Firmware values (MCD, MLC, MLV, MLU, D, DT), sent with the Commander and read back.', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', board:'Power stage', pwm:'PWM', cs:'Current sense', sensor:'Sensor'}, mcopy:'Copy to the firmware', mreset:'Defaults',
-  mtn:{motor:'The simulated motor. The firmware starts with these values (R, Ld, Lq, KV; current PI tuned from them). A change here only changes the motor: the firmware keeps its data (wrong motor data) until “Copy to the firmware” (MR, MID, MIQ, MK; PI gains and observer flux not re-tuned) or the next start-up.',
+  mtn:{motor:'The simulated motor. The firmware starts with these values (R, Ld, Lq, KV; current PI tuned from them). A change here only changes the motor: the firmware keeps its data (wrong motor data) until “Copy to the firmware” (MR, MID, MIQ, MK; PI gains and observer flux not re-tuned) or the next start-up. Pole pairs ↻: motor and firmware together, new start-up.',
    mech:'Wheel and load, unknown to SimpleFOC. Inertia and friction are estimates until measured on the bench.',
    board:'Power source, bus and MOSFETs. Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
    pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Loop time: one loop() of the firmware on the MCU.',
@@ -252,7 +252,8 @@ const MT = {
   {k:'R', n:'Resistance R', min:0.05, max:1.5, step:0.01, sc:1, u:'Ω', d:2},
   {k:'Ld', n:'Inductance Ld', min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3},
   {k:'Lq', n:'Inductance Lq', min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3},
-  {k:'kv', n:'KV', min:5, max:60, step:0.5, sc:1, u:'rpm/V', d:1}],
+  {k:'kv', n:'KV', min:5, max:60, step:0.5, sc:1, u:'rpm/V', d:1},
+  {k:'pp', n:'Pole pairs', min:1, max:30, step:1, sc:1, u:'', d:0, fw:1}],
  mech: [
   {k:'tl', n:'Load', min:0, max:0.4, step:0.01, sc:1, u:'N·m', d:2},
   {k:'J', n:'Inertia J', min:0.001, max:0.03, step:0.001, sc:1, u:'kg·m²', d:3},
@@ -348,7 +349,7 @@ async function boot() {
   m.ccall('sim_init', 'number', ['string'], [Object.entries(over).map(([k, v]) => k + '=' + v).join(' ')]);
   M = m; readOut();
   $('load').hidden = true; $('app').hidden = false;
-  buildConfig();
+  buildConfig(); buildMech();
   sendAll(B().init);
   last = null;
 }
@@ -495,21 +496,31 @@ function drawMotor() {
 }
 
 // ---------------------------------------------------------------- motor cross-section (mechanical angle)
-// hub motor: outer rotor with 30 magnets (15 pole pairs), inner stator 27 teeth wound as 9 slots / 10 poles x3
-// (A -A A, B -B B, C -C C), halls in the air gap 8 deg (120 deg electrical) apart: B at 0, A at 8, C at 16 deg
-const SL = 27, MG = 30, HALLS = [[8, 4, 'A'], [0, 2, 'B'], [16, 1, 'C']];
+// hub motor: outer rotor with 2 x pole pairs magnets, inner stator with concentrated windings (27 teeth for 15 pole
+// pairs, as 9 slots / 10 poles x3), each tooth coloured by the phase it carries; halls in the air gap 120 deg
+// electrical apart: B at 0, A at 120 / pp, C at 240 / pp deg
+let PPN = 15, SL = 27, HALLS = [];
 function poly(pts) { return 'M' + pts.map(p => p.join(' ')).join('L') + 'Z'; }
 function wedge(r1, r2, a, w) { return poly([P(r2, a - w), P(r2, a + w), P(r1, a + w), P(r1, a - w)]); }
+let TPH = [];  // phase of each tooth
 function buildMech() {
+  PPN = Math.max(1, Math.round(pval('pp') || 15)); SL = Math.max(3, 3 * Math.round(2 * PPN * 0.9 / 3));
+  HALLS = [[120 / PPN, 4, 'A'], [0, 2, 'B'], [240 / PPN, 1, 'C']];
+  const MG = 2 * PPN, mp = 360 / MG, tp = 360 / SL, k = Math.min(2, tp / 13.33);  // magnet / tooth pitch [deg], tooth body scale
   let h = `<g id="rot"><circle cx="${C}" cy="${C}" r="139" fill="none" stroke="var(--rubber)" stroke-width="14" style="stroke:var(--rubber)"/>`;
   h += `<circle cx="${C}" cy="${C}" r="127" fill="none" style="stroke:var(--iron)" stroke-width="10"/>`;
   h += `<circle cx="${P(139, Math.PI / 2)[0]}" cy="${P(139, Math.PI / 2)[1]}" r="3.5" fill="#fff"/>`;
-  for (let k = 0; k < MG; k++) { const a = k * 12 * deg; h += `<path d="${arc(112, 121.5, a - 5.3 * deg, a + 5.3 * deg)}" style="fill:var(${k % 2 ? '--steel' : '--ink'})"/>`; }
+  for (let m = 0; m < MG; m++) { const a = m * mp * deg; h += `<path d="${arc(112, 121.5, a - 0.44 * mp * deg, a + 0.44 * mp * deg)}" style="fill:var(${m % 2 ? '--steel' : '--ink'})"/>`; }
   h += `</g><circle cx="${C}" cy="${C}" r="66" fill="none" style="stroke:var(--iron)" stroke-width="12"/>`;
+  TPH = [];
   for (let j = 0; j < SL; j++) {
-    const a = (j - 1) * 360 / SL * deg, ph = Math.floor(j / 3) % 3;
-    h += `<path id="cl${j}" d="${wedge(73, 101, a, 6.2 * deg)}" style="fill:var(${['--meas', '--true', '--ochre'][ph]})" fill-opacity=".2"/>`;
-    h += `<path d="${poly([P(109.5, a - 6 * deg), P(109.5, a + 6 * deg), P(103, a + 6 * deg), P(101, a + 1.9 * deg), P(70, a + 2.4 * deg), P(70, a - 2.4 * deg), P(101, a - 1.9 * deg), P(103, a - 6 * deg)])}" style="fill:var(--steel)"/>`;
+    const ad = (j - 1) * tp, a = ad * deg, e = PPN * ad * deg;
+    let ph = 0, best = -1;
+    [0, 240, 120].forEach((ax, q) => { const c = Math.abs(Math.cos(e - ax * deg)); if (c > best + 1e-9) { best = c; ph = q; } });
+    TPH.push(ph);
+    const w = 0.45 * tp, b1 = 1.9 * k, b2 = 2.4 * k;
+    h += `<path id="cl${j}" d="${wedge(73, 101, a, 0.465 * tp * deg)}" style="fill:var(${['--meas', '--true', '--ochre'][ph]})" fill-opacity=".2"/>`;
+    h += `<path d="${poly([P(109.5, a - w * deg), P(109.5, a + w * deg), P(103, a + w * deg), P(101, a + b1 * deg), P(70, a + b2 * deg), P(70, a - b2 * deg), P(101, a - b1 * deg), P(103, a - w * deg)])}" style="fill:var(--steel)"/>`;
   }
   h += `<circle cx="${C}" cy="${C}" r="58" style="fill:var(--panel)"/><circle cx="${C}" cy="${C}" r="15" style="fill:var(--iron)"/>`;
   h += `<rect x="${C - 15}" y="${C - 4}" width="30" height="8" style="fill:var(--panel)"/>`;
@@ -524,7 +535,7 @@ function drawMech() {
   lastThm = thm;
   $('rot').setAttribute('transform', `rotate(${-thm / deg} ${C} ${C})`);
   const ip = [at(CH.ia, i), at(CH.ib, i), at(CH.ic, i)];
-  for (let j = 0; j < SL; j++) $('cl' + j).setAttribute('fill-opacity', (0.18 + 0.82 * Math.min(1, Math.abs(ip[Math.floor(j / 3) % 3]) / 2)).toFixed(2));
+  for (let j = 0; j < SL; j++) $('cl' + j).setAttribute('fill-opacity', (0.18 + 0.82 * Math.min(1, Math.abs(ip[TPH[j]]) / 2)).toFixed(2));
   for (const [, bit, nm] of HALLS) { const e = $('h' + nm); e.style.display = B().halls ? '' : 'none'; e.style.fill = (hall & bit) ? css('--meas') : css('--panel'); }
   $('mt').textContent = fmt(at(CH.w, i) * 60 / (2 * Math.PI), 1) + ' ' + L().rpm;
   $('mt2').textContent = L().turn + fmt(turns + thm / (2 * Math.PI), 2);

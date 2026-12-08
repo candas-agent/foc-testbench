@@ -652,6 +652,9 @@ static void doRecord(char* cmd) {
 
 // ---------------------------------------------------------------------------
 void bench_setup() {
+#if defined(BOARD_SIM) && defined(HALL_A_PIN)
+  hall.cpr = POLE_PAIRS * 6;  // simulated board: pole pairs set by the simulation after the static construction
+#endif
 #ifdef SELF_HOLD_PIN
   // power latch first: the board switches itself off when the power button is released
   pinMode(SELF_HOLD_PIN, OUTPUT);

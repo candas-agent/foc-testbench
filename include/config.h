@@ -22,7 +22,9 @@
 #endif
 
 // Motor (hoverboard motor, values from the MXLEMMING observer README example) - no position sensor
+#ifndef POLE_PAIRS
 #define POLE_PAIRS          15
+#endif
 #define PHASE_RESISTANCE    0.1664f      // [Ohm] phase resistance
 #define KV_RATING           17.0f        // [rpm/V]
 #define PHASE_INDUCTANCE    0.00036858f  // [H]
