@@ -104,7 +104,7 @@ h2{font-size:17px;margin:0 0 8px;font-weight:800}
   <div class="card"><h2 data-t="con">Bench console</h2>
     <pre id="log"></pre>
     <input id="cmd" placeholder="Command: ME1, MC1, M2, D0.6, DE1, X, S…" autocomplete="off" spellcheck="false" aria-label="Commande">
-    <p class="note" data-t="conn">Mêmes commandes que sur la carte (RTT). Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).</p>
+    <p class="note" data-t="conn">Mêmes commandes que sur la carte. Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).</p>
   </div>
   <div class="card"><h2 data-t="mod">Model (not the firmware)</h2>
     <div class="ctl" id="model" style="margin-top:0"></div>
@@ -123,7 +123,7 @@ const LANGS = {
   h0:'Phase currents A and B', s0:'true / measured by the firmware (R_ds_on, noise) [A]', h1:'Iq and Id', s1:'measured, setpoint dashed, true Iq [A]',
   h2:'Voltages Uq and Ud', s2:'current controller outputs [V]', h3:'Speed', s3:'true / estimated from the halls, target dashed [rad/s]',
   win:'Window', spd:'Sim speed', pause:'Pause', resume:'Resume', con:'Bench console', cmd:'Command: ME1, MC1, M2, D0.6, DE1, X, S…',
-  conn:'Same commands as on the board (RTT). The safety features are active: 30 s run timeout, 4 A overcurrent cut, heartbeat (XH1).',
+  conn:'Same commands as on the board. In the simulation every board takes them on its serial port (no RTT). The safety features are active: 30 s run timeout, 4 A overcurrent cut, heartbeat (XH1).',
   mod:'Model (not the firmware)', modn:'Hoverboard hub motor, 15 pole pairs, R 0.48 Ω, L 0.37 mH; power stage with the parameters of the GD32F130 split board (R_ds_on current sensing), 25.8 V, dead time 0.83 µs + 0.75 µs, 219 µs loop. Fitted to the bench log of 18 Nov; inertia and friction are estimates.',
   modes:['Velocity (halls)','Torque','Open loop U','Open loop I'], tl:{Vitesse:'Speed', Courant:'Current'},
   model:['Load','Offset A','Offset B','Inertia J','Dry friction','Sense noise'],
@@ -137,7 +137,7 @@ const LANGS = {
   h0:'Courants de phase A et B', s0:'réel / mesuré par le firmware (R_ds_on, bruit) [A]', h1:'Iq et Id', s1:'mesurés, consigne en tirets, Iq réel [A]',
   h2:'Tensions Uq et Ud', s2:'sortie des régulateurs [V]', h3:'Vitesse', s3:'réelle / estimée par les hall, consigne en tirets [rad/s]',
   win:'Fenêtre', spd:'Vitesse de simulation', pause:'Pause', resume:'Reprendre', con:'Console du banc', cmd:'Commande : ME1, MC1, M2, D0.6, DE1, X, S…',
-  conn:'Mêmes commandes que sur la carte (RTT). Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).',
+  conn:'Mêmes commandes que sur la carte. Dans la simulation, toutes les cartes les reçoivent sur leur port série (pas de RTT). Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).',
   mod:'Modèle (pas le firmware)', modn:'Moteur hub d’hoverboard, 15 paires de pôles, R 0,48 Ω, L 0,37 mH ; étage de puissance aux paramètres de la carte split GD32F130 (mesure sur R_ds_on), 25,8 V, temps mort 0,83 µs + 0,75 µs, boucle 219 µs. Valeurs calées sur le journal du banc du 18/11 ; inertie et frottement estimés.',
   modes:['Vitesse (hall)','Couple','Boucle ouverte U','Boucle ouverte I'], tl:{Vitesse:'Vitesse', Courant:'Courant'},
   model:['Charge','Offset A','Offset B','Inertie J','Frottement sec','Bruit mesure'],
@@ -148,20 +148,16 @@ const BOARDS = {
  gd32f130: {file:'simfw_gd32f130.js', name:'GD32F130 split', halls:true, modes:['vel','trq','olv','oli'], olv:1.8, dcMax:0.8, noise:0.25,
   en:{sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page on simulated hardware: a hoverboard hub motor and a power stage with the parameters of a GD32F130 split board.',
    s0:'true / measured by the firmware (R_ds_on, noise) [A]', s3:'true / estimated from the halls, target dashed [rad/s]',
-   conn:'Same commands as on the board (RTT). The safety features are active: 30 s run timeout, 4 A overcurrent cut, heartbeat (XH1).',
    modn:'Hoverboard hub motor, 15 pole pairs, R 0.48 Ω, L 0.37 mH; power stage with the parameters of the GD32F130 split board (R_ds_on current sensing on 2 phases), 25.8 V, 16 kHz, dead time 0.83 µs + 0.75 µs switching delay, 219 µs loop. Fitted to the bench log of 18 Nov; inertia and friction are estimates.'},
   fr:{sub:'Le vrai firmware du banc (bench.cpp + SimpleFOC) tourne dans la page sur du matériel simulé : un moteur hub d’hoverboard et un étage de puissance aux paramètres d’une carte split GD32F130.',
    s0:'réel / mesuré par le firmware (R_ds_on, bruit) [A]', s3:'réelle / estimée par les hall, consigne en tirets [rad/s]',
-   conn:'Mêmes commandes que sur la carte (RTT). Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).',
    modn:'Moteur hub d’hoverboard, 15 paires de pôles, R 0,48 Ω, L 0,37 mH ; étage de puissance aux paramètres de la carte split GD32F130 (mesure sur R_ds_on, 2 phases), 25,8 V, 16 kHz, temps mort 0,83 µs + 0,75 µs de retard de commutation, boucle 219 µs. Valeurs calées sur le journal du banc du 18/11 ; inertie et frottement estimés.'}},
  esc1: {file:'simfw_esc1.js', name:'B-G431B-ESC1', halls:false, modes:['olv','oli'], olv:0.6, dcMax:0.3, noise:0.04,
   en:{sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page on simulated hardware: a hoverboard hub motor and a power stage with the parameters of a B-G431B-ESC1 (no position sensor: open loop, observer in parallel).',
    s0:'true / measured by the firmware (shunts + op-amps) [A]', s3:'true / firmware (open loop: commanded), target dashed [rad/s]',
-   conn:'Same commands as on the board (serial port). The safety features are active: 30 s run timeout, 4 A overcurrent cut, heartbeat (XH1).',
    modn:'Hoverboard hub motor, 15 pole pairs, R 0.48 Ω, L 0.37 mH; power stage with the parameters of the B-G431B-ESC1 (3 shunts 3 mΩ + op-amps), 12 V, 25 kHz, dead time 0.8 µs − 0.43 µs (effective dead time shorter than programmed, fitted on the 0.113 V calibration of 18 Nov). Loop 60 µs (80 µs with the observer): an estimate, not measured on this board. Inertia and friction are estimates.'},
   fr:{sub:'Le vrai firmware du banc (bench.cpp + SimpleFOC) tourne dans la page sur du matériel simulé : un moteur hub d’hoverboard et un étage de puissance aux paramètres d’une B-G431B-ESC1 (sans capteur de position : boucle ouverte, observateur en parallèle).',
    s0:'réel / mesuré par le firmware (shunts + ampli-op) [A]', s3:'réelle / firmware (boucle ouverte : commandée), consigne en tirets [rad/s]',
-   conn:'Mêmes commandes que sur la carte (port série). Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).',
    modn:'Moteur hub d’hoverboard, 15 paires de pôles, R 0,48 Ω, L 0,37 mH ; étage de puissance aux paramètres de la B-G431B-ESC1 (3 shunts 3 mΩ + ampli-op), 12 V, 25 kHz, temps mort 0,8 µs − 0,43 µs (temps mort effectif plus court que programmé, calé sur la calibration de 0,113 V du 18/11). Boucle 60 µs (80 µs avec l’observateur) : estimation, pas mesurée sur cette carte. Inertie et frottement estimés.'}}};
 let board = 'gd32f130';
 try { const q = location.hash.slice(1), b = localStorage.getItem('benchsim.board'); board = BOARDS[q] ? q : BOARDS[b] ? b : board; } catch (e) {}

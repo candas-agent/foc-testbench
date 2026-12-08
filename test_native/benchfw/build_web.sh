@@ -15,6 +15,7 @@ case "$BOARD" in
   esc1)     DEFS="" ;;  # env esc1: board_esc1.h (default of include/config.h)
   *) echo "board: gd32f130 or esc1"; exit 2 ;;
 esac
+DEFS="$DEFS -DBENCH_FORCE_SERIAL"  # all boards on Serial (RTT not simulated)
 INC="-I stub -I ../benchsim/stub -I ../benchsim -I $ROOT/include -I $T -I $S -I $D"
 mkdir -p web obj_web/$BOARD
 OBJS=""

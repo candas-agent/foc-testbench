@@ -11,6 +11,13 @@
 #else
 #include "board_esc1.h"
 #endif
+// Simulation (test_native/benchfw): every board talks over its serial port, RTT is not simulated
+#ifdef BENCH_FORCE_SERIAL
+#undef BENCH_USE_RTT
+#endif
+#ifndef BENCH_SERIAL_BAUD
+#define BENCH_SERIAL_BAUD   115200
+#endif
 
 // Motor (hoverboard motor, values from the MXLEMMING observer README example) - no position sensor
 #define POLE_PAIRS          15

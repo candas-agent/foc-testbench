@@ -2036,3 +2036,11 @@ observer only, as on the bench).
 - GD32 build unchanged: smoke.txt calibration 0.5756 V as before (3rd ADC noise only drawn on shunt boards).
 - Web page: board buttons (GD32F130 split / B-G431B-ESC1, `#esc1`), one wasm build per board; ESC1: open loop presets
   only, no halls drawn. Fixed: the Vectors view never showed (SVG elements have no `.hidden` property).
+
+## 2026-12-08 — Native firmware: every board on Serial (no RTT in the simulation)
+
+Sim builds add `-DBENCH_FORCE_SERIAL` (include/config.h: undefines BENCH_USE_RTT, default BENCH_SERIAL_BAUD
+115200; no effect on the MCU envs). The RTTStream stub is gone; one SimSerial in simfw.cpp feeds the script, the
+server (W/O) and the page. Same libraries (dec72e1 / 624b912). Results unchanged: gd32f130 smoke.txt calibration
+0.5756 V, overcurrent / heartbeat / timeout cuts at the same times; esc1 DC1.5 0.1108 V; bench_cmd.py D through
+`simfw serve` + BENCH_SIM (`--port rtt`) OK; web page runs both boards.

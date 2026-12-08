@@ -27,7 +27,7 @@
 #include "bench.h"
 #include "drivers/hardware_api.h"
 #include "current_sense/hardware_api.h"
-#include <RTTStream.h>
+#include <deque>
 #undef min
 #undef max
 
@@ -81,11 +81,30 @@ static Cfg cfg = {
 
 static Plant* g_plant = nullptr;
 double simNow() { return g_plant ? g_plant->time() : 0; }
-double (*RTTStream::now)() = simNow;
 
 // ---------------------------------------------------------------- Arduino core
-// Serial (ESC1: commands over the ST-Link virtual COM port) shares the input/output of the RTT stub
-static RTTStream serial_;
+// Serial port of every board (built with BENCH_FORCE_SERIAL: no RTT in the simulation): input from the script /
+// the server / the page, output to the console with the sim time
+class SimSerial : public Stream {
+ public:
+  static inline std::deque<char> in;   // commands typed / read from the script
+  static inline std::string out_log;   // everything the firmware printed
+  static inline bool show = true, stamp = true, line_start = true;
+  void out(const char* x) override {
+    out_log += x;
+    if (!show) return;
+    for (const char* c = x; *c; c++) {
+      if (line_start && stamp) printf("[%9.4f] ", simNow());
+      putchar(*c);
+      line_start = *c == '\n';
+    }
+    fflush(stdout);
+  }
+  int available() override { return (int)in.size(); }
+  int read() override { if (in.empty()) return -1; char c = in.front(); in.pop_front(); return (unsigned char)c; }
+  int peek() override { return in.empty() ? -1 : (unsigned char)in.front(); }
+};
+static SimSerial serial_;
 Stream& Serial = serial_;
 unsigned long micros() { return g_plant ? (unsigned long)(uint32_t)(g_plant->time() * 1e6) : 0; }
 unsigned long millis() { return micros() / 1000; }
@@ -232,7 +251,7 @@ static void startFirmware() {
   { const int cs[3] = {CS_PINS}; pp.adc3 = _isset(cs[2]); }  // 3 measured phases (shunt boards)
   g_plant = new Plant(pp);
   g_plant->onHall = hallEdge;
-  RTTStream::stamp = cfg["stamp"] != 0;
+  SimSerial::stamp = cfg["stamp"] != 0;
   setup();
   // offset / gain errors that appear after the start-up calibration (e.g. drift of the R_ds_on sensing)
   Plant& plant = *g_plant;
@@ -244,8 +263,8 @@ static void startFirmware() {
 // One client at a time, text protocol, one request line -> one reply line:
 //   S                      symbols: "name size ..." (dbg, rec_buf, rec_n, rec_running, hall_edges, hall_edge_n)
 //   M <name> <off> <size>  memory of a firmware variable, hex
-//   W <hex>                bytes to the RTT input (commands)          -> "ok"
-//   O                      RTT output since the last O, hex
+//   W <hex>                bytes to the serial input (commands)          -> "ok"
+//   O                      serial output since the last O, hex
 //   T                      sim time [s]
 extern "C" { extern Sample rec_buf[RECORD_SAMPLES]; extern volatile int32_t rec_n; extern volatile int32_t rec_running; }
 #ifdef HALL_EDGE_N
@@ -278,10 +297,10 @@ static std::string handle(const std::string& l, size_t& out_pos) {
     return "error";
   }
   if (c == 'W') {
-    for (size_t i = 2; i + 1 < l.size(); i += 2) RTTStream::in.push_back((char)strtol(l.substr(i, 2).c_str(), nullptr, 16));
+    for (size_t i = 2; i + 1 < l.size(); i += 2) SimSerial::in.push_back((char)strtol(l.substr(i, 2).c_str(), nullptr, 16));
     return "ok";
   }
-  if (c == 'O') { std::string& o = RTTStream::out_log; std::string r = hexOf(o.data() + out_pos, o.size() - out_pos); out_pos = o.size(); return r; }
+  if (c == 'O') { std::string& o = SimSerial::out_log; std::string r = hexOf(o.data() + out_pos, o.size() - out_pos); out_pos = o.size(); return r; }
   if (c == 'T') { char b[32]; snprintf(b, 32, "%.6f", g_plant->time()); return b; }
   return "error";
 }
@@ -297,7 +316,7 @@ static int serve(int port) {
   fflush(stdout);
   int cl = -1;
   std::string rx;
-  size_t out_pos = RTTStream::out_log.size();
+  size_t out_pos = SimSerial::out_log.size();
   const double speed = cfg["speed"];
   auto w0 = std::chrono::steady_clock::now();
   const double s0 = g_plant->time();
@@ -308,7 +327,7 @@ static int serve(int port) {
     else step();
     if (cl < 0) {
       cl = accept(ls, nullptr, nullptr);
-      if (cl >= 0) { fcntl(cl, F_SETFL, O_NONBLOCK); rx.clear(); out_pos = RTTStream::out_log.size(); printf("# client connected\n"); fflush(stdout); }
+      if (cl >= 0) { fcntl(cl, F_SETFL, O_NONBLOCK); rx.clear(); out_pos = SimSerial::out_log.size(); printf("# client connected\n"); fflush(stdout); }
       continue;
     }
     char buf[4096];
@@ -331,7 +350,7 @@ static int serve(int port) {
 
 static void usage() {
   fputs("script lines (stdin or script=<file>):\n"
-        "  <command>             firmware command (ME1, MC3, MT2, D0.6, V2, ...), sent through the RTT input\n"
+        "  <command>             firmware command (ME1, MC3, MT2, D0.6, V2, ...), sent to the serial input\n"
         "  @<seconds>            run the firmware for this sim time\n"
         "  ?                     state: dbg variables and true motor state\n"
         "  set <key>=<value>     change a model parameter while running (tl, offa, J, vbus, locked, ...)\n"
@@ -385,11 +404,11 @@ int main(int argc, char** argv) {
       }
       continue;
     }
-    // firmware command: through the RTT input, processed by the next loop(s)
+    // firmware command: through the serial input, processed by the next loop(s)
     if (cfg["echo"] != 0) printf("[%9.4f] > %s\n", plant.time(), l.c_str());
-    for (char c : l) RTTStream::in.push_back(c);
-    RTTStream::in.push_back('\n');
-    do step(); while (!RTTStream::in.empty());
+    for (char c : l) SimSerial::in.push_back(c);
+    SimSerial::in.push_back('\n');
+    do step(); while (!SimSerial::in.empty());
   }
   if (g_trace) fclose(g_trace);
   return 0;
@@ -417,13 +436,13 @@ EMSCRIPTEN_KEEPALIVE int sim_init(const char* kv) {  // "key=value key=value", t
     p = e + 1;
   }
   cfg["stamp"] = 0;
-  RTTStream::show = false;
+  SimSerial::show = false;
   startFirmware();
   return 0;
 }
 EMSCRIPTEN_KEEPALIVE void sim_cmd(const char* c) {
-  for (const char* x = c; *x; x++) RTTStream::in.push_back(*x);
-  RTTStream::in.push_back('\n');
+  for (const char* x = c; *x; x++) SimSerial::in.push_back(*x);
+  SimSerial::in.push_back('\n');
 }
 // runs the firmware for s seconds of sim time, one sample per loop; returns the number of samples
 EMSCRIPTEN_KEEPALIVE int sim_run(double s) {
@@ -447,8 +466,8 @@ EMSCRIPTEN_KEEPALIVE int sim_stride() { return S_N; }
 // firmware text printed since the last call
 EMSCRIPTEN_KEEPALIVE const char* sim_output() {
   static std::string o;
-  o = RTTStream::out_log.substr(g_out_pos);
-  g_out_pos = RTTStream::out_log.size();
+  o = SimSerial::out_log.substr(g_out_pos);
+  g_out_pos = SimSerial::out_log.size();
   return o.c_str();
 }
 // controller, torque mode, target, compensation, voltage limit, fault, observer, sensor aligned, sim time, vbus

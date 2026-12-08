@@ -24,7 +24,7 @@ simfw.cpp (all can be changed with `key=value`):
 | switching delay `tsw` (adds to the dead time) | +0.75 us, fitted (calibration 0.576 V, bench 0.605) | **-0.43 us**, fitted (calibration 0.111 V, bench 0.113) |
 | current sense | R_ds_on, 2 phases, noise 0.25 A, +0.2 V with the MOSFETs off | 3 shunts + op-amps, noise 0.04 A, 0 A when off |
 | position sensor | halls (SmoothingSensor) | none: open loop, observer in parallel |
-| commands | RTT | Serial (same input / output in the simulation) |
+| commands (on the board) | RTT | Serial |
 | loop `loop_us` / `loop_obs_us` | 219 / 286 us (measured) | 60 / 80 us (**estimate**, not measured) |
 
 The library generic code is the same for both envs (test/gd32-deadtime = feat/deadtime-compensation + the GD32
@@ -40,7 +40,7 @@ Only the lowest layer, everything above runs unchanged:
 | `_configureADCLowSide` / `_readADCVoltageLowSide` / `_driverSyncLowSide` | sampled phase current (start of period, noise) -> 1.65 V + i * CS_SHUNT * CS_GAIN, 12 bit; 3rd phase when `CS_PINS` has one; GD32: +0.2 V on a phase whose MOSFETs are off (the R_ds_on sense reads ~-10 A when the driver is disabled, as on the board) |
 | hall pins, `attachInterrupt` | hall levels of the model, handlers called at the edge time |
 | `analogRead(VBUS_PIN)` | model bus voltage / VBUS_GAIN, 10 bit |
-| RTT (`RTTStream`), `Serial` | console output with the sim time, input from the script / the server |
+| `Serial` (all boards: built with `BENCH_FORCE_SERIAL`, RTT not simulated) | console output with the sim time, input from the script / the server / the page |
 | `micros()`, `delay()` | model time: blocking code (`_delay(1000)` at start-up, calibration) advances the model |
 | MCU time | each `loop()` advances the model by `loop_us` (observer off) or `loop_obs_us` (`DO1`), board profile |
 
@@ -52,7 +52,7 @@ and flash limits (build the env with PlatformIO for those), interrupt latency.
 
 | line | action |
 |---|---|
-| `<command>` | firmware command through the RTT input (`ME1`, `MC1`, `D0.6`, `DC1.5`, ...), executed by the next `loop()` |
+| `<command>` | firmware command through the serial input (`ME1`, `MC1`, `D0.6`, `DC1.5`, ...), executed by the next `loop()` |
 | `@<s>` | run the firmware for this sim time |
 | `?` | dbg variables and the true motor state |
 | `set <key>=<value>` | change a model parameter while running: `tl` (load torque), `offa`, `J`, `vbus`, `locked`, ... |
@@ -70,8 +70,8 @@ real `LowsideCurrentSense::calibrateOffsets()` (driver enabled, `CS_CALIBRATE_DR
     BENCH_SIM=127.0.0.1:5555 python tools/bench_cmd.py --port rtt --env gd32f130 X D S
     BENCH_SIM=127.0.0.1:5555 python tools/ol_run.py --port rtt --env gd32f130 --voltage 1.8 --speed 0.5 --comp 0.605 --equal
 
-With `simfw_esc1 serve=...` give the tools `--port rtt --env esc1`: with `BENCH_SIM` set the RTT port is the
-simulator, whatever the board.
+With `BENCH_SIM` set, `--port rtt` reaches the simulator's serial port whatever the board (`--env esc1` with
+`simfw_esc1`).
 
 `tools/board_mem.py`: with `BENCH_SIM` set, `BoardMemory` reads `dbg`, `rec_buf`, ... from the simulator and
 `RttPort` sends the commands to it (no probe, no ELF). The server runs in real time (the tools time their runs with
