@@ -16,6 +16,8 @@
 #include "common/base_classes/CurrentSense.h"
 #include "common/base_classes/Sensor.h"
 #include "communication/SimpleFOCDebug.h"
+#include "sensors/HallSensor.h"
+#include "encoders/smoothing/SmoothingSensor.h"
 #undef min  // Arduino macros, std::min/max below
 #undef max
 
@@ -26,6 +28,20 @@ unsigned long micros() { return g_plant ? (unsigned long)(g_plant->time() * 1e6)
 unsigned long millis() { return micros() / 1000; }
 void delay(unsigned long ms) { if (g_plant) g_plant->advance(ms * 1e-3); }
 void delayMicroseconds(unsigned int us) { if (g_plant) g_plant->advance(us * 1e-6); }
+
+// ---------------------------------------------------------------- hall pins: read the plant, edges call the ISRs
+enum { HALL_A_PIN = 1, HALL_B_PIN = 2, HALL_C_PIN = 3 };  // stand-ins for PB11, PF1, PC14
+static void (*g_isr[4])() = {nullptr, nullptr, nullptr, nullptr};
+int digitalRead(int pin) {
+  if (!g_plant || pin < HALL_A_PIN || pin > HALL_C_PIN) return 0;
+  return (g_plant->hallCode() >> (HALL_C_PIN - pin)) & 1;
+}
+void attachInterrupt(int irq, void (*isr)(), int) { if (irq >= 0 && irq < 4) g_isr[irq] = isr; }
+static void hallEdge(int k) { if (g_isr[k + 1]) g_isr[k + 1](); }  // interrupt at the exact edge time
+static HallSensor* g_hall = nullptr;
+static void hallA() { g_hall->handleA(); }
+static void hallB() { g_hall->handleB(); }
+static void hallC() { g_hall->handleC(); }
 
 // ---------------------------------------------------------------- driver, current sense, ideal sensor
 class SimDriver : public BLDCDriver {
@@ -72,13 +88,19 @@ static Cfg defaults() {
   return {{"mode", 0}, {"mt", 0}, {"wref", 0.5}, {"olv", 1.2}, {"target", 1}, {"tsim", 3}, {"loop_us", 250},
           {"comp", 0}, {"thr", 0.2}, {"dm", 0}, {"de", 0}, {"cmax", 1.5}, {"ilim", 2}, {"vlim", 4}, {"bw", 100},
           {"tl", 0}, {"tload", 0}, {"seed", 12345}, {"noise", 0.25}, {"R", 0.48}, {"tsw", 0.75e-6}, {"coss", 5e-9},
-          {"vf", 0.8}, {"vbus", 25.8}, {"quiet", 1}, {"rec", 0}};
+          {"vf", 0.8}, {"vbus", 25.8}, {"quiet", 1}, {"rec", 0},
+          {"sensor", 1}, {"zero", 2.09}, {"hoff", 0}, {"hea", 0}, {"heb", 0}, {"hec", 0}, {"hhyst", 0},
+          {"vp", 0.5}, {"vi", 10}, {"vtf", 0.005}, {"mds", 0}, {"th0", 20}};
 }
-// mode: 0 velocity open loop, 1 velocity closed loop (ideal encoder), 2 torque closed loop, 3 calibration, 4 static vector
+// sensor (modes 1, 2): 1 halls + SmoothingSensor as on the bench, 0 ideal encoder
+// mode: 0 velocity open loop, 1 velocity closed loop, 2 torque closed loop, 3 calibration, 4 static vector
 // mt: 0 voltage, 2 foc_current (bench MT command)
 
 struct Result {
   double cal_R = NAN, cal_U = NAN, stat_i = NAN, f1 = NAN, thd = NAN, z = NAN, vm = NAN, w = NAN, iq = NAN;
+  double wsd = NAN, west = NAN, westsd = NAN, stopped = NAN, aerr = NAN, aerrsd = NAN;  // closed loop statistics
+  long edges = 0;
+  double ud = NAN, uq = NAN, idm = NAN, iqm = NAN;  // means over the last 40 %
   int periods = 0;
 };
 
@@ -108,6 +130,8 @@ static Result run(const Cfg& c, FILE* trace = nullptr) {
   pp.R = g("R"); pp.tsw = g("tsw"); pp.coss = g("coss"); pp.vf = g("vf"); pp.vbus = g("vbus"); pp.noise = g("noise");
   pp.seed = (uint32_t)g("seed"); pp.tl = g("tl"); pp.tload = g("tload"); pp.locked = mode >= 3;
   pp.rec_dt = 1.0 / pp.fpwm / 4;
+  pp.hoff = g("hoff"); pp.hea = g("hea"); pp.heb = g("heb"); pp.hec = g("hec"); pp.hhyst = g("hhyst");
+  pp.th0 = g("th0") * M_PI / 180;
   Plant plant(pp);
   g_plant = &plant;
 
@@ -118,6 +142,12 @@ static Result run(const Cfg& c, FILE* trace = nullptr) {
   SimDriver& driver = *zeroNew<SimDriver>(&plant);
   SimCurrentSense& cs = *zeroNew<SimCurrentSense>(&plant);
   SimSensor& sensor = *zeroNew<SimSensor>(&plant);
+  HallSensor& hall = *zeroNew<HallSensor>((int)HALL_A_PIN, (int)HALL_B_PIN, (int)HALL_C_PIN, 15);
+  SmoothingSensor& smooth = *zeroNew<SmoothingSensor>(hall, motor);
+  g_hall = &hall;
+  for (auto& f : g_isr) f = nullptr;
+  plant.onHall = hallEdge;
+  const bool use_hall = g("sensor") != 0;
   Serial.quiet = g("quiet") != 0;
   SimpleFOCDebug::enable(&Serial);
   driver.voltage_power_supply = 26.0f;  // SUPPLY_VOLTAGE (the real bus is pp.vbus)
@@ -141,7 +171,15 @@ static Result run(const Cfg& c, FILE* trace = nullptr) {
   motor.deadtime_compensation = 0;
   motor.deadtime_comp_threshold = (float)g("thr");
   motor.deadtime_comp_use_measured = (int8_t)g("dm");
-  if (mode == 1 || mode == 2) { motor.linkSensor(&sensor); motor.zero_electric_angle = 0; motor.sensor_direction = Direction::CW; }
+  if ((mode == 1 || mode == 2) && use_hall) {  // bench.cpp: known alignment, initFOC does not move the motor
+    hall.init();
+    hall.enableInterrupts(hallA, hallB, hallC);
+    motor.linkSensor(&smooth);
+    motor.zero_electric_angle = (float)g("zero");  // SENSOR_ZERO_ANGLE
+    motor.sensor_direction = Direction::CCW;       // SENSOR_DIRECTION
+  } else if (mode == 1 || mode == 2) { motor.linkSensor(&sensor); motor.zero_electric_angle = 0; motor.sensor_direction = Direction::CW; }
+  motor.PID_velocity.P = (float)g("vp"); motor.PID_velocity.I = (float)g("vi"); motor.LPF_velocity.Tf = (float)g("vtf");
+  motor.motion_downsample = (unsigned)g("mds");
   motor.init();
   motor.tuneCurrentController((float)g("bw"));
   motor.initFOC();
@@ -180,13 +218,30 @@ static Result run(const Cfg& c, FILE* trace = nullptr) {
   updateVoltageLimit();
   motor.enable();
   const double T = g("tsim"), dt = g("loop_us") * 1e-6, t_start = plant.time();
-  double vm = 0; long nvm = 0;
+  double vm = 0; long nvm = 0, e0 = plant.hall_edges;
+  double sud = 0, suq = 0, sid = 0, siq = 0, ws = 0, ws2 = 0, es = 0, es2 = 0, ns = 0, nstop = 0, aes = 0, aes2 = 0;
   while (plant.time() - t_start < T) {
     updateVoltageLimit();
     motor.loopFOC();
     motor.move(plant.time() - t_start >= 5e-3 ? target : 0);
-    if (plant.time() - t_start > 0.6 * T) { vm += std::hypot(motor.voltage.q, motor.voltage.d); nvm++; }
+    if (plant.time() - t_start > 0.6 * T) {
+      vm += std::hypot(motor.voltage.q, motor.voltage.d); nvm++;
+      sud += motor.voltage.d; suq += motor.voltage.q; sid += plant.id; siq += plant.iq;
+      if (motor.sensor) {  // speed (true and estimated) and electrical angle error, sampled every loop
+        double wt = plant.w, we = motor.shaft_velocity;
+        double ae = std::remainder((double)motor.electrical_angle - std::fmod(plant.th, 2 * M_PI), 2 * M_PI);
+        ws += wt; ws2 += wt * wt; es += we; es2 += we * we; aes += ae; aes2 += ae * ae; ns++;
+        if (std::fabs(wt) < 0.05) nstop++;
+      }
+    }
     plant.advance(dt);
+  }
+  o.edges = plant.hall_edges - e0;
+  if (nvm) { o.ud = sud / nvm; o.uq = suq / nvm; o.idm = sid / nvm; o.iqm = siq / nvm; }
+  if (ns > 0) {
+    auto sd = [&](double s, double s2) { return std::sqrt(std::max(0.0, s2 / ns - (s / ns) * (s / ns))); };
+    o.wsd = sd(ws, ws2); o.west = es / ns; o.westsd = sd(es, es2); o.stopped = 100 * nstop / ns;
+    o.aerr = aes / ns * 180 / M_PI; o.aerrsd = sd(aes, aes2) * 180 / M_PI;
   }
   motor.disable();
   g_plant = nullptr;
@@ -278,5 +333,9 @@ int main(int argc, char** argv) {
   if (f) fclose(f);
   printf("w %.3f rad/s, fundamental %.3f A, THD %.2f %%, |i|<10%% %.1f %% (%d periods), |u| %.3f V, cal %.4f V, static %.3f A, cal R %.3f Ohm\n",
          r.w, r.f1, r.thd, r.z, r.periods, r.vm, r.cal_U, r.stat_i, r.cal_R);
+  printf("means: ud %.3f uq %.3f V, true id %.3f iq %.3f A\n", r.ud, r.uq, r.idm, r.iqm);
+  if (std::isfinite(r.wsd))
+    printf("closed loop (last 40 %%): true w sd %.3f, stopped %.1f %%, estimated w %.3f sd %.3f, angle error %.1f sd %.1f deg el., %ld hall edges\n",
+           r.wsd, r.stopped, r.west, r.westsd, r.aerr, r.aerrsd, r.edges);
   return 0;
 }

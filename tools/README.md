@@ -20,7 +20,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 
 ## Simulation (no board)
 - `test_native/benchsim`: virtual bench, the real SimpleFOC sources against a model of the GD32 board fitted to the
-  bench log (`./build.sh <lib>`, `./benchsim compare`). See its README.
+  bench log, halls included (`./build.sh <lib> <drivers>`, `./benchsim compare`). See its README.
 
 ## Measurements ⚡
 - `perf_run.py` ⚡: loop cost of a change while running (XP profile, DWT cycles).

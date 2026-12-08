@@ -1914,3 +1914,31 @@ adcpwr_dev (Candas1 dev-gd32 66eb425, Vbus PA4 + PB1 read at every loop), 26 V (
   - PHASE_RESISTANCE 0.1664 in config.h vs ~0.5 Ohm measured (both calibrations, static vector). Used by
     tuneCurrentController (Ki), the voltage mode compensation gain and the DM1 limit Udt/R.
   - CURRENT_LPF_TF (2 ms) is overwritten by tuneCurrentController(100 Hz): effective Tf 0.32 ms.
+
+### Virtual bench: hall sensors (real HallSensor + SmoothingSensor), no board
+
+Libraries: candas-agent/Arduino-FOC test/gd32-deadtime dec72e1 (HallSensor), candas-agent/Arduino-FOC-drivers
+fix/mxlemming-checks 624b912 (SmoothingSensor). Bench setup of bench.cpp: zero 2.09, CCW, handlers called by the
+model at each hall edge. Velocity closed loop, foc_current (MT2), loop 250 us, 3 s, stats on the last 1.2 s, one run
+each. Bench reference: the table of 2026-11-19 (GD32F103RC mainboard, same motor model, no compensation, so only a
+qualitative comparison; no GD32F130 closed loop data yet).
+
+| P / I / Tf | 2 rad/s sim: true w sd / stopped | bench 2 rad/s: sd / stopped | 5 rad/s sim: sd | bench 5 rad/s: sd |
+|---|---|---|---|---|
+| 0.5 / 10 / 0.005 | 2.29 / 1 % | 0 to 4.3 | 0.51 | 4.7 to 5.3 |
+| 0.3 / 5 / 0.005 | 1.53 / 7 % | 1.35 / 15 % | 0.13 | 0.15 |
+| 0.6 / 5 / 0.005 | 1.25 / 0 % | 1.19 / 12 % | 0.07 | 0.16 |
+| 1.0 / 5 / 0.005 | 1.72 / 3 % | 1.06 / 11 % | 0.06 | 0.20 |
+| 0.6 / 5 / 0.02 | 1.73 / 3 % | 1.37 / 16 % | 0.13 | 0.07 |
+| 1.0 / 5 / 0.02 | 2.10 / 1 % | 1.11 / 3 % | 0.63 | 0.16 |
+
+- Same picture as the bench: 5 rad/s fine with the tuned sets, the library defaults oscillate, 2 rad/s stick-slip with
+  every set (sd 1.2-2.3 rad/s). Fewer stops than on the bench: no cogging in the model (dry friction only).
+- Angle error of `motor.electrical_angle` vs the true angle at 5 rad/s (P 0.6): mean 0.3 deg, sd 0.2 deg; at 2 rad/s
+  sd ~20 deg (the SmoothingSensor extrapolates with a speed estimate that varies a lot). -5 rad/s: same (0.3 / 0.1).
+  10 deg placement error on A + 4 deg hysteresis: speed estimate sd 0.07 -> 0.45 rad/s, angle error -4.1 / 6.8 deg.
+- With the halls iq ripples more than with the ideal encoder (sd 0.27 vs 0.05 A at 5 rad/s, default PI), so the mean
+  dead-time voltage seen by the current loop is lower (uq 1.78 vs 2.27 V).
+- Torque 0.8 A: 10.0 rad/s, uq at the 4 V limit (bench F103: 12.7 rad/s): back-EMF or friction slightly high in the
+  model at speed, not fitted (no GD32F130 data).
+- `./benchsim compare` unchanged (open loop and calibration only).

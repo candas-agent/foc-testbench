@@ -9,6 +9,7 @@ Plant::Plant(const PlantParams& p) : P(p) {
   tdf = (P.td + P.tsw) / Ts;
   th = P.locked ? 0 : P.th0;
   seed = P.seed ? P.seed : 1;
+  updateHall();
 }
 
 double Plant::gauss() {
@@ -26,10 +27,30 @@ void Plant::phaseCurrents(double& a, double& b, double& c) const {
   c = -a - b;
 }
 
-int Plant::hallCode(double hoff) const {
+// Hall signals as square waves on the true electrical angle. Edges placed so that the library with the bench
+// settings (HallSensor + SmoothingSensor, zero_electric_angle 2.09 = 2pi/3, Direction::CCW) sees the sector centres
+// at the true angle: A high on [30, 210) deg, B on [270, 90), C on [150, 330), i.e. forward (theta rising)
+// 2-6-4-5-1-3. Each bit switches with an optional hysteresis (a bit only changes once the angle is hhyst/2 past
+// its nominal edge, in the direction of travel).
+void Plant::updateHall() {
   auto m = [](double x) { x = std::fmod(x, 360.0); return x < 0 ? x + 360 : x; };
-  double d = th * 180 / M_PI;
-  return (m(d - hoff) < 180 ? 4 : 0) | (m(d - 120 - hoff) < 180 ? 2 : 0) | (m(d - 240 - hoff) < 180 ? 1 : 0);
+  const double d = th * 180 / M_PI, hy = P.hhyst / 2;
+  const double ph[3] = {30 + P.hoff + P.hea, 270 + P.hoff + P.heb, 150 + P.hoff + P.hec};
+  int code = 0;
+  for (int k = 0; k < 3; k++) {
+    int bit = 4 >> k, old = hall < 0 ? -1 : (hall & bit) ? 1 : 0;
+    double x = m(d - ph[k]);
+    int on = x < 180;
+    if (old >= 0 && on != old && hy > 0) {  // inside the hysteresis band of an edge: keep the old level
+      double dist = std::min(std::fabs(x), std::min(std::fabs(x - 180), std::fabs(x - 360)));
+      if (dist < hy) on = old;
+    }
+    code |= on ? bit : 0;
+  }
+  if (hall < 0) { hall = code; return; }
+  int ch = code ^ hall;
+  hall = code;
+  for (int k = 0; k < 3; k++) if (ch & (4 >> k)) { hall_edges++; if (onHall) onHall(k); }
 }
 
 // start of a PWM period: update event (new duties), ADC sample, switching segments of the period
@@ -94,6 +115,7 @@ void Plant::sub(double h, const int* st) {
     else { dw = (net - fr * (w > 0 ? 1 : -1)) / P.J; if ((w + dw * h) * w < 0) { w = 0; dw = 0; } }
   }
   id += did * h; iq += diq * h; th += we * h; w += dw * h; t += h;
+  updateHall();
   if (P.rec_dt > 0) while (t >= rec_next) {
     double a, b, c; phaseCurrents(a, b, c);
     rec.push_back({(float)t, (float)a, (float)b, (float)c, (float)id, (float)iq, (float)w, (float)th, (float)te});

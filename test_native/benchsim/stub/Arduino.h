@@ -46,13 +46,19 @@ void delay(unsigned long ms);
 void delayMicroseconds(unsigned int us);
 inline void pinMode(int, int) {}
 inline void digitalWrite(int, int) {}
-inline int digitalRead(int) { return 0; }
+int digitalRead(int pin);  // hall pins read the plant (benchsim.cpp)
+inline int digitalPinToInterrupt(int p) { return p; }
+void attachInterrupt(int irq, void (*isr)(), int mode);  // the plant calls the handler on each hall edge
+inline void noInterrupts() {}
+inline void interrupts() {}
+#define CHANGE 3
+#define RISING 4
+#define FALLING 2
 #define INPUT 0
 #define OUTPUT 1
 #define INPUT_PULLUP 2
 #define HIGH 1
 #define LOW 0
-#define _NC -1
 
 #include <algorithm>
 #ifndef min

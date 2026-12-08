@@ -23,6 +23,10 @@ struct PlantParams {
   double th0 = 20.0 * 3.14159265358979 / 180;  // initial electrical angle
   double noise = 0.25;       // current sense noise sigma [A] (R_ds_on sensing)
   uint32_t seed = 12345;
+  // hall sensors (GD32 bench alignment: zero_electric_angle 2.09, CCW, sequence 2-6-4-5-1-3 forward)
+  double hoff = 0;           // common hall offset [electrical deg]
+  double hea = 0, heb = 0, hec = 0;  // individual placement errors of A, B, C [electrical deg]
+  double hhyst = 0;          // hysteresis of each hall [electrical deg]
   double rec_dt = 0;         // record the true state every rec_dt [s] (0: off)
 };
 
@@ -41,7 +45,9 @@ class Plant {
   double id = 0, iq = 0, th = 0, w = 0, te = 0;
   void phaseCurrents(double& a, double& b, double& c) const;
   double mechAngle() const { return th / P.pp; }
-  int hallCode(double hoff = 0) const;
+  int hallCode() const { return hall; }      // bits A=4, B=2, C=1
+  void (*onHall)(int which) = nullptr;       // called at the edge time, which = 0 (A), 1 (B), 2 (C)
+  long hall_edges = 0;
   std::vector<Sample> rec;
   PlantParams P;
 
@@ -56,4 +62,6 @@ class Plant {
   size_t si = 0;
   uint32_t seed;
   double gauss();
+  int hall = -1;
+  void updateHall();
 };

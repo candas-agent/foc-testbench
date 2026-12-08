@@ -1,13 +1,16 @@
 # Virtual bench (benchsim)
 
-The real SimpleFOC sources (BLDCMotor, FOCMotor, PID, low pass filters, CurrentSense base class) compiled for the
-PC and run against a model of the GD32F130 split board and the hoverboard motor. Use it to write and compare
+The real SimpleFOC sources (BLDCMotor, FOCMotor, PID, low pass filters, CurrentSense base class, HallSensor) and
+the SmoothingSensor of Arduino-FOC-drivers compiled for the PC and run against a model of the GD32F130 split board and the hoverboard motor. Use it to write and compare
 control algorithms in the library itself without the board; validate on the board before any claim
 (docs/equiv-tests.md, CLAUDE.md).
 
-    ./build.sh <Arduino-FOC checkout>     # e.g. candas-agent/Arduino-FOC test/gd32-deadtime (dec72e1)
+    ./build.sh <Arduino-FOC checkout> <Arduino-FOC-drivers checkout>
+                                          # GD32 env: candas-agent/Arduino-FOC test/gd32-deadtime (dec72e1),
+                                          # candas-agent/Arduino-FOC-drivers fix/mxlemming-checks (624b912)
     ./benchsim compare                    # replays the GD32 bench log of 2026-11-18, exit 1 if out of tolerance
     ./benchsim mode=0 olv=1.8 comp=0.605 de=1 out=trace.csv
+    ./benchsim mode=1 mt=2 wref=2 vp=0.6 vi=5     # closed loop velocity on the halls, as on the bench
 
 ## What is real and what is modelled
 
@@ -16,6 +19,14 @@ control algorithms in the library itself without the board; validate on the boar
   after `CURRENT_LPF_TF`, the bench `updateVoltageLimit()` with `DE`), `loopFOC()` + `move()` every `loop_us`
   (not synchronised with the PWM), `calibrateDeadtimeCompensation()` with `_delay()` advancing the model. The
   objects are built in zeroed memory like the firmware globals.
+- **Halls (real code)**: `HallSensor(A, B, C, 15)` + `SmoothingSensor(hall, motor)` as in bench.cpp, `init()`,
+  `enableInterrupts(hallA, hallB, hallC)`, `zero_electric_angle` 2.09, `Direction::CCW`. The stub `digitalRead()`
+  returns the model's hall levels and `attachInterrupt()` stores the handlers; the model calls them at the exact
+  edge time (integration step <= 1.3 us), so `_micros()` in `updateState()` reads the edge time like the MCU ISR.
+  Hall edges on the true electrical angle: A high on [30, 210) deg, B on [270, 90), C on [150, 330), i.e. sequence
+  2-6-4-5-1-3 forward: with the bench alignment the library sees the sector centres at the true angle (the
+  SmoothingSensor -pi/6 correction then puts the angle on the edge in motion). `hoff`, `hea/heb/hec` and `hhyst`
+  add an offset, placement errors and hysteresis.
 - **Board and motor (model, plant.cpp)**: center-aligned PWM 16 kHz, duties applied at the next update event,
   dead time 0.83 us + 0.75 us turn-on/turn-off delay, phase node 5 nF charged by the phase current during the dead
   time then clamped by the body diodes (0.8 V), R_ds_on 5 mOhm, real bus 25.8 V; phase currents sampled at the
@@ -25,13 +36,13 @@ control algorithms in the library itself without the board; validate on the boar
   almost as well.
 - **Not modelled**: cogging (the wheel jerks), magnetic saturation, ADC quantisation and sampling point, loop
   jitter, MCU time (219 us loopFOC on the GD32: check the cost of an algorithm with `tools/perf_run.py`), hall
-  sensors (ideal encoder only in closed loop for now).
+  edge jitter and interrupt latency.
 
 ## Arguments (key=value)
 
 | key | default | meaning |
 |---|---|---|
-| mode | 0 | 0 velocity open loop, 1 velocity closed loop (ideal encoder), 2 torque closed loop, 3 DC calibration (rotor locked), 4 static vector (uq = olv at angle 0, rotor locked) |
+| mode | 0 | 0 velocity open loop, 1 velocity closed loop, 2 torque closed loop, 3 DC calibration (rotor locked), 4 static vector (uq = olv at angle 0, rotor locked) |
 | mt | 0 | torque control: 0 voltage (MT0), 2 foc_current (MT2) |
 | wref, target, olv | 0.5, 1, 1.2 | velocity [rad/s], torque target [A or V], open loop / static voltage [V] |
 | comp, thr, dm, de | 0, 0.2, 0, 0 | D, DT, DM, DE bench settings |
@@ -40,9 +51,18 @@ control algorithms in the library itself without the board; validate on the boar
 | tsim, ilim, vlim, bw | 3, 2, 4, 100 | duration [s], current limit, voltage limit, current bandwidth [Hz] |
 | R, tsw, coss, vf, vbus, noise, seed | model | plant parameters |
 | tl, tload | 0, 0 | load torque [Nm] (brake) from time [s] |
+| sensor | 1 | modes 1-2: 1 halls + SmoothingSensor (bench), 0 ideal encoder |
+| zero | 2.09 | zero_electric_angle given to the library (SENSOR_ZERO_ANGLE); the true one is 2.0944 |
+| hoff, hea, heb, hec, hhyst | 0 | hall common offset, A/B/C placement errors, hysteresis [electrical deg] |
+| vp, vi, vtf, mds | 0.5, 10, 0.005, 0 | velocity PI and filter (library defaults), motion_downsample |
+| th0 | 20 | initial electrical angle [deg] |
 | out, rec, quiet | | CSV trace of the true state (every `rec` samples of Ts/4), quiet=0 prints the library debug |
 
 ## Results (2026-12-08, library dec72e1)
 
 `./benchsim compare`: all within tolerance, see docs/test-log.md. The calibration result depends on the noise draw
 (0.54 +- 0.09 V over 10 draws): the coarse ramp stops on a single noisy reading.
+
+Closed loop (modes 1-2) also prints, over the last 40 %: true speed sd, time stopped (|w| < 0.05 rad/s), the
+library's speed estimate (mean, sd), the error of `motor.electrical_angle` against the true angle and the number of
+hall edges.
