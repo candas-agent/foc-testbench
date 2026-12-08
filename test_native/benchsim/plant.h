@@ -36,13 +36,18 @@ struct PlantParams {
   double rec_dt = 0;         // record the true state every rec_dt [s] (0: off)
 };
 
-struct Sample { float t, ia, ib, ic, id, iq, w, th, te; };
+struct PlantSample { float t, ia, ib, ic, id, iq, w, th, te; };
 
 class Plant {
  public:
   explicit Plant(const PlantParams& p);
   void setDuty(double a, double b, double c);  // applied at the next PWM update event
-  void setEnabled(bool e) { pend_en = e; }
+  void setEnabled(bool e) { pend_en = e ? 7 : 0; }
+  void setPhaseEnable(int mask) { pend_en = mask & 7; }  // bit x: phase x switching (0: both MOSFETs off)
+  bool enabled() const { return en != 0; }
+  bool phaseEnabled(int x) const { return en >> x & 1; }
+  // PWM frequency and dead time as configured by the driver (takes effect at the next period)
+  void configure(double fpwm, double td) { P.fpwm = fpwm; P.td = td; Ts = 1.0 / fpwm; tdf = (P.td + P.tsw) / Ts; }
   void advance(double dt);                     // run the model for dt seconds
   double time() const { return t; }
   // current sense: phase currents sampled at the start of the period (low sides on) + noise
@@ -56,7 +61,7 @@ class Plant {
   long hall_edges = 0;
   struct Edge { double t; int code; };
   std::vector<Edge> edges;  // every hall code change (time, new code)
-  std::vector<Sample> rec;
+  std::vector<PlantSample> rec;
   PlantParams P;
 
  private:
@@ -64,7 +69,7 @@ class Plant {
   void sub(double h, const int* st);
   double t = 0, Ts, tdf, per_end = 0, rec_next = 0;
   double D[3] = {.5, .5, .5}, Dp[3] = {.5, .5, .5}, vn[3] = {0, 0, 0};
-  bool en = false, pend_en = false;
+  int en = 0, pend_en = 0;
   struct Seg { double a, b; int st[3]; };
   std::vector<Seg> segs;
   size_t si = 0;

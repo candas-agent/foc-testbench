@@ -4,12 +4,43 @@ Read the test bench variables from the board memory with pyOCD, through the ST-L
 
 The symbol addresses come from the firmware ELF (.pio/build/esc1/firmware.elf). The struct layouts below mirror
 lib/testbench/src/bench.h: update both together (DBG_MAGIC is checked).
+
+Simulator: with BENCH_SIM=127.0.0.1:<port> the same classes talk to the native firmware of
+test_native/benchfw (`./simfw serve=<port>`) instead of the board: no probe, no ELF (the tools still build the ELF
+path but do not open it). Only BoardMemory / RttPort: tools that use pyOCD directly (registers) do not work.
 """
 import os
+import socket
 import struct
 import time
 
-from elftools.elf.elffile import ELFFile  # installed with pyocd
+try:
+    from elftools.elf.elffile import ELFFile  # installed with pyocd
+except ImportError:  # simulator only
+    ELFFile = None
+
+SIM = os.environ.get("BENCH_SIM")
+
+
+class SimLink:
+    """Text protocol of test_native/benchfw/simfw.cpp (serve mode): one request line, one reply line."""
+
+    def __init__(self, addr):
+        host, port = addr.rsplit(":", 1)
+        self.sock = socket.create_connection((host, int(port)), timeout=5)
+        self.f = self.sock.makefile("rwb")
+
+    def request(self, line):
+        self.f.write((line + "\n").encode())
+        self.f.flush()
+        reply = self.f.readline().decode().strip()
+        if reply == "error":
+            raise RuntimeError(f"simulator: {line!r} refused")
+        return reply
+
+    def close(self):
+        self.sock.close()
+
 
 DBG_MAGIC = 0xF0CDB006
 DBG_FIELDS = ["magic", "ia", "ib", "ic", "comp_a", "comp_b", "comp_c", "iq", "id", "uq", "ud",
@@ -44,8 +75,17 @@ class BoardMemory:
 
     # SWD clock: BENCH_SWD_HZ (e.g. 1000000) when the motor currents disturb the link (simplefoc-work#47)
     def __init__(self, elf_path, probe_id=None, frequency=int(os.environ.get("BENCH_SWD_HZ", 4_000_000))):
-        # _SEGGER_RTT: RTT control block, only in the firmware built with BENCH_USE_RTT (GD32 board)
-        self.sym = elf_symbols(elf_path, ["dbg", "rec_buf", "rec_n", "rec_running"], optional=["_SEGGER_RTT", "hall_edges", "hall_edge_n"])
+        self.link = None
+        if SIM:
+            # simulator: symbols by name, fake addresses 1 MB apart (decoded back in _read)
+            self.link = SimLink(SIM)
+            f = self.link.request("S").split()
+            self._sim_names = f[0::2]
+            self.sym = {n: ((k + 1) << 20, int(sz)) for k, (n, sz) in enumerate(zip(f[0::2], f[1::2]))}
+            self.sym["_SEGGER_RTT"] = (0, 0)  # RTT through the simulator link
+        else:
+            # _SEGGER_RTT: RTT control block, only in the firmware built with BENCH_USE_RTT (GD32 board)
+            self.sym = elf_symbols(elf_path, ["dbg", "rec_buf", "rec_n", "rec_running"], optional=["_SEGGER_RTT", "hall_edges", "hall_edge_n"])
         expected = struct.calcsize(DBG_FORMAT)
         if self.sym["dbg"][1] != expected:
             raise RuntimeError(f"dbg size in the ELF is {self.sym['dbg'][1]} bytes, expected {expected}: "
@@ -61,6 +101,11 @@ class BoardMemory:
         self.target = None
 
     def __enter__(self):
+        if self.link:
+            magic = self.read_dbg()["magic"]
+            if magic != DBG_MAGIC:
+                raise RuntimeError(f"dbg.magic is {magic:#x}, expected {DBG_MAGIC:#x}: simulator and tools out of sync")
+            return self
         from pyocd.core.helpers import ConnectHelper
         # attach: connect without halting or resetting the running program
         # cortex_m: generic target, enough to read/write memory (no CMSIS pack needed)
@@ -78,10 +123,15 @@ class BoardMemory:
         return self
 
     def __exit__(self, *exc):
+        if self.link:
+            self.link.close()
         if self.session is not None:
             self.session.close()
 
     def _read(self, addr, size):
+        if self.link:
+            name = self._sim_names[(addr >> 20) - 1]
+            return bytes.fromhex(self.link.request(f"M {name} {addr & 0xFFFFF} {size}"))
         return bytes(self.target.read_memory_block8(addr, size))
 
     def read_dbg(self):
@@ -143,6 +193,11 @@ class RttPort:
     """
 
     def __init__(self, mem, channel=0, timeout=0.1):
+        self.link = mem.link
+        self.timeout = timeout
+        self._buf = b""
+        if self.link:  # simulator
+            return
         from pyocd.debug.rtt import RTTControlBlock
         if "_SEGGER_RTT" not in mem.sym:
             raise RuntimeError("no _SEGGER_RTT in the ELF: this firmware does not use RTT (use the serial port)")
@@ -155,7 +210,7 @@ class RttPort:
         self._buf = b""
 
     def _poll(self):
-        data = self.up.read()
+        data = bytes.fromhex(self.link.request("O")) if self.link else self.up.read()
         if data:
             self._buf += data
 
@@ -165,6 +220,9 @@ class RttPort:
         return len(self._buf)
 
     def write(self, data):
+        if self.link:
+            self.link.request("W " + bytes(data).hex())
+            return len(data)
         # the down buffer is small: write in pieces until everything is accepted
         sent, t0 = 0, time.time()
         while sent < len(data):

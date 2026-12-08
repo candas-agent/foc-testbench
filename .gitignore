@@ -8,3 +8,5 @@ data/
 .venv/
 lib/qfplib/
 test_native/benchsim/benchsim
+test_native/benchfw/simfw
+test_native/benchfw/obj/

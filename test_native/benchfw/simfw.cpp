@@ -1,0 +1,353 @@
+// Native firmware: the bench firmware (src/main.cpp + lib/testbench) and SimpleFOC compiled for the PC, the
+// hardware replaced at the lowest SimpleFOC level (hardware_api: 6PWM, low side ADC) and the Arduino pins by the
+// model of the GD32F130 split board + motor (../benchsim/plant.cpp). Commands come from a script or the keyboard.
+// See README.md.
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cmath>
+#include <map>
+#include <string>
+#include <random>
+#include <iostream>
+#include <chrono>
+#include <thread>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <poll.h>
+#include "plant.h"
+#include "bench.h"
+#include "drivers/hardware_api.h"
+#include "current_sense/hardware_api.h"
+#include <RTTStream.h>
+#undef min
+#undef max
+
+void setup();
+void loop();
+
+// ---------------------------------------------------------------- configuration
+typedef std::map<std::string, double> Cfg;
+static Cfg cfg = {
+    // firmware loop period [us] (GD32F130 measured 2026-11-18: 219 observer off, 286 on), duration of `@` steps
+    {"loop_us", 219}, {"loop_obs_us", 286},
+    // plant (same keys as benchsim)
+    {"R", 0.48}, {"tsw", 0.75e-6}, {"coss", 5e-9}, {"vf", 0.8}, {"vbus", 25.8}, {"noise", 0.25}, {"seed", 12345},
+    {"J", 0.01}, {"B", 0.002}, {"tc", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", 0}, {"ncog", 270}, {"cogph", 0},
+    {"hoff", 0}, {"hea", 0}, {"heb", 0}, {"hec", 0}, {"hhyst", 0}, {"th0", 20},
+    // current sense: offset / gain errors appearing after the start-up offset calibration [A], [-]
+    {"offa", 0}, {"offb", 0}, {"gaina", 0}, {"gainb", 0},
+    // ADC: mid-scale voltage, low side off shift (R_ds_on sense reads ~0.2 V high with the MOSFETs off), 12 bit
+    {"adc_mid", 1.65}, {"adc_off_shift", 0.2}, {"adc_bits", 12},
+    // console: time stamps on the firmware output, echo of the script commands
+    {"stamp", 1}, {"echo", 1},
+    // serve=<TCP port>: real time server for the Python tools (BENCH_SIM=127.0.0.1:<port>), speed = sim / wall time
+    {"serve", 0}, {"speed", 1}};
+
+static Plant* g_plant = nullptr;
+double simNow() { return g_plant ? g_plant->time() : 0; }
+double (*RTTStream::now)() = simNow;
+
+// ---------------------------------------------------------------- Arduino core
+Stream Serial;
+unsigned long micros() { return g_plant ? (unsigned long)(uint32_t)(g_plant->time() * 1e6) : 0; }
+unsigned long millis() { return micros() / 1000; }
+void delay(unsigned long ms) { if (g_plant) g_plant->advance(ms * 1e-3); }
+void delayMicroseconds(unsigned int us) { if (g_plant) g_plant->advance(us * 1e-6); }
+static int self_hold = -1;
+void pinMode(int, int) {}
+void digitalWrite(int pin, int v) {
+#ifdef SELF_HOLD_PIN
+  if (pin == SELF_HOLD_PIN) self_hold = v;
+#endif
+  (void)pin; (void)v;
+}
+int digitalRead(int pin) {
+#ifdef HALL_A_PIN
+  if (!g_plant) return 0;
+  int c = g_plant->hallCode();
+  if (pin == HALL_A_PIN) return c >> 2 & 1;
+  if (pin == HALL_B_PIN) return c >> 1 & 1;
+  if (pin == HALL_C_PIN) return c & 1;
+#endif
+  (void)pin;
+  return 0;
+}
+static std::mt19937 adc_rng(1);
+int analogRead(int pin) {  // 10 bit as the Arduino default
+#ifdef VBUS_PIN
+  if (pin == VBUS_PIN && g_plant) {
+    double v = g_plant->P.vbus / VBUS_GAIN / 3.3 * 1023 + std::normal_distribution<double>(0, 0.5)(adc_rng);
+    return std::max(0, std::min(1023, (int)std::lround(v)));
+  }
+#endif
+  (void)pin;
+  return 0;
+}
+static std::map<int, void (*)()> g_isr;
+void attachInterrupt(int irq, void (*isr)(), int) { g_isr[irq] = isr; }
+static void hallEdge(int k) {  // interrupt at the edge time
+#ifdef HALL_A_PIN
+  const int pins[3] = {HALL_A_PIN, HALL_B_PIN, HALL_C_PIN};
+  auto it = g_isr.find(pins[k]);
+  if (it != g_isr.end() && it->second) it->second();
+#endif
+  (void)k;
+}
+
+// ---------------------------------------------------------------- SimpleFOC hardware_api
+struct SimPwm { long freq; float dead_zone; };
+static SimPwm g_pwm;
+void* _configure6PWM(long pwm_frequency, float dead_zone, const int, const int, const int, const int, const int, const int) {
+  if (!pwm_frequency || pwm_frequency == NOT_SET) pwm_frequency = 16000;
+  g_pwm = {pwm_frequency, dead_zone};
+  // dead_zone: fraction of the PWM period (GD32 driver: dead_zone * timer clock / pwm frequency cycles)
+  g_plant->configure((double)pwm_frequency, dead_zone / (double)pwm_frequency);
+  return &g_pwm;
+}
+void _writeDutyCycle6PWM(float dc_a, float dc_b, float dc_c, PhaseState* ps, void*) {
+  g_plant->setDuty(dc_a, dc_b, dc_c);
+  int m = 0;
+  for (int x = 0; x < 3; x++) if (ps[x] != PhaseState::PHASE_OFF) m |= 1 << x;  // HI / LO only: treated as ON
+  g_plant->setPhaseEnable(m);
+}
+struct SimAdc { int pinA, pinB, pinC; };
+static SimAdc g_adc;
+void* _configureADCLowSide(const void*, const int pinA, const int pinB, const int pinC) {
+  g_adc = {pinA, pinB, pinC};
+  return &g_adc;
+}
+void* _driverSyncLowSide(void*, void* cs_params) { return cs_params; }
+void _startADC3PinConversionLowSide() {}
+// ADC voltage of the last sample (start of the PWM period, low sides on): mid-scale + current * R_ds_on * gain,
+// +adc_off_shift on a phase whose MOSFETs are off (driver disabled), quantised
+float _readADCVoltageLowSide(const int pin, const void*) {
+  double i = 0;
+  int x = -1;
+  if (pin == g_adc.pinA) { i = g_plant->adc_a; x = 0; }
+  else if (pin == g_adc.pinB) { i = g_plant->adc_b; x = 1; }
+  double v = cfg["adc_mid"] + i * CS_SHUNT * CS_GAIN;
+  if (x >= 0 && !g_plant->phaseEnabled(x)) v += cfg["adc_off_shift"];
+  double q = 3.3 / std::pow(2.0, cfg["adc_bits"]);
+  v = std::max(0.0, std::min(3.3, std::round(v / q) * q));
+  return (float)v;
+}
+
+// ---------------------------------------------------------------- simulation
+static FILE* g_trace = nullptr;
+static double g_trace_dt = 0, g_trace_next = 0;
+
+static void traceRow() {
+  double ia, ib, ic;
+  g_plant->phaseCurrents(ia, ib, ic);
+  fprintf(g_trace, "%.5f,%d,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
+          g_plant->time(), (int)dbg.enabled, (int)dbg.fault, dbg.ia, dbg.ib, dbg.ic, dbg.iq, dbg.id, dbg.uq, dbg.ud,
+          dbg.electrical_angle, dbg.velocity, dbg.sensor_angle, (unsigned)dbg.hall, ia, ib, g_plant->id, g_plant->iq,
+          g_plant->w, std::fmod(g_plant->th, 2 * M_PI));
+}
+
+// one firmware loop: loop() then the time it takes on the MCU
+static void step() {
+  loop();
+  g_plant->advance((observer_on ? cfg["loop_obs_us"] : cfg["loop_us"]) * 1e-6);
+  if (g_trace && g_plant->time() >= g_trace_next) { traceRow(); g_trace_next += g_trace_dt; }
+}
+
+static void runFor(double s) {
+  const double end = g_plant->time() + s;
+  while (g_plant->time() < end) step();
+}
+
+static void printState() {
+  double ia, ib, ic;
+  g_plant->phaseCurrents(ia, ib, ic);
+  printf("[%9.4f] # enabled %d fault %d | dbg ia %.3f ib %.3f iq %.3f id %.3f uq %.3f ud %.3f vel %.3f hall %u | "
+         "true ia %.3f ib %.3f iq %.3f id %.3f w %.3f rad/s, angle %.1f deg el.\n",
+         g_plant->time(), (int)dbg.enabled, (int)dbg.fault, dbg.ia, dbg.ib, dbg.iq, dbg.id, dbg.uq, dbg.ud,
+         dbg.velocity, (unsigned)dbg.hall, ia, ib, g_plant->iq, g_plant->id, g_plant->w,
+         std::fmod(g_plant->th, 2 * M_PI) * 180 / M_PI);
+}
+
+// plant parameters that can change while running (`set key=value`)
+static bool setPlant(const std::string& k, double v) {
+  PlantParams& P = g_plant->P;
+  std::map<std::string, double*> m = {{"R", &P.R}, {"vbus", &P.vbus}, {"noise", &P.noise}, {"J", &P.J}, {"B", &P.B},
+      {"tc", &P.tc}, {"tl", &P.tl}, {"cog", &P.cog}, {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina},
+      {"gainb", &P.gainb}, {"hoff", &P.hoff}, {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hhyst", &P.hhyst}};
+  auto it = m.find(k);
+  if (it != m.end()) { *it->second = v; return true; }
+  if (k == "brake") { P.brake = v != 0; return true; }
+  if (k == "locked") { P.locked = v != 0; if (P.locked) g_plant->w = 0; return true; }
+  if (cfg.count(k)) { cfg[k] = v; return true; }  // loop_us, adc_*, ...
+  return false;
+}
+
+// ---------------------------------------------------------------- server for the Python tools (tools/board_mem.py)
+// One client at a time, text protocol, one request line -> one reply line:
+//   S                      symbols: "name size ..." (dbg, rec_buf, rec_n, rec_running, hall_edges, hall_edge_n)
+//   M <name> <off> <size>  memory of a firmware variable, hex
+//   W <hex>                bytes to the RTT input (commands)          -> "ok"
+//   O                      RTT output since the last O, hex
+//   T                      sim time [s]
+extern "C" { extern Sample rec_buf[RECORD_SAMPLES]; extern volatile int32_t rec_n; extern volatile int32_t rec_running; }
+#ifdef HALL_EDGE_N
+extern "C" { extern HallEdge hall_edges[HALL_EDGE_N]; extern volatile uint32_t hall_edge_n; }
+#endif
+struct Sym { const char* name; const volatile void* addr; size_t size; };
+static std::vector<Sym> symbols() {
+  std::vector<Sym> v = {{"dbg", &dbg, sizeof dbg}, {"rec_buf", rec_buf, sizeof rec_buf},
+                        {"rec_n", &rec_n, sizeof rec_n}, {"rec_running", &rec_running, sizeof rec_running}};
+#ifdef HALL_EDGE_N
+  v.push_back({"hall_edges", hall_edges, sizeof hall_edges});
+  v.push_back({"hall_edge_n", &hall_edge_n, sizeof hall_edge_n});
+#endif
+  return v;
+}
+static std::string hexOf(const volatile void* p, size_t n) {
+  static const char* d = "0123456789abcdef";
+  std::string h;
+  const volatile uint8_t* b = (const volatile uint8_t*)p;
+  for (size_t i = 0; i < n; i++) { h += d[b[i] >> 4]; h += d[b[i] & 15]; }
+  return h;
+}
+static std::string handle(const std::string& l, size_t& out_pos) {
+  char c = l.empty() ? ' ' : l[0];
+  if (c == 'S') { std::string r; for (auto& y : symbols()) r += std::string(y.name) + " " + std::to_string(y.size) + " "; return r; }
+  if (c == 'M') {
+    char name[64]; size_t off = 0, n = 0;
+    if (sscanf(l.c_str(), "M %63s %zu %zu", name, &off, &n) == 3)
+      for (auto& y : symbols()) if (!strcmp(y.name, name) && off + n <= y.size) return hexOf((const volatile uint8_t*)y.addr + off, n);
+    return "error";
+  }
+  if (c == 'W') {
+    for (size_t i = 2; i + 1 < l.size(); i += 2) RTTStream::in.push_back((char)strtol(l.substr(i, 2).c_str(), nullptr, 16));
+    return "ok";
+  }
+  if (c == 'O') { std::string& o = RTTStream::out_log; std::string r = hexOf(o.data() + out_pos, o.size() - out_pos); out_pos = o.size(); return r; }
+  if (c == 'T') { char b[32]; snprintf(b, 32, "%.6f", g_plant->time()); return b; }
+  return "error";
+}
+static int serve(int port) {
+  int ls = socket(AF_INET, SOCK_STREAM, 0);
+  int one = 1;
+  setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+  sockaddr_in a{};
+  a.sin_family = AF_INET; a.sin_port = htons(port); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (bind(ls, (sockaddr*)&a, sizeof a) || listen(ls, 1)) { perror("bind"); return 1; }
+  fcntl(ls, F_SETFL, O_NONBLOCK);
+  printf("# serving on 127.0.0.1:%d (BENCH_SIM=127.0.0.1:%d), Ctrl-C to stop\n", port, port);
+  fflush(stdout);
+  int cl = -1;
+  std::string rx;
+  size_t out_pos = RTTStream::out_log.size();
+  const double speed = cfg["speed"];
+  auto w0 = std::chrono::steady_clock::now();
+  const double s0 = g_plant->time();
+  for (;;) {
+    // real time: the sim waits for the wall clock (tools measure durations with time.time())
+    double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - w0).count() * speed;
+    if (g_plant->time() - s0 > wall) std::this_thread::sleep_for(std::chrono::microseconds(200));
+    else step();
+    if (cl < 0) {
+      cl = accept(ls, nullptr, nullptr);
+      if (cl >= 0) { fcntl(cl, F_SETFL, O_NONBLOCK); rx.clear(); out_pos = RTTStream::out_log.size(); printf("# client connected\n"); fflush(stdout); }
+      continue;
+    }
+    char buf[4096];
+    ssize_t n = recv(cl, buf, sizeof buf, 0);
+    if (n == 0) { close(cl); cl = -1; printf("# client disconnected\n"); fflush(stdout); continue; }
+    if (n > 0) rx.append(buf, n);
+    size_t k;
+    while ((k = rx.find('\n')) != std::string::npos) {
+      std::string l = rx.substr(0, k);
+      rx.erase(0, k + 1);
+      std::string r = handle(l, out_pos) + "\n";
+      for (size_t sent = 0; sent < r.size();) {
+        ssize_t m = send(cl, r.data() + sent, r.size() - sent, MSG_NOSIGNAL);
+        if (m > 0) sent += m;
+        else if (m < 0 && errno != EAGAIN) break;
+      }
+    }
+  }
+}
+
+static void usage() {
+  fputs("script lines (stdin or script=<file>):\n"
+        "  <command>             firmware command (ME1, MC3, MT2, D0.6, V2, ...), sent through the RTT input\n"
+        "  @<seconds>            run the firmware for this sim time\n"
+        "  ?                     state: dbg variables and true motor state\n"
+        "  set <key>=<value>     change a model parameter while running (tl, offa, J, vbus, locked, ...)\n"
+        "  trace <file> <ms>     CSV of dbg + true state every <ms> (trace off: stop)\n"
+        "  # ...                 comment;   quit: stop\n", stdout);
+}
+
+int main(int argc, char** argv) {
+  const char* script = nullptr;
+  for (int i = 1; i < argc; i++) {
+    std::string a = argv[i];
+    if (a == "-h" || a == "help") { usage(); return 0; }
+    auto e = a.find('=');
+    if (e == std::string::npos) { fprintf(stderr, "argument key=value expected: %s\n", argv[i]); return 2; }
+    std::string k = a.substr(0, e);
+    if (k == "script") { script = argv[i] + e + 1; continue; }
+    if (!cfg.count(k)) { fprintf(stderr, "unknown key %s\n", k.c_str()); return 2; }
+    cfg[k] = strtod(a.c_str() + e + 1, nullptr);
+  }
+  PlantParams pp;
+  pp.R = cfg["R"]; pp.tsw = cfg["tsw"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
+  pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"];
+  pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
+  pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"];
+  pp.th0 = cfg["th0"] * M_PI / 180;
+  Plant plant(pp);
+  g_plant = &plant;
+  plant.onHall = hallEdge;
+  RTTStream::stamp = cfg["stamp"] != 0;
+
+  setup();
+  // offset / gain errors that appear after the start-up calibration (drift of the R_ds_on sensing)
+  plant.P.offa = cfg["offa"]; plant.P.offb = cfg["offb"]; plant.P.gaina = cfg["gaina"]; plant.P.gainb = cfg["gainb"];
+
+  if (cfg["serve"] > 0) return serve((int)cfg["serve"]);
+  FILE* in = script ? fopen(script, "r") : stdin;
+  if (!in) { perror(script); return 2; }
+  char buf[512];
+  while (fgets(buf, sizeof buf, in)) {
+    std::string l = buf;
+    while (!l.empty() && (l.back() == '\n' || l.back() == '\r' || l.back() == ' ')) l.pop_back();
+    size_t b = l.find_first_not_of(" \t");
+    if (b == std::string::npos) continue;
+    l = l.substr(b);
+    if (l[0] == '#') continue;
+    if (l == "quit" || l == "exit") break;
+    if (l[0] == '@') { runFor(atof(l.c_str() + 1)); continue; }
+    if (l == "?") { printState(); continue; }
+    if (l.rfind("set ", 0) == 0) {
+      std::string kv = l.substr(4);
+      auto e = kv.find('=');
+      if (e == std::string::npos || !setPlant(kv.substr(0, e), atof(kv.c_str() + e + 1))) printf("# unknown: %s\n", l.c_str());
+      continue;
+    }
+    if (l.rfind("trace", 0) == 0) {
+      if (g_trace) { fclose(g_trace); g_trace = nullptr; }
+      char f[256]; double ms = 1;
+      if (sscanf(l.c_str(), "trace %255s %lf", f, &ms) >= 1 && strcmp(f, "off") != 0) {
+        g_trace = fopen(f, "w");
+        if (!g_trace) { perror(f); continue; }
+        fputs("t,enabled,fault,ia,ib,ic,iq,id,uq,ud,angle,velocity,sensor_angle,hall,true_ia,true_ib,true_id,true_iq,true_w,true_angle\n", g_trace);
+        g_trace_dt = ms * 1e-3; g_trace_next = plant.time();
+      }
+      continue;
+    }
+    // firmware command: through the RTT input, processed by the next loop(s)
+    if (cfg["echo"] != 0) printf("[%9.4f] > %s\n", plant.time(), l.c_str());
+    for (char c : l) RTTStream::in.push_back(c);
+    RTTStream::in.push_back('\n');
+    do step(); while (!RTTStream::in.empty());
+  }
+  if (g_trace) fclose(g_trace);
+  return 0;
+}

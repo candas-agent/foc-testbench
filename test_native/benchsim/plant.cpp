@@ -81,7 +81,7 @@ void Plant::newPeriod() {
     if (s1 - s0 < 1e-12) continue;
     double tm = (s0 + s1) / 2, cm = tm < Ts / 2 ? 1 - 2 * tm / Ts : 2 * tm / Ts - 1;
     Seg g{t0 + s0, t0 + s1, {0, 0, 0}};
-    for (int x = 0; x < 3; x++) g.st[x] = !en ? 2 : cm < hh[x] ? 1 : cm > ll[x] ? 0 : 2;
+    for (int x = 0; x < 3; x++) g.st[x] = !(en >> x & 1) ? 2 : cm < hh[x] ? 1 : cm > ll[x] ? 0 : 2;
     segs.push_back(g);
   }
 }

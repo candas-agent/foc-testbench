@@ -22,7 +22,10 @@
 #undef max
 
 // ---------------------------------------------------------------- Arduino time from the plant
-Print Serial;
+Stream Serial;
+void pinMode(int, int) {}
+void digitalWrite(int, int) {}
+int analogRead(int) { return 0; }
 static Plant* g_plant = nullptr;
 unsigned long micros() { return g_plant ? (unsigned long)(g_plant->time() * 1e6) : 0; }
 unsigned long millis() { return micros() / 1000; }
@@ -108,7 +111,7 @@ struct Result {
 };
 
 // THD of ia folded over the last whole electrical periods (same as the page and tools/fold_compare style)
-static void fold(const std::vector<Sample>& r, double fe, double frac, Result& o) {
+static void fold(const std::vector<PlantSample>& r, double fe, double frac, Result& o) {
   if (r.empty() || fe <= 0) return;
   double T = 1 / fe, t1 = r.back().t;
   int np = (int)std::floor(t1 * (1 - frac) / T);
@@ -266,8 +269,8 @@ static Result run(const Cfg& c, FILE* trace = nullptr) {
   g_plant = nullptr;
   o.vm = nvm ? vm / nvm : NAN;
   // trim the record to the run and fold
-  std::vector<Sample> r;
-  for (auto& s : plant.rec) if (s.t >= t_start) { Sample q = s; q.t -= (float)t_start; r.push_back(q); }
+  std::vector<PlantSample> r;
+  for (auto& s : plant.rec) if (s.t >= t_start) { PlantSample q = s; q.t -= (float)t_start; r.push_back(q); }
   double w = 0; int nw = 0;
   for (auto& s : r) if (s.t > 0.6 * T) { w += s.w; nw++; }
   o.w = nw ? w / nw : NAN;

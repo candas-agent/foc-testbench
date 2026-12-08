@@ -22,9 +22,11 @@ struct StringSumHelper : String { using String::String; };
 
 class Print {
  public:
-  bool quiet = true;  // library debug output off unless asked
+  virtual ~Print() {}
+  bool quiet = true;  // output not shown unless asked
   std::string log;    // everything printed (the virtual bench parses the library debug lines)
-  size_t print(const char* x) { log += x; if (!quiet) fputs(x, stdout); return 0; }
+  virtual void out(const char* x) { log += x; if (!quiet) fputs(x, stdout); }
+  size_t print(const char* x) { out(x); return strlen(x); }
   size_t print(const __FlashStringHelper* x) { return print(reinterpret_cast<const char*>(x)); }
   size_t print(const String& x) { return print(x.c_str()); }
   size_t print(char x) { char b[2] = {x, 0}; return print(b); }
@@ -36,16 +38,37 @@ class Print {
   size_t println() { return print("\n"); }
   template <class T> size_t println(T x) { print(x); return println(); }
   size_t println(double x, int d) { print(x, d); return println(); }
+  size_t write(uint8_t c) { return print((char)c); }
 };
-extern Print Serial;
-typedef Print Stream;
+class Stream : public Print {
+ public:
+  virtual int available() { return 0; }
+  virtual int read() { return -1; }
+  virtual int peek() { return -1; }
+  void begin(unsigned long) {}
+};
+extern Stream Serial;
+
+// pin names of the boards (any distinct numbers: the simulated hardware maps them)
+enum : int {
+  PA0 = 0, PA1, PA2, PA3, PA4, PA5, PA6, PA7, PA8, PA9, PA10, PA11, PA12, PA13, PA14, PA15,
+  PB0, PB1, PB2, PB3, PB4, PB5, PB6, PB7, PB8, PB9, PB10, PB11, PB12, PB13, PB14, PB15,
+  PC0, PC1, PC2, PC3, PC4, PC5, PC6, PC7, PC8, PC9, PC10, PC11, PC12, PC13, PC14, PC15,
+  PF0 = 80, PF1, PF2, PF3, PF4, PF5, PF6, PF7
+};
+#define INPUT_ANALOG 4
+int analogRead(int pin);
+#include <ctype.h>
+inline bool isDigit(int c) { return isdigit(c) != 0; }
+inline bool isSpace(int c) { return isspace(c) != 0; }
+inline bool isAlpha(int c) { return isalpha(c) != 0; }
 
 unsigned long micros();
 unsigned long millis();
 void delay(unsigned long ms);
 void delayMicroseconds(unsigned int us);
-inline void pinMode(int, int) {}
-inline void digitalWrite(int, int) {}
+void pinMode(int, int);
+void digitalWrite(int, int);
 int digitalRead(int pin);  // hall pins read the plant (benchsim.cpp)
 inline int digitalPinToInterrupt(int p) { return p; }
 void attachInterrupt(int irq, void (*isr)(), int mode);  // the plant calls the handler on each hall edge
@@ -60,7 +83,11 @@ inline void interrupts() {}
 #define HIGH 1
 #define LOW 0
 
-#include <algorithm>
+#include <algorithm>  // STL headers before the min/max macros
+#include <deque>
+#include <map>
+#include <vector>
+#include <random>
 #ifndef min
 #define min(a,b) ((a)<(b)?(a):(b))
 #endif

@@ -1997,3 +1997,21 @@ not in this library). Mean time per hall state / nominal in the order 1 5 4 6 2 
   J, tc and B need a measurement on the GD32 board (spin-up at known current, coast-down).
 - The XO cases match less well: the bench offsets while running are not the ones measured at 0 V (conclusion of
   2026-11-20), the sim uses the 0 V values.
+
+## 2026-12-08 — Native firmware on the board model (test_native/benchfw), no board
+
+The bench firmware itself (src/main.cpp, lib/testbench, gd32f130 flags without BENCH_PROFILE) with SimpleFOC
+candas-agent test/gd32-deadtime dec72e1 and Arduino-FOC-drivers fix/mxlemming-checks 624b912, compiled for the PC.
+Only the SimpleFOC hardware_api (6PWM, low side ADC), the pins (halls, Vbus), RTT and the clock are simulated; the
+model is ../benchsim/plant.cpp. Loop period 219 us (286 us with the observer), from the 2026-11-18 measurements.
+
+- Start-up as on the board: Vbus 25.79 V, real `calibrateOffsets()` with the driver enabled, hall state 2, aligned.
+  Driver disabled: measured currents ~-10 A (R_ds_on sense with the MOSFETs off, as noted on the board).
+- examples/smoke.txt: DC1.5 -> 0.576 V (bench 0.605 V); closed loop 2 / 5 rad/s on the halls; overcurrent cut after
+  17 ms at a 3 V static vector; heartbeat cut 2.0 s after the last command; run timeout XT2 at 2.0 s.
+- Open loop 1.8 V 0.5 rad/s, D0 / D0.605 DE1: fundamental 1.905 / 1.881 A, THD 9.4 / 4.3 % (benchsim 1.915 / 1.892 A;
+  bench 2.05 / 2.02 A, 10.0 / 2.7 %).
+- Python tools through `./simfw serve=5555` + `BENCH_SIM=127.0.0.1:5555` (tools/board_mem.py sim backend):
+  bench_cmd.py X D S unchanged output; ol_run.py 1.8 V 0.5 rad/s D0.605 DE1: ia fundamental 1.883 A, sensor - open
+  loop angle 79.8 deg el., spread 0.0 (bench 2026-11-18 without compensation: 74.6 deg, spread 17 deg from the
+  wheel jerks, not modelled).
