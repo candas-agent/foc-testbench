@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GD32 Virtual Bench</title>
-<meta name="claude:search" content="Virtual motor bench in the browser: the SimpleFOC bench firmware compiled to WebAssembly drives a model of a GD32 hoverboard board and hub motor. Type the bench commands and watch phase currents, Id/Iq, voltages and speed as scrolling traces, with a 2D cross-section of the motor (magnets, wound teeth, hall sensors) turning at the true angle and a vector view. English and French, like an oscilloscope next to a FOC simulator.">
+<title>SimpleFOC Virtual Bench</title>
+<meta name="claude:search" content="Virtual motor bench in the browser: the SimpleFOC bench firmware compiled to WebAssembly drives simulated hardware: a hoverboard hub motor and its power stage. Type the bench commands and watch phase currents, Id/Iq, voltages and speed as scrolling traces, with a 2D cross-section of the motor (magnets, wound teeth, hall sensors) turning at the true angle and a vector view. English and French, like an oscilloscope next to a FOC simulator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -68,7 +68,7 @@ h2{font-size:17px;margin:0 0 8px;font-weight:800}
 </head>
 <body>
 <div class="band top">
-  <div><h1 data-t="title">GD32 virtual bench</h1>
+  <div><h1 data-t="title">SimpleFOC virtual bench</h1>
   <p class="sub" data-t="sub">Le vrai firmware du banc (bench.cpp + SimpleFOC) tourne dans la page, sur un modèle de la carte split et du moteur.</p></div>
   <div class="row"><div class="figs" id="figs"></div><button id="lang" aria-label="Language">FR</button></div>
 </div>
@@ -116,7 +116,7 @@ h2{font-size:17px;margin:0 0 8px;font-weight:800}
 {
 const $ = id => document.getElementById(id);
 const LANGS = {
- en: {title:'GD32 virtual bench', sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page, on a model of the split board and the hoverboard hub motor.',
+ en: {title:'SimpleFOC virtual bench', sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page on simulated hardware: a hoverboard hub motor and a power stage with the parameters of a GD32F130 split board.',
   load:'Loading the firmware…', vMech:'Motor', vVec:'Vectors', lA:'coils A', lC:'C (brightness = current)', lN:'magnet N', lI:'true current', lU:'applied voltage', lF:'angle seen by the firmware',
   noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).',
   noteVec:(e,h)=>`Electrical frame (1 turn = 1/15 wheel turn). Firmware angle − true angle: ${e}° · hall state ${h}`,
@@ -125,12 +125,12 @@ const LANGS = {
   h2:'Voltages Uq and Ud', s2:'current controller outputs [V]', h3:'Speed', s3:'true / estimated from the halls, target dashed [rad/s]',
   win:'Window', spd:'Sim speed', pause:'Pause', resume:'Resume', con:'Bench console', cmd:'Command: ME1, MC1, M2, D0.6, DE1, X, S…',
   conn:'Same commands as on the board (RTT). The safety features are active: 30 s run timeout, 4 A overcurrent cut, heartbeat (XH1).',
-  mod:'Model (not the firmware)', modn:'Hoverboard hub motor, 15 pole pairs, R 0.48 Ω, L 0.37 mH; GD32F130 board, 25.8 V, dead time 0.83 µs + 0.75 µs, 219 µs loop. Fitted to the bench log of 18 Nov; inertia and friction are estimates.',
+  mod:'Model (not the firmware)', modn:'Hoverboard hub motor, 15 pole pairs, R 0.48 Ω, L 0.37 mH; power stage with the parameters of the GD32F130 split board (R_ds_on current sensing), 25.8 V, dead time 0.83 µs + 0.75 µs, 219 µs loop. Fitted to the bench log of 18 Nov; inertia and friction are estimates.',
   modes:['Velocity (halls)','Torque','Open loop U','Open loop I'], tl:{Vitesse:'Speed', Courant:'Current'},
   model:['Load','Offset A','Offset B','Inertia J','Dry friction','Sense noise'],
   fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost'], faultN:'Fault ',
   figs:['sim time','true speed [rad/s]','measured Iq [A]','|U| [V]','rate'], rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: '},
- fr: {title:'Banc virtuel GD32', sub:'Le vrai firmware du banc (bench.cpp + SimpleFOC) tourne dans la page, sur un modèle de la carte split et du moteur hub.',
+ fr: {title:'Banc virtuel SimpleFOC', sub:'Le vrai firmware du banc (bench.cpp + SimpleFOC) tourne dans la page sur du matériel simulé : un moteur hub d’hoverboard et un étage de puissance aux paramètres d’une carte split GD32F130.',
   load:'Chargement du firmware…', vMech:'Moteur', vVec:'Vecteurs', lA:'bobines A', lC:'C (intensité = courant)', lN:'aimant N', lI:'courant réel', lU:'tension appliquée', lF:'angle vu par le firmware',
   noteMech:'Coupe du moteur hub, angle mécanique réel. Les points dans l’entrefer sont les 3 hall (allumés = niveau haut lu par le firmware).',
   noteVec:(e,h)=>`Repère électrique (1 tour = 1/15 de roue). Angle firmware − angle réel : ${e}° · état hall ${h}`,
@@ -139,7 +139,7 @@ const LANGS = {
   h2:'Tensions Uq et Ud', s2:'sortie des régulateurs [V]', h3:'Vitesse', s3:'réelle / estimée par les hall, consigne en tirets [rad/s]',
   win:'Fenêtre', spd:'Vitesse de simulation', pause:'Pause', resume:'Reprendre', con:'Console du banc', cmd:'Commande : ME1, MC1, M2, D0.6, DE1, X, S…',
   conn:'Mêmes commandes que sur la carte (RTT). Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).',
-  mod:'Modèle (pas le firmware)', modn:'Moteur hub d’hoverboard, 15 paires de pôles, R 0,48 Ω, L 0,37 mH ; carte GD32F130, 25,8 V, temps mort 0,83 µs + 0,75 µs, boucle 219 µs. Valeurs calées sur le journal du banc du 18/11 ; inertie et frottement estimés.',
+  mod:'Modèle (pas le firmware)', modn:'Moteur hub d’hoverboard, 15 paires de pôles, R 0,48 Ω, L 0,37 mH ; étage de puissance aux paramètres de la carte split GD32F130 (mesure sur R_ds_on), 25,8 V, temps mort 0,83 µs + 0,75 µs, boucle 219 µs. Valeurs calées sur le journal du banc du 18/11 ; inertie et frottement estimés.',
   modes:['Vitesse (hall)','Couple','Boucle ouverte U','Boucle ouverte I'], tl:{Vitesse:'Vitesse', Courant:'Courant'},
   model:['Charge','Offset A','Offset B','Inertie J','Frottement sec','Bruit mesure'],
   fault:['', 'Coupé par le timeout de marche (30 s)', 'Coupé par la surintensité (> 4 A)', 'Coupé : heartbeat perdu'], faultN:'Défaut ',
