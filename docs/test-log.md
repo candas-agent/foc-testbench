@@ -2288,3 +2288,16 @@ Ohm (was 0.609 +- 0.136), the other rows unchanged within 0.001 except MT2 + D0.
 smoke.txt seed 12345: calibration 0.4952 V (one draw, was 0.5756), overcurrent cut 16.2843 s.
 Prediction to check on the bench (GD32, DC1.5 five times): spread sd ~0.05 V, range ~0.45-0.63 V. The spread comes
 from the library (coarse ramp stopped on one reading, see the 2026-12-08 virtual bench entry), not from the model.
+
+2026-12-08, library bug hunt on the virtual bench (no hardware), see docs/equiv-tests.md "Found with the virtual
+bench". Library candas-agent/Arduino-FOC test/gd32-deadtime dec72e1, drivers 624b912, simulated encoder / hall /
+sensorless builds, XR1. Tools: test_native/benchfw/fuzz/limits_fuzz.py (controller limits read back after random
+MT/MC/ML*/ME/M sequences: 60 sequences x 25 commands, no inconsistency), run_fuzz.py (random sequences with a 0.5 ms
+trace, true-state invariants: 40 seeds x 3 builds; only control dynamics: angle mode on halls overshoots the velocity
+limit, up to 3.5 rad/s for 2; sensorless angle_nocascade current peaks 3.4 A for 1 A with a wrong observer angle at
+the 3 V limit) and targeted command probes. Found (to confirm on the board, low values, then report upstream):
+non-finite Commander values poison the PIDs until ME0/ME1 (M1e39, +-inf, +-nan); MCD-1 freezes move() with the last
+torque kept (target 0 -> motor accelerates 5 -> 7 rad/s); MC6 without callback holds the last current setpoint;
+negative LPF Tf (MVF / MQF) diverges (MQF-0.01: -7 rad/s at the voltage limit for a +2 target). Design notes: Uq / Ud
+limited separately in foc_current (|U| 1.044 V for 1 V), estimated_current (MT3) at standstill gives 0.10 A for 1 A
+(dead-time loss larger than R I = 0.48 V, no compensation in XR1).
