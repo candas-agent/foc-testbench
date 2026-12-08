@@ -1,5 +1,7 @@
 # Smoke test of the native firmware: calibration, open loop, closed loop on the halls, safety cuts
 DC1.5
+# DC only measures: set the value
+D0.576
 # open loop voltage 1.2 V at 0.5 rad/s with the measured compensation, equal amplitude
 DB1.2
 DE1
