@@ -401,8 +401,10 @@ static void doMotor(char* cmd) {
       motor.controller = MotionControlType::velocity_openloop;
       bench_io.println(F("No aligned sensor: only open loop allowed (MC3 velocity, MC4 angle), back to velocity open loop"));
     } else if (!raw_simplefoc && motor.torque_controller != TorqueControlType::foc_current) {
-      // closed loop with current control only: in voltage mode the torque target is in volts (1 V ~ 2 A)
-      motor.torque_controller = TorqueControlType::foc_current;
+      // closed loop with current control only: in voltage mode the torque target is in volts (1 V ~ 2 A).
+      // updateTorqueControlType and not torque_controller = : the velocity PID limit must become the current limit
+      // (after the voltage open loop start it kept the open loop voltage, 0.3, read as 0.3 A)
+      motor.updateTorqueControlType(TorqueControlType::foc_current);
       bench_io.println(F("Closed loop: torque control forced to foc_current (MT2)"));
     }
   }

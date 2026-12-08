@@ -2265,3 +2265,11 @@ spinning the other way, "Pause" freezes the graph only (as Studio). Dead-time ca
 ran: 0.65 / 0.49 / 0.52 V (hall / encoder / sensorless), at rest 0.576; after ME0 at other rotor positions 0.34-0.64
 V: the known simulated spread (0.542 +- 0.091 V, 10 noise draws) is much larger than the bench (0.382 / 0.375 V):
 the sense noise model is probably too strong or too white (fidelity item).
+
+2026-12-08, bench.cpp fix (user OK): doMotor forces foc_current in closed loop with
+motor.updateTorqueControlType(TorqueControlType::foc_current) instead of writing torque_controller, so the velocity
+PID limit becomes CURRENT_LIMIT (2 A) after the voltage open loop start (was 0.3, the open loop voltage, read as A).
+Native: MC1 then MVL -> 2.000 (gd32f130, sim-hall; esc1 sim: no aligned sensor, closed loop refused as before);
+hall cogging 0.2 Nm, velocity 2 rad/s: starts (1.91 rad/s true after 3 s, never moved before). smoke.txt
+(gd32f130) closed loop 2 rad/s now uses up to 1.3 A: true 3.93 rad/s at 3 s (overshoot, was 1.77), 5 rad/s 5.00,
+overcurrent cut 16.2676 s. Same behaviour as the tools that sent MT2 before MC1. Not tested on the bench yet.
