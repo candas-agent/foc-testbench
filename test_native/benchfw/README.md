@@ -11,6 +11,7 @@ tool before flashing. Not a replacement for the board: validate there (CLAUDE.md
     OBJTAG=dev ./build.sh <SimpleFOC dev> <drivers dev> f103-dev  # Gen 1 board, plain SimpleFOC -> ./simfw_f103-dev_dev
     OBJTAG=combo ./build.sh <compensation + hall decay> <drivers dev> f103          # -> ./simfw_f103_combo
     ./sim_lowspeed.py --fw ./simfw_f103-dev_dev        # tools/lowspeed_campaign.py protocol and metrics
+    ./lowspeed_compare.py                              # the 17 low speed rows of the F103 bench (test-log 2026-12-09)
     ./simfw script=examples/smoke.txt                  # calibration, open/closed loop, safety cuts
     printf 'ME1\n@2\n?\n' | ./simfw                    # or commands on stdin / typed
     ./simfw serve=5555                                 # real time server for the Python tools (below)
@@ -30,6 +31,7 @@ simfw.cpp (all can be changed with `key=value`):
 | position sensor | halls (SmoothingSensor) | none: open loop, observer in parallel | halls with the measured edge errors (`hall_calib.py` table) |
 | commands (on the board) | RTT | Serial | RTT |
 | loop `loop_us` / `loop_obs_us` | 219 / 286 us (measured) | 60 / 80 us (**estimate**, not measured) | 431 us measured, +31 us (`loop_comp_us`) with the compensation active |
+| wheel `J`, `tc`, `B`; offsets `offa`, `offb` | 0.01, 0.05, 0.002 (guesses); 0 | 0.01, 0.05, 0.002 (guesses); 0 | 0.004, 0.12 Nm (fitted on the low speed campaigns), 0.003; -0.03 A (bench range -0.02 to -0.05) |
 
 The library generic code is the same for both envs (test/gd32-deadtime = feat/deadtime-compensation + the GD32
 driver, which the simulation replaces): one checkout builds both.

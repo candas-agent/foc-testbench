@@ -2342,3 +2342,46 @@ Virtual bench, XR0 MT2:
 Cloud build run 48157700918 ok (perf_dev_f103, gd32f130, esc1). Page republished.
 To check on the board: no cut in the usual campaigns (lowspeed_campaign, perf_run, trace_run, hall_calib), XS0 if one
 trips, then a provoked case at low values (wrong zero electric angle with MSE, MLC0.5, target 1 rad/s).
+
+2026-12-09, virtual bench: STM32F103 board model fitted on the low speed campaigns of 2026-11-20 (no hardware).
+Builds: simfw f103 / f103-dev profile (test_native/benchfw/simfw.cpp) with SimpleFOC dev ae7b3ad, + hall velocity
+decay b691018, + compensation d0f4aa3 (candas-agent feat/deadtime-compensation-dev), both (d0f4aa3 + b691018
+cherry-picked, same content as the local 7074ac1); drivers dev 1f67e02. Board profile: loop 431 us (+31 us with the
+compensation active), tsw 0.5 us fitted on DC1.5 (0.392 V without noise, Est. R 0.56 / bench 0.38 V, R 0.57), noise
+0.18 A, hall edge errors from the hall_calib.py table. Model additions: static friction ts / Stribeck vs (no
+measurable effect in the end, left at 0), hall falling edge errors hda / hdb / hdc. Protocol and metrics of
+tools/lowspeed_campaign.py (test_native/benchfw/sim_lowspeed.py, PC reads every 2-6 ms), 3 passes = 3 noise seeds,
+17 bench rows (test_native/benchfw/lowspeed_compare.py).
+- With the old guesses (J 0.01, tc 0.05) the model ran smoothly everywhere (dev 2 rad/s: 0 stalls, cv 10 %).
+- The stalls are a limit cycle of the velocity loop on the hall estimate whose onset depends on the inertia: dev
+  2 rad/s 26 / 18 / 6 / 0 stalls for J 0.004 / 0.0035 / 0.0045 / 0.005 (tc 0.08); the compensation and the hall
+  decay move the system across that edge, as on the bench.
+- Grid J x tc (B 0.003 fixed), error score log stalls + iq sd / 0.05 A + speed / 2 %: best J 0.004, tc 0.12 Nm
+  (28.5; J 0.0035: 42-64, 0.0045: 63-111). Independent check: iq mean at +-3 rad/s 0.267 / -0.269 A (bench
+  0.275 / -0.267). Coast down 12.7 rad/s -> 0 in ~0.35 s (bench "~0.6 s", rough).
+- Current sense offsets left after the start-up calibration (bench measured -0.02 to -0.05 A): -0.03 A on both
+  phases brings the 1 rad/s rows with the soft PI and the P 0.2 I 1 row in (score 25.7), and reproduces the stall
+  map: forward slow state 5 (2.19 x nominal), backward states 2 / 3 (1.50 / 1.54); bench (boot offsets): forward
+  4 / 5 (2.27 / 1.21), backward 2 / 3 (1.37 / 1.75). Shifting the offsets by 0.02 A moves the slow sector, as on
+  the bench (XO): the 1x electrical torque dip found on the bench is consistent with offsets of a few tens of mA.
+Final profile J 0.004, tc 0.12, B 0.003, offsets -0.03 / -0.03 A (model / bench, stalls / cv / iq sd / true speed):
+
+| row | model | bench |
+|---|---|---|
+| dev +2 / -2 | 30.3 / 91 % / 0.39 / 1.80; 10.0 / 74 % / 0.35 / 1.84 | 24 / 89 % / 0.42 / 1.85; 22.5 / 89 % / 0.42 / 1.84 |
+| decay +2 / -2 | 3.0 / 66 % / 0.29 / 1.86; 0 / 33 % / 0.19 / 1.95 | 12 / 80 % / 0.30 / 1.84; 4.2 / 58 % / 0.26 / 1.89 |
+| comp 0.38 V +2 / -2 | 0 / 43 % / 0.21 / 1.86; 0 / 15 % / 0.15 / 1.97 | 1.0 / 46 % / 0.26 / 1.87; 2.0 / 47 % / 0.25 |
+| both +2 / -2 | 0 / 20 % / 0.15 / 1.98; 0 / 12 % / 0.14 / 1.99 | 0 / 24 % / 0.17 / 1.98 (both directions) |
+| both +1 / -1 | 16.7 / 90 % / 0.25 / 0.85; 12.0 / 83 % / 0.24 / 0.87 | 11 / 84 % / 0.27 / 0.85; 7.7 / 76 % / 0.24 / 0.86 |
+| both, PI 0.2 / 1, +1 | 21.7 / 103 % / 0.18 / 0.91 | 12 / 86 % / 0.19 / 0.93 |
+| both, PI 0.2 / 0.3, +1 / -1 | 5.3 / 62 % / 0.14 / 0.96; 0.3 / 41 % / 0.14 / 0.97 | 3.9 / 55 % / 0.16 / 0.96; 6.0 / 65 % / 0.17 / 0.95 |
+| both, PI 0.2 / 0.3, +2 | 0 / 10 % / 0.13 / 1.99 | 0 / 23 % / 0.15 / 1.99 |
+| dev 5 rad/s | 0 / 16 % / 0.15 / 4.99 | - / 36-44 % / 0.14 / 4.99 |
+
+Limits: the offsets make the model direction dependent (forward stalls more than backward), the bench much less;
+the bench offsets drift between sessions. The 5 rad/s interval cv of the bench (36-44 %) is not reproduced (16 %):
+it would need irregular PC reads (exponential intervals give 40 % but also skipped hall states the bench did not
+show); the raw edge logs (data/2026-11-20/*_edges.csv, not in the repository) would tell. The F103 static vector of
+2026-11-19 (0.5 / 0.7 / 0.9 V -> 0.42 / 0.89 / 1.54 A on phase B) does not fit (model 0.18 / 0.38 / 0.67 A) while
+the later calibration does: to measure again. Mechanics on the GD32F130 profile left at the old guesses (same
+motor type, not checked on that board).

@@ -67,6 +67,11 @@ void loop();
 // hall edges measured with tools/hall_calib.py (board_stm32f103_split.h BENCH_HALL_TABLE_*, 2026-11-20) against the
 // ideal grid of the model (edges 30 + 60 k deg): common offset -2 deg, rising / falling edge errors of A, B, C
 #define SIM_HALL_ERR -2, -1.1, -1.7, 2.3, 1.9, 6.5, -7.4
+// wheel and current sense offsets fitted on the low speed campaigns of 2026-11-20 (sim_lowspeed.py, 17 bench rows:
+// dev / hall decay / compensation / both at +-1, +-2, 5 rad/s, PI sweep, iq mean at +-3 rad/s): inertia, dry
+// friction, viscous friction (not fitted), offsets left after the start-up calibration (bench: -0.02 to -0.05 A)
+#define SIM_MECH 0.004, 0.12, 0.003
+#define SIM_OFFS -0.03, -0.03
 #define SIM_NOISE 0.18
 #define SIM_ADC_OFF_SHIFT 0.2
 #define SIM_CBUS 1000e-6
@@ -91,6 +96,13 @@ void loop();
 #define SIM_HALL_ERR 0, 0, 0, 0, 0, 0, 0
 #endif
 static const double sim_hall_err[7] = {SIM_HALL_ERR};
+#ifndef SIM_MECH
+#define SIM_MECH 0.01, 0.05, 0.002  // estimates, not measured (GD32F130 board, ESC1)
+#endif
+#ifndef SIM_OFFS
+#define SIM_OFFS 0, 0
+#endif
+static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS};
 #ifndef SIM_LOOP_COMP_US
 #if defined(BOARD_STM32F103_SPLIT)
 #define SIM_LOOP_COMP_US 31  // extra loop time while the dead-time compensation is active (soft float)
@@ -108,11 +120,11 @@ static Cfg cfg = {
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
     {"lsat", 0}, {"isat", 10}, {"h5", 0}, {"h7", 0}, {"tset", 0},
-    {"J", 0.01}, {"B", 0.002}, {"tc", 0.05}, {"ts", 0}, {"vs", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", 0}, {"ncog", 270}, {"cogph", 0},
+    {"J", sim_mech[0]}, {"B", sim_mech[2]}, {"tc", sim_mech[1]}, {"ts", 0}, {"vs", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", 0}, {"ncog", 270}, {"cogph", 0},
     {"hoff", sim_hall_err[0]}, {"hea", sim_hall_err[1]}, {"heb", sim_hall_err[2]}, {"hec", sim_hall_err[3]},
     {"hda", sim_hall_err[4]}, {"hdb", sim_hall_err[5]}, {"hdc", sim_hall_err[6]}, {"hhyst", 0}, {"th0", 20},
     // current sense: offset / gain errors appearing after the start-up offset calibration [A], [-]
-    {"offa", 0}, {"offb", 0}, {"gaina", 0}, {"gainb", 0},
+    {"offa", sim_offs[0]}, {"offb", sim_offs[1]}, {"gaina", 0}, {"gainb", 0},
 #ifdef BOARD_SIM
     // firmware side of the simulated board (include/board_sim.h), applied at the start-up: supply voltage the
     // firmware assumes, PWM frequency, dead zone (fraction of the period), sense resistor, amplifier gain
