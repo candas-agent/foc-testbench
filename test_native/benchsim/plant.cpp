@@ -9,6 +9,7 @@ Plant::Plant(const PlantParams& p) : P(p) {
   tdf = (P.td + P.tsw) / Ts;
   th = P.locked ? 0 : P.th0;
   vb = P.vbus;
+  th_start = th;  // the encoder counts from the power-up position
   if (P.cog > 0 && !P.locked) {  // at rest the rotor sits in the nearest cogging detent (ncog*mech + cogph = pi)
     double k = std::round((P.ncog * th / P.pp + P.cogph - M_PI) / (2 * M_PI));
     th = (M_PI - P.cogph + 2 * M_PI * k) * P.pp / P.ncog;
@@ -57,6 +58,17 @@ void Plant::updateHall() {
   hall = code;
   if (ch) edges.push_back({t, code});
   for (int k = 0; k < 3; k++) if (ch & (4 >> k)) { hall_edges++; if (onHall) onHall(k); }
+}
+
+// incremental encoder: one count per quarter line from the power-up position, one edge (A or B) per count
+void Plant::updateEnc() {
+  const long c = (long)std::floor((th - th_start) / P.pp * 4 * P.ppr / (2 * M_PI));
+  while (enc_count != c) {
+    enc_count += c > enc_count ? 1 : -1;
+    const int a0 = encA();
+    enc_q = (int)(((enc_count % 4) + 4) % 4);
+    if (onEnc) onEnc(encA() != a0 ? 0 : 1);
+  }
 }
 
 // start of a PWM period: update event (new duties), ADC sample, switching segments of the period
@@ -127,6 +139,7 @@ void Plant::sub(double h, const int* st) {
   busStep(h, ibus);
   id += did * h; iq += diq * h; th += we * h; w += dw * h; t += h;
   updateHall();
+  if (P.ppr > 0) updateEnc();
   if (P.rec_dt > 0) while (t >= rec_next) {
     double a, b, c; phaseCurrents(a, b, c);
     rec.push_back({(float)t, (float)a, (float)b, (float)c, (float)id, (float)iq, (float)w, (float)th, (float)te});

@@ -8,6 +8,8 @@
 #include "board_gd32f130_split.h"
 #elif defined(BOARD_STM32F103_SPLIT)
 #include "board_stm32f103_split.h"
+#elif defined(BOARD_SIM)
+#include "board_sim.h"
 #else
 #include "board_esc1.h"
 #endif

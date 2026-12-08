@@ -13,3 +13,4 @@ test_native/benchfw/simfw_esc1
 test_native/benchfw/obj/
 test_native/benchfw/obj_web/
 test_native/benchfw/web/simfw*.js
+test_native/benchfw/simfw_sim-*

@@ -57,6 +57,12 @@ static void hallB() { hall.handleB(); hallLog(); }
 static void hallC() { hall.handleC(); hallLog(); }
 #endif
 int sensor_aligned = 0;
+#ifdef ENCODER_A_PIN
+// incremental encoder (simulated board only): global so that the simulation can set its resolution before setup()
+Encoder encoder = Encoder(ENCODER_A_PIN, ENCODER_B_PIN, ENCODER_PPR);
+static void encA() { encoder.handleA(); }
+static void encB() { encoder.handleB(); }
+#endif
 #ifdef HALL_A_PIN
 // XG<state>[,<loops>]: invalid hall state injected for some loops (hall_glitch.cpp, see docs/equiv-tests.md)
 void hall_glitch_set(HallSensor& h, int state);
@@ -321,7 +327,11 @@ static void updateDebug() {
   dbg.hall_count = (int32_t)(hall.electric_rotations * 6 + hall.electric_sector);
 #else
   dbg.hall = 0;
+#ifdef ENCODER_A_PIN
+  dbg.sensor_angle = sensor_aligned ? motor.electricalAngle() : 0;
+#else
   dbg.sensor_angle = 0;
+#endif
   dbg.hall_count = 0;
 #endif
 }
@@ -712,6 +722,14 @@ void bench_setup() {
   motor.zero_electric_angle = SENSOR_ZERO_ANGLE;
   motor.sensor_direction = SENSOR_DIRECTION;
 #endif
+#ifdef ENCODER_A_PIN
+  // no index: initFOC aligns the encoder (THE MOTOR MOVES at ALIGN_VOLTAGE during the start-up)
+  encoder.quadrature = Quadrature::ON;
+  encoder.pullup = Pullup::USE_EXTERN;
+  encoder.init();
+  encoder.enableInterrupts(encA, encB);
+  motor.linkSensor(&encoder);
+#endif
 
   motor.useMonitoring(bench_io);
   motor.monitor_variables = 0;  // nothing streamed by default, read dbg with pyOCD
@@ -720,7 +738,7 @@ void bench_setup() {
   motor.tuneCurrentController(CURRENT_BANDWIDTH);
   // current sense alignment skipped, sensor alignment known (hall board) or no sensor: the motor does not move here
   motor.initFOC();
-#ifdef HALL_A_PIN
+#if defined(HALL_A_PIN) || defined(ENCODER_A_PIN)
   sensor_aligned = motor.motor_status == FOCMotorStatus::motor_ready ? 1 : 0;
 #endif
 

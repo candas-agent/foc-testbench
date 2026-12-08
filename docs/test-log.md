@@ -2137,3 +2137,16 @@ supply; no page errors.
 2026-12-08, benchfw web: Power stage tab split in three: Power stage (source preset, voltage, bus capacitance,
 R_ds_on, diode drop), PWM (switching delay, node capacitance, loop times), Current sense (noise, offsets, gain
 errors). Checked in Chromium on both boards: 4 / 4 / 5 sliders, a change survives a tab switch, no page errors.
+
+2026-12-08, benchfw: simulated board without board choice. `include/board_sim.h` (`BOARD_SIM`): SUPPLY_VOLTAGE, PWM
+frequency, dead zone, sense resistance, amplifier gain, 2/3 measured phases and encoder lines are variables set by the
+simulation before setup() (defaults = GD32F130 board); builds sim-hall, sim-encoder, sim-sensorless. Encoder:
+SimpleFOC `Encoder` added to bench.cpp under `ENCODER_A_PIN` (only board_sim.h defines it), A/B quadrature model in
+plant.cpp (counts from the power-up position, `ppr` lines), aligned by initFOC at start-up.
+Checks: gd32f130 and esc1 native builds give byte-identical outputs to before (smoke.txt, ESC1 open loop script).
+sim-hall smoke.txt: calibration 0.5756 V as the GD32 build, closed loop values within the float differences of
+BENCH_FAST_MATH (not in the sim build). sim-encoder: "PP check: OK", velocity 5 rad/s -> estimated 5.002, true 5.002;
+-3 rad/s -> -2.90 / -2.88. sim-sensorless: open loop 1.8 V, 0.5 rad/s. Page: three sensor buttons replace the board
+buttons; firmware settings (marked ↻) restart the firmware: dead zone 2 % -> `D` prints expected Vbus*dead_zone
+0.5200 V (26 x 0.02); no page errors. With the hall PID defaults the encoder velocity loop oscillates +-0.3 rad/s at
+2 rad/s.

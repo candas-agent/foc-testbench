@@ -3,6 +3,7 @@
 #pragma once
 #include "BLDCMotor.h"
 #include "sensors/HallSensor.h"
+#include "sensors/Encoder.h"
 #include "drivers/BLDCDriver6PWM.h"
 #include "current_sense/LowsideCurrentSense.h"
 #include "communication/Commander.h"

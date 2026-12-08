@@ -1,0 +1,53 @@
+#pragma once
+// ---------------------------------------------------------------------------
+// Simulated board (test_native/benchfw, virtual bench page): no real hardware. The power stage values are
+// variables set by the simulation before setup() (page parameters), the defaults are those of the GD32F130 split
+// board. Sensor chosen at build time: SIM_SENSOR_HALL, SIM_SENSOR_ENCODER or none (sensorless).
+// ---------------------------------------------------------------------------
+#define BENCH_BOARD_NAME          "simulated board"
+
+extern float sim_supply_voltage, sim_dead_zone, sim_cs_shunt, sim_cs_gain, sim_encoder_ppr;
+extern long sim_pwm_frequency;
+extern int sim_cs_pin_c;
+
+// Power stage (simulation parameters)
+#define SUPPLY_VOLTAGE      sim_supply_voltage   // [V] what the firmware assumes (the real bus is the model's)
+#define BENCH_PWM_FREQUENCY sim_pwm_frequency    // [Hz]
+#define DEAD_ZONE           sim_dead_zone        // fraction of the PWM period
+#define DRIVER_PINS         PA10, PB15,   PA9, PB14,    PA8, PB13
+
+// Low side current sense: shunt (or R_ds_on) and amplifier gain, 2 or 3 measured phases (simulation parameters)
+#define CS_SHUNT            sim_cs_shunt
+#define CS_GAIN             sim_cs_gain
+#define CS_PINS             PB1, PB0, sim_cs_pin_c
+#define CS_CALIBRATE_DRIVER_ENABLED  // offsets measured with the driver enabled (needed for R_ds_on sensing)
+
+// Bus voltage read once at start-up
+#define VBUS_PIN            PA4
+#define VBUS_GAIN           31.0f
+#define VBUS_TOLERANCE      0.15f
+
+#define CURRENT_BANDWIDTH   100.0f  // [Hz]
+#define ALIGN_VOLTAGE       1.5f    // [V] (large dead time of the default power stage)
+#define DRIVER_VOLTAGE_LIMIT_RATIO 0.95f
+#define TORQUE_TARGET_MAX   1.0f    // [A]
+#define RECORD_SAMPLES      800
+
+#if defined(SIM_SENSOR_HALL)
+// hall sensors with the known alignment of the model (same as the GD32 board)
+#define HALL_A_PIN          PB11
+#define HALL_B_PIN          PF1
+#define HALL_C_PIN          PC14
+#define SENSOR_ZERO_ANGLE   2.09f
+#define SENSOR_DIRECTION    Direction::CCW
+#define OBSERVER_DEFAULT_ON 0
+#elif defined(SIM_SENSOR_ENCODER)
+// incremental encoder (A/B quadrature, no index): counts from the power-up position, aligned by initFOC
+#define ENCODER_A_PIN       PB6
+#define ENCODER_B_PIN       PB7
+#define ENCODER_PPR         sim_encoder_ppr
+#define OBSERVER_DEFAULT_ON 0
+#else
+// sensorless: open loop, MXLEMMING observer in parallel
+#define OBSERVER_DEFAULT_ON 1
+#endif

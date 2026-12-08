@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the native firmware for the browser (web/simfw_<board>.js, wasm embedded) with Emscripten.
-#   source <emsdk>/emsdk_env.sh; ./build_web.sh <Arduino-FOC checkout> <Arduino-FOC-drivers checkout> [gd32f130|esc1]
+#   source <emsdk>/emsdk_env.sh; ./build_web.sh <Arduino-FOC checkout> <Arduino-FOC-drivers checkout> [gd32f130|esc1|sim-hall|sim-encoder|sim-sensorless]
 set -e
 LIB=${1:?path to the Arduino-FOC checkout}
 DRV=${2:?path to the Arduino-FOC-drivers checkout}
@@ -13,7 +13,11 @@ T=$ROOT/lib/testbench/src
 case "$BOARD" in
   gd32f130) DEFS="-DBOARD_GD32F130_SPLIT -DSIMPLEFOC_PWM_LOWSIDE_ACTIVE_HIGH=false -DBENCH_FAST_MATH -DBENCH_SMALL_ATOF" ;;
   esc1)     DEFS="" ;;  # env esc1: board_esc1.h (default of include/config.h)
-  *) echo "board: gd32f130 or esc1"; exit 2 ;;
+  # simulated board (include/board_sim.h, power stage values set at run time), one build per sensor
+  sim-hall)       DEFS="-DBOARD_SIM -DSIM_SENSOR_HALL" ;;
+  sim-encoder)    DEFS="-DBOARD_SIM -DSIM_SENSOR_ENCODER" ;;
+  sim-sensorless) DEFS="-DBOARD_SIM" ;;
+  *) echo "board: gd32f130, esc1, sim-hall, sim-encoder or sim-sensorless"; exit 2 ;;
 esac
 DEFS="$DEFS -DBENCH_FORCE_SERIAL"  # all boards on Serial (RTT not simulated)
 INC="-I stub -I ../benchsim/stub -I ../benchsim -I $ROOT/include -I $T -I $S -I $D"
@@ -23,6 +27,7 @@ for f in "$S/BLDCMotor.cpp" "$S/common/base_classes/FOCMotor.cpp" "$S/common/bas
   "$S/common/base_classes/Sensor.cpp" "$S/common/foc_utils.cpp" "$S/common/lowpass_filter.cpp" "$S/common/pid.cpp" \
   "$S/common/time_utils.cpp" "$S/communication/SimpleFOCDebug.cpp" "$S/communication/Commander.cpp" \
   "$S/drivers/BLDCDriver6PWM.cpp" "$S/current_sense/LowsideCurrentSense.cpp" "$S/sensors/HallSensor.cpp" \
+  "$S/sensors/Encoder.cpp" \
   "$D/encoders/smoothing/SmoothingSensor.cpp" "$D/encoders/MXLEMMING_observer/MXLEMMINGObserverSensor.cpp" \
   "$T/bench.cpp" "$T/hall_glitch.cpp" "$T/hall_table.cpp" "$T/fastmath.cpp" "$T/small_atof.c" \
   "$ROOT/src/main.cpp" ../benchsim/plant.cpp simfw.cpp; do

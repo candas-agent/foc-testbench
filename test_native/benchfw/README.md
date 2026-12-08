@@ -84,25 +84,39 @@ With `BENCH_SIM` set, `--port rtt` reaches the simulator's serial port whatever 
 the wall clock; `speed=` changes the ratio). Tools that use pyOCD directly (registers, equiv tests) do not work.
 **Without `BENCH_SIM` the tools talk to the real board**: the CLAUDE.md safety rules apply.
 
+## Simulated board (web page)
+
+Simulated board (`include/board_sim.h`, `BOARD_SIM`): the power stage values the firmware uses are variables set by
+the simulation before `setup()` (`fw_vsup` SUPPLY_VOLTAGE, `pwm` frequency, `dz` dead zone, `shunt`, `csgain`
+(inverting), `csn` 2 or 3 measured phases, `ppr` encoder lines; defaults: the GD32F130 board); one build per position
+sensor: `sim-hall` (GD32 halls, known alignment), `sim-encoder` (SimpleFOC `Encoder`, A/B quadrature without index,
+added to bench.cpp under `ENCODER_A_PIN` for this board only: counts from the power-up position, initFOC aligns it
+and moves the motor during the start-up), `sim-sensorless` (open loop, observer on). `./build.sh <lib> <drivers>
+sim-encoder` -> `./simfw_sim-encoder`. The model side is the GD32 profile.
+
 ## In the browser (web/)
 
-`build_web.sh <lib> <drivers> [gd32f130|esc1]` (Emscripten, `source <emsdk>/emsdk_env.sh` first) compiles the
-same sources to `web/simfw_<board>.js` (wasm embedded, ~150 KB each); `web/index.html`: one view laid out like SimpleFOC Studio's form view (digital read out, control loop / torque
-mode and target with the jog buttons on the top row, Restart next to the board buttons, real time graph with signal
-checkboxes, PID configuration, general controls and settings, command line, custom commands), every change sent as a Commander command and read back from the firmware each frame
-(`sim_params`); wide pale curves are the true values of the simulated motor. Added to the Studio layout: the motor
-cross-section / vector views as tabs beside the real-time monitor (one full-width panel), a Device configuration tab (limits, motion downsample, dead-time compensation and threshold), the bench
-commands as default custom commands (kept in the browser when edited), and configuration tabs for the simulated
-hardware next to the PID tab. Sound (button in the motor view header): synthesised from the true state of the model, torque
-ripple (true iq averaged over each loop, high-passed), radial force (|i|^2) and a PWM whine at the PWM frequency
-(level from Vbus / (8 L f_pwm) and the modulation); played at the sim speed. The page loads the selected board
-(buttons in the header, `#esc1` in the URL) and runs it in real time. Hardware tabs: Real motor (R, Ld, Lq, KV;
-"Copy to the firmware" sends MR/MID/MIQ/MK), Mechanics (load, J, frictions, cogging), Power stage (power source
-preset, source voltage, bus capacitance, R_ds_on, diode), PWM (switching delay, node capacitance, loop times), Current
-sense (noise, offsets, gain errors), Halls (offsets, hysteresis). Changes apply at once (`sim_set`) and are kept on Restart (passed to `sim_init`, so the start-up sees them); the
-power stage, PWM, current sense and hall changes are dropped when the board changes. Defaults: `sim_get` before the start-up. On the
-ESC1 the closed loop modes are greyed out (no position sensor) and no halls are drawn. Serve the folder
-(`python -m http.server`) or publish the three files. Same safety behaviour as the board (timeout 30 s, ...).
+`build_web.sh <lib> <drivers> sim-hall|sim-encoder|sim-sensorless` (Emscripten, `source <emsdk>/emsdk_env.sh`
+first) compiles the same sources to `web/simfw_<build>.js` (wasm embedded, ~160 KB each). `web/index.html`: one view
+laid out like SimpleFOC Studio's form view (digital read out, control loop / torque mode and target with the jog
+buttons on the top row, real time graph with signal checkboxes, PID configuration, general controls and settings,
+command line, custom commands), every change sent as a Commander command and read back from the firmware each frame
+(`sim_params`); wide pale curves are the true values of the simulated motor. No board choice: the sensor buttons in
+the header (Hall, Encoder, Sensorless; `#encoder` in the URL) pick the firmware build, Restart next to them, and every
+hardware value is a parameter. Added to the Studio layout: the motor cross-section / vector views as tabs beside the
+real-time monitor, a Device configuration tab (limits, motion downsample, dead-time compensation and threshold), the
+bench commands as default custom commands (kept in the browser when edited), and configuration tabs for the
+simulated hardware: Real motor (R, Ld, Lq, KV; "Copy to the firmware" sends MR/MID/MIQ/MK), Mechanics (load, J,
+frictions, cogging), Power stage (power source preset, source voltage, firmware supply voltage, bus capacitance,
+R_ds_on, diode), PWM (frequency, dead zone, switching delay, node capacitance, loop times), Current sense (sense
+resistance, amplifier gain, measured phases, reading with the MOSFETs off, noise, offsets, gain errors), Sensor (hall
+offsets and hysteresis, or encoder lines). Model values apply at once (`sim_set`); firmware settings (marked ↻) start
+the firmware again; all are kept on Restart and on a sensor change (passed to `sim_init`). Defaults: `sim_get`
+before the start-up. Sensorless: the closed loop modes are greyed out. Sound (button in the motor view header):
+synthesised from the true state of the model, torque ripple (true iq averaged over each loop, high-passed), radial
+force (|i|^2) and a PWM whine at the PWM frequency (level from Vbus / (8 L f_pwm) and the modulation); played at the
+sim speed. Serve the folder (`python -m http.server`) or publish the four files. Same safety behaviour as the board
+(timeout 30 s, ...).
 
 ## Results (2026-12-08, libraries dec72e1 / 624b912)
 

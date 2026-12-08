@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SimpleFOC Virtual Bench</title>
-<meta name="claude:search" content="Virtual SimpleFOC bench in the browser, laid out like SimpleFOC Studio: the bench firmware compiled to WebAssembly drives simulated hardware (a hoverboard hub motor and the power stage of a GD32F130 split board or a B-G431B-ESC1). Digital read out, control loop and torque modes, real-time graph with true and measured values, PID configuration, limits, jogging, command line and custom commands, plus tabs for the real motor, mechanics, power stage and hall sensors, and a 2D cross-section of the motor.">
+<meta name="claude:search" content="Virtual SimpleFOC bench in the browser, laid out like SimpleFOC Studio: the bench firmware compiled to WebAssembly drives simulated hardware (a hoverboard hub motor and a power stage whose parameters are set in the page; hall, encoder or sensorless). Digital read out, control loop and torque modes, real-time graph with true and measured values, PID configuration, limits, jogging, command line and custom commands, plus tabs for the real motor, mechanics, power stage, PWM, current sense and position sensor, and a 2D cross-section of the motor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -88,7 +88,7 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 <div class="band top">
   <div><h1 data-t="title">SimpleFOC virtual bench</h1>
   <p class="sub" data-t="sub"></p></div>
-  <div class="row"><div class="figs" id="figs"></div><span class="row" id="boards" role="group" aria-label="Board"></span><button id="srst" data-t="rst" title="Restart the firmware (motor M)">Restart</button></div>
+  <div class="row"><div class="figs" id="figs"></div><span class="row" id="boards" role="group" aria-label="Position sensor"></span><button id="srst" data-t="rst" title="Restart the firmware (motor M)">Restart</button></div>
 </div>
 <div id="load" data-t="load">Loading the firmware…</div>
 <div class="band" id="app" hidden style="padding-top:0">
@@ -171,7 +171,9 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 const $ = id => document.getElementById(id);
 const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rst:'Restart', rearm:'Re-arm', pause:'Pause', resume:'Resume', win:'Window', spd:'Sim speed',
   vGraph:'Real-time monitor', vMech:'Cross-section', vVec:'Vectors', mot:'Motor (simulated)', lA:'coils A', lC:'C (brightness = current)', lN:'magnet N', lI:'true current', lU:'applied voltage', lF:'angle seen by the firmware',
-  noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The firmware has no position sensor on this board.',
+  sensor:'Sensor', sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page on simulated hardware: a hoverboard hub motor and a power stage set in the configuration tabs (defaults: GD32F130 split board). ↻: firmware setting, applied by a new start-up.',
+  modn:'Defaults: GD32F130 split board fitted to the bench log of 18 Nov: R_ds_on current sensing on 2 phases, 25.8 V, 16 kHz, dead time 0.83 µs + 0.75 µs switching delay, 219 µs loop.',
+  noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The hall sensors are not used by this build (encoder or sensorless).',
   noteVec:(e,h)=>`Electrical frame (1 turn = 1/15 wheel turn). Firmware angle − true angle: ${e}°` + (h == null ? '' : ` · hall state ${h}`),
   cmd:'Command: ME1, MC1, M2, MVP0.3, D0.6, X…',
   conn:'Same commands as on the board (on its serial port in the simulation). The bench safety features are active: 30 s run timeout, 4 A overcurrent cut, heartbeat (XH1).',
@@ -190,26 +192,23 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   srcn:{lab:'Absorbs no current: braking energy charges the bus capacitor and the bus rises. 0.1 Ω leads, no current limit.',
    bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
    custom:'Source resistance, current it can absorb and current limit (0: none).'},
-  gsn:'Firmware values (MCD, MLC, MLV, MLU, D, DT), sent with the Commander and read back.', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', board:'Power stage', pwm:'PWM', cs:'Current sense', halls:'Halls'}, mcopy:'Copy to the firmware', mreset:'Defaults',
+  gsn:'Firmware values (MCD, MLC, MLV, MLU, D, DT), sent with the Commander and read back.', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', board:'Power stage', pwm:'PWM', cs:'Current sense', sensor:'Sensor'}, mcopy:'Copy to the firmware', mreset:'Defaults',
   mtn:{motor:'The simulated motor. The firmware keeps its own values (config.h: R 0.17 Ω); “Copy to the firmware” sends these (MR, MID, MIQ, MK), the current PI gains are not re-tuned.',
    mech:'Wheel and load, unknown to SimpleFOC. Inertia and friction are estimates until measured on the bench.',
-   board:'Power source, bus and MOSFETs. The firmware assumes its configured supply voltage: another real bus voltage is a supply error (the GD32 firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus. The button at the top picks the firmware build (pins, gains, PWM frequency, programmed dead time).',
-   pwm:'What the firmware does not set: the effective dead time is the programmed one (firmware build) plus the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Loop time: one loop() of the firmware on this MCU.',
-   cs:'Errors of the current measurement left after the start-up offset calibration (drift). The sensing gain and pins come from the firmware build: GD32 R_ds_on of the low-side MOSFETs on 2 phases, ESC1 3 shunts with op-amps (phase C without error).',
-   halls:'Placement errors of the hall sensors, in electrical degrees.'}};
-// board profiles: one firmware build per board (include/board_*.h), the hardware side in simfw.cpp
-const BOARDS = {
- gd32f130: {file:'simfw_gd32f130.js', name:'GD32F130 split', halls:true, pwm:16000, olv:1.8, init:['MC1','M2','ME1'],
-  en:{sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page on simulated hardware: a hoverboard hub motor and a power stage with the parameters of a GD32F130 split board.',
-   modn:'Defaults: GD32F130 split board, R_ds_on current sensing on 2 phases, 25.8 V, 16 kHz, dead time 0.83 µs + 0.75 µs switching delay, 219 µs loop; fitted to the bench log of 18 Nov.'}},
- esc1: {file:'simfw_esc1.js', name:'B-G431B-ESC1', halls:false, pwm:25000, olv:0.6, init:['MC3','MT0','DB0.6','M0.5','ME1'],
-  en:{sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page on simulated hardware: a hoverboard hub motor and a power stage with the parameters of a B-G431B-ESC1 (no position sensor: open loop, observer in parallel).',
-   modn:'Defaults: B-G431B-ESC1, 3 shunts 3 mΩ + op-amps, 12 V, 25 kHz, dead time 0.8 µs − 0.43 µs (fitted on the 0.113 V calibration of 18 Nov); loop 60 µs / 80 µs with the observer is an estimate, not measured.'}}};
-let board = 'gd32f130';
-try { const q = location.hash.slice(1), b = localStorage.getItem('benchsim.board'); board = BOARDS[q] ? q : BOARDS[b] ? b : board; } catch (e) {}
-const B = () => BOARDS[board];
+   board:'Power source, bus and MOSFETs. Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
+   pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Loop time: one loop() of the firmware on the MCU.',
+   cs:'Low-side sensing: sense resistance (a shunt, or the R_ds_on of the low-side MOSFETs) and inverting amplifier gain, as given to LowsideCurrentSense; 2 phases (the 3rd from Kirchhoff) or 3. Reading with the MOSFETs off: R_ds_on sensing reads high while the driver is disabled. The offsets and gain errors appear after the start-up calibration (drift; phase C without error).',
+   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees.', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).'}}};
+// one firmware build per position sensor (include/board_sim.h); the power stage values are parameters (tabs)
+const SENSORS = {
+ hall: {file:'simfw_sim-hall.js', name:'Hall', halls:true, closed:true, init:['MC1','M2','ME1']},
+ encoder: {file:'simfw_sim-encoder.js', name:'Encoder', halls:false, closed:true, init:['MC1','M2','ME1']},
+ sensorless: {file:'simfw_sim-sensorless.js', name:'Sensorless', halls:false, closed:false, init:['MC3','MT0','DB1.8','M0.5','ME1']}};
+let sensor = 'hall';
+try { const q = location.hash.slice(1), b = localStorage.getItem('benchsim.sensor'); sensor = SENSORS[q] ? q : SENSORS[b] ? b : sensor; } catch (e) {}
+const B = () => SENSORS[sensor];
 let LL = null;
-const L = () => LL || (LL = Object.assign({}, TXT, B().en));
+const L = () => LL || (LL = Object.assign({}, TXT));
 
 // one sample per firmware loop (sim_run): channels of simfw.cpp
 const CAP = 200000, NCH = 26;
@@ -229,6 +228,7 @@ const MT = {
   {k:'cog', n:'Cogging', min:0, max:0.2, step:0.005, sc:1, u:'N·m', d:3}],
  board: [
   {k:'vbus', n:'Source voltage', min:6, max:42, step:0.1, sc:1, u:'V', d:1},
+  {k:'fw_vsup', n:'Firmware supply voltage', min:6, max:48, step:0.5, sc:1, u:'V', d:1, fw:1},
   {k:'cbus', n:'Bus capacitance', min:0, max:3000, step:10, sc:1e6, u:'µF', d:0},
   {k:'rsup', n:'Source resistance', min:0.01, max:1, step:0.01, sc:1, u:'Ω', d:2, src:1},
   {k:'isink', n:'Source can absorb', min:0, max:50, step:0.5, sc:1, u:'A', d:1, src:1},
@@ -236,23 +236,29 @@ const MT = {
   {k:'rds', n:'R_ds_on', min:1, max:20, step:0.5, sc:1e3, u:'mΩ', d:1},
   {k:'vf', n:'Diode drop', min:0.3, max:1.2, step:0.05, sc:1, u:'V', d:2}],
  pwm: [
+  {k:'pwm', n:'PWM frequency', min:4, max:50, step:0.5, sc:1e-3, u:'kHz', d:1, fw:1},
+  {k:'dz', n:'Dead zone', min:0, max:5, step:0.01, sc:100, u:'%', d:2, fw:1},
   {k:'tsw', n:'Switching delay', min:-0.8, max:1.5, step:0.01, sc:1e6, u:'µs', d:2},
   {k:'coss', n:'Node capacitance', min:0, max:10, step:0.1, sc:1e9, u:'nF', d:1},
   {k:'loop_us', n:'Loop time', min:20, max:1000, step:1, sc:1, u:'µs', d:0},
   {k:'loop_obs_us', n:'Loop + observer', min:20, max:1200, step:1, sc:1, u:'µs', d:0}],
  cs: [
+  {k:'shunt', n:'Sense resistance', min:0.5, max:20, step:0.5, sc:1e3, u:'mΩ', d:1, fw:1},
+  {k:'csgain', n:'Amplifier gain', min:1, max:100, step:0.5, sc:1, u:'×', d:1, fw:1},
+  {k:'csn', n:'Measured phases', min:2, max:3, step:1, sc:1, u:'', d:0, fw:1},
+  {k:'adc_off_shift', n:'Reading, MOSFETs off', min:0, max:0.5, step:0.01, sc:1, u:'V', d:2},
   {k:'noise', n:'Sense noise', min:0, max:0.5, step:0.01, sc:1, u:'A', d:2},
   {k:'offa', n:'Offset A', min:-0.2, max:0.2, step:0.005, sc:1, u:'A', d:3},
   {k:'offb', n:'Offset B', min:-0.2, max:0.2, step:0.005, sc:1, u:'A', d:3},
   {k:'gaina', n:'Gain error A', min:-10, max:10, step:0.5, sc:100, u:'%', d:1},
   {k:'gainb', n:'Gain error B', min:-10, max:10, step:0.5, sc:100, u:'%', d:1}],
- halls: [
+ sensor: [
+  {k:'ppr', n:'Encoder lines', min:16, max:4096, step:16, sc:1, u:'/turn', d:0, fw:1, enc:1},
   {k:'hoff', n:'Common offset', min:-30, max:30, step:0.5, sc:1, u:'°', d:1},
   {k:'hea', n:'Error A', min:-15, max:15, step:0.5, sc:1, u:'°', d:1},
   {k:'heb', n:'Error B', min:-15, max:15, step:0.5, sc:1, u:'°', d:1},
   {k:'hec', n:'Error C', min:-15, max:15, step:0.5, sc:1, u:'°', d:1},
   {k:'hhyst', n:'Hysteresis', min:0, max:10, step:0.5, sc:1, u:'°', d:1}]};
-const BOARD_TABS = ['board', 'pwm', 'cs', 'halls'];  // their changes are dropped when the board changes
 // firmware read-back (sim_params): index of each field
 const PRM = {mc:0, mt:1, tg:2, en:3, pid:{V:4, A:10, Q:16, D:22}, ang:32, vel:33, cq:34, soff:35};
 const PIDF = ['P', 'I', 'D', 'R', 'L', 'F'];
@@ -290,12 +296,12 @@ function logLine(t, cls) {
 function send(c) { if (!M) return; logLine('> ' + c + '\n', 'c'); M.ccall('sim_cmd', null, ['string'], [c]); }
 function sendAll(cs) { cs.forEach(send); }
 const factories = {};
-function factory(b) {  // each build defines createSim: keep the one of each board
+function factory(b) {  // each build defines createSim: keep the one of each sensor build
   if (factories[b]) return Promise.resolve(factories[b]);
   return new Promise((ok, ko) => {
-    const sc = document.createElement('script'); sc.src = BOARDS[b].file;
+    const sc = document.createElement('script'); sc.src = SENSORS[b].file;
     sc.onload = () => { factories[b] = window.createSim; ok(factories[b]); };
-    sc.onerror = () => ko(new Error(BOARDS[b].file));
+    sc.onerror = () => ko(new Error(SENSORS[b].file));
     document.head.appendChild(sc);
   });
 }
@@ -303,7 +309,7 @@ function readOut() { const s = M.UTF8ToString(M.ccall('sim_output', 'number', []
 async function boot() {
   M = null; $('load').hidden = false; $('app').hidden = true;
   n = 0; head = 0; turns = 0; lastThm = null; $('log').textContent = '';
-  const m = await (await factory(board))();
+  const m = await (await factory(sensor))();
   defs = {};
   for (const t in MT) for (const p of MT[t]) defs[p.k] = m.ccall('sim_get', 'number', ['string'], [p.k]);  // build defaults, before the start-up
   m.ccall('sim_init', 'number', ['string'], [Object.entries(over).map(([k, v]) => k + '=' + v).join(' ')]);
@@ -495,7 +501,7 @@ function drawMech() {
 // Sound of the motor, synthesised from the true state of the model (not recorded): torque ripple (true iq averaged
 // over each firmware loop, high-passed), radial force (|i|^2) and the PWM whine at the PWM frequency, its level from
 // the current ripple Vbus / (8 L f_pwm) and the modulation depth. Sim time is played at the sim speed: at x0.25
-// every frequency is 4x lower. The 25 kHz of the ESC1 is above hearing (and above the audio band): silent, as on the board.
+// every frequency is 4x lower. A PWM frequency above ~20 kHz is above hearing (and the audio band): silent.
 let actx = null, vol = null, sndOn = false, aNext = 0, aPrev = null, hpq = [0, 0], hpe = [0, 0], pwmPh = 0;
 function highPass(z, x, a) { const y = a * (z[1] + x - z[0]); z[0] = x; z[1] = y; return y; }
 function sound(k, dt) {
@@ -507,8 +513,8 @@ function sound(k, dt) {
   const prev = aPrev || {q: at(CH.iqa, i1), e: at(CH.i2a, i1)};
   const iL = n - 1, en = at(CH.en, iL) > 0, vb = st ? st[9] : 12, Ld = pval('Ld') || 4e-4;
   const m = Math.min(1, Math.hypot(at(CH.uq, iL), at(CH.ud, iL)) / (vb / Math.sqrt(3)));
-  const rip = vb / (8 * Ld * B().pwm) * (0.25 + m * (1 - m)) * 2;  // peak ripple current [A], rough
-  const fp = B().pwm * speed, wp = 2 * Math.PI * fp / sr, ap = en && fp < sr / 2 ? 0.05 * Math.min(2, rip / 0.5) : 0;
+  const rip = vb / (8 * Ld * pwmHz()) * (0.25 + m * (1 - m)) * 2;  // peak ripple current [A], rough
+  const fp = pwmHz() * speed, wp = 2 * Math.PI * fp / sr, ap = en && fp < sr / 2 ? 0.05 * Math.min(2, rip / 0.5) : 0;
   for (let j = 0; j < nOut; j++) {
     const pos = (j + 1) / nOut * k - 1, i = Math.floor(pos), f = pos - i;  // linear interpolation over the loop samples
     const q0 = i < 0 ? prev.q : at(CH.iqa, i1 + i), q1 = at(CH.iqa, i1 + Math.min(k - 1, i + 1));
@@ -555,23 +561,25 @@ function draw() {
 
 // ---------------------------------------------------------------- configuration tabs (PID + hardware model)
 const pval = k => over[k] != null ? over[k] : defs[k];
+const pwmHz = () => pval('pwm') || 16000;
 function buildConfig() {
   const l = L();
-  if (!B().halls && ctab === 'halls') ctab = 'pid';
-  $('ctabs').innerHTML = ['pid', 'gen', 'motor', 'mech', 'board', 'pwm', 'cs', 'halls'].filter(t => t !== 'halls' || B().halls)
+  if (sensor === 'sensorless' && ctab === 'sensor') ctab = 'pid';
+  $('ctabs').innerHTML = ['pid', 'gen', 'motor', 'mech', 'board', 'pwm', 'cs', 'sensor'].filter(t => t !== 'sensor' || sensor !== 'sensorless')
     .map(t => `<button role="tab" data-c="${t}" class="${t === ctab ? 'on' : ''}" aria-selected="${t === ctab}">${l.ctabs[t]}</button>`).join('');
   $('cpid').hidden = ctab !== 'pid'; $('cgen').hidden = ctab !== 'gen'; $('cmodel').hidden = ctab === 'pid' || ctab === 'gen';
-  $('smc').innerHTML = l.mc.map((nm, k) => `<option value="${k}"${k < 3 && !B().halls ? ' disabled' : ''}>${nm}${k < 3 && !B().halls ? l.noSens : ''}</option>`).join('');
+  $('smc').innerHTML = l.mc.map((nm, k) => `<option value="${k}"${k < 3 && !B().closed ? ' disabled' : ''}>${nm}${k < 3 && !B().closed ? l.noSens : ''}</option>`).join('');
   $('smt').innerHTML = l.mt.map((nm, k) => `<option value="${k}">${nm}</option>`).join('');
   $('spid').innerHTML = ['V', 'A', 'Q', 'D'].map((k, i) => `<option value="${k}"${k === pidSel ? ' selected' : ''}>${l.pid[i]}</option>`).join('');
   if (ctab === 'pid' || ctab === 'gen') return;
-  $('mtn').textContent = l.mtn[ctab];
+  $('mtn').textContent = ctab === 'sensor' ? l.mtn.sensor[sensor] : l.mtn[ctab];
   $('mcopy').hidden = ctab !== 'motor'; $('modn').hidden = !['board', 'pwm', 'cs'].includes(ctab);
   const srcRow = ctab !== 'board' ? '' : `<label class="sl"><span>${l.src}</span><select id="msrc" style="grid-column:2/4">${
     ['lab', 'bat', 'custom'].map(k => `<option value="${k}"${k === src ? ' selected' : ''}>${l.srcs[k]}</option>`).join('')}</select></label>
     <p class="note" style="margin:0">${l.srcn[src]}</p>`;
-  $('model').innerHTML = srcRow + MT[ctab].filter(p => !p.src || src === 'custom').map(p => { const v = pval(p.k) * p.sc;
-    return `<label class="sl"><span>${p.n}${over[p.k] != null ? ' •' : ''}</span><input type="range" id="m_${p.k}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><output id="o_${p.k}">${fmt(v, p.d)} ${p.u}</output></label>`; }).join('');
+  const shown = p => (!p.src || src === 'custom') && (ctab !== 'sensor' || (p.enc ? sensor === 'encoder' : sensor === 'hall'));
+  $('model').innerHTML = srcRow + MT[ctab].filter(shown).map(p => { const v = pval(p.k) * p.sc;
+    return `<label class="sl"><span>${p.n}${p.fw ? ' ↻' : ''}${over[p.k] != null ? ' •' : ''}</span><input type="range" id="m_${p.k}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><output id="o_${p.k}">${fmt(v, p.d)} ${p.u}</output></label>`; }).join('');
   if ($('msrc')) $('msrc').onchange = e => {
     src = e.target.value;
     const ps = SOURCES[src];
@@ -581,15 +589,17 @@ function buildConfig() {
   for (const p of MT[ctab]) if ($('m_' + p.k)) $('m_' + p.k).oninput = e => {
     const d = +e.target.value, v = d / p.sc;
     $('o_' + p.k).textContent = fmt(d, p.d) + ' ' + p.u;
-    over[p.k] = v; if (M) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, v]);
+    over[p.k] = v; if (M && !p.fw) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, v]);
     const lab = e.target.previousElementSibling; if (!lab.textContent.endsWith(' •')) lab.textContent += ' •';
   };
+  for (const p of MT[ctab]) if (p.fw && $('m_' + p.k)) $('m_' + p.k).onchange = () => restart();  // firmware setting: new start-up
 }
 $('ctabs').onclick = e => { const b = e.target.closest('button'); if (b) { ctab = b.dataset.c; buildConfig(); } };
 $('mreset').onclick = () => {
-  for (const p of MT[ctab]) if (over[p.k] != null) { delete over[p.k]; if (M) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, defs[p.k]]); }
+  let fw = false;
+  for (const p of MT[ctab]) if (over[p.k] != null) { delete over[p.k]; if (p.fw) fw = true; else if (M) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, defs[p.k]]); }
   if (ctab === 'board') src = 'lab';
-  buildConfig();
+  if (fw) restart(); else buildConfig();
 };
 $('mcopy').onclick = () => sendAll(['MR' + +pval('R').toFixed(4), 'MID' + +pval('Ld').toFixed(7), 'MIQ' + +pval('Lq').toFixed(7), 'MK' + +pval('kv').toFixed(2)]);
 
@@ -629,7 +639,8 @@ $('spds').onclick = e => { const b = e.target.closest('button'); if (!b) return;
 $('sstop').onclick = () => { paused = !paused; buildGraphCtl(); };
 $('spause').onclick = () => { sFreeze = !sFreeze; buildGraphCtl(); };
 $('sall').onclick = () => { sAllView = !sAllView; buildGraphCtl(); };
-$('srst').onclick = () => boot().catch(e => { $('load').textContent = L().err + e; });
+function restart() { boot().catch(e => { $('load').textContent = L().err + e; }); }
+$('srst').onclick = restart;
 $('rearm').onclick = () => sendAll(['XC', 'ME1']);
 function sendCmdLine() { const c = $('cmd').value.trim(); if (c) { send(c); hist.push(c); hp = hist.length; } $('cmd').value = ''; }
 $('ssend').onclick = sendCmdLine;
@@ -649,7 +660,7 @@ $('views').onclick = e => { const b = e.target.closest('button'); if (!b) return
 
 // custom commands: default list (bench commands) until the user changes it
 const ccList = () => cc || CC_DEF;
-const ccCmd = c => c === 'DB*' ? 'DB' + B().olv : c;
+const ccCmd = c => c === 'DB*' ? 'DB1.8' : c;
 function buildCc() {
   $('cc').innerHTML = ccList().map((x, k) => `<div class="it"><button data-k="${k}"><span>${x.n}</span><code>${ccCmd(x.c)}</code></button><button data-del="${k}" aria-label="${L().ccDel}">×</button></div>`).join('');
   $('ccn').placeholder = L().ccName; $('ccv').placeholder = L().ccCmd;
@@ -660,17 +671,15 @@ $('cc').onclick = e => { const b = e.target.closest('button'); if (!b) return;
   else send(ccCmd(ccList()[+b.dataset.k].c)); };
 $('cca').onclick = () => { const c = $('ccv').value.trim(); if (!c) return; saveCc(ccList().concat({n: $('ccn').value.trim() || c, c})); $('ccn').value = ''; $('ccv').value = ''; };
 
-// ---------------------------------------------------------------- board, language
-$('boards').innerHTML = Object.keys(BOARDS).map(k => `<button data-b="${k}">${BOARDS[k].name}</button>`).join('');
-function setBoard(b) {
-  board = b; LL = null;
-  try { localStorage.setItem('benchsim.board', b); history.replaceState(null, '', '#' + b); } catch (e) {}
+// ---------------------------------------------------------------- position sensor (firmware build), texts
+$('boards').innerHTML = `<span style="font-size:13px;color:var(--mute)">${TXT.sensor}</span>` + Object.keys(SENSORS).map(k => `<button data-b="${k}">${SENSORS[k].name}</button>`).join('');
+function setSensor(b) {  // the parameters are kept: only the firmware build changes
+  sensor = b; LL = null;
+  try { localStorage.setItem('benchsim.sensor', b); history.replaceState(null, '', '#' + b); } catch (e) {}
   document.querySelectorAll('#boards button').forEach(x => x.classList.toggle('on', x.dataset.b === b));
-  for (const t of BOARD_TABS) for (const p of MT[t]) delete over[p.k];
-  src = 'lab';
   applyText();
 }
-$('boards').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.b === board) return; setBoard(b.dataset.b); boot().catch(er => { $('load').textContent = L().err + er; }); };
+$('boards').onclick = e => { const b = e.target.closest('button[data-b]'); if (!b || b.dataset.b === sensor) return; setSensor(b.dataset.b); boot().catch(er => { $('load').textContent = L().err + er; }); };
 function applyText() {
   LL = null;
   document.querySelectorAll('[data-t]').forEach(el => { const v = L()[el.dataset.t]; if (typeof v === 'string') el.textContent = v; });
@@ -679,7 +688,7 @@ function applyText() {
   buildConfig(); buildGraphCtl(); buildCc();
 }
 buildMech();
-setBoard(board);
+setSensor(sensor);
 boot().catch(e => { $('load').textContent = L().err + e; });
 requestAnimationFrame(frame);
 }

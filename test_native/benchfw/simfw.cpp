@@ -36,10 +36,14 @@ void loop();
 
 // ---------------------------------------------------------------- configuration
 // Board profile: what the firmware headers do not say (loop time, switching delays, sensing noise, real Vbus).
-#if defined(BOARD_GD32F130_SPLIT)
-// GD32F130 split board: loop measured 2026-11-18 (219 us observer off, 286 on); R_ds_on sensing on 2 phases,
+#if defined(BOARD_GD32F130_SPLIT) || defined(BOARD_SIM)
+// GD32F130 split board (also the defaults of the simulated board, whose power stage values are parameters): loop measured 2026-11-18 (219 us observer off, 286 on); R_ds_on sensing on 2 phases,
 // noisy (+-0.8 A), reads ~0.2 V high with the MOSFETs off; effective dead time 1.75 x the programmed one (tsw fitted)
+#ifdef BOARD_SIM
+#define SIM_BOARD "sim"
+#else
 #define SIM_BOARD "gd32f130"
+#endif
 #define SIM_LOOP_US 219
 #define SIM_LOOP_OBS_US 286
 #define SIM_TSW 0.75e-6
@@ -78,6 +82,12 @@ static Cfg cfg = {
     {"hoff", 0}, {"hea", 0}, {"heb", 0}, {"hec", 0}, {"hhyst", 0}, {"th0", 20},
     // current sense: offset / gain errors appearing after the start-up offset calibration [A], [-]
     {"offa", 0}, {"offb", 0}, {"gaina", 0}, {"gainb", 0},
+#ifdef BOARD_SIM
+    // firmware side of the simulated board (include/board_sim.h), applied at the start-up: supply voltage the
+    // firmware assumes, PWM frequency, dead zone (fraction of the period), sense resistor, amplifier gain
+    // (inverting), measured phases (2 or 3), encoder lines
+    {"fw_vsup", 26}, {"pwm", 16000}, {"dz", 0.01335}, {"shunt", 0.008}, {"csgain", 2.5}, {"csn", 2}, {"ppr", 1024},
+#endif
     // ADC: mid-scale voltage, low side off shift (R_ds_on sense reads ~0.2 V high with the MOSFETs off), 12 bit
     {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_bits", 12},
     // console: time stamps on the firmware output, echo of the script commands
@@ -86,6 +96,15 @@ static Cfg cfg = {
     {"serve", 0}, {"speed", 1}};
 
 static Plant* g_plant = nullptr;
+#ifdef BOARD_SIM
+float sim_supply_voltage = 26, sim_dead_zone = 0.01335f, sim_cs_shunt = 0.008f, sim_cs_gain = -2.5f, sim_encoder_ppr = 1024;
+long sim_pwm_frequency = 16000;
+int sim_cs_pin_c = _NC;
+extern LowsideCurrentSense currentSense;
+#endif
+#ifdef ENCODER_A_PIN
+extern Encoder encoder;
+#endif
 double simNow() { return g_plant ? g_plant->time() : 0; }
 
 // ---------------------------------------------------------------- Arduino core
@@ -132,6 +151,11 @@ int digitalRead(int pin) {
   if (pin == HALL_B_PIN) return c >> 1 & 1;
   if (pin == HALL_C_PIN) return c & 1;
 #endif
+#ifdef ENCODER_A_PIN
+  if (!g_plant) return 0;
+  if (pin == ENCODER_A_PIN) return g_plant->encA();
+  if (pin == ENCODER_B_PIN) return g_plant->encB();
+#endif
   (void)pin;
   return 0;
 }
@@ -152,6 +176,14 @@ static void hallEdge(int k) {  // interrupt at the edge time
 #ifdef HALL_A_PIN
   const int pins[3] = {HALL_A_PIN, HALL_B_PIN, HALL_C_PIN};
   auto it = g_isr.find(pins[k]);
+  if (it != g_isr.end() && it->second) it->second();
+#endif
+  (void)k;
+}
+
+static void encEdge(int k) {
+#ifdef ENCODER_A_PIN
+  auto it = g_isr.find(k == 0 ? ENCODER_A_PIN : ENCODER_B_PIN);
   if (it != g_isr.end() && it->second) it->second();
 #endif
   (void)k;
@@ -273,9 +305,20 @@ static void startFirmware() {
   pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
   pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"];
   pp.th0 = cfg["th0"] * M_PI / 180;
+#ifdef BOARD_SIM
+  sim_supply_voltage = (float)cfg["fw_vsup"]; sim_pwm_frequency = (long)cfg["pwm"]; sim_dead_zone = (float)cfg["dz"];
+  sim_cs_shunt = (float)cfg["shunt"]; sim_cs_gain = -(float)cfg["csgain"]; sim_cs_pin_c = cfg["csn"] >= 3 ? PA5 : _NC;
+  sim_encoder_ppr = (float)cfg["ppr"];
+  currentSense = LowsideCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);  // constructed before these values were known
+#endif
+#ifdef ENCODER_A_PIN
+  encoder.cpr = ENCODER_PPR;  // lines: init() multiplies by 4 (quadrature)
+  pp.ppr = ENCODER_PPR;
+#endif
   { const int cs[3] = {CS_PINS}; pp.adc3 = _isset(cs[2]); }  // 3 measured phases (shunt boards)
   g_plant = new Plant(pp);
   g_plant->onHall = hallEdge;
+  g_plant->onEnc = encEdge;
   SimSerial::stamp = cfg["stamp"] != 0;
   setup();
   // offset / gain errors that appear after the start-up calibration (e.g. drift of the R_ds_on sensing)

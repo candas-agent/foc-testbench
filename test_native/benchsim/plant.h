@@ -37,6 +37,7 @@ struct PlantParams {
   double hoff = 0;           // common hall offset [electrical deg]
   double hea = 0, heb = 0, hec = 0;  // individual placement errors of A, B, C [electrical deg]
   double hhyst = 0;          // hysteresis of each hall [electrical deg]
+  double ppr = 0;            // incremental encoder lines per turn (A/B quadrature, 4 x ppr counts; 0: none)
   double rec_dt = 0;         // record the true state every rec_dt [s] (0: off)
 };
 
@@ -64,6 +65,10 @@ class Plant {
   void phaseCurrents(double& a, double& b, double& c) const;
   double mechAngle() const { return th / P.pp; }
   int hallCode() const { return hall; }      // bits A=4, B=2, C=1
+  int encA() const { return enc_q >= 2; }    // quadrature A B per count mod 4: 00 01 11 10
+  int encB() const { return enc_q == 1 || enc_q == 2; }
+  void (*onEnc)(int which) = nullptr;        // called at each encoder edge, which = 0 (A), 1 (B)
+  long enc_count = 0;
   void (*onHall)(int which) = nullptr;       // called at the edge time, which = 0 (A), 1 (B), 2 (C)
   long hall_edges = 0;
   struct Edge { double t; int code; };
@@ -85,4 +90,7 @@ class Plant {
   double gauss();
   int hall = -1;
   void updateHall();
+  void updateEnc();
+  double th_start = 0;
+  int enc_q = 0;
 };
