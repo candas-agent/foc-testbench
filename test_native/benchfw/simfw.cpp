@@ -436,7 +436,7 @@ int main(int argc, char** argv) {
 // ---------------------------------------------------------------- browser API (web/index.html)
 // One sample per firmware loop, read by the page from the wasm memory after each sim_run().
 enum { S_T, S_IA, S_IB, S_IC, S_MIA, S_MIB, S_ID, S_IQ, S_MID, S_MIQ, S_UD, S_UQ, S_W, S_WEST, S_TH, S_THFOC,
-       S_HALL, S_EN, S_TARGET, S_SP, S_THM, S_N };
+       S_HALL, S_EN, S_TARGET, S_SP, S_THM, S_ANG, S_N };
 static std::vector<float> g_buf;
 static size_t g_out_pos = 0;
 static float g_status[12];
@@ -473,7 +473,8 @@ EMSCRIPTEN_KEEPALIVE int sim_run(double s) {
                     (float)g_plant->iq, dbg.id, dbg.iq, dbg.ud, dbg.uq, (float)g_plant->w, dbg.velocity,
                     (float)std::fmod(g_plant->th, 2 * M_PI), dbg.electrical_angle, (float)dbg.hall, (float)dbg.enabled,
                     motor.target, motor.current_sp,
-                    (float)std::fmod(std::fmod(g_plant->th / g_plant->P.pp, 2 * M_PI) + 2 * M_PI, 2 * M_PI)};
+                    (float)std::fmod(std::fmod(g_plant->th / g_plant->P.pp, 2 * M_PI) + 2 * M_PI, 2 * M_PI),
+                    motor.shaft_angle};
     g_buf.insert(g_buf.end(), r, r + S_N);
   }
   return (int)(g_buf.size() / S_N);
@@ -496,6 +497,24 @@ EMSCRIPTEN_KEEPALIVE float* sim_status() {
   return g_status;
 }
 EMSCRIPTEN_KEEPALIVE int sim_set(const char* k, double v) { return setPlant(k, v) ? 1 : 0; }
+// firmware state and parameters, read from the motor object (the page's Studio view shows them as a device would
+// answer its commands): see the PARAMS list in web/index.html for the order
+static float g_params[64];
+EMSCRIPTEN_KEEPALIVE float* sim_params() {
+  auto pid = [](float* o, PIDController& c, LowPassFilter& f) { o[0] = c.P; o[1] = c.I; o[2] = c.D; o[3] = c.output_ramp; o[4] = c.limit; o[5] = f.Tf; };
+  float* o = g_params;
+  o[0] = (float)motor.controller; o[1] = (float)motor.torque_controller; o[2] = motor.target; o[3] = (float)motor.enabled;
+  pid(o + 4, motor.PID_velocity, motor.LPF_velocity);
+  pid(o + 10, motor.P_angle, motor.LPF_angle);
+  pid(o + 16, motor.PID_current_q, motor.LPF_current_q);
+  pid(o + 22, motor.PID_current_d, motor.LPF_current_d);
+  o[28] = (float)motor.motion_downsample; o[29] = motor.current_limit; o[30] = motor.velocity_limit; o[31] = motor.voltage_limit;
+  o[32] = motor.shaft_angle; o[33] = motor.shaft_velocity; o[34] = motor.current.q; o[35] = motor.sensor_offset;
+  o[36] = motor.zero_electric_angle; o[37] = motor.phase_resistance; o[38] = motor.axis_inductance.d;
+  o[39] = motor.axis_inductance.q; o[40] = motor.KV_rating; o[41] = motor.deadtime_compensation;
+  o[42] = motor.deadtime_comp_threshold; o[43] = (float)motor.foc_modulation; o[44] = motor.voltage.q; o[45] = motor.voltage.d;
+  return g_params;
+}
 // current value of a model / simulation parameter (board profile defaults included), NaN if unknown
 EMSCRIPTEN_KEEPALIVE double sim_get(const char* k) { double v; return getParam(k, v) ? v : NAN; }
 }

@@ -2054,3 +2054,13 @@ smoke.txt unchanged (0.5756 V, same cut times); esc1 `set tsw=0.3e-6` then DC1.5
 Page: real Vbus 20 V kept across Restart, the firmware start-up then warns "Vbus measured 19.98 V differs from
 SUPPLY_VOLTAGE 26"; "Copy to the firmware" -> MR0.48 MID0.0003686 MIQ0.0003686 MK17 accepted (Commander prints L
 with 3 decimals: 0.000). No console errors on either board, EN / FR.
+
+## 2026-12-08 — Web virtual bench: Studio view, no board
+
+Page view laid out like SimpleFOC Studio's form view (Studio: MIT, JorgeMaker/SimpleFOCStudio; layout taken from its
+README screenshots, no code copied). Read back each frame from the firmware (`sim_params`: modes, target, enable,
+the 4 PID + LPF, downsample, limits, shaft angle / velocity, Iq, sensor offset, motor parameters, dead-time
+settings); writes are Commander commands (MVP..., MC, MT, MLC/MLV/MLU, MCD, MSM, M<target>). New sample channel:
+motor.shaft_angle. Checked in Chromium, gd32f130: MVP0.5 then M5 -> velocity oscillates around 5 rad/s (default P
+0.3 steadier), jog +1 -> target 6, MC2 + M10 -> angle 10.1 rad; esc1: closed loop modes greyed out (no sensor),
+open loop values read back (voltage limit 0.6, Iq PI 0.69 / 313.7 from the 300 Hz tuning). No console errors, EN / FR.

@@ -62,6 +62,27 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 h2{font-size:17px;margin:0 0 8px;font-weight:800}
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
 #load{padding:40px max(3vw,16px);font-weight:600}
+/* Studio view: the layout of SimpleFOC Studio's form view (groups with a legend) */
+:root{--c-vq:light-dark(#1f5fbf,#6fa8ff);--c-vd:light-dark(#6a3fb5,#b48cff);--c-cq:light-dark(#a87400,#f2c94c);--c-cd:light-dark(#8d4b25,#d9925f);--c-vel:light-dark(#d9661f,#ffa45c);--c-ang:light-dark(#1f8a4c,#5fd394)}
+#pages{padding-top:0;padding-bottom:0}
+fieldset.card{margin:0;min-width:0}
+fieldset.card legend{font-weight:600;font-size:14px;padding:0 4px}
+.s1{display:grid;grid-template-columns:minmax(0,auto) minmax(0,auto) minmax(0,auto) minmax(0,1fr);gap:12px;align-items:stretch}
+.s3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr);gap:12px;margin-top:12px}
+.dro{display:flex;flex-wrap:wrap;gap:6px 16px}
+.dro div{display:flex;flex-direction:column}.dro span{font-size:13px;color:var(--mute)}
+.dro b{font:800 22px/1.1 ui-monospace,Menlo,Consolas,monospace;color:var(--meas);font-variant-numeric:tabular-nums;min-width:5.5ch}
+select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);width:100%}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,8.5em);gap:6px 10px;align-items:center;font-size:14px}
+.kv input{min-height:36px;padding:4px 8px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);text-align:right;font-variant-numeric:tabular-nums;width:100%}
+.kv input.dirty{border-color:var(--meas)}
+.big{height:min(52vh,460px);min-height:240px}
+.sig label{display:inline-flex;gap:5px;align-items:center;font-size:14px;min-height:36px;cursor:pointer}
+.sig i{display:inline-block;width:16px;height:3px;border-radius:2px}
+.sig i.dash{background:none!important;border-top:3px dashed currentColor;height:0}
+.jog button{min-width:44px}
+#slog{height:200px}
+@media(max-width:900px){.s1{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.s3{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}.mv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}.ctl{margin-top:0}.traces{grid-template-rows:repeat(4,150px)}.low{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.mv{grid-template-columns:minmax(0,1fr)}.fg b{font-size:18px}}
 </style>
@@ -72,7 +93,51 @@ h2{font-size:17px;margin:0 0 8px;font-weight:800}
   <p class="sub" data-t="sub">Le vrai firmware du banc (bench.cpp + SimpleFOC) tourne dans la page, sur un modèle de la carte split et du moteur.</p></div>
   <div class="row"><div class="figs" id="figs"></div><span class="row" id="boards" role="group" aria-label="Board"></span><button id="lang" aria-label="Language">FR</button></div>
 </div>
+<div class="band row views" id="pages" role="tablist"><button data-p="studio" data-t="pStudio">Studio view</button><button data-p="bench" data-t="pBench">Bench view</button></div>
 <div id="load" data-t="load">Loading the firmware…</div>
+<div class="band" id="studio" hidden>
+  <div class="s1">
+    <fieldset class="card"><legend data-t="sDro">Digital read out</legend><div class="dro">
+      <div><span data-t="sAng">Angle</span><b id="dA">0</b></div><div><span data-t="sVel">Velocity</span><b id="dV">0</b></div>
+      <div><span data-t="sCur">Current</span><b id="dC">0</b></div><div><span data-t="sTgt">Target</span><b id="dT">0</b></div></div></fieldset>
+    <fieldset class="card"><legend data-t="sMc">Control loop mode</legend><select id="smc" aria-label="Control loop mode"></select></fieldset>
+    <fieldset class="card"><legend data-t="sMt">Torque mode</legend><select id="smt" aria-label="Torque mode"></select></fieldset>
+    <fieldset class="card"><legend data-t="sDev">Device</legend><div class="row"><span id="sdev" style="font-weight:600"></span><span style="color:var(--mute);font-size:13px" data-t="sCmdId">command M</span><button id="srst" data-t="rst">Restart</button></div></fieldset>
+  </div>
+  <fieldset class="card" style="margin-top:12px"><legend data-t="sRt">Real time motor variables</legend>
+    <div class="cv big"><canvas id="sg"></canvas></div>
+    <div class="row sig" id="ssig" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:4px"><button id="sstop" data-t="sStop">Stop</button><button id="spause" data-t="pause">Pause</button><button id="sall" data-t="sAll">View all</button>
+      <span style="font-size:13px;color:var(--mute);margin-left:8px" data-t="win">Window</span><span id="swins"></span></div>
+  </fieldset>
+  <div class="s3">
+    <fieldset class="card"><legend data-t="sPid">PID controller configuration</legend><div class="kv">
+      <span data-t="sSel">Select PID</span><select id="spid"></select>
+      <span data-t="sP">Proportional gain</span><input data-f="P" inputmode="decimal" autocomplete="off">
+      <span data-t="sI">Integral gain</span><input data-f="I" inputmode="decimal" autocomplete="off">
+      <span data-t="sD">Derivative gain</span><input data-f="D" inputmode="decimal" autocomplete="off">
+      <span data-t="sR">Output ramp</span><input data-f="R" inputmode="decimal" autocomplete="off">
+      <span data-t="sL">Output limit</span><input data-f="L" inputmode="decimal" autocomplete="off">
+      <span data-t="sF">Low pass filter</span><input data-f="F" inputmode="decimal" autocomplete="off"></div></fieldset>
+    <div style="display:grid;gap:12px;align-content:start">
+      <fieldset class="card"><legend data-t="sGc">General controls</legend><div class="row"><button id="sen">Enable</button><button id="szero" data-t="sZero">Sensor zero</button><button id="sztg" data-t="sZtg">Zero target</button></div></fieldset>
+      <fieldset class="card"><legend data-t="sGs">General device settings</legend><div class="kv">
+        <span data-t="sMd">Motion downsample</span><input data-g="28" data-c="MCD" inputmode="decimal" autocomplete="off">
+        <span data-t="sCl">Current limit</span><input data-g="29" data-c="MLC" inputmode="decimal" autocomplete="off">
+        <span data-t="sVl">Velocity limit</span><input data-g="30" data-c="MLV" inputmode="decimal" autocomplete="off">
+        <span data-t="sUl">Voltage limit</span><input data-g="31" data-c="MLU" inputmode="decimal" autocomplete="off"></div></fieldset>
+      <fieldset class="card"><legend data-t="sJog">Jogging</legend><div class="kv">
+        <span data-t="sTgt">Target</span><input id="stg" data-g="2" data-c="M" inputmode="decimal" autocomplete="off">
+        <span data-t="sInc">Increment</span><input id="sinc" value="1" inputmode="decimal" autocomplete="off"></div>
+        <div class="row jog" style="margin-top:8px"><button data-j="-2" aria-label="Fast reverse">◀◀</button><button data-j="-1" aria-label="Reverse">◀</button><button data-j="0" aria-label="Stop">■</button><button data-j="1" aria-label="Forward">▶</button><button data-j="2" aria-label="Fast forward">▶▶</button></div></fieldset>
+    </div>
+    <fieldset class="card" id="scli"><legend data-t="sCli">Command line interface</legend>
+      <div id="slogbox"></div>
+      <div class="row" style="margin-top:8px"><button id="ssend" data-t="sSend">Send</button><button id="sclr" data-t="sClr">Clear</button><button id="slist" data-t="sList">List commands</button></div>
+      <p class="note" data-t="conn"></p></fieldset>
+  </div>
+  <p class="note" data-t="sNote">Same layout as SimpleFOC Studio’s form view. The device is the bench firmware running on simulated hardware; every change goes through its Commander (M…), as on a board.</p>
+</div>
 <div class="band main" id="app" hidden>
   <div class="mv">
     <div class="card">
@@ -102,8 +167,8 @@ h2{font-size:17px;margin:0 0 8px;font-weight:800}
 </div>
 <div class="band low" id="low" hidden>
   <div class="card"><h2 data-t="con">Bench console</h2>
-    <pre id="log"></pre>
-    <input id="cmd" placeholder="Command: ME1, MC1, M2, D0.6, DE1, X, S…" autocomplete="off" spellcheck="false" aria-label="Commande">
+    <div id="blogbox"><pre id="log"></pre>
+    <input id="cmd" placeholder="Command: ME1, MC1, M2, D0.6, DE1, X, S…" autocomplete="off" spellcheck="false" aria-label="Commande"></div>
     <p class="note" data-t="conn">Mêmes commandes que sur la carte. Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).</p>
   </div>
   <div class="card"><h2 data-t="mod">Model (not the firmware)</h2>
@@ -135,7 +200,15 @@ const LANGS = {
    board:'The model side of the board (the button at the top chooses the firmware build: pins, sensing gain, PWM frequency, programmed dead time). The firmware assumes its configured supply voltage: a different real bus voltage is a supply error.',
    halls:'Placement errors of the hall sensors, in electrical degrees.'},
   fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost'], faultN:'Fault ',
-  figs:['sim time','true speed [rad/s]','measured Iq [A]','|U| [V]','rate'], rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: '},
+  figs:['sim time','true speed [rad/s]','measured Iq [A]','|U| [V]','rate'], rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
+  pStudio:'Studio view', pBench:'Bench view', sDro:'Digital read out', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop mode', sMt:'Torque mode',
+  sDev:'Device', sCmdId:'command M', sRt:'Real time motor variables', sStop:'Stop', sStart:'Start', sAll:'View all', sPid:'PID controller configuration', sSel:'Select PID',
+  sP:'Proportional gain', sI:'Integral gain', sD:'Derivative gain', sR:'Output ramp', sL:'Output limit', sF:'Low pass filter', sGc:'General controls', sZero:'Sensor zero', sZtg:'Zero target',
+  sGs:'General device settings', sMd:'Motion downsample', sCl:'Current limit', sVl:'Velocity limit', sUl:'Voltage limit', sJog:'Jogging', sInc:'Increment', sCli:'Command line interface',
+  sSend:'Send', sClr:'Clear', sList:'List commands', sEn:'Enable device', sDis:'Disable device',
+  sNote:'Same layout as SimpleFOC Studio’s form view. The device is the bench firmware running on simulated hardware; every change goes through its Commander (M…), as on a board. Dashed curves: the true values of the simulated motor.',
+  mc:['Torque','Velocity','Angle','Velocity open loop','Angle open loop'], mt:['Voltage','DC current','FOC current'], pid:['Velocity','Angle','Current q','Current d'],
+  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',iq:'real Cq',w:'real Vel'}, noSens:' (no sensor)'},
  fr: {title:'Banc virtuel SimpleFOC', sub:'Le vrai firmware du banc (bench.cpp + SimpleFOC) tourne dans la page sur du matériel simulé : un moteur hub d’hoverboard et un étage de puissance aux paramètres d’une carte split GD32F130.',
   load:'Chargement du firmware…', vMech:'Moteur', vVec:'Vecteurs', lA:'bobines A', lC:'C (intensité = courant)', lN:'aimant N', lI:'courant réel', lU:'tension appliquée', lF:'angle vu par le firmware',
   noteMech:'Coupe du moteur hub, angle mécanique réel. Les points dans l’entrefer sont les 3 hall (allumés = niveau haut lu par le firmware).', noteMechNH:'Coupe du moteur hub, angle mécanique réel. Sur cette carte, le firmware n’a pas de capteur de position.',
@@ -153,7 +226,15 @@ const LANGS = {
    board:'Le côté modèle de la carte (le bouton en haut choisit le build du firmware : broches, gain de mesure, fréquence PWM, temps mort programmé). Le firmware suppose sa tension d’alimentation configurée : une autre tension réelle est une erreur d’alimentation.',
    halls:'Erreurs de placement des capteurs hall, en degrés électriques.'},
   fault:['', 'Coupé par le timeout de marche (30 s)', 'Coupé par la surintensité (> 4 A)', 'Coupé : heartbeat perdu'], faultN:'Défaut ',
-  figs:['temps simulé','vitesse réelle [rad/s]','Iq mesuré [A]','|U| [V]','cadence'], rt:'temps réel', rpm:'tr/min', turn:'tour ', err:'Le firmware n’a pas pu démarrer : '}};
+  figs:['temps simulé','vitesse réelle [rad/s]','Iq mesuré [A]','|U| [V]','cadence'], rt:'temps réel', rpm:'tr/min', turn:'tour ', err:'Le firmware n’a pas pu démarrer : ',
+  pStudio:'Vue Studio', pBench:'Vue banc', sDro:'Lecture numérique', sAng:'Angle', sVel:'Vitesse', sCur:'Courant', sTgt:'Consigne', sMc:'Mode de boucle', sMt:'Mode de couple',
+  sDev:'Appareil', sCmdId:'commande M', sRt:'Variables moteur en temps réel', sStop:'Arrêter', sStart:'Démarrer', sAll:'Tout voir', sPid:'Configuration des PID', sSel:'PID',
+  sP:'Gain proportionnel', sI:'Gain intégral', sD:'Gain dérivé', sR:'Rampe de sortie', sL:'Limite de sortie', sF:'Filtre passe-bas', sGc:'Commandes générales', sZero:'Zéro capteur', sZtg:'Consigne à zéro',
+  sGs:'Réglages généraux', sMd:'Sous-échantillonnage', sCl:'Limite de courant', sVl:'Limite de vitesse', sUl:'Limite de tension', sJog:'Pas à pas', sInc:'Incrément', sCli:'Ligne de commande',
+  sSend:'Envoyer', sClr:'Effacer', sList:'Liste des commandes', sEn:'Activer', sDis:'Désactiver',
+  sNote:'Même disposition que la vue formulaire de SimpleFOC Studio. L’appareil est le firmware du banc sur du matériel simulé ; chaque changement passe par son Commander (M…), comme sur une carte. En tirets : les valeurs réelles du moteur simulé.',
+  mc:['Couple','Vitesse','Angle','Vitesse boucle ouverte','Angle boucle ouverte'], mt:['Tension','Courant DC','Courant FOC'], pid:['Vitesse','Angle','Courant q','Courant d'],
+  sig:{tg:'Consigne',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',iq:'Cq réel',w:'Vel réelle'}, noSens:' (sans capteur)'}};
 // board profiles: one firmware build per board (include/board_*.h), the model side in simfw.cpp
 const BOARDS = {
  gd32f130: {file:'simfw_gd32f130.js', name:'GD32F130 split', halls:true, modes:['vel','trq','olv','oli'], olv:1.8, dcMax:0.8,
@@ -178,8 +259,8 @@ try { lang = localStorage.getItem('benchsim.lang') || ((navigator.language || ''
 let LL = null;
 const L = () => LL || (LL = Object.assign({}, LANGS[lang], B()[lang]));
 
-const CAP = 40000, NCH = 21;
-const CH = {t:0,ia:1,ib:2,ic:3,mia:4,mib:5,id:6,iq:7,mid:8,miq:9,ud:10,uq:11,w:12,west:13,th:14,thf:15,hall:16,en:17,tg:18,sp:19,thm:20};
+const CAP = 200000, NCH = 22;
+const CH = {t:0,ia:1,ib:2,ic:3,mia:4,mib:5,id:6,iq:7,mid:8,miq:9,ud:10,uq:11,w:12,west:13,th:14,thf:15,hall:16,en:17,tg:18,sp:19,thm:20,ang:21};
 const MODES = [
   {k:'vel', n:'Vitesse (hall)', cmds:['MC1'], tl:'Vitesse', min:-10, max:10, step:0.1, v:2, u:'rad/s'},
   {k:'trq', n:'Couple', cmds:['MC0'], tl:'Courant', min:-1, max:1, step:0.02, v:0.4, u:'A'},
@@ -235,7 +316,7 @@ function send(c) { if (!M) return; logLine('> ' + c + '\n', 'c'); M.ccall('sim_c
 function sendAll(cs) { cs.forEach(send); }
 
 async function boot() {
-  $('load').hidden = false; $('app').hidden = true; $('low').hidden = true;
+  M = null; showPage();
   n = 0; head = 0; turns = 0; lastThm = null; $('log').textContent = '';
   M = null;
   M = await (await factory(board))();
@@ -243,7 +324,7 @@ async function boot() {
   for (const t in MT) for (const p of MT[t]) defs[p.k] = M.ccall('sim_get', 'number', ['string'], [p.k]);
   M.ccall('sim_init', 'number', ['string'], [Object.entries(over).map(([k, v]) => k + '=' + v).join(' ')]);
   readOut();
-  $('load').hidden = true; $('app').hidden = false; $('low').hidden = false;
+  showPage();
   buildModel();
   setMode(MODES.find(m => m.k === B().modes[0])); send('ME1');
   last = null;
@@ -288,7 +369,11 @@ function frame(ts) {
     }
   }
   last = ts;
-  if (M) { st = M.HEAPF32.subarray(M.ccall('sim_status', 'number', [], []) >> 2).slice(0, 12); draw(); }
+  if (M) {
+    st = M.HEAPF32.subarray(M.ccall('sim_status', 'number', [], []) >> 2).slice(0, 12);
+    const pp = M.ccall('sim_params', 'number', [], []) >> 2; prm = M.HEAPF32.slice(pp, pp + 46);
+    draw();
+  }
   requestAnimationFrame(frame);
 }
 
@@ -406,7 +491,8 @@ function drawMech() {
 }
 
 function draw() {
-  TR.forEach(drawTrace); if (view === 'mech') drawMech(); else drawMotor();
+  if (page === 'bench') { TR.forEach(drawTrace); if (view === 'mech') drawMech(); else drawMotor(); }
+  else { drawStudio(); syncStudio(); }
   if (!st || !n) return;
   const i = n - 1, en = st[11] > 0, f = st[5] | 0;
   const F = L().figs, figs = [[fmt(st[8], 1) + ' s', F[0]], [fmt(at(CH.w, i), 2), F[1]],
@@ -415,6 +501,113 @@ function draw() {
   $('figs').innerHTML = figs.map(([v, l]) => `<div class="fg"><b>${v}</b><span>${l}</span></div>`).join('');
   $('en').textContent = en ? L().off : L().on; $('en').classList.toggle('run', en);
   $('ban').classList.toggle('show', f > 0 && !en); $('bant').textContent = L().fault[f] || (L().faultN + f);
+}
+
+// ---------------------------------------------------------------- Studio view
+// parameters read back from the firmware (sim_params): index of each field
+const PRM = {mc:0, mt:1, tg:2, en:3, pid:{V:4, A:10, Q:16, D:22}, ang:32, vel:33, cq:34, soff:35};
+const PIDF = ['P', 'I', 'D', 'R', 'L', 'F'];
+let prm = null, page = 'studio', pidSel = 'V', sFreeze = false, sAllView = false, sWin = 4;
+const SIG = [['tg','--ink',1,0],['uq','--c-vq',0,0],['ud','--c-vd',0,0],['miq','--c-cq',1,0],['mid','--c-cd',0,0],['west','--c-vel',1,0],['ang','--c-ang',0,0],['iq','--c-cq',0,1],['w','--c-vel',0,1]];
+const sOn = {}; SIG.forEach(([k, , on]) => sOn[k] = !!on);
+try { const pg = localStorage.getItem('benchsim.page'); if (pg === 'bench' || pg === 'studio') page = pg; } catch (e) {}
+function showPage() {
+  const ready = !!M;
+  $('load').hidden = ready;
+  $('studio').hidden = !ready || page !== 'studio';
+  $('app').hidden = !ready || page !== 'bench'; $('low').hidden = !ready || page !== 'bench';
+  document.querySelectorAll('#pages button').forEach(b => { b.classList.toggle('on', b.dataset.p === page); b.setAttribute('aria-selected', b.dataset.p === page); });
+  const box = $(page === 'studio' ? 'slogbox' : 'blogbox'); box.appendChild($('log')); box.appendChild($('cmd'));
+  $('log').style.height = page === 'studio' ? '200px' : '';
+}
+$('pages').onclick = e => { const b = e.target.closest('button'); if (!b) return; page = b.dataset.p; try { localStorage.setItem('benchsim.page', page); } catch (er) {} showPage(); };
+function buildStudio() {
+  const l = L();
+  $('smc').innerHTML = l.mc.map((n, k) => `<option value="${k}"${k < 3 && !B().halls ? ' disabled' : ''}>${n}${k < 3 && !B().halls ? l.noSens : ''}</option>`).join('');
+  $('smt').innerHTML = l.mt.map((n, k) => `<option value="${k}">${n}</option>`).join('');
+  $('spid').innerHTML = ['V', 'A', 'Q', 'D'].map((k, i) => `<option value="${k}"${k === pidSel ? ' selected' : ''}>${l.pid[i]}</option>`).join('');
+  $('ssig').innerHTML = SIG.map(([k, col, , dash]) => `<label><input type="checkbox" data-s="${k}"${sOn[k] ? ' checked' : ''}><i class="${dash ? 'dash' : ''}" style="background:var(${col});color:var(${col})"></i>${l.sig[k]}</label>`).join('');
+  $('swins').innerHTML = [1, 4, 10, 30].map(w => `<button data-w="${w}" class="${w === sWin ? 'on' : ''}">${w} s</button>`).join(' ');
+  $('sdev').textContent = B().name;
+  $('sstop').textContent = paused ? l.sStart : l.sStop; $('spause').textContent = sFreeze ? l.resume : l.pause;
+  $('spause').classList.toggle('on', sFreeze); $('sall').classList.toggle('on', sAllView);
+}
+const num = v => { if (v <= -12344 && v >= -12346) return '–';  // NOT_SET
+  const x = Math.abs(v) >= 1000 ? v.toFixed(1) : Math.abs(v) >= 1 ? +v.toFixed(4) + '' : +v.toPrecision(4) + ''; return lang === 'fr' ? x.replace('.', ',') : x; };
+const parse = v => parseFloat(String(v).replace(',', '.'));
+function syncStudio() {
+  if (!prm) return;
+  const act = document.activeElement;
+  $('dA').textContent = fmt(prm[PRM.ang], 3); $('dV').textContent = fmt(prm[PRM.vel], 3); $('dC').textContent = fmt(prm[PRM.cq], 3); $('dT').textContent = fmt(prm[PRM.tg], 3);
+  if (act !== $('smc')) $('smc').value = prm[PRM.mc]; if (act !== $('smt')) $('smt').value = prm[PRM.mt];
+  document.querySelectorAll('#studio input[data-f]').forEach(i => { if (i !== act && !i.classList.contains('dirty')) i.value = num(prm[PRM.pid[pidSel] + PIDF.indexOf(i.dataset.f)]); });
+  document.querySelectorAll('#studio input[data-g]').forEach(i => { if (i !== act && !i.classList.contains('dirty')) i.value = num(prm[+i.dataset.g]); });
+  const en = prm[PRM.en] > 0; $('sen').textContent = en ? L().sDis : L().sEn; $('sen').classList.toggle('run', en);
+  $('sen').style.cssText = en ? 'background:var(--meas);border-color:var(--meas);color:#fff' : '';
+}
+function commit(i, cmd) {  // Enter / change on a field: one Commander command, the value is then read back
+  const v = parse(i.value); i.classList.remove('dirty');
+  if (isFinite(v)) send(cmd + v);
+}
+document.querySelectorAll('#studio .kv input').forEach(i => {
+  if (i.id === 'sinc') return;
+  i.oninput = () => i.classList.add('dirty');
+  i.onkeydown = e => { if (e.key === 'Enter') { i.dataset.f ? commit(i, 'M' + pidSel + i.dataset.f) : commit(i, i.dataset.c); i.blur(); } else if (e.key === 'Escape') { i.classList.remove('dirty'); i.blur(); } };
+  i.onblur = () => { if (i.classList.contains('dirty')) i.dataset.f ? commit(i, 'M' + pidSel + i.dataset.f) : commit(i, i.dataset.c); };
+});
+$('smc').onchange = e => send('MC' + e.target.value);
+$('smt').onchange = e => send('MT' + e.target.value);
+$('spid').onchange = e => { pidSel = e.target.value; document.querySelectorAll('#studio input[data-f]').forEach(i => i.classList.remove('dirty')); };
+$('sen').onclick = () => send(prm && prm[PRM.en] > 0 ? 'ME0' : 'ME1');
+$('szero').onclick = () => { if (prm) send('MSM' + +(prm[PRM.soff] + prm[PRM.ang]).toFixed(4)); };
+$('sztg').onclick = () => send('M0');
+document.querySelectorAll('.jog button').forEach(b => b.onclick = () => {
+  if (!prm) return;
+  const j = +b.dataset.j, inc = parse($('sinc').value) || 0, angle = prm[PRM.mc] === 2 || prm[PRM.mc] === 4;
+  send('M' + +(j === 0 ? (angle ? prm[PRM.ang] : 0) : prm[PRM.tg] + j * inc).toFixed(4));
+});
+$('ssig').onchange = e => { const c = e.target.closest('input'); if (c) sOn[c.dataset.s] = c.checked; };
+$('swins').onclick = e => { const b = e.target.closest('button'); if (!b) return; sWin = +b.dataset.w; sAllView = false; buildStudio(); };
+$('sstop').onclick = () => { paused = !paused; $('pause').textContent = paused ? L().resume : L().pause; buildStudio(); };
+$('spause').onclick = () => { sFreeze = !sFreeze; buildStudio(); };
+$('sall').onclick = () => { sAllView = !sAllView; buildStudio(); };
+$('srst').onclick = () => boot();
+$('ssend').onclick = () => { const c = $('cmd').value.trim(); if (c) { send(c); hist.push(c); hp = hist.length; } $('cmd').value = ''; };
+$('sclr').onclick = () => { $('log').textContent = ''; };
+$('slist').onclick = () => send('?');
+let sSnap = null;
+function drawStudio() {
+  const cv = $('sg'), r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  const W = Math.max(10, r.width), H = Math.max(10, r.height);
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  if (!n) return;
+  if (!sFreeze || !sSnap) sSnap = {n, head};
+  const N = sSnap.n, hd = sSnap.head, A = (c, i) => buf[c][(hd - N + i + CAP) % CAP];
+  const tEnd = A(CH.t, N - 1), win = sAllView ? Math.max(0.01, tEnd - A(CH.t, 0)) : sWin, tStart = tEnd - win;
+  let lo = 0, hi = N - 1, i0;  // first sample in the window (time is monotonic)
+  while (lo < hi) { const m = (lo + hi) >> 1; if (A(CH.t, m) < tStart) lo = m + 1; else hi = m; } i0 = lo;
+  const step = Math.max(1, Math.floor((N - i0) / (W * 2)));
+  let mn = Infinity, mx = -Infinity;
+  for (const [k] of SIG) if (sOn[k]) for (let i = i0; i < N; i += step) { const v = A(CH[k], i); if (v < mn) mn = v; if (v > mx) mx = v; }
+  if (!isFinite(mn)) { mn = -1; mx = 1; }
+  const pad = Math.max(0.05, (mx - mn) * 0.08); mn -= pad; mx += pad;
+  const Lm = 44, Rm = 8, top = 6, bot = 18, ph = H - top - bot;
+  const x = t => Lm + (t - tStart) / win * (W - Lm - Rm), y = v => top + (mx - v) / (mx - mn) * ph;
+  g.font = '12px "Libre Franklin",sans-serif'; g.fillStyle = css('--mute'); g.strokeStyle = css('--rule'); g.lineWidth = 1;
+  const span = mx - mn, st0 = Math.pow(10, Math.floor(Math.log10(span / 4))), stp = [1, 2, 5, 10].map(m => m * st0).find(s => span / s <= 6) || st0 * 10;
+  g.textAlign = 'right';
+  for (let v = Math.ceil(mn / stp) * stp; v <= mx; v += stp) { g.beginPath(); g.moveTo(Lm, y(v)); g.lineTo(W - Rm, y(v)); g.stroke(); g.fillText(fmt(v, stp < 1 ? (stp < 0.1 ? 2 : 1) : 0), Lm - 4, y(v) + 4); }
+  const ts = [0.1, 0.2, 0.5, 1, 2, 5, 10].find(s => win / s <= 8) || 10;
+  g.textAlign = 'center';
+  for (let k = 0; k * ts <= win + 1e-9; k++) { const t = tEnd - k * ts, px = x(t); g.beginPath(); g.moveTo(px, top); g.lineTo(px, top + ph); g.globalAlpha = 0.35; g.stroke(); g.globalAlpha = 1; g.fillText(k ? '−' + fmt(k * ts, ts < 1 ? 1 : 0) + ' s' : fmt(tEnd, 1) + ' s', Math.min(W - 24, Math.max(Lm + 12, px)), H - 3); }
+  for (const [k, col, , dash] of SIG) {
+    if (!sOn[k]) continue;
+    g.strokeStyle = css(col); g.lineWidth = dash ? 2 : 1.5; g.setLineDash(dash ? [6, 4] : []); g.beginPath();
+    for (let i = i0; i < N; i += step) { const px = x(A(CH.t, i)), py = y(A(CH[k], i)); i === i0 ? g.moveTo(px, py) : g.lineTo(px, py); }
+    g.stroke();
+  }
+  g.setLineDash([]);
 }
 
 // ---------------------------------------------------------------- controls
@@ -433,7 +626,7 @@ $('wins').innerHTML = [0.1, 0.5, 1, 4].map(w => `<button data-w="${w}" class="${
 $('wins').onclick = e => { const b = e.target.closest('button'); if (!b) return; win = +b.dataset.w; document.querySelectorAll('#wins button').forEach(x => x.classList.toggle('on', x === b)); };
 $('spds').innerHTML = [1, 0.25, 0.05].map(v => `<button data-s="${v}" class="${v === speed ? 'on' : ''}">×${fmt(v, v < 0.1 ? 2 : v < 1 ? 2 : 0)}</button>`).join(' ');
 $('spds').onclick = e => { const b = e.target.closest('button'); if (!b) return; speed = +b.dataset.s; document.querySelectorAll('#spds button').forEach(x => x.classList.toggle('on', x === b)); };
-$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? L().resume : L().pause; $('pause').classList.toggle('on', paused); };
+$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? L().resume : L().pause; $('pause').classList.toggle('on', paused); buildStudio(); };
 $('en').onclick = () => send(st && st[11] > 0 ? 'ME0' : 'ME1');
 let tgTimer = null;
 $('tg').oninput = e => { const v = +e.target.value; $('tgv').textContent = fmt(v) + ' ' + mode.u; clearTimeout(tgTimer); tgTimer = setTimeout(() => send('M' + v), 80); };
@@ -476,7 +669,7 @@ function setBoard(b) {
   board = b; LL = null;
   try { localStorage.setItem('benchsim.board', b); history.replaceState(null, '', '#' + b); } catch (e) {}
   document.querySelectorAll('#boards button').forEach(x => x.classList.toggle('on', x.dataset.b === b));
-  buildModes();
+  buildModes(); buildStudio();
   const dc = $('dc'); dc.max = B().dcMax; dc.value = 0;
   for (const t of BOARD_TABS) for (const p of MT[t]) delete over[p.k];
   applyLang();
@@ -489,6 +682,7 @@ function applyLang() {
   $('cmd').placeholder = L().cmd; $('pause').textContent = paused ? L().resume : L().pause;
   document.querySelectorAll('#modes button').forEach(b => b.textContent = L().modes[MODES.findIndex(m => m.k === b.dataset.k)]);
   if (Object.keys(defs).length) buildModel();
+  buildStudio();
   document.querySelectorAll('#wins button').forEach(b => b.textContent = fmt(+b.dataset.w, +b.dataset.w < 1 ? 1 : 0) + ' s');
   document.querySelectorAll('#spds button').forEach(b => b.textContent = '×' + fmt(+b.dataset.s, +b.dataset.s < 1 ? 2 : 0));
   $('tlab').textContent = L().tl[mode.tl]; $('tgv').textContent = fmt(+$('tg').value) + ' ' + mode.u;
