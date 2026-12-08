@@ -578,6 +578,54 @@ static void measureVbus() {
 #endif
 }
 
+// XA<s>: running offset tracking (test). A current sense offset (da, db) is a vector fixed in the stator: the
+// current loop puts it, opposite, into the real current, which makes a torque ripple at the electrical frequency
+// (the real iq ripples by the offset projected on the q axis). The velocity PI fights that ripple, so its current
+// setpoint correlates with sin / cos of the electrical angle. Hall angle errors only change the torque at second
+// order. A slow integrator moves the offsets until the correlation is zero. Closed loop velocity / angle only,
+// above 5 rad/s electrical (the filter spans several periods).
+static float offtrack_tau = 0;            // integrator time constant [s], 0 = off
+static float offtrack_s = 0, offtrack_c = 0, offtrack_da = 0, offtrack_db = 0;  // correlations [A], total shift [A]
+static float offtrack_pa = 0, offtrack_pb = 0, offtrack_ua = 0, offtrack_ub = 0;  // + mean phase voltages [V]
+static uint32_t offtrack_us = 0;
+static const float OFFTRACK_FILTER_S = 2.0f;
+static const float OFFTRACK_MAX_A = 0.1f;  // [A] limit of the total shift
+#ifndef OFFTRACK_SIGN
+#define OFFTRACK_SIGN 1.0f
+#endif
+static void offsetTracking() {
+  uint32_t now = micros();
+  float dt = (now - offtrack_us) * 1e-6f;
+  offtrack_us = now;
+  if (!motor.enabled || isOpenLoop() || motor.controller == MotionControlType::torque || dt <= 0 || dt > 0.01f) return;
+  if (fabsf(motor.shaft_velocity * motor.pole_pairs) < 5.0f) return;
+  float sn, cs;
+  _sincos(motor.electrical_angle, &sn, &cs);
+  float k = dt / OFFTRACK_FILTER_S;
+  offtrack_s += (2.0f * motor.current_sp * sn - offtrack_s) * k;
+  offtrack_c += (2.0f * motor.current_sp * cs - offtrack_c) * k;
+  float cm = (motor.Ua + motor.Ub + motor.Uc) / 3.0f;
+  offtrack_ua += (motor.Ua - cm - offtrack_ua) * k;
+  offtrack_ub += (motor.Ub - cm - offtrack_ub) * k;
+  if (offtrack_tau <= 0) return;
+  // setpoint ripple = projection on the q axis (-sin, cos) of the stator vector to remove: alpha s, beta c ... signs
+  // checked on the virtual bench (test_native/benchfw), mapped to the measured phases a, b (c = -a - b)
+  float dal = OFFTRACK_SIGN * offtrack_s * dt / offtrack_tau, dbe = -OFFTRACK_SIGN * offtrack_c * dt / offtrack_tau;
+  offtrack_pa += dal; offtrack_pb += -0.5f * dal + _SQRT3_2 * dbe;  // measured - real [A], not applied yet
+  // the offsets are ADC volts (~1.65 V): per-loop steps are below the float resolution, apply them by 0.1 mA steps
+  // never more than OFFTRACK_MAX_A in total (a wrong correlation phase, e.g. other velocity gains, would drift away)
+  if (fabsf(offtrack_da - offtrack_pa) > OFFTRACK_MAX_A || fabsf(offtrack_db - offtrack_pb) > OFFTRACK_MAX_A) {
+    offtrack_pa = offtrack_pb = 0;
+    return;
+  }
+  if (fabsf(offtrack_pa) > 1e-4f || fabsf(offtrack_pb) > 1e-4f) {
+    currentSense.offset_ia += offtrack_pa / currentSense.gain_a;
+    currentSense.offset_ib += offtrack_pb / currentSense.gain_b;
+    offtrack_da -= offtrack_pa; offtrack_db -= offtrack_pb;
+    offtrack_pa = offtrack_pb = 0;
+  }
+}
+
 // XO: re-centre the current sense offsets while the motor is enabled in open loop at 0 V (DB0, MC4, MT0, ME1):
 // the real current is 0 there, so the mean measured current is the offset error (drift since start-up).
 static void trimOffsets() {
@@ -651,6 +699,16 @@ static void doSafety(char* cmd) {
       return;
     }
 #endif
+    case 'A':  // XA<s>: running offset tracking time constant (0 = off); XA: print the shift applied so far
+      if (hasArg(cmd + 1)) offtrack_tau = (float)atof(cmd + 1);
+      bench_io.print(F("offset tracking tau [s]: ")); bench_io.print(offtrack_tau, 1);
+      bench_io.print(F(", measured currents shifted so far [A]: a ")); bench_io.print(offtrack_da, 4);
+      bench_io.print(F(" b ")); bench_io.print(offtrack_db, 4);
+      bench_io.print(F(", correlation [A]: sin ")); bench_io.print(offtrack_s, 4);
+      bench_io.print(F(" cos ")); bench_io.print(offtrack_c, 4);
+      bench_io.print(F(", mean voltage [V]: a ")); bench_io.print(offtrack_ua, 4);
+      bench_io.print(F(" b ")); bench_io.println(offtrack_ub, 4);
+      return;
     case 'O':  // XO: re-centre the offsets (open loop, 0 V, enabled); XO<da>,<db>: shift the measured ia, ib by da, db [A]
       if (hasArg(cmd + 1)) {
         float da = (float)atof(cmd + 1);
@@ -867,6 +925,7 @@ static void bench_step_impl(bool profiled) {
   else if (glitch_left && --glitch_left == 0) hall_glitch_restore(hall);
 #endif
   motor.loopFOC();
+  offsetTracking();
   LAP(P_FOC);
   motor.move();
   LAP(P_MOVE);

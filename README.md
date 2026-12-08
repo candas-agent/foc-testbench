@@ -118,6 +118,8 @@ In open loop (voltage mode) the voltage limit is managed by the test bench (`DB`
 | `XS15` | runaway cuts, closed loop only [rad/s] (0 = both off): overspeed above this for 100 ms; wrong direction: shaft velocity more than 2 rad/s against or above the velocity target, or away from the angle target (error > 1 rad), without slowing down by 0.5 rad/s within 500 ms (sensor offset > 90 deg el., frozen controller) |
 | `XH1` / `XH0` | heartbeat on/off: the motor is disabled if no command arrives for 2 s |
 | `XC` | clear the last fault |
+| `XO` / `XO<da>,<db>` | re-centre the current sense offsets (enabled in open loop at 0 V: DB0 MC4 MT0 ME1) / shift the measured ia, ib by da, db [A] |
+| `XA<s>` / `XA0` / `XA` | running offset tracking (test): integrator time constant [s] / off / print the shift so far and the correlations. Correlates the velocity PI current setpoint with sin / cos of the electrical angle (an offset makes a torque ripple at the electrical frequency) and moves the offsets until it is zero; closed loop, above 5 rad/s electrical, total shift limited to 0.1 A. Validated on the virtual bench only with the measured hall table and its velocity (`ST1`, `SV2`) and the soft PI (MVP0.2 MVI0.3): diverges to the limit with P 0.4 I 1 (the correlation phase depends on the velocity loop), biased with `ST0` |
 | `XP` | loop profile: mean/max time of each part of the loop, CPU cycle counter (`-D BENCH_PROFILE`, env gd32f130) |
 | `XB` | micro benchmarks of the float primitives, motor disabled (`-D BENCH_MICROBENCH`, ~3 KB of flash, indicative only) |
 | `R838` | record 800 samples (phase A current, compensation, observer angle error) every 838 µs, then disable the motor and dump them as CSV |
