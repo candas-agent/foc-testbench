@@ -2192,3 +2192,9 @@ Effect: current PI from R 0.48 (Pq 0.23, Iq 301.6, was 104.6). Velocity 2 then 5
 sim-hall 2.31 / 4.96; sim-encoder 1.97 / 4.99 (no more +-0.3 rad/s oscillation at 2 rad/s); sim-sensorless velocity
 does not start (0.00 / 0.09), torque 1 A starts (10.3 rad/s at 2 s), 0.5 A does not. Page: model R set to 0.96,
 `MR` still answers 0.480.
+
+2026-12-08, benchfw web: description under the title and footer notes replaced by an (i) button next to the title
+opening a dialog "What this tool does, and does not do" (what runs, what is simulated, what is not). No board name
+in the page any more (defaults described as a hoverboard hub motor and power stage fitted to one test bench).
+Checked in Chromium: no "GD32" / "ESC1" in the visible text, the dialog opens and closes (Escape), page height
+1670 px at 1440 px width (was 1787), no page errors.

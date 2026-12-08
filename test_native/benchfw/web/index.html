@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SimpleFOC Virtual Bench</title>
-<meta name="claude:search" content="Virtual SimpleFOC bench in the browser, laid out like SimpleFOC Studio: the bench firmware compiled to WebAssembly drives simulated hardware (a hoverboard hub motor and a power stage whose parameters are set in the page; hall, encoder or sensorless). Digital read out, control loop and torque modes, real-time graph with true and measured values, PID configuration, limits, jogging, command line and custom commands, plus tabs for the real motor, mechanics, power stage, PWM, current sense and position sensor, and a 2D cross-section of the motor.">
+<meta name="claude:search" content="Virtual SimpleFOC bench in the browser, laid out like SimpleFOC Studio: the bench firmware compiled to WebAssembly drives a simulated motor and power stage whose parameters are set in the page (hall, encoder or sensorless). Digital read out, control loop and torque modes, real-time graph with true and measured values, PID configuration, limits, jogging, command line and custom commands, plus tabs for the real motor, mechanics, power stage, PWM, current sense and position sensor, and a 2D cross-section of the motor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -24,7 +24,9 @@ body{background:var(--bg);color:var(--ink);font:15px/1.45 "Libre Franklin",syste
 .band{padding:14px max(3vw,16px)}
 h1{font-weight:800;font-size:clamp(26px,3.2vw,38px);line-height:1.05;letter-spacing:-.02em;margin:0}
 .top{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between}
-.sub{color:var(--mute);margin:4px 0 0;font-size:14px;max-width:80ch}
+.info{width:28px;height:28px;min-height:28px;padding:0;border-radius:50%;font:italic 700 16px/1 Georgia,serif;display:inline-flex;align-items:center;justify-content:center}
+dialog{max-width:min(760px,92vw);border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);padding:20px 24px;font-size:14px;line-height:1.5}
+dialog::backdrop{background:rgba(0,0,0,.35)}dialog h2{margin:0 0 8px;font-size:20px}dialog h3{margin:14px 0 4px;font-size:15px}dialog ul{margin:0;padding-left:20px}dialog li{margin:3px 0}
 .figs{display:flex;flex-wrap:wrap;gap:6px 22px}
 .fg b{display:block;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fg span{font-size:13px;color:var(--mute)}
@@ -86,8 +88,8 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 </head>
 <body>
 <div class="band top">
-  <div><h1 data-t="title">SimpleFOC virtual bench</h1>
-  <p class="sub" data-t="sub"></p></div>
+  <div class="row" style="align-items:center;gap:10px"><h1 data-t="title">SimpleFOC virtual bench</h1>
+    <button id="info" class="info" aria-label="What this tool does and does not do" aria-haspopup="dialog">i</button></div>
   <div class="row"><div class="figs" id="figs"></div><span class="row" id="boards" role="group" aria-label="Position sensor"></span><button id="srst" data-t="rst" title="Restart the firmware (motor M)">Restart</button></div>
 </div>
 <div id="load" data-t="load">Loading the firmware…</div>
@@ -163,21 +165,46 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
         <div class="cc"><div class="add"><input id="ccn" aria-label="Name"><input id="ccv" aria-label="Command"><button id="cca" data-t="ccAdd">Add</button></div></div></fieldset>
     </div>
   </div>
-  <p class="note" data-t="sNote"></p>
-  <p class="note" data-t="conn"></p>
 </div>
+<dialog id="about" aria-labelledby="aboutT">
+  <h2 id="aboutT">What this tool does, and does not do</h2>
+  <h3>What runs</h3>
+  <ul>
+    <li>The real firmware of the test bench (SimpleFOC <code>BLDCMotor</code>, <code>LowsideCurrentSense</code>, <code>HallSensor</code> / <code>Encoder</code>, the SimpleFOC drivers <code>SmoothingSensor</code> and <code>MXLEMMINGObserverSensor</code>, <code>Commander</code>, and the bench code with its safety features: 30 s run timeout, 4 A overcurrent cut, heartbeat), compiled to WebAssembly. Same source as on a microcontroller; only the lowest hardware layer (6PWM driver, low-side ADC, pins, time) is replaced by the simulation.</li>
+    <li>One firmware build per position sensor: hall sensors, A/B encoder (no index, aligned at start-up), or sensorless (MXLEMMING flux observer as the sensor, no open-loop start).</li>
+    <li>Every control in the page is a Commander command, as on a real board, and every value shown is read back from the firmware. The command line accepts the same commands (<code>?</code> lists the bench commands).</li>
+  </ul>
+  <h3>What is simulated</h3>
+  <ul>
+    <li><b>Motor</b>: three-phase PMSM in the d/q frame (R, Ld, Lq, KV, 15 pole pairs, sinusoidal back-EMF), wheel inertia, dry and viscous friction, optional cogging and load torque. The firmware starts with the motor's true data; changing them afterwards simulates wrong motor data.</li>
+    <li><b>Power stage</b>: centre-aligned PWM switched edge by edge in each period, dead time plus switching delay, node capacitance, body diodes, R_ds_on.</li>
+    <li><b>Bus</b>: capacitor fed by a lab supply (absorbs nothing: braking raises the bus) or a battery; the firmware reads the bus voltage at start-up only.</li>
+    <li><b>Current sense</b>: low-side, sampled at the start of each period, sense resistance and amplifier gain, 2 or 3 phases, 12-bit ADC, noise, offset and gain errors appearing after the start-up calibration.</li>
+    <li><b>Sensors</b>: hall edges from the true angle (placement errors, hysteresis), quadrature encoder counts.</li>
+    <li><b>Microcontroller</b>: only the duration of one firmware loop (the motor keeps moving while the firmware computes).</li>
+    <li><b>Sound</b>: synthesised from the simulated currents (torque ripple, radial force, PWM whine), not recorded.</li>
+  </ul>
+  <h3>What is not simulated</h3>
+  <ul>
+    <li>Any specific microcontroller or driver: no timer or ADC registers, ADC sampling window and settling, interrupt latency, clock, RAM or flash limits. A bug in a hardware driver will not show here.</li>
+    <li>Temperature (R_ds_on and winding resistance drift), magnetic saturation, iron losses, non-sinusoidal back-EMF, mechanical resonances, switching noise and EMI.</li>
+    <li>Your own sketch: only the bench firmware runs, with its commands. No connection to a real board.</li>
+  </ul>
+  <p class="note">Default values: a hoverboard hub motor and a hoverboard power stage, fitted to measurements of one test bench. The layout follows SimpleFOC Studio’s form view. Wide pale curves in the graph: true values of the simulated motor.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
 <script>
 {
 const $ = id => document.getElementById(id);
 const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rst:'Restart', rearm:'Re-arm', pause:'Pause', resume:'Resume', win:'Window', spd:'Sim speed',
   vGraph:'Real-time monitor', vMech:'Cross-section', vVec:'Vectors', mot:'Motor (simulated)', lA:'coils A', lC:'C (brightness = current)', lN:'magnet N', lI:'true current', lU:'applied voltage', lF:'angle seen by the firmware',
-  sensor:'Sensor', sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page on simulated hardware: a hoverboard hub motor and a power stage set in the configuration tabs (defaults: GD32F130 split board). ↻: firmware setting, applied by a new start-up.',
-  modn:'Defaults: GD32F130 split board fitted to the bench log of 18 Nov: R_ds_on current sensing on 2 phases, 25.8 V, 16 kHz, dead time 0.83 µs + 0.75 µs switching delay, 219 µs loop.',
+  sensor:'Sensor',
+  modn:'Defaults: a hoverboard power stage fitted to bench measurements: R_ds_on current sensing on 2 phases, 25.8 V, 16 kHz, dead time 0.83 µs + 0.75 µs switching delay, 219 µs loop.',
   noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The hall sensors are not used by this build (encoder or sensorless). Vectors view: angle seen by the firmware against the true angle.',
   noteVec:(e,h)=>`Electrical frame (1 turn = 1/15 wheel turn). Firmware angle − true angle: ${e}°` + (h == null ? '' : ` · hall state ${h}`),
   cmd:'Command: ME1, MC1, M2, MVP0.3, D0.6, X…',
-  conn:'Same commands as on the board (on its serial port in the simulation). The bench safety features are active: 30 s run timeout, 4 A overcurrent cut, heartbeat (XH1).',
-  sNote:'Laid out like SimpleFOC Studio’s form view. The device is the bench firmware running on simulated hardware: every change goes through its Commander, as on a board, and is read back from it. Wide pale curves: the true values of the simulated motor.',
+
+
   fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost'], faultN:'Fault ',
   figs:['sim time','true speed [rad/s]','measured Iq [A]','|U| [V]','bus [V]','rate'], rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
   sDro:'Digital read out', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop mode', sMt:'Torque mode',
@@ -640,6 +667,7 @@ $('spause').onclick = () => { sFreeze = !sFreeze; buildGraphCtl(); };
 $('sall').onclick = () => { sAllView = !sAllView; buildGraphCtl(); };
 function restart() { boot().catch(e => { $('load').textContent = L().err + e; }); }
 $('srst').onclick = restart;
+$('info').onclick = () => $('about').showModal();
 $('rearm').onclick = () => sendAll(['XC', 'ME1']);
 function sendCmdLine() { const c = $('cmd').value.trim(); if (c) { send(c); hist.push(c); hp = hist.length; } $('cmd').value = ''; }
 $('ssend').onclick = sendCmdLine;
