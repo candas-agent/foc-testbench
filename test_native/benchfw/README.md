@@ -56,6 +56,14 @@ real `LowsideCurrentSense::calibrateOffsets()` (driver enabled, `CS_CALIBRATE_DR
 the wall clock; `speed=` changes the ratio). Tools that use pyOCD directly (registers, equiv tests) do not work.
 **Without `BENCH_SIM` the tools talk to the real board**: the CLAUDE.md safety rules apply.
 
+## In the browser (web/)
+
+`build_web.sh` (Emscripten, `source <emsdk>/emsdk_env.sh` first) compiles the same sources to `web/simfw.js`
+(wasm embedded, ~140 KB); `web/index.html` runs it in real time: the motor in its electrical frame (rotor, hall
+sectors, current and voltage vectors, firmware angle), live traces (phase currents true / measured, Id/Iq, Ud/Uq,
+speed), mode presets, console with the bench commands, model sliders (load, offsets, J, friction, noise). Serve
+the folder (`python -m http.server`) or publish both files. Same safety behaviour as the board (timeout 30 s, ...).
+
 ## Results (2026-12-08, libraries dec72e1 / 624b912)
 
 - `examples/smoke.txt`: calibration DC1.5 0.576 V (bench 0.605), closed loop on the halls 2 and 5 rad/s, overcurrent

@@ -2,6 +2,7 @@
 // delay() advances the plant (blocking library code such as calibrateDeadtimeCompensation runs as on the MCU).
 #pragma once
 #include <stdint.h>
+#include <stdlib.h>
 #include <stddef.h>
 #include <math.h>
 #include <string.h>

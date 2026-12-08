@@ -12,12 +12,16 @@
 #include <iostream>
 #include <chrono>
 #include <thread>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#else
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <unistd.h>
-#include <poll.h>
+#include <cerrno>
+#endif
 #include "plant.h"
 #include "bench.h"
 #include "drivers/hardware_api.h"
@@ -185,6 +189,24 @@ static bool setPlant(const std::string& k, double v) {
   return false;
 }
 
+// model from cfg, then the firmware start-up (setup(): ~4 s of sim time)
+static void startFirmware() {
+  PlantParams pp;
+  pp.R = cfg["R"]; pp.tsw = cfg["tsw"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
+  pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"];
+  pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
+  pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"];
+  pp.th0 = cfg["th0"] * M_PI / 180;
+  g_plant = new Plant(pp);
+  g_plant->onHall = hallEdge;
+  RTTStream::stamp = cfg["stamp"] != 0;
+  setup();
+  // offset / gain errors that appear after the start-up calibration (drift of the R_ds_on sensing)
+  Plant& plant = *g_plant;
+  plant.P.offa = cfg["offa"]; plant.P.offb = cfg["offb"]; plant.P.gaina = cfg["gaina"]; plant.P.gainb = cfg["gainb"];
+}
+
+#ifndef __EMSCRIPTEN__
 // ---------------------------------------------------------------- server for the Python tools (tools/board_mem.py)
 // One client at a time, text protocol, one request line -> one reply line:
 //   S                      symbols: "name size ..." (dbg, rec_buf, rec_n, rec_running, hall_edges, hall_edge_n)
@@ -296,20 +318,8 @@ int main(int argc, char** argv) {
     if (!cfg.count(k)) { fprintf(stderr, "unknown key %s\n", k.c_str()); return 2; }
     cfg[k] = strtod(a.c_str() + e + 1, nullptr);
   }
-  PlantParams pp;
-  pp.R = cfg["R"]; pp.tsw = cfg["tsw"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
-  pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"];
-  pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
-  pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"];
-  pp.th0 = cfg["th0"] * M_PI / 180;
-  Plant plant(pp);
-  g_plant = &plant;
-  plant.onHall = hallEdge;
-  RTTStream::stamp = cfg["stamp"] != 0;
-
-  setup();
-  // offset / gain errors that appear after the start-up calibration (drift of the R_ds_on sensing)
-  plant.P.offa = cfg["offa"]; plant.P.offb = cfg["offb"]; plant.P.gaina = cfg["gaina"]; plant.P.gainb = cfg["gainb"];
+  startFirmware();
+  Plant& plant = *g_plant;
 
   if (cfg["serve"] > 0) return serve((int)cfg["serve"]);
   FILE* in = script ? fopen(script, "r") : stdin;
@@ -351,3 +361,70 @@ int main(int argc, char** argv) {
   if (g_trace) fclose(g_trace);
   return 0;
 }
+#endif  // !__EMSCRIPTEN__
+
+#ifdef __EMSCRIPTEN__
+// ---------------------------------------------------------------- browser API (web/index.html)
+// One sample per firmware loop, read by the page from the wasm memory after each sim_run().
+enum { S_T, S_IA, S_IB, S_IC, S_MIA, S_MIB, S_ID, S_IQ, S_MID, S_MIQ, S_UD, S_UQ, S_W, S_WEST, S_TH, S_THFOC,
+       S_HALL, S_EN, S_TARGET, S_SP, S_N };
+static std::vector<float> g_buf;
+static size_t g_out_pos = 0;
+static float g_status[12];
+extern "C" {
+EMSCRIPTEN_KEEPALIVE int sim_init(const char* kv) {  // "key=value key=value", then start-up
+  std::string a = kv ? kv : "";
+  size_t p = 0;
+  while (p < a.size()) {
+    size_t e = a.find(' ', p);
+    std::string t = a.substr(p, e == std::string::npos ? std::string::npos : e - p);
+    auto q = t.find('=');
+    if (q != std::string::npos && cfg.count(t.substr(0, q))) cfg[t.substr(0, q)] = atof(t.c_str() + q + 1);
+    if (e == std::string::npos) break;
+    p = e + 1;
+  }
+  cfg["stamp"] = 0;
+  RTTStream::show = false;
+  startFirmware();
+  return 0;
+}
+EMSCRIPTEN_KEEPALIVE void sim_cmd(const char* c) {
+  for (const char* x = c; *x; x++) RTTStream::in.push_back(*x);
+  RTTStream::in.push_back('\n');
+}
+// runs the firmware for s seconds of sim time, one sample per loop; returns the number of samples
+EMSCRIPTEN_KEEPALIVE int sim_run(double s) {
+  g_buf.clear();
+  const double end = g_plant->time() + s;
+  while (g_plant->time() < end) {
+    step();
+    double ia, ib, ic;
+    g_plant->phaseCurrents(ia, ib, ic);
+    float r[S_N] = {(float)g_plant->time(), (float)ia, (float)ib, (float)ic, dbg.ia, dbg.ib, (float)g_plant->id,
+                    (float)g_plant->iq, dbg.id, dbg.iq, dbg.ud, dbg.uq, (float)g_plant->w, dbg.velocity,
+                    (float)std::fmod(g_plant->th, 2 * M_PI), dbg.electrical_angle, (float)dbg.hall, (float)dbg.enabled,
+                    motor.target, motor.current_sp};
+    g_buf.insert(g_buf.end(), r, r + S_N);
+  }
+  return (int)(g_buf.size() / S_N);
+}
+EMSCRIPTEN_KEEPALIVE float* sim_samples() { return g_buf.data(); }
+EMSCRIPTEN_KEEPALIVE int sim_stride() { return S_N; }
+// firmware text printed since the last call
+EMSCRIPTEN_KEEPALIVE const char* sim_output() {
+  static std::string o;
+  o = RTTStream::out_log.substr(g_out_pos);
+  g_out_pos = RTTStream::out_log.size();
+  return o.c_str();
+}
+// controller, torque mode, target, compensation, voltage limit, fault, observer, sensor aligned, sim time, vbus
+EMSCRIPTEN_KEEPALIVE float* sim_status() {
+  float v[12] = {(float)motor.controller, (float)motor.torque_controller, motor.target, motor.deadtime_compensation,
+                 motor.voltage_limit, (float)dbg.fault, (float)observer_on, (float)sensor_aligned,
+                 (float)g_plant->time(), (float)g_plant->P.vbus, (float)g_plant->P.tl, (float)dbg.enabled};
+  memcpy(g_status, v, sizeof v);
+  return g_status;
+}
+EMSCRIPTEN_KEEPALIVE int sim_set(const char* k, double v) { return setPlant(k, v) ? 1 : 0; }
+}
+#endif

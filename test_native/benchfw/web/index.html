@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banc virtuel GD32</title>
+<meta name="claude:search" content="Banc moteur virtuel dans le navigateur : le firmware de banc SimpleFOC compilé en WebAssembly pilote un modèle de carte hoverboard GD32 et de moteur. On tape les commandes du banc, on suit les courants de phase, Id/Iq, tensions et vitesse en courbes défilantes, et une vue du moteur montre rotor, secteurs hall et vecteurs. Sorte d'oscilloscope et de simulateur FOC.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a bench instrument, dense and exact
+   IDEA the front of a lab scope next to the motor: traces on the right, the machine drawn on the left
+   PICTURE the motor in its electrical frame (rotor, hall sectors, current and voltage vectors) + 4 live traces
+   COLOUR pale pink ground, ink, teal = true motor state, claret = what the firmware measures
+   TYPE Libre Franklin 800 titles, Libre Franklin text
+   LAYOUT laptop: status row, motor + controls left, traces right, console and model below; phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--panel:light-dark(#fff3ef,#261c18);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#6d5f5a,#b3a39c);--rule:light-dark(#e8c3b8,#43332d);--true:light-dark(#0d7680,#3fb8c2);--meas:light-dark(#990f3d,#ff7aa2);--warn:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.band{padding:18px max(3vw,16px)}
+h1{font-weight:800;font-size:clamp(26px,3.2vw,38px);line-height:1.05;letter-spacing:-.02em;margin:0}
+.top{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between}
+.sub{color:var(--mute);margin:4px 0 0;font-size:14px}
+.figs{display:flex;flex-wrap:wrap;gap:6px 22px}
+.fg b{display:block;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fg span{font-size:13px;color:var(--mute)}
+.main{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:18px;padding-top:4px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:12px}
+#motor{width:100%;aspect-ratio:1;display:block}
+#motor text{font:600 12px "Libre Franklin",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:6px}
+.leg i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
+.traces{display:grid;grid-template-rows:repeat(4,minmax(120px,1fr));gap:10px}
+.tr{display:flex;flex-direction:column}
+.tr h3{margin:0 0 2px;font-size:14px;font-weight:600;display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
+.tr h3 small{font-weight:400;color:var(--mute);font-size:13px}
+.cv{position:relative;flex:1;min-height:100px}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%}
+.ctl{display:grid;gap:10px;margin-top:12px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+button,select,input{font:inherit;font-size:15px;color:var(--ink)}
+button{min-height:40px;padding:6px 12px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--true);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#en{min-height:48px;font-weight:800;flex:1}
+#en.run{background:var(--meas);border-color:var(--meas);color:#fff}
+label.sl{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5em;gap:8px;align-items:center;font-size:14px}
+label.sl output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--meas);height:28px}
+.banner{display:none;margin-top:10px;padding:10px 12px;border-radius:5px;background:var(--warn);color:#fff;font-weight:600;align-items:center;gap:10px;flex-wrap:wrap}
+.banner.show{display:flex}
+.banner button{background:#fff;color:#1a1817;border:0}
+.low{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px}
+#log{height:260px;overflow:auto;margin:0;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--rule);border-radius:5px;padding:8px}
+#log .c{color:var(--meas);font-weight:600}
+#cmd{width:100%;min-height:44px;font-size:16px;padding:8px 10px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);font-family:ui-monospace,Menlo,Consolas,monospace}
+h2{font-size:17px;margin:0 0 8px;font-weight:800}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+#load{padding:40px max(3vw,16px);font-weight:600}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}.mv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}.ctl{margin-top:0}.traces{grid-template-rows:repeat(4,150px)}.low{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.mv{grid-template-columns:minmax(0,1fr)}.fg b{font-size:18px}}
+</style>
+</head>
+<body>
+<div class="band top">
+  <div><h1>Banc virtuel GD32</h1>
+  <p class="sub">Le vrai firmware du banc (bench.cpp + SimpleFOC) tourne dans la page, sur un modèle de la carte split et du moteur.</p></div>
+  <div class="figs" id="figs"></div>
+</div>
+<div id="load">Chargement du firmware…</div>
+<div class="band main" id="app" hidden>
+  <div class="mv">
+    <div class="card">
+      <svg id="motor" viewBox="0 0 300 300" role="img" aria-label="Moteur dans le repère électrique"></svg>
+      <div class="leg"><span><i style="background:var(--true)"></i>courant réel</span><span><i style="background:var(--ink)"></i>tension appliquée</span><span><i style="background:var(--meas)"></i>angle vu par le firmware</span></div>
+      <p class="note" id="mnote">Repère électrique : un tour = 1/15 de tour de roue.</p>
+    </div>
+    <div class="ctl card">
+      <div class="row"><button id="en">Activer (ME1)</button></div>
+      <div class="row" id="modes"></div>
+      <label class="sl"><span id="tlab">Consigne</span><input type="range" id="tg"><output id="tgv"></output></label>
+      <label class="sl"><span>Compensation</span><input type="range" id="dc" min="0" max="0.8" step="0.005" value="0"><output id="dcv">0 V</output></label>
+      <div class="row"><button id="cal">Calibrer (DC1.5)</button><button id="rst">Redémarrer</button></div>
+      <div class="banner" id="ban"><span id="bant"></span><button id="rearm">Réarmer</button></div>
+    </div>
+  </div>
+  <div class="traces">
+    <div class="tr"><h3>Courants de phase A et B <small>réel / mesuré par le firmware (R_ds_on, bruit) [A]</small></h3><div class="cv"><canvas id="c0"></canvas></div></div>
+    <div class="tr"><h3>Iq et Id <small>mesurés, consigne en tirets, Iq réel [A]</small></h3><div class="cv"><canvas id="c1"></canvas></div></div>
+    <div class="tr"><h3>Tensions Uq et Ud <small>sortie des régulateurs [V]</small></h3><div class="cv"><canvas id="c2"></canvas></div></div>
+    <div class="tr"><h3>Vitesse <small>réelle / estimée par les hall, consigne en tirets [rad/s]</small></h3><div class="cv"><canvas id="c3"></canvas></div></div>
+    <div class="row"><span style="font-size:13px;color:var(--mute)">Fenêtre</span><span id="wins"></span><span style="font-size:13px;color:var(--mute);margin-left:10px">Vitesse de simulation</span><span id="spds"></span><button id="pause">Pause</button></div>
+  </div>
+</div>
+<div class="band low" id="low" hidden>
+  <div class="card"><h2>Console du banc</h2>
+    <pre id="log"></pre>
+    <input id="cmd" placeholder="Commande : ME1, MC1, M2, D0.6, DE1, X, S…" autocomplete="off" spellcheck="false" aria-label="Commande">
+    <p class="note">Mêmes commandes que sur la carte (RTT). Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).</p>
+  </div>
+  <div class="card"><h2>Modèle (pas le firmware)</h2>
+    <div class="ctl" id="model" style="margin-top:0"></div>
+    <p class="note">Moteur hoverboard 15 paires de pôles, R 0,48 Ω, L 0,37 mH ; carte GD32F130, 25,8 V, temps mort 0,83 µs + 0,75 µs, boucle 219 µs. Valeurs calées sur le journal du banc du 18/11 ; J et frottement estimés.</p>
+  </div>
+</div>
+<script src="simfw.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const CAP = 40000, NCH = 20;
+const CH = {t:0,ia:1,ib:2,ic:3,mia:4,mib:5,id:6,iq:7,mid:8,miq:9,ud:10,uq:11,w:12,west:13,th:14,thf:15,hall:16,en:17,tg:18,sp:19};
+const MODES = [
+  {k:'vel', n:'Vitesse (hall)', cmds:['MC1'], tl:'Vitesse', min:-10, max:10, step:0.1, v:2, u:'rad/s'},
+  {k:'trq', n:'Couple', cmds:['MC0'], tl:'Courant', min:-1, max:1, step:0.02, v:0.4, u:'A'},
+  {k:'olv', n:'Boucle ouverte U', cmds:['MC3','MT0','DB1.8'], tl:'Vitesse', min:-3, max:3, step:0.05, v:0.5, u:'rad/s'},
+  {k:'oli', n:'Boucle ouverte I', cmds:['MC3','MT2','MLC1'], tl:'Vitesse', min:-5, max:5, step:0.1, v:2, u:'rad/s'}];
+const MODEL = [
+  {k:'tl', n:'Charge', min:0, max:0.4, step:0.01, v:0, u:'N·m'},
+  {k:'offa', n:'Offset A', min:-0.1, max:0.1, step:0.005, v:0, u:'A'},
+  {k:'offb', n:'Offset B', min:-0.1, max:0.1, step:0.005, v:0, u:'A'},
+  {k:'J', n:'Inertie J', min:0.002, max:0.02, step:0.001, v:0.01, u:'kg·m²'},
+  {k:'tc', n:'Frottement sec', min:0, max:0.3, step:0.01, v:0.05, u:'N·m'},
+  {k:'noise', n:'Bruit mesure', min:0, max:0.5, step:0.01, v:0.25, u:'A'}];
+const FAULT = ['', 'Coupé par le timeout de marche (30 s)', 'Coupé par la surintensité (> 4 A)', 'Coupé : heartbeat perdu'];
+let M = null, buf = Array.from({length:NCH}, () => new Float32Array(CAP)), n = 0, head = 0;
+let win = 1, speed = 1, paused = false, mode = MODES[0], last = null, st = null, hist = [], hp = 0, lateness = 1;
+const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
+const css = k => { probe.style.color = `var(${k})`; return getComputedStyle(probe).color; };  // light-dark() resolved
+const fmt = (v, d = 2) => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(d).replace('.', ',');
+
+function logLine(t, cls) {
+  const L = $('log'), atEnd = L.scrollTop + L.clientHeight >= L.scrollHeight - 8;
+  const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = t; L.appendChild(s);
+  while (L.childNodes.length > 600) L.removeChild(L.firstChild);
+  if (atEnd) L.scrollTop = L.scrollHeight;
+}
+function send(c) { if (!M) return; logLine('> ' + c + '\n', 'c'); M.ccall('sim_cmd', null, ['string'], [c]); }
+function sendAll(cs) { cs.forEach(send); }
+
+async function boot() {
+  $('load').hidden = false; $('app').hidden = true; $('low').hidden = true;
+  n = 0; head = 0; $('log').textContent = '';
+  M = await createSim();
+  M.ccall('sim_init', 'number', ['string'], ['']);
+  readOut();
+  $('load').hidden = true; $('app').hidden = false; $('low').hidden = false;
+  MODEL.forEach(m => { const el = $('m_' + m.k); if (el) M.ccall('sim_set', 'number', ['string', 'number'], [m.k, +el.value]); });
+  setMode(MODES[0]); send('ME1');
+  last = null;
+}
+function readOut() { const s = M.UTF8ToString(M.ccall('sim_output', 'number', [], [])); if (s) logLine(s); }
+
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.k === m.k));
+  const t = $('tg'); t.min = m.min; t.max = m.max; t.step = m.step; t.value = m.v;
+  $('tlab').textContent = m.tl; $('tgv').textContent = fmt(m.v) + ' ' + m.u;
+  sendAll(m.cmds.concat('M' + m.v));
+}
+
+function pull(k) {
+  const p = M.ccall('sim_samples', 'number', [], []) >> 2, H = M.HEAPF32;
+  for (let i = 0; i < k; i++) {
+    for (let c = 0; c < NCH; c++) buf[c][head] = H[p + i * NCH + c];
+    head = (head + 1) % CAP; if (n < CAP) n++;
+  }
+}
+const at = (c, i) => buf[c][(head - n + i + CAP) % CAP];   // i-th oldest sample
+
+function frame(ts) {
+  if (M && !paused) {
+    const dt = last == null ? 0 : Math.min(0.05, (ts - last) / 1000);
+    if (dt > 0) {
+      const t0 = performance.now(), k = M.ccall('sim_run', 'number', ['number'], [dt * speed]);
+      const cost = (performance.now() - t0) / 1000;
+      lateness = 0.9 * lateness + 0.1 * Math.min(1, dt / Math.max(cost, 1e-6));
+      pull(k); readOut();
+    }
+  }
+  last = ts;
+  if (M) { st = M.HEAPF32.subarray(M.ccall('sim_status', 'number', [], []) >> 2).slice(0, 12); draw(); }
+  requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------- traces
+const TR = [
+  {id:'c0', s:[['mia','--meas',1,.8],['mib','--meas',1,.35],['ib','--true',1.5,.6],['ia','--true',2.5]]},
+  {id:'c1', s:[['miq','--meas',1.5],['mid','--meas',1,.45],['sp','--ink',1,1,[5,4]],['iq','--true',1.5]]},
+  {id:'c2', s:[['uq','--ink',1.5],['ud','--ink',1,.4]]},
+  {id:'c3', s:[['west','--meas',1.2],['w','--true',2],['tg','--ink',1,1,[5,4]]]}];
+function nice(v) { const c = [0.5, 1, 2, 3, 5, 10, 20, 30, 50]; for (const x of c) if (v <= x) return x; return Math.ceil(v / 10) * 10; }
+function drawTrace(T) {
+  const cv = $(T.id), r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  const W = Math.max(10, r.width), H = Math.max(10, r.height);
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  if (cv.height !== Math.round(H * dpr)) cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  if (!n) return;
+  const tEnd = at(CH.t, n - 1), tStart = tEnd - win;
+  let i0 = n - 1; while (i0 > 0 && at(CH.t, i0 - 1) >= tStart) i0--;
+  let mx = 0.1;
+  for (const s of T.s) for (let i = i0; i < n; i++) mx = Math.max(mx, Math.abs(at(CH[s[0]], i)));
+  const Y = nice(mx * 1.05), L = 34, R = 6, top = 4, bot = 14, ph = H - top - bot;
+  const x = t => L + (t - tStart) / win * (W - L - R), y = v => top + ph / 2 - v / Y * ph / 2;
+  g.font = '12px "Libre Franklin",sans-serif'; g.fillStyle = css('--mute'); g.strokeStyle = css('--rule'); g.lineWidth = 1;
+  for (const v of [-Y, 0, Y]) { g.beginPath(); g.moveTo(L, y(v)); g.lineTo(W - R, y(v)); g.stroke(); g.textAlign = 'right'; g.fillText(fmt(v, Y < 1 ? 1 : 0), L - 4, y(v) + 4); }
+  g.textAlign = 'right'; g.fillText(fmt(tEnd, 2) + ' s', W - R, H - 2);
+  const step = Math.max(1, Math.floor((n - i0) / (W * 1.5)));
+  for (const [k, col, lw, a = 1, dash] of T.s) {
+    g.strokeStyle = css(col); g.globalAlpha = a; g.lineWidth = lw; g.setLineDash(dash || []); g.beginPath();
+    for (let i = i0; i < n; i += step) { const px = x(at(CH.t, i)), py = y(at(CH[k], i)); i === i0 ? g.moveTo(px, py) : g.lineTo(px, py); }
+    g.stroke();
+  }
+  g.globalAlpha = 1; g.setLineDash([]);
+}
+
+// ---------------------------------------------------------------- motor in the electrical frame
+const C = 150, deg = Math.PI / 180, md = (a, m = 360) => ((a % m) + m) % m;
+const P = (r, a) => [C + r * Math.cos(a), C - r * Math.sin(a)];
+function arc(r1, r2, a0, a1) {
+  const [x0, y0] = P(r2, a0), [x1, y1] = P(r2, a1), [x2, y2] = P(r1, a1), [x3, y3] = P(r1, a0);
+  return `M${x0} ${y0}A${r2} ${r2} 0 0 0 ${x1} ${y1}L${x2} ${y2}A${r1} ${r1} 0 0 1 ${x3} ${y3}Z`;
+}
+function arrow(a, len, col, w) {
+  if (len < 2) return '';
+  const [x, y] = P(len, a), [l1x, l1y] = P(len - 9, a + 0.32 * 14 / Math.max(len, 14)), [l2x, l2y] = P(len - 9, a - 0.32 * 14 / Math.max(len, 14));
+  return `<line x1="${C}" y1="${C}" x2="${x}" y2="${y}" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/><path d="M${x} ${y}L${l1x} ${l1y}L${l2x} ${l2y}Z" fill="${col}"/>`;
+}
+function hallCode(a) { const d = a / deg; return (md(d - 30) < 180 ? 4 : 0) | (md(d - 270) < 180 ? 2 : 0) | (md(d - 150) < 180 ? 1 : 0); }
+function drawMotor() {
+  const s = $('motor'), i = n - 1; if (i < 0) return;
+  const th = at(CH.th, i), thf = at(CH.thf, i), hall = at(CH.hall, i);
+  const T = css('--true'), Mc = css('--meas'), I = css('--ink'), R = css('--rule'), mu = css('--mute');
+  let h = `<circle cx="${C}" cy="${C}" r="138" fill="none" stroke="${R}" stroke-width="10"/>`;
+  for (let k = 0; k < 6; k++) {
+    const a0 = (30 + 60 * k) * deg, a1 = a0 + 60 * deg, code = hallCode(a0 + 30 * deg), on = code === hall;
+    h += `<path d="${arc(108, 126, a0, a1)}" fill="${on ? Mc : R}" fill-opacity="${on ? 0.85 : 0.5}"/>`;
+    const [tx, ty] = P(117, a0 + 30 * deg); h += `<text x="${tx}" y="${ty + 4}" text-anchor="middle">${code}</text>`;
+  }
+  [['A', 0], ['B', 120], ['C', 240]].forEach(([nm, a], k) => {
+    const [x1, y1] = P(132, a * deg), [x2, y2] = P(146, a * deg);
+    h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${I}" stroke-width="2"/>`;
+    const ip = at([CH.ia, CH.ib, CH.ic][k], i), [px, py] = P(Math.min(100, Math.abs(ip) * 30), a * deg + (ip < 0 ? Math.PI : 0));
+    h += `<line x1="${C}" y1="${C}" x2="${px}" y2="${py}" stroke="${T}" stroke-opacity=".35" stroke-width="6" stroke-linecap="round"/>`;
+    const [lx, ly] = P(86, a * deg + 0.2); h += `<text x="${lx}" y="${ly + 4}" text-anchor="middle" fill="${mu}">${nm}</text>`;
+  });
+  const [nx, ny] = P(58, th), [sx, sy] = P(58, th + Math.PI);
+  h += `<circle cx="${C}" cy="${C}" r="62" fill="${css('--panel')}" stroke="${I}" stroke-width="1.5"/>`;
+  h += `<path d="M${P(62, th + Math.PI / 2).join(' ')}A62 62 0 0 0 ${P(62, th - Math.PI / 2).join(' ')}Z" fill="${I}" fill-opacity=".12"/>`;
+  h += `<text x="${nx}" y="${ny + 4}" text-anchor="middle">N</text><text x="${sx}" y="${sy + 4}" text-anchor="middle" fill="${mu}">S</text>`;
+  const id = at(CH.id, i), iq = at(CH.iq, i), ia = Math.hypot(id, iq), aI = th + Math.atan2(iq, id);
+  const ud = at(CH.ud, i), uq = at(CH.uq, i), aU = thf + Math.atan2(uq, ud);
+  h += arrow(aU, Math.min(100, Math.hypot(ud, uq) * 25), I, 2) + arrow(aI, Math.min(100, ia * 40), T, 4);
+  const [fx, fy] = P(132, thf), [fx2, fy2] = P(104, thf);
+  h += `<line x1="${fx}" y1="${fy}" x2="${fx2}" y2="${fy2}" stroke="${Mc}" stroke-width="4" stroke-linecap="round"/>`;
+  s.innerHTML = h;
+  const err = md((thf - th) / deg + 180) - 180;
+  $('mnote').textContent = `Repère électrique (1 tour = 1/15 de roue). Angle firmware − angle réel : ${fmt(err, 0)}° · état hall ${hall}`;
+}
+
+function draw() {
+  TR.forEach(drawTrace); drawMotor();
+  if (!st || !n) return;
+  const i = n - 1, en = st[11] > 0, f = st[5] | 0;
+  const figs = [[fmt(st[8], 1) + ' s', 'temps simulé'], [fmt(at(CH.w, i), 2), 'vitesse réelle [rad/s]'],
+    [fmt(at(CH.miq, i), 2), 'Iq mesuré [A]'], [fmt(Math.hypot(at(CH.uq, i), at(CH.ud, i)), 2), '|U| [V]'],
+    [lateness > 0.97 ? 'temps réel' : '×' + fmt(lateness * speed, 2), 'cadence']];
+  $('figs').innerHTML = figs.map(([v, l]) => `<div class="fg"><b>${v}</b><span>${l}</span></div>`).join('');
+  $('en').textContent = en ? 'Désactiver (ME0)' : 'Activer (ME1)'; $('en').classList.toggle('run', en);
+  $('ban').classList.toggle('show', f > 0 && !en); $('bant').textContent = FAULT[f] || ('Défaut ' + f);
+}
+
+// ---------------------------------------------------------------- controls
+$('modes').innerHTML = MODES.map(m => `<button data-k="${m.k}">${m.n}</button>`).join('');
+$('modes').onclick = e => { const b = e.target.closest('button'); if (b) setMode(MODES.find(m => m.k === b.dataset.k)); };
+$('wins').innerHTML = [0.1, 0.5, 1, 4].map(w => `<button data-w="${w}" class="${w === win ? 'on' : ''}">${fmt(w, w < 1 ? 1 : 0)} s</button>`).join(' ');
+$('wins').onclick = e => { const b = e.target.closest('button'); if (!b) return; win = +b.dataset.w; document.querySelectorAll('#wins button').forEach(x => x.classList.toggle('on', x === b)); };
+$('spds').innerHTML = [1, 0.25, 0.05].map(v => `<button data-s="${v}" class="${v === speed ? 'on' : ''}">×${fmt(v, v < 0.1 ? 2 : v < 1 ? 2 : 0)}</button>`).join(' ');
+$('spds').onclick = e => { const b = e.target.closest('button'); if (!b) return; speed = +b.dataset.s; document.querySelectorAll('#spds button').forEach(x => x.classList.toggle('on', x === b)); };
+$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Reprendre' : 'Pause'; $('pause').classList.toggle('on', paused); };
+$('en').onclick = () => send(st && st[11] > 0 ? 'ME0' : 'ME1');
+let tgTimer = null;
+$('tg').oninput = e => { const v = +e.target.value; $('tgv').textContent = fmt(v) + ' ' + mode.u; clearTimeout(tgTimer); tgTimer = setTimeout(() => send('M' + v), 80); };
+$('dc').oninput = e => { $('dcv').textContent = fmt(+e.target.value, 3) + ' V'; };
+$('dc').onchange = e => sendAll(['D' + (+e.target.value), 'DE' + (mode.k === 'olv' ? 1 : 0)]);
+$('cal').onclick = () => send('DC1.5');
+$('rst').onclick = () => boot();
+$('rearm').onclick = () => sendAll(['XC', 'ME1']);
+$('model').innerHTML = MODEL.map(m => `<label class="sl"><span>${m.n}</span><input type="range" id="m_${m.k}" min="${m.min}" max="${m.max}" step="${m.step}" value="${m.v}"><output id="o_${m.k}">${fmt(m.v, 3)} ${m.u}</output></label>`).join('');
+MODEL.forEach(m => { $('m_' + m.k).oninput = e => { const v = +e.target.value; $('o_' + m.k).textContent = fmt(v, 3) + ' ' + m.u; if (M) M.ccall('sim_set', 'number', ['string', 'number'], [m.k, v]); }; });
+$('cmd').onkeydown = e => {
+  if (e.key === 'Enter') { const c = e.target.value.trim(); if (c) { send(c); hist.push(c); hp = hist.length; } e.target.value = ''; }
+  else if (e.key === 'ArrowUp' && hp > 0) { e.target.value = hist[--hp]; e.preventDefault(); }
+  else if (e.key === 'ArrowDown') { hp = Math.min(hist.length, hp + 1); e.target.value = hist[hp] || ''; }
+};
+boot().catch(e => { $('load').textContent = 'Le firmware n’a pas pu démarrer : ' + e; });
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
