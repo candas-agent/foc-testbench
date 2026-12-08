@@ -81,19 +81,19 @@ the wall clock; `speed=` changes the ratio). Tools that use pyOCD directly (regi
 ## In the browser (web/)
 
 `build_web.sh <lib> <drivers> [gd32f130|esc1]` (Emscripten, `source <emsdk>/emsdk_env.sh` first) compiles the
-same sources to `web/simfw_<board>.js` (wasm embedded, ~150 KB each); `web/index.html` has two views of the same simulation. **Studio view**: the layout of SimpleFOC Studio's form
-view (digital read out, control loop / torque mode, real time graph with signal checkboxes, PID configuration,
-general controls and settings, jogging, command line), every change sent as a Commander command and read back from
-the firmware each frame (`sim_params`); dashed curves are the true values of the simulated motor. **Bench view**:
-the view below. The page loads the selected board
-(buttons in the header, `#esc1` in the URL) and runs it in real time: the motor in its electrical frame (rotor, hall
-sectors, current and voltage vectors, firmware angle), live traces (phase currents true / measured, Id/Iq, Ud/Uq,
-speed), mode presets, console with the bench commands, and the model in tabs: Motor (R, Ld, Lq, KV; "Copy to the
-firmware" sends MR/MID/MIQ/MK), Mechanics (load, J, frictions, cogging), Power stage (real Vbus, switching delay,
-node capacitance, diode, R_ds_on, sensing noise / offsets / gain errors, loop times), Halls (offsets, hysteresis).
-Changes apply at once (`sim_set`) and are kept on Restart (passed to `sim_init`, so the start-up sees them); the
+same sources to `web/simfw_<board>.js` (wasm embedded, ~150 KB each); `web/index.html`: one view laid out like SimpleFOC Studio's form view (digital read out, control loop / torque
+mode, device, real time graph with signal checkboxes, PID configuration, general controls and settings, jogging,
+command line, custom commands), every change sent as a Commander command and read back from the firmware each frame
+(`sim_params`); dashed curves are the true values of the simulated motor. Added to the Studio layout: the motor
+cross-section / vector view next to the graph, dead-time compensation and threshold in the settings, the bench
+commands as default custom commands (kept in the browser when edited), and configuration tabs for the simulated
+hardware next to the PID tab. The page loads the selected board
+(buttons in the header, `#esc1` in the URL) and runs it in real time. Hardware tabs: Real motor (R, Ld, Lq, KV;
+"Copy to the firmware" sends MR/MID/MIQ/MK), Mechanics (load, J, frictions, cogging), Power stage (real Vbus,
+switching delay, node capacitance, diode, R_ds_on, sensing noise / offsets / gain errors, loop times), Halls (offsets,
+hysteresis). Changes apply at once (`sim_set`) and are kept on Restart (passed to `sim_init`, so the start-up sees them); the
 power stage and hall changes are dropped when the board changes. Defaults: `sim_get` before the start-up. On the
-ESC1 only the open loop presets (no position sensor) and no halls in the drawings. Serve the folder
+ESC1 the closed loop modes are greyed out (no position sensor) and no halls are drawn. Serve the folder
 (`python -m http.server`) or publish the three files. Same safety behaviour as the board (timeout 30 s, ...).
 
 ## Results (2026-12-08, libraries dec72e1 / 624b912)

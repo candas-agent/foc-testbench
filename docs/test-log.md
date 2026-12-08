@@ -2064,3 +2064,13 @@ settings); writes are Commander commands (MVP..., MC, MT, MLC/MLV/MLU, MCD, MSM,
 motor.shaft_angle. Checked in Chromium, gd32f130: MVP0.5 then M5 -> velocity oscillates around 5 rad/s (default P
 0.3 steadier), jog +1 -> target 6, MC2 + M10 -> angle 10.1 rad; esc1: closed loop modes greyed out (no sensor),
 open loop values read back (voltage limit 0.6, Iq PI 0.69 / 313.7 from the 300 Hz tuning). No console errors, EN / FR.
+
+## 2026-12-08 — Web virtual bench: one Studio-like view, no board
+
+The separate bench view is gone (redundant with the Studio layout). One view: Studio rows (read out, modes, device;
+real time graph; PID / general settings / jogging / command line) plus the motor cross-section / vectors next to the
+graph, dead-time compensation and threshold in the general settings (D, DT, read back), the bench commands as custom
+commands (DC1.5, D, DE1, DB<board open loop U>, DO1/DO0, X, XC; user list kept in localStorage), and the hardware
+tabs (Real motor, Mechanics, Power stage, Halls) next to the PID tab. Checked in Chromium: custom command DC1.5 ->
+0.559 V (motor running in velocity mode during the calibration), comp. field 0.6 -> D0.6 read back 0.6, user custom
+command added, ESC1 open loop read back, EN / FR, 400 px wide layout. No console errors.
