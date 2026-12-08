@@ -1942,3 +1942,28 @@ qualitative comparison; no GD32F130 closed loop data yet).
 - Torque 0.8 A: 10.0 rad/s, uq at the 4 V limit (bench F103: 12.7 rad/s): back-EMF or friction slightly high in the
   model at speed, not fitted (no GD32F130 data).
 - `./benchsim compare` unchanged (open loop and calibration only).
+
+### Virtual bench: cogging torque (optional), no board
+
+Model: `cog * sin(ncog * mech angle + cogph)` added to the motor torque, ncog 270 = LCM(27 slots, 30 poles) per turn
+(18 per electrical period; slot count assumed, to count on the motor), rotor starting in a detent. Amplitude not
+measured on this motor: off by default. Same libraries as above, P 0.6 I 5 Tf 0.005, MT2, 3 start angles each.
+
+| tc / cog [Nm] | torque 0.3 A (0.146 Nm) | torque 0.8 A: w / iq | 2 rad/s: sd / stopped | 5 rad/s: sd |
+|---|---|---|---|---|
+| 0.05 / 0 (default) | turns, 9.7 rad/s | 10.0 / 0.14 A | 1.07-1.25 / 0 % | 0.06-0.07 |
+| 0.05 / 0.10 | turns | 10.0 / 0.14 A | 1.04-1.19 / 0 % | 0.05-0.07 |
+| 0.05 / 0.15 | **does not move** | | | |
+| 0.10 / 0.05 | | 9.7 / 0.25 A | 0.99-1.08 / 0 % | 0.05-0.06 |
+| 0.15 / 0 | | 9.4 / 0.35 A | 0.45-0.88 / 0 % | 0.05-0.06 |
+| bench (F103 board, 2026-11-19) | does not move | 12.7 / 0.45 A | 1.06-1.35 / 11-15 % | 0.07-0.20 |
+
+- At 270 per turn the cogging is filtered by the wheel inertia (86 Hz at 2 rad/s): almost no effect in motion, it
+  only adds to the breakaway torque (tc + cog). It does not reproduce the bench stops (0 % in the sim).
+- Consistent with the stall map of 2026-11-20 (stalls at one electrical sector, 1x electrical, not per slot).
+- The bench data say tc + cog >= ~0.15 Nm (0.3 A does not move the wheel) and ~0.22 Nm at 12.7 rad/s (0.8 A run):
+  the default friction (0.05 Nm + 0.002 Nm.s) is too low at speed. Not changed: the open loop fit does not depend on
+  it, and the data come from another board. Needs a friction identification on the GD32 board (spin-up at a known
+  current then coast-down: J, tc, B).
+- `./benchsim compare` unchanged (cog 0). Open loop 1.8 V with cog 0.1: fundamental 1.915 A, THD 10.8 % (9.2 %
+  without).

@@ -34,7 +34,10 @@ control algorithms in the library itself without the board; validate on the boar
   L 0.369 mH, KV 17, 15 pole pairs, sinusoidal back-EMF; wheel J 0.01, dry friction 0.05 Nm (estimates).
   R, the delay and the node capacitance were fitted to the bench log together: other close combinations fit
   almost as well.
-- **Not modelled**: cogging (the wheel jerks), magnetic saturation, ADC quantisation and sampling point, loop
+- **Cogging (optional, off by default)**: `cog` [Nm] * sin(`ncog` * mechanical angle + `cogph`), zero mean;
+  `ncog` 270 = LCM(27 slots, 30 poles) per turn (slot count to be checked on the motor). With `cog` > 0 the rotor
+  starts in the nearest detent. Amplitude not measured on this motor.
+- **Not modelled**: magnetic saturation, ADC quantisation and sampling point, loop
   jitter, MCU time (219 us loopFOC on the GD32: check the cost of an algorithm with `tools/perf_run.py`), hall
   edge jitter and interrupt latency.
 
@@ -56,6 +59,8 @@ control algorithms in the library itself without the board; validate on the boar
 | hoff, hea, heb, hec, hhyst | 0 | hall common offset, A/B/C placement errors, hysteresis [electrical deg] |
 | vp, vi, vtf, mds | 0.5, 10, 0.005, 0 | velocity PI and filter (library defaults), motion_downsample |
 | th0 | 20 | initial electrical angle [deg] |
+| cog, ncog, cogph | 0, 270, 0 | cogging amplitude [Nm], periods per mechanical turn, phase [rad] |
+| tc | 0.05 | dry friction [Nm] |
 | out, rec, quiet | | CSV trace of the true state (every `rec` samples of Ts/4), quiet=0 prints the library debug |
 
 ## Results (2026-12-08, library dec72e1)

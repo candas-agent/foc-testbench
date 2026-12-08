@@ -17,6 +17,9 @@ struct PlantParams {
   double kv = 17;            // rpm/V (SimpleFOC convention, back-EMF ~0.324 V per rad/s)
   int pp = 15;
   double J = 0.01, B = 0.002, tc = 0.05;  // wheel inertia, viscous and dry friction (estimates)
+  // cogging: torque cog * sin(ncog * mechanical angle + cogph) [Nm], zero mean, holds the rotor at rest up to its
+  // amplitude (on top of the dry friction). ncog = LCM(slots, poles) per turn: 270 for 27 slots / 30 poles
+  double cog = 0, ncog = 270, cogph = 0;
   double tl = 0, tload = 0;  // load torque [Nm] from time tload [s]
   bool brake = true;         // load opposes the motion (true) or constant torque (false)
   bool locked = false;       // rotor held (calibration, static vector)

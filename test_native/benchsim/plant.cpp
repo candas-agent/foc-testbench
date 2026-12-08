@@ -8,6 +8,10 @@ Plant::Plant(const PlantParams& p) : P(p) {
   Ts = 1.0 / P.fpwm;
   tdf = (P.td + P.tsw) / Ts;
   th = P.locked ? 0 : P.th0;
+  if (P.cog > 0 && !P.locked) {  // at rest the rotor sits in the nearest cogging detent (ncog*mech + cogph = pi)
+    double k = std::round((P.ncog * th / P.pp + P.cogph - M_PI) / (2 * M_PI));
+    th = (M_PI - P.cogph + 2 * M_PI * k) * P.pp / P.ncog;
+  }
   seed = P.seed ? P.seed : 1;
   updateHall();
 }
@@ -110,7 +114,7 @@ void Plant::sub(double h, const int* st) {
   te = 1.5 * P.pp * (psi * iq + (P.Ld - P.Lq) * id * iq);
   double dw = 0;
   if (!P.locked) {
-    double tl = t >= P.tload ? P.tl : 0, fr = P.tc + (P.brake ? tl : 0), net = te - (P.brake ? 0 : tl) - P.B * w;
+    double tl = t >= P.tload ? P.tl : 0, fr = P.tc + (P.brake ? tl : 0), net = te - (P.brake ? 0 : tl) - P.B * w + (P.cog != 0 ? P.cog * std::sin(P.ncog * th / P.pp + P.cogph) : 0);
     if (std::fabs(w) < 1e-4) { if (std::fabs(net) <= fr) { dw = 0; w = 0; } else dw = (net - fr * (net > 0 ? 1 : -1)) / P.J; }
     else { dw = (net - fr * (w > 0 ? 1 : -1)) / P.J; if ((w + dw * h) * w < 0) { w = 0; dw = 0; } }
   }

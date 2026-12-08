@@ -90,7 +90,7 @@ static Cfg defaults() {
           {"tl", 0}, {"tload", 0}, {"seed", 12345}, {"noise", 0.25}, {"R", 0.48}, {"tsw", 0.75e-6}, {"coss", 5e-9},
           {"vf", 0.8}, {"vbus", 25.8}, {"quiet", 1}, {"rec", 0},
           {"sensor", 1}, {"zero", 2.09}, {"hoff", 0}, {"hea", 0}, {"heb", 0}, {"hec", 0}, {"hhyst", 0},
-          {"vp", 0.5}, {"vi", 10}, {"vtf", 0.005}, {"mds", 0}, {"th0", 20}};
+          {"vp", 0.5}, {"vi", 10}, {"vtf", 0.005}, {"mds", 0}, {"th0", 20}, {"cog", 0}, {"ncog", 270}, {"cogph", 0}, {"tc", 0.05}};
 }
 // sensor (modes 1, 2): 1 halls + SmoothingSensor as on the bench, 0 ideal encoder
 // mode: 0 velocity open loop, 1 velocity closed loop, 2 torque closed loop, 3 calibration, 4 static vector
@@ -132,6 +132,7 @@ static Result run(const Cfg& c, FILE* trace = nullptr) {
   pp.rec_dt = 1.0 / pp.fpwm / 4;
   pp.hoff = g("hoff"); pp.hea = g("hea"); pp.heb = g("heb"); pp.hec = g("hec"); pp.hhyst = g("hhyst");
   pp.th0 = g("th0") * M_PI / 180;
+  pp.cog = g("cog"); pp.ncog = g("ncog"); pp.cogph = g("cogph"); pp.tc = g("tc");
   Plant plant(pp);
   g_plant = &plant;
 
