@@ -64,7 +64,8 @@ see `./simfw` source `cfg`), `loop_us`, `loop_obs_us`, `adc_mid`, `adc_off_shift
 Bus (plant.h): capacitor `cbus` [F] fed from the supply `vbus` through `rsup` [Ohm]; the supply sources up to
 `isrc` [A] (0: no limit) and absorbs at most `isink` [A] (a lab supply: 0, so braking energy charges the capacitor
 and the bus rises). Board profile: GD32 1000 uF, ESC1 100 uF (estimates, not measured), `rsup` 0.1, `isink` 0,
-`isrc` 0; `cbus=0`: ideal bus (benchsim default, results as before). Inverter input current: the phases tied to
+`isrc` 0 (page: "Power source" Lab power supply = these; Battery = `rsup` 0.2, `isink` 50; Custom shows the
+sliders); `cbus=0`: ideal bus (benchsim default, results as before). Inverter input current: the phases tied to
 the + rail (high side on, or the upper diode conducting during the dead time).
 `offa/offb/gaina/gainb` are applied after the start-up offset calibration (drift), the calibration itself is the
 real `LowsideCurrentSense::calibrateOffsets()` (driver enabled, `CS_CALIBRATE_DRIVER_ENABLED`).

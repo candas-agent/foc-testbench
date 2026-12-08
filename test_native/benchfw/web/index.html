@@ -186,10 +186,14 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   sCc:'Custom commands', ccAdd:'Add', ccName:'Name', ccCmd:'Command', ccDel:'Remove',
   mc:['Torque','Velocity','Angle','Velocity open loop','Angle open loop'], mt:['Voltage','DC current','FOC current'], pid:['Velocity','Angle','Current q','Current d'],
   sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',iq:'real Cq',w:'real Vel',dvb:'Vbus − supply',isa:'I supply'}, noSens:' (no sensor)',
+  src:'Power source', srcs:{lab:'Lab power supply', bat:'Battery', custom:'Custom'},
+  srcn:{lab:'Absorbs no current: braking energy charges the bus capacitor and the bus rises. 0.1 Ω leads, no current limit.',
+   bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
+   custom:'Source resistance, current it can absorb and current limit (0: none).'},
   gsn:'Firmware values (MCD, MLC, MLV, MLU, D, DT), sent with the Commander and read back.', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', board:'Power stage', halls:'Halls'}, mcopy:'Copy to the firmware', mreset:'Defaults',
   mtn:{motor:'The simulated motor. The firmware keeps its own values (config.h: R 0.17 Ω); “Copy to the firmware” sends these (MR, MID, MIQ, MK), the current PI gains are not re-tuned.',
    mech:'Wheel and load, unknown to SimpleFOC. Inertia and friction are estimates until measured on the bench.',
-   board:'The hardware side of the board (the button at the top picks the firmware build: pins, sensing gain, PWM frequency, programmed dead time). The firmware assumes its configured supply voltage: another real bus voltage is a supply error. Bus: capacitor fed through the supply resistance; a lab supply absorbs no current, so braking energy charges the capacitor and the bus rises (the GD32 firmware reads Vbus at start-up only). Capacitance: estimate, not measured. Limit 0: none; capacitance 0: ideal bus.',
+   board:'The hardware side of the board (the button at the top picks the firmware build: pins, sensing gain, PWM frequency, programmed dead time). The firmware assumes its configured supply voltage: another real bus voltage is a supply error. Bus: capacitor fed by the power source (the GD32 firmware reads Vbus at start-up only). Capacitance: estimate, not measured; 0: ideal bus.',
    halls:'Placement errors of the hall sensors, in electrical degrees.'}};
 // board profiles: one firmware build per board (include/board_*.h), the hardware side in simfw.cpp
 const BOARDS = {
@@ -222,11 +226,11 @@ const MT = {
   {k:'B', n:'Viscous friction', min:0, max:0.02, step:0.0005, sc:1, u:'N·m·s', d:4},
   {k:'cog', n:'Cogging', min:0, max:0.2, step:0.005, sc:1, u:'N·m', d:3}],
  board: [
-  {k:'vbus', n:'Supply voltage', min:6, max:42, step:0.1, sc:1, u:'V', d:1},
+  {k:'vbus', n:'Source voltage', min:6, max:42, step:0.1, sc:1, u:'V', d:1},
   {k:'cbus', n:'Bus capacitance', min:0, max:3000, step:10, sc:1e6, u:'µF', d:0},
-  {k:'rsup', n:'Supply resistance', min:0.01, max:1, step:0.01, sc:1, u:'Ω', d:2},
-  {k:'isink', n:'Supply can absorb', min:0, max:20, step:0.1, sc:1, u:'A', d:1},
-  {k:'isrc', n:'Supply current limit', min:0, max:20, step:0.1, sc:1, u:'A', d:1},
+  {k:'rsup', n:'Source resistance', min:0.01, max:1, step:0.01, sc:1, u:'Ω', d:2, src:1},
+  {k:'isink', n:'Source can absorb', min:0, max:50, step:0.5, sc:1, u:'A', d:1, src:1},
+  {k:'isrc', n:'Source current limit', min:0, max:20, step:0.1, sc:1, u:'A', d:1, src:1},
   {k:'tsw', n:'Switching delay', min:-0.8, max:1.5, step:0.01, sc:1e6, u:'µs', d:2},
   {k:'coss', n:'Node capacitance', min:0, max:10, step:0.1, sc:1e9, u:'nF', d:1},
   {k:'vf', n:'Diode drop', min:0.3, max:1.2, step:0.05, sc:1, u:'V', d:2},
@@ -259,6 +263,9 @@ const CC_DEF = [
 
 let M = null, buf = Array.from({length:NCH}, () => new Float32Array(CAP)), n = 0, head = 0;
 let view = 'graph', turns = 0, lastThm = null, speed = 1, paused = false, last = null, st = null, prm = null, hist = [], hp = 0, lateness = 1;
+// power source presets of the Power stage tab (Custom shows the three source sliders)
+const SOURCES = {lab:{rsup:0.1, isink:0, isrc:0}, bat:{rsup:0.2, isink:50, isrc:0}};
+let src = 'lab';
 let ctab = 'pid', defs = {}, over = {}, pidSel = 'V', sFreeze = false, sAllView = false, sWin = 4, sSnap = null, cc = null;
 const sOn = {}; SIG.forEach(([k, , on]) => sOn[k] = !!on);
 try { cc = JSON.parse(localStorage.getItem('benchsim.cc') || 'null'); } catch (e) {}
@@ -556,9 +563,18 @@ function buildConfig() {
   if (ctab === 'pid' || ctab === 'gen') return;
   $('mtn').textContent = l.mtn[ctab];
   $('mcopy').hidden = ctab !== 'motor'; $('modn').hidden = ctab !== 'board';
-  $('model').innerHTML = MT[ctab].map(p => { const v = pval(p.k) * p.sc;
+  const srcRow = ctab !== 'board' ? '' : `<label class="sl"><span>${l.src}</span><select id="msrc" style="grid-column:2/4">${
+    ['lab', 'bat', 'custom'].map(k => `<option value="${k}"${k === src ? ' selected' : ''}>${l.srcs[k]}</option>`).join('')}</select></label>
+    <p class="note" style="margin:0">${l.srcn[src]}</p>`;
+  $('model').innerHTML = srcRow + MT[ctab].filter(p => !p.src || src === 'custom').map(p => { const v = pval(p.k) * p.sc;
     return `<label class="sl"><span>${p.n}${over[p.k] != null ? ' •' : ''}</span><input type="range" id="m_${p.k}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><output id="o_${p.k}">${fmt(v, p.d)} ${p.u}</output></label>`; }).join('');
-  for (const p of MT[ctab]) $('m_' + p.k).oninput = e => {
+  if ($('msrc')) $('msrc').onchange = e => {
+    src = e.target.value;
+    const ps = SOURCES[src];
+    if (ps) for (const k in ps) { if (ps[k] === defs[k]) delete over[k]; else over[k] = ps[k]; if (M) M.ccall('sim_set', 'number', ['string', 'number'], [k, ps[k]]); }
+    buildConfig();
+  };
+  for (const p of MT[ctab]) if ($('m_' + p.k)) $('m_' + p.k).oninput = e => {
     const d = +e.target.value, v = d / p.sc;
     $('o_' + p.k).textContent = fmt(d, p.d) + ' ' + p.u;
     over[p.k] = v; if (M) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, v]);
@@ -568,6 +584,7 @@ function buildConfig() {
 $('ctabs').onclick = e => { const b = e.target.closest('button'); if (b) { ctab = b.dataset.c; buildConfig(); } };
 $('mreset').onclick = () => {
   for (const p of MT[ctab]) if (over[p.k] != null) { delete over[p.k]; if (M) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, defs[p.k]]); }
+  if (ctab === 'board') src = 'lab';
   buildConfig();
 };
 $('mcopy').onclick = () => sendAll(['MR' + +pval('R').toFixed(4), 'MID' + +pval('Ld').toFixed(7), 'MIQ' + +pval('Lq').toFixed(7), 'MK' + +pval('kv').toFixed(2)]);
@@ -646,6 +663,7 @@ function setBoard(b) {
   try { localStorage.setItem('benchsim.board', b); history.replaceState(null, '', '#' + b); } catch (e) {}
   document.querySelectorAll('#boards button').forEach(x => x.classList.toggle('on', x.dataset.b === b));
   for (const t of BOARD_TABS) for (const p of MT[t]) delete over[p.k];
+  src = 'lab';
   applyText();
 }
 $('boards').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.b === board) return; setBoard(b.dataset.b); boot().catch(er => { $('load').textContent = L().err + er; }); };

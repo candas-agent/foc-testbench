@@ -2128,3 +2128,8 @@ GD32 velocity 10 rad/s -> 0 (MC1, lab supply): bus 25.8 -> 35.0 V peak, back to 
 rad/s, present with the ideal bus too). With isink 20 A (battery-like): bus stays at 25.8 V. Page: header figure
 "bus [V]", graph signals "Vbus - supply" and "I supply", Power stage sliders (capacitance, supply resistance,
 absorb, limit).
+
+2026-12-08, benchfw web: "Power source" choice at the top of the Power stage tab: Lab power supply (rsup 0.1 Ohm,
+absorbs 0 A, no limit), Battery (0.2 Ohm pack estimate, absorbs 50 A), Custom (shows the three source sliders).
+Checked in Chromium, GD32 10 -> 0 rad/s: lab supply peak bus 35.1 V, battery 25.8 V; Defaults returns to the lab
+supply; no page errors.
