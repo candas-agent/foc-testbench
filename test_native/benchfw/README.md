@@ -87,7 +87,9 @@ command line, custom commands), every change sent as a Commander command and rea
 (`sim_params`); dashed curves are the true values of the simulated motor. Added to the Studio layout: the motor
 cross-section / vector view next to the graph, dead-time compensation and threshold in the settings, the bench
 commands as default custom commands (kept in the browser when edited), and configuration tabs for the simulated
-hardware next to the PID tab. The page loads the selected board
+hardware next to the PID tab. Sound (button in the Device group): synthesised from the true state of the model, torque
+ripple (true iq averaged over each loop, high-passed), radial force (|i|^2) and a PWM whine at the PWM frequency
+(level from Vbus / (8 L f_pwm) and the modulation); played at the sim speed. The page loads the selected board
 (buttons in the header, `#esc1` in the URL) and runs it in real time. Hardware tabs: Real motor (R, Ld, Lq, KV;
 "Copy to the firmware" sends MR/MID/MIQ/MK), Mechanics (load, J, frictions, cogging), Power stage (real Vbus,
 switching delay, node capacitance, diode, R_ds_on, sensing noise / offsets / gain errors, loop times), Halls (offsets,

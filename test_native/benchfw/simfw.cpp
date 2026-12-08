@@ -436,7 +436,7 @@ int main(int argc, char** argv) {
 // ---------------------------------------------------------------- browser API (web/index.html)
 // One sample per firmware loop, read by the page from the wasm memory after each sim_run().
 enum { S_T, S_IA, S_IB, S_IC, S_MIA, S_MIB, S_ID, S_IQ, S_MID, S_MIQ, S_UD, S_UQ, S_W, S_WEST, S_TH, S_THFOC,
-       S_HALL, S_EN, S_TARGET, S_SP, S_THM, S_ANG, S_N };
+       S_HALL, S_EN, S_TARGET, S_SP, S_THM, S_ANG, S_IQA, S_I2A, S_N };
 static std::vector<float> g_buf;
 static size_t g_out_pos = 0;
 static float g_status[12];
@@ -466,7 +466,9 @@ EMSCRIPTEN_KEEPALIVE int sim_run(double s) {
   g_buf.clear();
   const double end = g_plant->time() + s;
   while (g_plant->time() < end) {
+    const double t0 = g_plant->time(), q0 = g_plant->iq_acc, e0 = g_plant->i2_acc;
     step();
+    const double dt = std::max(1e-9, g_plant->time() - t0);  // loop averages: no PWM ripple folded into the sound
     double ia, ib, ic;
     g_plant->phaseCurrents(ia, ib, ic);
     float r[S_N] = {(float)g_plant->time(), (float)ia, (float)ib, (float)ic, dbg.ia, dbg.ib, (float)g_plant->id,
@@ -474,7 +476,7 @@ EMSCRIPTEN_KEEPALIVE int sim_run(double s) {
                     (float)std::fmod(g_plant->th, 2 * M_PI), dbg.electrical_angle, (float)dbg.hall, (float)dbg.enabled,
                     motor.target, motor.current_sp,
                     (float)std::fmod(std::fmod(g_plant->th / g_plant->P.pp, 2 * M_PI) + 2 * M_PI, 2 * M_PI),
-                    motor.shaft_angle};
+                    motor.shaft_angle, (float)((g_plant->iq_acc - q0) / dt), (float)((g_plant->i2_acc - e0) / dt)};
     g_buf.insert(g_buf.end(), r, r + S_N);
   }
   return (int)(g_buf.size() / S_N);

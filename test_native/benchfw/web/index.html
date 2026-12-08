@@ -97,6 +97,7 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
     <fieldset class="card"><legend data-t="sMt">Torque mode</legend><select id="smt"></select></fieldset>
     <fieldset class="card"><legend data-t="sDev">Device</legend>
       <div class="row"><span id="sdev" style="font-weight:600"></span><span style="color:var(--mute);font-size:13px" data-t="sCmdId">command M</span><button id="srst" data-t="rst">Restart</button></div>
+      <div class="row" style="margin-top:6px"><button id="snd" aria-pressed="false">Sound off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.5" aria-label="Volume" style="width:110px"></div>
       <div class="banner" id="ban"><span id="bant"></span><button id="rearm" data-t="rearm">Re-arm</button></div></fieldset>
   </div>
   <div class="s2">
@@ -188,10 +189,10 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
    halls:'Placement errors of the hall sensors, in electrical degrees.'}};
 // board profiles: one firmware build per board (include/board_*.h), the hardware side in simfw.cpp
 const BOARDS = {
- gd32f130: {file:'simfw_gd32f130.js', name:'GD32F130 split', halls:true, olv:1.8, init:['MC1','M2','ME1'],
+ gd32f130: {file:'simfw_gd32f130.js', name:'GD32F130 split', halls:true, pwm:16000, olv:1.8, init:['MC1','M2','ME1'],
   en:{sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page on simulated hardware: a hoverboard hub motor and a power stage with the parameters of a GD32F130 split board.',
    modn:'Defaults: GD32F130 split board, R_ds_on current sensing on 2 phases, 25.8 V, 16 kHz, dead time 0.83 µs + 0.75 µs switching delay, 219 µs loop; fitted to the bench log of 18 Nov.'}},
- esc1: {file:'simfw_esc1.js', name:'B-G431B-ESC1', halls:false, olv:0.6, init:['MC3','MT0','DB0.6','M0.5','ME1'],
+ esc1: {file:'simfw_esc1.js', name:'B-G431B-ESC1', halls:false, pwm:25000, olv:0.6, init:['MC3','MT0','DB0.6','M0.5','ME1'],
   en:{sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page on simulated hardware: a hoverboard hub motor and a power stage with the parameters of a B-G431B-ESC1 (no position sensor: open loop, observer in parallel).',
    modn:'Defaults: B-G431B-ESC1, 3 shunts 3 mΩ + op-amps, 12 V, 25 kHz, dead time 0.8 µs − 0.43 µs (fitted on the 0.113 V calibration of 18 Nov); loop 60 µs / 80 µs with the observer is an estimate, not measured.'}}};
 let board = 'gd32f130';
@@ -201,8 +202,8 @@ let LL = null;
 const L = () => LL || (LL = Object.assign({}, TXT, B().en));
 
 // one sample per firmware loop (sim_run): channels of simfw.cpp
-const CAP = 200000, NCH = 22;
-const CH = {t:0,ia:1,ib:2,ic:3,mia:4,mib:5,id:6,iq:7,mid:8,miq:9,ud:10,uq:11,w:12,west:13,th:14,thf:15,hall:16,en:17,tg:18,sp:19,thm:20,ang:21};
+const CAP = 200000, NCH = 24;
+const CH = {t:0,ia:1,ib:2,ic:3,mia:4,mib:5,id:6,iq:7,mid:8,miq:9,ud:10,uq:11,w:12,west:13,th:14,thf:15,hall:16,en:17,tg:18,sp:19,thm:20,ang:21,iqa:22,i2a:23};
 // hardware model parameters by tab: sim key, names, slider range in display units (value = display / sc), decimals
 const MT = {
  motor: [
@@ -308,7 +309,7 @@ function frame(ts) {
       const t0 = performance.now(), k = M.ccall('sim_run', 'number', ['number'], [dt * speed]);
       const cost = (performance.now() - t0) / 1000;
       lateness = 0.9 * lateness + 0.1 * Math.min(1, dt / Math.max(cost, 1e-6));
-      pull(k); readOut();
+      pull(k); readOut(); sound(k, dt);
     }
   }
   last = ts;
@@ -470,6 +471,44 @@ function drawMech() {
   $('mt').textContent = fmt(at(CH.w, i) * 60 / (2 * Math.PI), 1) + ' ' + L().rpm;
   $('mt2').textContent = L().turn + fmt(turns + thm / (2 * Math.PI), 2);
 }
+
+// ---------------------------------------------------------------- sound
+// Sound of the motor, synthesised from the true state of the model (not recorded): torque ripple (true iq averaged
+// over each firmware loop, high-passed), radial force (|i|^2) and the PWM whine at the PWM frequency, its level from
+// the current ripple Vbus / (8 L f_pwm) and the modulation depth. Sim time is played at the sim speed: at x0.25
+// every frequency is 4x lower. The 25 kHz of the ESC1 is above hearing (and above the audio band): silent, as on the board.
+let actx = null, vol = null, sndOn = false, aNext = 0, aPrev = null, hpq = [0, 0], hpe = [0, 0], pwmPh = 0;
+function highPass(z, x, a) { const y = a * (z[1] + x - z[0]); z[0] = x; z[1] = y; return y; }
+function sound(k, dt) {
+  if (!sndOn || !actx || k <= 0) { aPrev = null; return; }
+  const sr = actx.sampleRate, nOut = Math.round(dt * sr), now = actx.currentTime;
+  if (aNext - now > 0.25) return;  // too far ahead (tab was hidden): drop rather than lag
+  const a = Math.exp(-2 * Math.PI * 25 / sr);  // 25 Hz high pass
+  const i1 = n - k, ab = actx.createBuffer(1, nOut, sr), d = ab.getChannelData(0);
+  const prev = aPrev || {q: at(CH.iqa, i1), e: at(CH.i2a, i1)};
+  const iL = n - 1, en = at(CH.en, iL) > 0, vb = st ? st[9] : 12, Ld = pval('Ld') || 4e-4;
+  const m = Math.min(1, Math.hypot(at(CH.uq, iL), at(CH.ud, iL)) / (vb / Math.sqrt(3)));
+  const rip = vb / (8 * Ld * B().pwm) * (0.25 + m * (1 - m)) * 2;  // peak ripple current [A], rough
+  const fp = B().pwm * speed, wp = 2 * Math.PI * fp / sr, ap = en && fp < sr / 2 ? 0.05 * Math.min(2, rip / 0.5) : 0;
+  for (let j = 0; j < nOut; j++) {
+    const pos = (j + 1) / nOut * k - 1, i = Math.floor(pos), f = pos - i;  // linear interpolation over the loop samples
+    const q0 = i < 0 ? prev.q : at(CH.iqa, i1 + i), q1 = at(CH.iqa, i1 + Math.min(k - 1, i + 1));
+    const e0 = i < 0 ? prev.e : at(CH.i2a, i1 + i), e1 = at(CH.i2a, i1 + Math.min(k - 1, i + 1));
+    const q = q0 + (q1 - q0) * f, e = e0 + (e1 - e0) * f;
+    pwmPh += wp; if (pwmPh > 6.283185307) pwmPh -= 6.283185307;
+    d[j] = Math.tanh(1.4 * highPass(hpq, q, a) + 0.25 * highPass(hpe, e, a) + ap * Math.sin(pwmPh));
+  }
+  aPrev = {q: at(CH.iqa, n - 1), e: at(CH.i2a, n - 1)};
+  const src = actx.createBufferSource(); src.buffer = ab; src.connect(vol);
+  const t0 = Math.max(now + 0.06, aNext); src.start(t0); aNext = t0 + nOut / sr;
+}
+$('snd').onclick = async () => {
+  if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; actx = new AC(); vol = actx.createGain(); vol.gain.value = +$('vol').value; vol.connect(actx.destination); }
+  sndOn = !sndOn;
+  if (sndOn) await actx.resume(); else { aNext = 0; aPrev = null; }
+  $('snd').textContent = sndOn ? 'Sound on' : 'Sound off'; $('snd').classList.toggle('on', sndOn); $('snd').setAttribute('aria-pressed', sndOn);
+};
+$('vol').oninput = e => { if (vol) vol.gain.value = +e.target.value; };
 
 // ---------------------------------------------------------------- read-back and status
 let lastTxt = 0, slow = true;  // numbers refreshed 8 times a second: readable digits

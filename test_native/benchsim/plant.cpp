@@ -120,6 +120,7 @@ void Plant::sub(double h, const int* st) {
     if (std::fabs(w) < 1e-4) { if (std::fabs(net) <= fr) { dw = 0; w = 0; } else dw = (net - fr * (net > 0 ? 1 : -1)) / P.J; }
     else { dw = (net - fr * (w > 0 ? 1 : -1)) / P.J; if ((w + dw * h) * w < 0) { w = 0; dw = 0; } }
   }
+  iq_acc += iq * h; i2_acc += (id * id + iq * iq) * h;
   id += did * h; iq += diq * h; th += we * h; w += dw * h; t += h;
   updateHall();
   if (P.rec_dt > 0) while (t >= rec_next) {

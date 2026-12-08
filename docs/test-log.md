@@ -2087,3 +2087,13 @@ different samples each frame. Now each pixel column covers a fixed slot of sim t
 as min / max of its samples, the scale snaps to tick steps, grows at once and shrinks after 1.5 s only; true values
 drawn wide and pale under the firmware values (moving dashes flickered too); read-out and header numbers at 8 Hz.
 Headless Chromium (software rendering): 27-29 frames/s with 4 s and 30 s windows, sim still real time, no errors.
+
+## 2026-12-08 — Web virtual bench: motor sound
+
+Sound synthesised from the model (not recorded): loop averages of the true iq and of |i|^2 (new channels, plant
+integrals: no PWM ripple folded in; GD32 smoke.txt unchanged, 0.5756 V), high-passed at 25 Hz, plus a tone at the PWM
+frequency x sim speed, level from Vbus / (8 L f_pwm) and the modulation depth; Web Audio buffers scheduled each frame.
+Spectrum of 2 s captured in Chromium (44.1 kHz): GD32 velocity 2 rad/s, low lines 22-29 Hz; 5 rad/s, 68-75 Hz, i.e.
+6 x the electrical frequency (4.8 / 11.9 Hz: hall commutation ripple); 16 kHz PWM line on the GD32 (89-93 % of the
+energy before the gain change), none on the ESC1 (25 kHz, above the audio band). Final levels: rms 0.05 (GD32),
+0.02 (ESC1 open loop 0.5 rad/s), peak 0.23, volume slider on top.

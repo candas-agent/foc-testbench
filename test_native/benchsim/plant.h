@@ -56,6 +56,7 @@ class Plant {
   double adc_a = 0, adc_b = 0, adc_c = 0;
   // true state
   double id = 0, iq = 0, th = 0, w = 0, te = 0;
+  double iq_acc = 0, i2_acc = 0;  // integrals of iq and id^2 + iq^2 over time (averages over any interval)
   void phaseCurrents(double& a, double& b, double& c) const;
   double mechAngle() const { return th / P.pp; }
   int hallCode() const { return hall; }      // bits A=4, B=2, C=1
