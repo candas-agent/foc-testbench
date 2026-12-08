@@ -2133,3 +2133,7 @@ absorb, limit).
 absorbs 0 A, no limit), Battery (0.2 Ohm pack estimate, absorbs 50 A), Custom (shows the three source sliders).
 Checked in Chromium, GD32 10 -> 0 rad/s: lab supply peak bus 35.1 V, battery 25.8 V; Defaults returns to the lab
 supply; no page errors.
+
+2026-12-08, benchfw web: Power stage tab split in three: Power stage (source preset, voltage, bus capacitance,
+R_ds_on, diode drop), PWM (switching delay, node capacitance, loop times), Current sense (noise, offsets, gain
+errors). Checked in Chromium on both boards: 4 / 4 / 5 sliders, a change survives a tab switch, no page errors.

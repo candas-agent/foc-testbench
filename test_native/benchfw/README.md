@@ -97,10 +97,10 @@ hardware next to the PID tab. Sound (button in the motor view header): synthesis
 ripple (true iq averaged over each loop, high-passed), radial force (|i|^2) and a PWM whine at the PWM frequency
 (level from Vbus / (8 L f_pwm) and the modulation); played at the sim speed. The page loads the selected board
 (buttons in the header, `#esc1` in the URL) and runs it in real time. Hardware tabs: Real motor (R, Ld, Lq, KV;
-"Copy to the firmware" sends MR/MID/MIQ/MK), Mechanics (load, J, frictions, cogging), Power stage (real Vbus,
-switching delay, node capacitance, diode, R_ds_on, sensing noise / offsets / gain errors, loop times), Halls (offsets,
-hysteresis). Changes apply at once (`sim_set`) and are kept on Restart (passed to `sim_init`, so the start-up sees them); the
-power stage and hall changes are dropped when the board changes. Defaults: `sim_get` before the start-up. On the
+"Copy to the firmware" sends MR/MID/MIQ/MK), Mechanics (load, J, frictions, cogging), Power stage (power source
+preset, source voltage, bus capacitance, R_ds_on, diode), PWM (switching delay, node capacitance, loop times), Current
+sense (noise, offsets, gain errors), Halls (offsets, hysteresis). Changes apply at once (`sim_set`) and are kept on Restart (passed to `sim_init`, so the start-up sees them); the
+power stage, PWM, current sense and hall changes are dropped when the board changes. Defaults: `sim_get` before the start-up. On the
 ESC1 the closed loop modes are greyed out (no position sensor) and no halls are drawn. Serve the folder
 (`python -m http.server`) or publish the three files. Same safety behaviour as the board (timeout 30 s, ...).
 
