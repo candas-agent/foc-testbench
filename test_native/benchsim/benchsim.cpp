@@ -92,7 +92,7 @@ static Cfg defaults() {
   return {{"mode", 0}, {"mt", 0}, {"wref", 0.5}, {"olv", 1.2}, {"target", 1}, {"tsim", 3}, {"loop_us", 250},
           {"comp", 0}, {"thr", 0.2}, {"dm", 0}, {"de", 0}, {"cmax", 1.5}, {"ilim", 2}, {"vlim", 4}, {"bw", 100},
           {"tl", 0}, {"tload", 0}, {"seed", 12345}, {"noise", 0.25}, {"R", 0.48}, {"tsw", 0.75e-6}, {"coss", 5e-9},
-          {"vf", 0.8}, {"vbus", 25.8}, {"quiet", 1}, {"rec", 0},
+          {"vf", 0.8}, {"vbus", 25.8}, {"cbus", 0}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0}, {"quiet", 1}, {"rec", 0},
           {"sensor", 1}, {"zero", 2.09}, {"hoff", 0}, {"hea", 0}, {"heb", 0}, {"hec", 0}, {"hhyst", 0},
           {"vp", 0.5}, {"vi", 10}, {"vtf", 0.005}, {"mds", 0}, {"th0", 20}, {"cog", 0}, {"ncog", 270}, {"cogph", 0}, {"tc", 0.05}, {"offa", 0}, {"offb", 0}, {"gaina", 0}, {"gainb", 0}, {"tstat", -1}, {"J", 0.01}, {"B", 0.002}};
 }
@@ -135,6 +135,7 @@ static Result run(const Cfg& c, FILE* trace = nullptr) {
   int mode = (int)g("mode");
   PlantParams pp;
   pp.R = g("R"); pp.tsw = g("tsw"); pp.coss = g("coss"); pp.vf = g("vf"); pp.vbus = g("vbus"); pp.noise = g("noise");
+  pp.cbus = g("cbus"); pp.rsup = g("rsup"); pp.isink = g("isink"); pp.isrc = g("isrc");
   pp.seed = (uint32_t)g("seed"); pp.tl = g("tl"); pp.tload = g("tload"); pp.locked = mode >= 3;
   pp.rec_dt = 1.0 / pp.fpwm / 4;
   pp.hoff = g("hoff"); pp.hea = g("hea"); pp.heb = g("heb"); pp.hec = g("hec"); pp.hhyst = g("hhyst");

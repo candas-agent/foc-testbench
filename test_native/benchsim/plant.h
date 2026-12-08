@@ -5,7 +5,10 @@
 #include <cstdint>
 
 struct PlantParams {
-  double vbus = 25.8;        // real bus voltage (the firmware assumes SUPPLY_VOLTAGE 26)
+  double vbus = 25.8;        // supply voltage (the firmware assumes SUPPLY_VOLTAGE 26)
+  // bus: capacitor cbus fed by the supply through rsup; the supply sources up to isrc (0: no limit) and absorbs at
+  // most isink (a lab supply absorbs ~nothing: braking energy charges the capacitor). cbus = 0: ideal bus at vbus
+  double cbus = 0, rsup = 0.1, isink = 0, isrc = 0;
   double fpwm = 16000;       // center-aligned PWM
   double td = 0.83e-6;       // dead time (DEAD_ZONE, 60 cycles)
   double tsw = 0.75e-6;      // turn-on minus turn-off delay, adds to the dead time (fitted)
@@ -57,6 +60,7 @@ class Plant {
   // true state
   double id = 0, iq = 0, th = 0, w = 0, te = 0;
   double iq_acc = 0, i2_acc = 0;  // integrals of iq and id^2 + iq^2 over time (averages over any interval)
+  double vb = 0, isup = 0, isup_acc = 0;  // bus voltage, supply current (+: from the supply) and its integral
   void phaseCurrents(double& a, double& b, double& c) const;
   double mechAngle() const { return th / P.pp; }
   int hallCode() const { return hall; }      // bits A=4, B=2, C=1
@@ -70,6 +74,7 @@ class Plant {
  private:
   void newPeriod();
   void sub(double h, const int* st);
+  void busStep(double h, double ibus);
   double t = 0, Ts, tdf, per_end = 0, rec_next = 0;
   double D[3] = {.5, .5, .5}, Dp[3] = {.5, .5, .5}, vn[3] = {0, 0, 0};
   int en = 0, pend_en = 0;

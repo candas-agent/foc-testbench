@@ -39,7 +39,7 @@ Only the lowest layer, everything above runs unchanged:
 | `_configure6PWM` / `_writeDutyCycle6PWM` (SimpleFOC hardware_api) | duties and phase states (OFF = both MOSFETs off) to the model; PWM frequency and `dead_zone` set the model's dead time |
 | `_configureADCLowSide` / `_readADCVoltageLowSide` / `_driverSyncLowSide` | sampled phase current (start of period, noise) -> 1.65 V + i * CS_SHUNT * CS_GAIN, 12 bit; 3rd phase when `CS_PINS` has one; GD32: +0.2 V on a phase whose MOSFETs are off (the R_ds_on sense reads ~-10 A when the driver is disabled, as on the board) |
 | hall pins, `attachInterrupt` | hall levels of the model, handlers called at the edge time |
-| `analogRead(VBUS_PIN)` | model bus voltage / VBUS_GAIN, 10 bit |
+| `analogRead(VBUS_PIN)` | model bus voltage (capacitor voltage, not the supply setting) / VBUS_GAIN, 10 bit |
 | `Serial` (all boards: built with `BENCH_FORCE_SERIAL`, RTT not simulated) | console output with the sim time, input from the script / the server / the page |
 | `micros()`, `delay()` | model time: blocking code (`_delay(1000)` at start-up, calibration) advances the model |
 | MCU time | each `loop()` advances the model by `loop_us` (observer off) or `loop_obs_us` (`DO1`), board profile |
@@ -54,13 +54,18 @@ and flash limits (build the env with PlatformIO for those), interrupt latency.
 |---|---|
 | `<command>` | firmware command through the serial input (`ME1`, `MC1`, `D0.6`, `DC1.5`, ...), executed by the next `loop()` |
 | `@<s>` | run the firmware for this sim time |
-| `?` | dbg variables and the true motor state |
+| `?` | dbg variables, the true motor state, bus voltage and supply current |
 | `set <key>=<value>` | change a model parameter while running: `tl` (load torque), `offa`, `J`, `vbus`, `locked`, ... |
 | `trace <file> <ms>` / `trace off` | CSV of dbg + true currents, speed and angle |
 | `# ...`, `quit` | comment, stop |
 
 Arguments `key=value`: the model parameters of benchsim (`R`, `J`, `tc`, `cog`, `offa`, `offb`, `hhyst`, `seed`, ...,
 see `./simfw` source `cfg`), `loop_us`, `loop_obs_us`, `adc_mid`, `adc_off_shift`, `adc_bits`, `stamp`, `echo`.
+Bus (plant.h): capacitor `cbus` [F] fed from the supply `vbus` through `rsup` [Ohm]; the supply sources up to
+`isrc` [A] (0: no limit) and absorbs at most `isink` [A] (a lab supply: 0, so braking energy charges the capacitor
+and the bus rises). Board profile: GD32 1000 uF, ESC1 100 uF (estimates, not measured), `rsup` 0.1, `isink` 0,
+`isrc` 0; `cbus=0`: ideal bus (benchsim default, results as before). Inverter input current: the phases tied to
+the + rail (high side on, or the upper diode conducting during the dead time).
 `offa/offb/gaina/gainb` are applied after the start-up offset calibration (drift), the calibration itself is the
 real `LowsideCurrentSense::calibrateOffsets()` (driver enabled, `CS_CALIBRATE_DRIVER_ENABLED`).
 

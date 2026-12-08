@@ -47,6 +47,8 @@ void loop();
 #define SIM_VBUS 25.8
 #define SIM_NOISE 0.25
 #define SIM_ADC_OFF_SHIFT 0.2
+// bus capacitance: estimate (hoverboard boards: large electrolytics), not measured
+#define SIM_CBUS 1000e-6
 #else
 // B-G431B-ESC1 (12 V lab supply, 25 kHz, dead_zone 2 % = 0.8 us): 3 shunts + op-amps, quiet, 0 A with the
 // MOSFETs off. Effective dead time only 0.47 x the programmed one (calibration 0.113 V, 2026-11-18): fast
@@ -60,6 +62,8 @@ void loop();
 #define SIM_VBUS 12.0
 #define SIM_NOISE 0.04
 #define SIM_ADC_OFF_SHIFT 0
+// bus capacitance: estimate (small board, ceramics + a small electrolytic), not measured
+#define SIM_CBUS 100e-6
 #endif
 
 typedef std::map<std::string, double> Cfg;
@@ -68,6 +72,8 @@ static Cfg cfg = {
     {"loop_us", SIM_LOOP_US}, {"loop_obs_us", SIM_LOOP_OBS_US},
     // plant (same keys as benchsim)
     {"R", 0.48}, {"Ld", 0.36858e-3}, {"Lq", 0.36858e-3}, {"kv", 17}, {"rds", 0.005}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
+    // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
+    {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     {"J", 0.01}, {"B", 0.002}, {"tc", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", 0}, {"ncog", 270}, {"cogph", 0},
     {"hoff", 0}, {"hea", 0}, {"heb", 0}, {"hec", 0}, {"hhyst", 0}, {"th0", 20},
     // current sense: offset / gain errors appearing after the start-up offset calibration [A], [-]
@@ -133,7 +139,7 @@ static std::mt19937 adc_rng(1);
 int analogRead(int pin) {  // 10 bit as the Arduino default
 #ifdef VBUS_PIN
   if (pin == VBUS_PIN && g_plant) {
-    double v = g_plant->P.vbus / VBUS_GAIN / 3.3 * 1023 + std::normal_distribution<double>(0, 0.5)(adc_rng);
+    double v = g_plant->vb / VBUS_GAIN / 3.3 * 1023 + std::normal_distribution<double>(0, 0.5)(adc_rng);
     return std::max(0, std::min(1023, (int)std::lround(v)));
   }
 #endif
@@ -220,10 +226,10 @@ static void printState() {
   double ia, ib, ic;
   g_plant->phaseCurrents(ia, ib, ic);
   printf("[%9.4f] # enabled %d fault %d | dbg ia %.3f ib %.3f iq %.3f id %.3f uq %.3f ud %.3f vel %.3f hall %u | "
-         "true ia %.3f ib %.3f iq %.3f id %.3f w %.3f rad/s, angle %.1f deg el.\n",
+         "true ia %.3f ib %.3f iq %.3f id %.3f w %.3f rad/s, angle %.1f deg el. | bus %.2f V supply %.3f A\n",
          g_plant->time(), (int)dbg.enabled, (int)dbg.fault, dbg.ia, dbg.ib, dbg.iq, dbg.id, dbg.uq, dbg.ud,
          dbg.velocity, (unsigned)dbg.hall, ia, ib, g_plant->iq, g_plant->id, g_plant->w,
-         std::fmod(g_plant->th, 2 * M_PI) * 180 / M_PI);
+         std::fmod(g_plant->th, 2 * M_PI) * 180 / M_PI, g_plant->vb, g_plant->isup);
 }
 
 // plant parameters that can change while running (`set key=value`, page sliders)
@@ -234,7 +240,8 @@ static double* plantParam(const std::string& k) {
       {"tsw", &P.tsw}, {"coss", &P.coss}, {"vf", &P.vf}, {"vbus", &P.vbus}, {"noise", &P.noise}, {"J", &P.J},
       {"B", &P.B}, {"tc", &P.tc}, {"tl", &P.tl}, {"cog", &P.cog}, {"ncog", &P.ncog}, {"cogph", &P.cogph},
       {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
-      {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hhyst", &P.hhyst}};
+      {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hhyst", &P.hhyst}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
+      {"isink", &P.isink}, {"isrc", &P.isrc}};
   auto it = m.find(k);
   return it == m.end() ? nullptr : it->second;
 }
@@ -261,6 +268,7 @@ static bool getParam(const std::string& k, double& v) {
 static void startFirmware() {
   PlantParams pp;
   pp.R = cfg["R"]; pp.Ld = cfg["Ld"]; pp.Lq = cfg["Lq"]; pp.kv = cfg["kv"]; pp.rds = cfg["rds"]; pp.tsw = cfg["tsw"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
+  pp.cbus = cfg["cbus"]; pp.rsup = cfg["rsup"]; pp.isink = cfg["isink"]; pp.isrc = cfg["isrc"];
   pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"];
   pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
   pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"];
@@ -436,7 +444,7 @@ int main(int argc, char** argv) {
 // ---------------------------------------------------------------- browser API (web/index.html)
 // One sample per firmware loop, read by the page from the wasm memory after each sim_run().
 enum { S_T, S_IA, S_IB, S_IC, S_MIA, S_MIB, S_ID, S_IQ, S_MID, S_MIQ, S_UD, S_UQ, S_W, S_WEST, S_TH, S_THFOC,
-       S_HALL, S_EN, S_TARGET, S_SP, S_THM, S_ANG, S_IQA, S_I2A, S_N };
+       S_HALL, S_EN, S_TARGET, S_SP, S_THM, S_ANG, S_IQA, S_I2A, S_VB, S_ISUP, S_N };
 static std::vector<float> g_buf;
 static size_t g_out_pos = 0;
 static float g_status[12];
@@ -466,7 +474,7 @@ EMSCRIPTEN_KEEPALIVE int sim_run(double s) {
   g_buf.clear();
   const double end = g_plant->time() + s;
   while (g_plant->time() < end) {
-    const double t0 = g_plant->time(), q0 = g_plant->iq_acc, e0 = g_plant->i2_acc;
+    const double t0 = g_plant->time(), q0 = g_plant->iq_acc, e0 = g_plant->i2_acc, s0 = g_plant->isup_acc;
     step();
     const double dt = std::max(1e-9, g_plant->time() - t0);  // loop averages: no PWM ripple folded into the sound
     double ia, ib, ic;
@@ -476,7 +484,8 @@ EMSCRIPTEN_KEEPALIVE int sim_run(double s) {
                     (float)std::fmod(g_plant->th, 2 * M_PI), dbg.electrical_angle, (float)dbg.hall, (float)dbg.enabled,
                     motor.target, motor.current_sp,
                     (float)std::fmod(std::fmod(g_plant->th / g_plant->P.pp, 2 * M_PI) + 2 * M_PI, 2 * M_PI),
-                    motor.shaft_angle, (float)((g_plant->iq_acc - q0) / dt), (float)((g_plant->i2_acc - e0) / dt)};
+                    motor.shaft_angle, (float)((g_plant->iq_acc - q0) / dt), (float)((g_plant->i2_acc - e0) / dt),
+                    (float)(g_plant->vb - g_plant->P.vbus), (float)((g_plant->isup_acc - s0) / dt)};  // bus - supply
     g_buf.insert(g_buf.end(), r, r + S_N);
   }
   return (int)(g_buf.size() / S_N);
@@ -494,7 +503,7 @@ EMSCRIPTEN_KEEPALIVE const char* sim_output() {
 EMSCRIPTEN_KEEPALIVE float* sim_status() {
   float v[12] = {(float)motor.controller, (float)motor.torque_controller, motor.target, motor.deadtime_compensation,
                  motor.voltage_limit, (float)dbg.fault, (float)observer_on, (float)sensor_aligned,
-                 (float)g_plant->time(), (float)g_plant->P.vbus, (float)g_plant->P.tl, (float)dbg.enabled};
+                 (float)g_plant->time(), (float)g_plant->vb, (float)g_plant->P.tl, (float)dbg.enabled};
   memcpy(g_status, v, sizeof v);
   return g_status;
 }

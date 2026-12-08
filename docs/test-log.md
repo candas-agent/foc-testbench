@@ -2116,3 +2116,15 @@ Page height unchanged (1787 px at 1440 px width): the custom commands column set
 torque modes; the Device group removed: Restart next to the board buttons, fault banner full width under the top row.
 Top row as a wrapping flex row. Checked in Chromium: M3 typed in the field read back 3.000, ◀ gives 2, Restart
 re-enables; no horizontal overflow at 1440 / 1280 / 1000 / 800 / 400 px; page height 1787 px at 1440 px.
+
+2026-12-08, benchsim / benchfw: bus model. Capacitor `cbus` fed from the supply `vbus` through `rsup`; the supply
+sources up to `isrc` (0: no limit) and absorbs at most `isink` (lab supply: 0). Inverter input current = phases tied
+to the + rail (high side on, or upper diode during the dead time). The firmware's VBUS ADC reads the capacitor.
+Board profile (simfw): GD32 1000 uF, ESC1 100 uF (estimates, not measured), rsup 0.1 Ohm, isink 0, isrc 0.
+benchsim default cbus=0 (ideal bus): output identical to the previous binary (mode 0, 1, 3). simfw cbus=0: smoke.txt
+identical to the previous build (apart from the new bus field of `?`); with the profile: calibration still 0.5756 V,
+closed loop values change slightly (bus ripple).
+GD32 velocity 10 rad/s -> 0 (MC1, lab supply): bus 25.8 -> 35.0 V peak, back to 27.6 V after 3 s (hunting near 0
+rad/s, present with the ideal bus too). With isink 20 A (battery-like): bus stays at 25.8 V. Page: header figure
+"bus [V]", graph signals "Vbus - supply" and "I supply", Power stage sliders (capacitance, supply resistance,
+absorb, limit).

@@ -53,6 +53,7 @@ control algorithms in the library itself without the board; validate on the boar
 | loop_us | 250 | loopFOC period (796 for the 2026-11-18 firmware) |
 | tsim, ilim, vlim, bw | 3, 2, 4, 100 | duration [s], current limit, voltage limit, current bandwidth [Hz] |
 | R, tsw, coss, vf, vbus, noise, seed | model | plant parameters |
+| cbus, rsup, isink, isrc | 0, 0.1, 0, 0 | bus capacitor [F] (0: ideal bus at vbus), supply resistance, current the supply absorbs, supply limit (0: none) |
 | tl, tload | 0, 0 | load torque [Nm] (brake) from time [s] |
 | sensor | 1 | modes 1-2: 1 halls + SmoothingSensor (bench), 0 ideal encoder |
 | zero | 2.09 | zero_electric_angle given to the library (SENSOR_ZERO_ANGLE); the true one is 2.0944 |

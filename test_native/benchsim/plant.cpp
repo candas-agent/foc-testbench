@@ -8,6 +8,7 @@ Plant::Plant(const PlantParams& p) : P(p) {
   Ts = 1.0 / P.fpwm;
   tdf = (P.td + P.tsw) / Ts;
   th = P.locked ? 0 : P.th0;
+  vb = P.vbus;
   if (P.cog > 0 && !P.locked) {  // at rest the rotor sits in the nearest cogging detent (ncog*mech + cogph = pi)
     double k = std::round((P.ncog * th / P.pp + P.cogph - M_PI) / (2 * M_PI));
     th = (M_PI - P.cogph + 2 * M_PI * k) * P.pp / P.ncog;
@@ -90,21 +91,23 @@ void Plant::newPeriod() {
 void Plant::sub(double h, const int* st) {
   double cs = std::cos(th), sn = std::sin(th), ii[3], vv[3];
   phaseCurrents(ii[0], ii[1], ii[2]);
-  const double V = P.vbus, Cn = P.coss;
+  if (P.cbus <= 0) vb = P.vbus;
+  const double V = vb, Cn = P.coss;
+  double ibus = 0;  // inverter input current: phases tied to the + rail (high side on or upper diode)
   for (int x = 0; x < 3; x++) {
-    if (st[x] == 1) { vv[x] = V - ii[x] * P.rds; vn[x] = V; }
+    if (st[x] == 1) { vv[x] = V - ii[x] * P.rds; vn[x] = V; ibus += ii[x]; }
     else if (st[x] == 0) { vv[x] = -ii[x] * P.rds; vn[x] = 0; }
     else {  // both off: the current charges the node capacitance until a body diode clamps it
       double v0 = vn[x];
-      if (Cn <= 0) { vv[x] = vn[x] = ii[x] > 0 ? -P.vf : ii[x] < 0 ? V + P.vf : v0; }
+      if (Cn <= 0) { vv[x] = vn[x] = ii[x] > 0 ? -P.vf : ii[x] < 0 ? V + P.vf : v0; if (ii[x] < 0) ibus += ii[x]; }
       else {
         double sl = -ii[x] / Cn;
         if (sl == 0) vv[x] = v0;
         else {
-          double vb = sl < 0 ? -P.vf : V + P.vf, tr = (vb - v0) / sl;
-          if (tr <= 0) { vv[x] = vn[x] = vb; }
+          double vc = sl < 0 ? -P.vf : V + P.vf, tr = (vc - v0) / sl;  // clamp voltage
+          if (tr <= 0) { vv[x] = vn[x] = vc; if (sl > 0) ibus += ii[x]; }
           else if (tr >= h) { vv[x] = v0 + sl * h / 2; vn[x] = v0 + sl * h; }
-          else { vv[x] = ((v0 + vb) / 2 * tr + vb * (h - tr)) / h; vn[x] = vb; }
+          else { vv[x] = ((v0 + vc) / 2 * tr + vc * (h - tr)) / h; vn[x] = vc; if (sl > 0) ibus += ii[x] * (h - tr) / h; }
         }
       }
     }
@@ -121,6 +124,7 @@ void Plant::sub(double h, const int* st) {
     else { dw = (net - fr * (w > 0 ? 1 : -1)) / P.J; if ((w + dw * h) * w < 0) { w = 0; dw = 0; } }
   }
   iq_acc += iq * h; i2_acc += (id * id + iq * iq) * h;
+  busStep(h, ibus);
   id += did * h; iq += diq * h; th += we * h; w += dw * h; t += h;
   updateHall();
   if (P.rec_dt > 0) while (t >= rec_next) {
@@ -128,6 +132,22 @@ void Plant::sub(double h, const int* st) {
     rec.push_back({(float)t, (float)a, (float)b, (float)c, (float)id, (float)iq, (float)w, (float)th, (float)te});
     rec_next += P.rec_dt;
   }
+}
+
+// bus capacitor: C dvb/dt = isup - ibus, isup = (vbus - vb) / rsup (implicit: rsup * cbus can be shorter than h),
+// clamped to [-isink, isrc]
+void Plant::busStep(double h, double ibus) {
+  if (P.cbus <= 0) { isup = ibus; vb = P.vbus; }
+  else {
+    const double rs = std::max(P.rsup, 1e-4), k = h / P.cbus;
+    double vn = (vb + k * (P.vbus / rs - ibus)) / (1 + k / rs), is = (P.vbus - vn) / rs;
+    if (P.isrc > 0 && is > P.isrc) is = P.isrc;
+    else if (is < -P.isink) is = -P.isink;
+    else { vb = std::max(0.0, vn); isup = is; isup_acc += is * h; return; }
+    vb = std::max(0.0, vb + k * (is - ibus));
+    isup = is;
+  }
+  isup_acc += isup * h;
 }
 
 void Plant::advance(double dt) {

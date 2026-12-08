@@ -16,7 +16,7 @@
    LAYOUT laptop: Studio rows (read-out / modes / device, graph + motor, configuration / controls / command line); phone: stacked */
 :root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--panel:light-dark(#fff3ef,#261c18);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#6d5f5a,#b3a39c);--rule:light-dark(#e8c3b8,#43332d);--true:light-dark(#0d7680,#3fb8c2);--meas:light-dark(#990f3d,#ff7aa2);--warn:light-dark(#b3261e,#ff8a80);--ochre:light-dark(#a6741a,#e0b050);--steel:light-dark(#c9bcb7,#5d4f4a);--iron:light-dark(#8f817c,#3c312d);--rubber:light-dark(#2b2523,#0c0908)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-:root{--c-vq:light-dark(#1f5fbf,#6fa8ff);--c-vd:light-dark(#6a3fb5,#b48cff);--c-cq:light-dark(#a87400,#f2c94c);--c-cd:light-dark(#8d4b25,#d9925f);--c-vel:light-dark(#d9661f,#ffa45c);--c-ang:light-dark(#1f8a4c,#5fd394)}
+:root{--c-vq:light-dark(#1f5fbf,#6fa8ff);--c-vd:light-dark(#6a3fb5,#b48cff);--c-cq:light-dark(#a87400,#f2c94c);--c-cd:light-dark(#8d4b25,#d9925f);--c-vel:light-dark(#d9661f,#ffa45c);--c-ang:light-dark(#1f8a4c,#5fd394);--c-vb:light-dark(#b0233f,#ff7a93);--c-is:light-dark(#4b5563,#aab4c3)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 [hidden]{display:none!important}
@@ -177,7 +177,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   conn:'Same commands as on the board (on its serial port in the simulation). The bench safety features are active: 30 s run timeout, 4 A overcurrent cut, heartbeat (XH1).',
   sNote:'Laid out like SimpleFOC Studio’s form view. The device is the bench firmware running on simulated hardware: every change goes through its Commander, as on a board, and is read back from it. Wide pale curves: the true values of the simulated motor.',
   fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost'], faultN:'Fault ',
-  figs:['sim time','true speed [rad/s]','measured Iq [A]','|U| [V]','rate'], rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
+  figs:['sim time','true speed [rad/s]','measured Iq [A]','|U| [V]','bus [V]','rate'], rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
   sDro:'Digital read out', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop mode', sMt:'Torque mode',
   sStop:'Stop', sStart:'Start', sAll:'View all', sCfg:'Configuration', sSel:'Select PID',
   sP:'Proportional gain', sI:'Integral gain', sD:'Derivative gain', sR:'Output ramp', sL:'Output limit', sF:'Low pass filter', pidn:'Firmware values, sent with the Commander (MVP…, MQI…) and read back.',
@@ -185,11 +185,11 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   sDc:'Dead-time comp. [V]', sDt:'Comp. threshold', sJog:'Target', sInc:'Step', sCli:'Command line interface', sSend:'Send', sClr:'Clear', sList:'List commands', sEn:'Enable device', sDis:'Disable device',
   sCc:'Custom commands', ccAdd:'Add', ccName:'Name', ccCmd:'Command', ccDel:'Remove',
   mc:['Torque','Velocity','Angle','Velocity open loop','Angle open loop'], mt:['Voltage','DC current','FOC current'], pid:['Velocity','Angle','Current q','Current d'],
-  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',iq:'real Cq',w:'real Vel'}, noSens:' (no sensor)',
+  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',iq:'real Cq',w:'real Vel',dvb:'Vbus − supply',isa:'I supply'}, noSens:' (no sensor)',
   gsn:'Firmware values (MCD, MLC, MLV, MLU, D, DT), sent with the Commander and read back.', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', board:'Power stage', halls:'Halls'}, mcopy:'Copy to the firmware', mreset:'Defaults',
   mtn:{motor:'The simulated motor. The firmware keeps its own values (config.h: R 0.17 Ω); “Copy to the firmware” sends these (MR, MID, MIQ, MK), the current PI gains are not re-tuned.',
    mech:'Wheel and load, unknown to SimpleFOC. Inertia and friction are estimates until measured on the bench.',
-   board:'The hardware side of the board (the button at the top picks the firmware build: pins, sensing gain, PWM frequency, programmed dead time). The firmware assumes its configured supply voltage: another real bus voltage is a supply error.',
+   board:'The hardware side of the board (the button at the top picks the firmware build: pins, sensing gain, PWM frequency, programmed dead time). The firmware assumes its configured supply voltage: another real bus voltage is a supply error. Bus: capacitor fed through the supply resistance; a lab supply absorbs no current, so braking energy charges the capacitor and the bus rises (the GD32 firmware reads Vbus at start-up only). Capacitance: estimate, not measured. Limit 0: none; capacitance 0: ideal bus.',
    halls:'Placement errors of the hall sensors, in electrical degrees.'}};
 // board profiles: one firmware build per board (include/board_*.h), the hardware side in simfw.cpp
 const BOARDS = {
@@ -206,8 +206,8 @@ let LL = null;
 const L = () => LL || (LL = Object.assign({}, TXT, B().en));
 
 // one sample per firmware loop (sim_run): channels of simfw.cpp
-const CAP = 200000, NCH = 24;
-const CH = {t:0,ia:1,ib:2,ic:3,mia:4,mib:5,id:6,iq:7,mid:8,miq:9,ud:10,uq:11,w:12,west:13,th:14,thf:15,hall:16,en:17,tg:18,sp:19,thm:20,ang:21,iqa:22,i2a:23};
+const CAP = 200000, NCH = 26;
+const CH = {t:0,ia:1,ib:2,ic:3,mia:4,mib:5,id:6,iq:7,mid:8,miq:9,ud:10,uq:11,w:12,west:13,th:14,thf:15,hall:16,en:17,tg:18,sp:19,thm:20,ang:21,iqa:22,i2a:23,dvb:24,isa:25};
 // hardware model parameters by tab: sim key, names, slider range in display units (value = display / sc), decimals
 const MT = {
  motor: [
@@ -222,7 +222,11 @@ const MT = {
   {k:'B', n:'Viscous friction', min:0, max:0.02, step:0.0005, sc:1, u:'N·m·s', d:4},
   {k:'cog', n:'Cogging', min:0, max:0.2, step:0.005, sc:1, u:'N·m', d:3}],
  board: [
-  {k:'vbus', n:'Real bus voltage', min:6, max:42, step:0.1, sc:1, u:'V', d:1},
+  {k:'vbus', n:'Supply voltage', min:6, max:42, step:0.1, sc:1, u:'V', d:1},
+  {k:'cbus', n:'Bus capacitance', min:0, max:3000, step:10, sc:1e6, u:'µF', d:0},
+  {k:'rsup', n:'Supply resistance', min:0.01, max:1, step:0.01, sc:1, u:'Ω', d:2},
+  {k:'isink', n:'Supply can absorb', min:0, max:20, step:0.1, sc:1, u:'A', d:1},
+  {k:'isrc', n:'Supply current limit', min:0, max:20, step:0.1, sc:1, u:'A', d:1},
   {k:'tsw', n:'Switching delay', min:-0.8, max:1.5, step:0.01, sc:1e6, u:'µs', d:2},
   {k:'coss', n:'Node capacitance', min:0, max:10, step:0.1, sc:1e9, u:'nF', d:1},
   {k:'vf', n:'Diode drop', min:0.3, max:1.2, step:0.05, sc:1, u:'V', d:2},
@@ -245,7 +249,7 @@ const BOARD_TABS = ['board', 'halls'];  // their changes are dropped when the bo
 const PRM = {mc:0, mt:1, tg:2, en:3, pid:{V:4, A:10, Q:16, D:22}, ang:32, vel:33, cq:34, soff:35};
 const PIDF = ['P', 'I', 'D', 'R', 'L', 'F'];
 // graph signals: channel, colour, shown by default, true value of the model (drawn wide and pale)
-const SIG = [['tg','--ink',1,0],['uq','--c-vq',0,0],['ud','--c-vd',0,0],['miq','--c-cq',1,0],['mid','--c-cd',0,0],['west','--c-vel',1,0],['ang','--c-ang',0,0],['iq','--c-cq',0,1],['w','--c-vel',0,1]];
+const SIG = [['tg','--ink',1,0],['uq','--c-vq',0,0],['ud','--c-vd',0,0],['miq','--c-cq',1,0],['mid','--c-cd',0,0],['west','--c-vel',1,0],['ang','--c-ang',0,0],['iq','--c-cq',0,1],['w','--c-vel',0,1],['dvb','--c-vb',0,1],['isa','--c-is',0,1]];
 // custom commands (Studio's list): the bench commands; user changes kept in this browser
 const CC_DEF = [
   {n:'Calibrate dead time', c:'DC1.5'}, {n:'Dead-time settings', c:'D'},
@@ -532,8 +536,8 @@ function draw() {
   if (!st || !n || !slow) return;
   const i = n - 1, en = st[11] > 0, f = st[5] | 0;
   const F = L().figs, figs = [[fmt(st[8], 1) + ' s', F[0]], [fmt(at(CH.w, i), 2), F[1]],
-    [fmt(at(CH.miq, i), 2), F[2]], [fmt(Math.hypot(at(CH.uq, i), at(CH.ud, i)), 2), F[3]],
-    [lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2), F[4]]];
+    [fmt(at(CH.miq, i), 2), F[2]], [fmt(Math.hypot(at(CH.uq, i), at(CH.ud, i)), 2), F[3]], [fmt(st[9], 1), F[4]],
+    [lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2), F[5]]];
   $('figs').innerHTML = figs.map(([v, l]) => `<div class="fg"><b>${v}</b><span>${l}</span></div>`).join('');
   $('ban').classList.toggle('show', f > 0 && !en); $('bant').textContent = L().fault[f] || (L().faultN + f);
 }
