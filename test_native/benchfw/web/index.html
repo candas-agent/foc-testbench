@@ -107,7 +107,10 @@ h2{font-size:17px;margin:0 0 8px;font-weight:800}
     <p class="note" data-t="conn">Mêmes commandes que sur la carte. Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).</p>
   </div>
   <div class="card"><h2 data-t="mod">Model (not the firmware)</h2>
+    <div class="row views" id="mtabs" role="tablist"></div>
+    <p class="note" id="mtn" style="margin:0 0 8px"></p>
     <div class="ctl" id="model" style="margin-top:0"></div>
+    <div class="row" style="margin-top:10px"><button id="mcopy" data-t="mcopy">Copy to the firmware</button><button id="mreset" data-t="mreset">Defaults</button></div>
     <p class="note" data-t="modn">Moteur hoverboard 15 paires de pôles, R 0,48 Ω, L 0,37 mH ; carte GD32F130, 25,8 V, temps mort 0,83 µs + 0,75 µs, boucle 219 µs. Valeurs calées sur le journal du banc du 18/11 ; J et frottement estimés.</p>
   </div>
 </div>
@@ -126,7 +129,11 @@ const LANGS = {
   conn:'Same commands as on the board. In the simulation every board takes them on its serial port (no RTT). The safety features are active: 30 s run timeout, 4 A overcurrent cut, heartbeat (XH1).',
   mod:'Model (not the firmware)', modn:'Hoverboard hub motor, 15 pole pairs, R 0.48 Ω, L 0.37 mH; power stage with the parameters of the GD32F130 split board (R_ds_on current sensing), 25.8 V, dead time 0.83 µs + 0.75 µs, 219 µs loop. Fitted to the bench log of 18 Nov; inertia and friction are estimates.',
   modes:['Velocity (halls)','Torque','Open loop U','Open loop I'], tl:{Vitesse:'Speed', Courant:'Current'},
-  model:['Load','Offset A','Offset B','Inertia J','Dry friction','Sense noise'],
+  mtabs:{motor:'Motor', mech:'Mechanics', board:'Power stage', halls:'Halls'}, mcopy:'Copy to the firmware', mreset:'Defaults',
+  mtn:{motor:'The real motor. The firmware keeps its own values (config.h: R 0.17 Ω): “Copy to the firmware” sends them (MR, MID, MIQ, MK); the current PI gains are not re-tuned.',
+   mech:'Wheel and load, not known to SimpleFOC. Inertia and friction are estimates until measured on the bench.',
+   board:'The model side of the board (the button at the top chooses the firmware build: pins, sensing gain, PWM frequency, programmed dead time). The firmware assumes its configured supply voltage: a different real bus voltage is a supply error.',
+   halls:'Placement errors of the hall sensors, in electrical degrees.'},
   fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost'], faultN:'Fault ',
   figs:['sim time','true speed [rad/s]','measured Iq [A]','|U| [V]','rate'], rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: '},
  fr: {title:'Banc virtuel SimpleFOC', sub:'Le vrai firmware du banc (bench.cpp + SimpleFOC) tourne dans la page sur du matériel simulé : un moteur hub d’hoverboard et un étage de puissance aux paramètres d’une carte split GD32F130.',
@@ -140,19 +147,23 @@ const LANGS = {
   conn:'Mêmes commandes que sur la carte. Dans la simulation, toutes les cartes les reçoivent sur leur port série (pas de RTT). Les sécurités sont actives : timeout 30 s, surintensité 4 A, heartbeat (XH1).',
   mod:'Modèle (pas le firmware)', modn:'Moteur hub d’hoverboard, 15 paires de pôles, R 0,48 Ω, L 0,37 mH ; étage de puissance aux paramètres de la carte split GD32F130 (mesure sur R_ds_on), 25,8 V, temps mort 0,83 µs + 0,75 µs, boucle 219 µs. Valeurs calées sur le journal du banc du 18/11 ; inertie et frottement estimés.',
   modes:['Vitesse (hall)','Couple','Boucle ouverte U','Boucle ouverte I'], tl:{Vitesse:'Vitesse', Courant:'Courant'},
-  model:['Charge','Offset A','Offset B','Inertie J','Frottement sec','Bruit mesure'],
+  mtabs:{motor:'Moteur', mech:'Mécanique', board:'Étage de puissance', halls:'Hall'}, mcopy:'Copier vers le firmware', mreset:'Valeurs par défaut',
+  mtn:{motor:'Le moteur réel. Le firmware garde ses propres valeurs (config.h : R 0,17 Ω) : « Copier vers le firmware » les envoie (MR, MID, MIQ, MK) ; les gains des PI de courant ne sont pas recalculés.',
+   mech:'Roue et charge, inconnues de SimpleFOC. Inertie et frottements estimés tant qu’ils ne sont pas mesurés au banc.',
+   board:'Le côté modèle de la carte (le bouton en haut choisit le build du firmware : broches, gain de mesure, fréquence PWM, temps mort programmé). Le firmware suppose sa tension d’alimentation configurée : une autre tension réelle est une erreur d’alimentation.',
+   halls:'Erreurs de placement des capteurs hall, en degrés électriques.'},
   fault:['', 'Coupé par le timeout de marche (30 s)', 'Coupé par la surintensité (> 4 A)', 'Coupé : heartbeat perdu'], faultN:'Défaut ',
   figs:['temps simulé','vitesse réelle [rad/s]','Iq mesuré [A]','|U| [V]','cadence'], rt:'temps réel', rpm:'tr/min', turn:'tour ', err:'Le firmware n’a pas pu démarrer : '}};
 // board profiles: one firmware build per board (include/board_*.h), the model side in simfw.cpp
 const BOARDS = {
- gd32f130: {file:'simfw_gd32f130.js', name:'GD32F130 split', halls:true, modes:['vel','trq','olv','oli'], olv:1.8, dcMax:0.8, noise:0.25,
+ gd32f130: {file:'simfw_gd32f130.js', name:'GD32F130 split', halls:true, modes:['vel','trq','olv','oli'], olv:1.8, dcMax:0.8,
   en:{sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page on simulated hardware: a hoverboard hub motor and a power stage with the parameters of a GD32F130 split board.',
    s0:'true / measured by the firmware (R_ds_on, noise) [A]', s3:'true / estimated from the halls, target dashed [rad/s]',
    modn:'Hoverboard hub motor, 15 pole pairs, R 0.48 Ω, L 0.37 mH; power stage with the parameters of the GD32F130 split board (R_ds_on current sensing on 2 phases), 25.8 V, 16 kHz, dead time 0.83 µs + 0.75 µs switching delay, 219 µs loop. Fitted to the bench log of 18 Nov; inertia and friction are estimates.'},
   fr:{sub:'Le vrai firmware du banc (bench.cpp + SimpleFOC) tourne dans la page sur du matériel simulé : un moteur hub d’hoverboard et un étage de puissance aux paramètres d’une carte split GD32F130.',
    s0:'réel / mesuré par le firmware (R_ds_on, bruit) [A]', s3:'réelle / estimée par les hall, consigne en tirets [rad/s]',
    modn:'Moteur hub d’hoverboard, 15 paires de pôles, R 0,48 Ω, L 0,37 mH ; étage de puissance aux paramètres de la carte split GD32F130 (mesure sur R_ds_on, 2 phases), 25,8 V, 16 kHz, temps mort 0,83 µs + 0,75 µs de retard de commutation, boucle 219 µs. Valeurs calées sur le journal du banc du 18/11 ; inertie et frottement estimés.'}},
- esc1: {file:'simfw_esc1.js', name:'B-G431B-ESC1', halls:false, modes:['olv','oli'], olv:0.6, dcMax:0.3, noise:0.04,
+ esc1: {file:'simfw_esc1.js', name:'B-G431B-ESC1', halls:false, modes:['olv','oli'], olv:0.6, dcMax:0.3,
   en:{sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page on simulated hardware: a hoverboard hub motor and a power stage with the parameters of a B-G431B-ESC1 (no position sensor: open loop, observer in parallel).',
    s0:'true / measured by the firmware (shunts + op-amps) [A]', s3:'true / firmware (open loop: commanded), target dashed [rad/s]',
    modn:'Hoverboard hub motor, 15 pole pairs, R 0.48 Ω, L 0.37 mH; power stage with the parameters of the B-G431B-ESC1 (3 shunts 3 mΩ + op-amps), 12 V, 25 kHz, dead time 0.8 µs − 0.43 µs (effective dead time shorter than programmed, fitted on the 0.113 V calibration of 18 Nov). Loop 60 µs (80 µs with the observer): an estimate, not measured on this board. Inertia and friction are estimates.'},
@@ -174,13 +185,40 @@ const MODES = [
   {k:'trq', n:'Couple', cmds:['MC0'], tl:'Courant', min:-1, max:1, step:0.02, v:0.4, u:'A'},
   {k:'olv', n:'Boucle ouverte U', cmds:['MC3','MT0','DB*'], tl:'Vitesse', min:-3, max:3, step:0.05, v:0.5, u:'rad/s'},
   {k:'oli', n:'Boucle ouverte I', cmds:['MC3','MT2','MLC1'], tl:'Vitesse', min:-5, max:5, step:0.1, v:2, u:'rad/s'}];
-const MODEL = [
-  {k:'tl', n:'Charge', min:0, max:0.4, step:0.01, v:0, u:'N·m'},
-  {k:'offa', n:'Offset A', min:-0.1, max:0.1, step:0.005, v:0, u:'A'},
-  {k:'offb', n:'Offset B', min:-0.1, max:0.1, step:0.005, v:0, u:'A'},
-  {k:'J', n:'Inertie J', min:0.002, max:0.02, step:0.001, v:0.01, u:'kg·m²'},
-  {k:'tc', n:'Frottement sec', min:0, max:0.3, step:0.01, v:0.05, u:'N·m'},
-  {k:'noise', n:'Bruit mesure', min:0, max:0.5, step:0.01, v:0.25, u:'A'}];
+// model parameters by tab: sim key, names, slider range in display units (value = display / sc), decimals
+const MT = {
+ motor: [
+  {k:'R', n:['Resistance R','Résistance R'], min:0.05, max:1.5, step:0.01, sc:1, u:'Ω', d:2},
+  {k:'Ld', n:['Inductance Ld','Inductance Ld'], min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3},
+  {k:'Lq', n:['Inductance Lq','Inductance Lq'], min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3},
+  {k:'kv', n:['KV','KV'], min:5, max:60, step:0.5, sc:1, u:'rpm/V', d:1}],
+ mech: [
+  {k:'tl', n:['Load','Charge'], min:0, max:0.4, step:0.01, sc:1, u:'N·m', d:2},
+  {k:'J', n:['Inertia J','Inertie J'], min:0.001, max:0.03, step:0.001, sc:1, u:'kg·m²', d:3},
+  {k:'tc', n:['Dry friction','Frottement sec'], min:0, max:0.3, step:0.005, sc:1, u:'N·m', d:3},
+  {k:'B', n:['Viscous friction','Frottement visqueux'], min:0, max:0.02, step:0.0005, sc:1, u:'N·m·s', d:4},
+  {k:'cog', n:['Cogging','Crantage'], min:0, max:0.2, step:0.005, sc:1, u:'N·m', d:3}],
+ board: [
+  {k:'vbus', n:['Real bus voltage','Tension réelle'], min:6, max:42, step:0.1, sc:1, u:'V', d:1},
+  {k:'tsw', n:['Switching delay','Retard commutation'], min:-0.8, max:1.5, step:0.01, sc:1e6, u:'µs', d:2},
+  {k:'coss', n:['Node capacitance','Capacité de nœud'], min:0, max:10, step:0.1, sc:1e9, u:'nF', d:1},
+  {k:'vf', n:['Diode drop','Chute de diode'], min:0.3, max:1.2, step:0.05, sc:1, u:'V', d:2},
+  {k:'rds', n:['R_ds_on','R_ds_on'], min:1, max:20, step:0.5, sc:1e3, u:'mΩ', d:1},
+  {k:'noise', n:['Sense noise','Bruit mesure'], min:0, max:0.5, step:0.01, sc:1, u:'A', d:2},
+  {k:'offa', n:['Offset A','Offset A'], min:-0.2, max:0.2, step:0.005, sc:1, u:'A', d:3},
+  {k:'offb', n:['Offset B','Offset B'], min:-0.2, max:0.2, step:0.005, sc:1, u:'A', d:3},
+  {k:'gaina', n:['Gain error A','Erreur gain A'], min:-10, max:10, step:0.5, sc:100, u:'%', d:1},
+  {k:'gainb', n:['Gain error B','Erreur gain B'], min:-10, max:10, step:0.5, sc:100, u:'%', d:1},
+  {k:'loop_us', n:['Loop time','Durée de boucle'], min:20, max:1000, step:1, sc:1, u:'µs', d:0},
+  {k:'loop_obs_us', n:['Loop + observer','Boucle + observateur'], min:20, max:1200, step:1, sc:1, u:'µs', d:0}],
+ halls: [
+  {k:'hoff', n:['Common offset','Décalage commun'], min:-30, max:30, step:0.5, sc:1, u:'°', d:1},
+  {k:'hea', n:['Error A','Erreur A'], min:-15, max:15, step:0.5, sc:1, u:'°', d:1},
+  {k:'heb', n:['Error B','Erreur B'], min:-15, max:15, step:0.5, sc:1, u:'°', d:1},
+  {k:'hec', n:['Error C','Erreur C'], min:-15, max:15, step:0.5, sc:1, u:'°', d:1},
+  {k:'hhyst', n:['Hysteresis','Hystérésis'], min:0, max:10, step:0.5, sc:1, u:'°', d:1}]};
+const BOARD_TABS = ['board', 'halls'];  // their changes are dropped when the board changes
+let mtab = 'motor', defs = {}, over = {};  // defaults of the running build, values changed by the user
 let M = null, buf = Array.from({length:NCH}, () => new Float32Array(CAP)), n = 0, head = 0;
 let view = 'mech', turns = 0, lastThm = null, win = 1, speed = 1, paused = false, mode = MODES[0], last = null, st = null, hist = [], hp = 0, lateness = 1;
 const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
@@ -201,10 +239,12 @@ async function boot() {
   n = 0; head = 0; turns = 0; lastThm = null; $('log').textContent = '';
   M = null;
   M = await (await factory(board))();
-  M.ccall('sim_init', 'number', ['string'], ['']);
+  defs = {};
+  for (const t in MT) for (const p of MT[t]) defs[p.k] = M.ccall('sim_get', 'number', ['string'], [p.k]);
+  M.ccall('sim_init', 'number', ['string'], [Object.entries(over).map(([k, v]) => k + '=' + v).join(' ')]);
   readOut();
   $('load').hidden = true; $('app').hidden = false; $('low').hidden = false;
-  MODEL.forEach(m => { const el = $('m_' + m.k); if (el) M.ccall('sim_set', 'number', ['string', 'number'], [m.k, +el.value]); });
+  buildModel();
   setMode(MODES.find(m => m.k === B().modes[0])); send('ME1');
   last = null;
 }
@@ -402,8 +442,30 @@ $('dc').onchange = e => sendAll(['D' + (+e.target.value), 'DE' + (mode.k === 'ol
 $('cal').onclick = () => send('DC1.5');
 $('rst').onclick = () => boot();
 $('rearm').onclick = () => sendAll(['XC', 'ME1']);
-$('model').innerHTML = MODEL.map(m => `<label class="sl"><span id="mn_${m.k}">${m.n}</span><input type="range" id="m_${m.k}" min="${m.min}" max="${m.max}" step="${m.step}" value="${m.v}"><output id="o_${m.k}">${fmt(m.v, 3)} ${m.u}</output></label>`).join('');
-MODEL.forEach(m => { $('m_' + m.k).oninput = e => { const v = +e.target.value; $('o_' + m.k).textContent = fmt(v, 3) + ' ' + m.u; if (M) M.ccall('sim_set', 'number', ['string', 'number'], [m.k, v]); }; });
+// ---------------------------------------------------------------- model tabs
+const pval = k => over[k] != null ? over[k] : defs[k];
+function buildModel() {
+  if (!B().halls && mtab === 'halls') mtab = 'motor';
+  $('mtabs').innerHTML = Object.keys(MT).filter(t => t !== 'halls' || B().halls)
+    .map(t => `<button role="tab" data-m="${t}" class="${t === mtab ? 'on' : ''}" aria-selected="${t === mtab}">${L().mtabs[t]}</button>`).join('');
+  $('mtn').textContent = L().mtn[mtab];
+  $('mcopy').hidden = mtab !== 'motor';
+  const li = lang === 'fr' ? 1 : 0;
+  $('model').innerHTML = MT[mtab].map(p => { const v = pval(p.k) * p.sc;
+    return `<label class="sl"><span>${p.n[li]}${over[p.k] != null ? ' •' : ''}</span><input type="range" id="m_${p.k}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><output id="o_${p.k}">${fmt(v, p.d)} ${p.u}</output></label>`; }).join('');
+  for (const p of MT[mtab]) $('m_' + p.k).oninput = e => {
+    const d = +e.target.value, v = d / p.sc;
+    $('o_' + p.k).textContent = fmt(d, p.d) + ' ' + p.u;
+    over[p.k] = v; if (M) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, v]);
+    const lab = e.target.previousElementSibling; if (!lab.textContent.endsWith(' •')) lab.textContent += ' •';
+  };
+}
+$('mtabs').onclick = e => { const b = e.target.closest('button'); if (b) { mtab = b.dataset.m; buildModel(); } };
+$('mreset').onclick = () => {
+  for (const p of MT[mtab]) if (over[p.k] != null) { delete over[p.k]; if (M) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, defs[p.k]]); }
+  buildModel();
+};
+$('mcopy').onclick = () => sendAll(['MR' + +pval('R').toFixed(4), 'MID' + +pval('Ld').toFixed(7), 'MIQ' + +pval('Lq').toFixed(7), 'MK' + +pval('kv').toFixed(2)]);
 $('cmd').onkeydown = e => {
   if (e.key === 'Enter') { const c = e.target.value.trim(); if (c) { send(c); hist.push(c); hp = hist.length; } e.target.value = ''; }
   else if (e.key === 'ArrowUp' && hp > 0) { e.target.value = hist[--hp]; e.preventDefault(); }
@@ -416,7 +478,7 @@ function setBoard(b) {
   document.querySelectorAll('#boards button').forEach(x => x.classList.toggle('on', x.dataset.b === b));
   buildModes();
   const dc = $('dc'); dc.max = B().dcMax; dc.value = 0;
-  const nz = $('m_noise'); nz.value = B().noise;
+  for (const t of BOARD_TABS) for (const p of MT[t]) delete over[p.k];
   applyLang();
 }
 $('boards').onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.b === board) return; setBoard(b.dataset.b); boot().catch(er => { $('load').textContent = L().err + er; }); };
@@ -426,7 +488,7 @@ function applyLang() {
   document.querySelectorAll('[data-t]').forEach(el => { const v = L()[el.dataset.t]; if (typeof v === 'string') el.textContent = v; });
   $('cmd').placeholder = L().cmd; $('pause').textContent = paused ? L().resume : L().pause;
   document.querySelectorAll('#modes button').forEach(b => b.textContent = L().modes[MODES.findIndex(m => m.k === b.dataset.k)]);
-  MODEL.forEach((m, k) => { $('mn_' + m.k).textContent = L().model[k]; $('o_' + m.k).textContent = fmt(+$('m_' + m.k).value, 3) + ' ' + m.u; });
+  if (Object.keys(defs).length) buildModel();
   document.querySelectorAll('#wins button').forEach(b => b.textContent = fmt(+b.dataset.w, +b.dataset.w < 1 ? 1 : 0) + ' s');
   document.querySelectorAll('#spds button').forEach(b => b.textContent = '×' + fmt(+b.dataset.s, +b.dataset.s < 1 ? 2 : 0));
   $('tlab').textContent = L().tl[mode.tl]; $('tgv').textContent = fmt(+$('tg').value) + ' ' + mode.u;

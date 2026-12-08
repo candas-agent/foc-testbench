@@ -67,7 +67,7 @@ static Cfg cfg = {
     // firmware loop period [us] (board profile), duration of `@` steps
     {"loop_us", SIM_LOOP_US}, {"loop_obs_us", SIM_LOOP_OBS_US},
     // plant (same keys as benchsim)
-    {"R", 0.48}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
+    {"R", 0.48}, {"Ld", 0.36858e-3}, {"Lq", 0.36858e-3}, {"kv", 17}, {"rds", 0.005}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
     {"J", 0.01}, {"B", 0.002}, {"tc", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", 0}, {"ncog", 270}, {"cogph", 0},
     {"hoff", 0}, {"hea", 0}, {"heb", 0}, {"hec", 0}, {"hhyst", 0}, {"th0", 20},
     // current sense: offset / gain errors appearing after the start-up offset calibration [A], [-]
@@ -226,24 +226,41 @@ static void printState() {
          std::fmod(g_plant->th, 2 * M_PI) * 180 / M_PI);
 }
 
-// plant parameters that can change while running (`set key=value`)
-static bool setPlant(const std::string& k, double v) {
+// plant parameters that can change while running (`set key=value`, page sliders)
+static double* plantParam(const std::string& k) {
+  if (!g_plant) return nullptr;  // before the start-up: the cfg values (board profile)
   PlantParams& P = g_plant->P;
-  std::map<std::string, double*> m = {{"R", &P.R}, {"vbus", &P.vbus}, {"noise", &P.noise}, {"J", &P.J}, {"B", &P.B},
-      {"tc", &P.tc}, {"tl", &P.tl}, {"cog", &P.cog}, {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina},
-      {"gainb", &P.gainb}, {"hoff", &P.hoff}, {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hhyst", &P.hhyst}};
+  std::map<std::string, double*> m = {{"R", &P.R}, {"Ld", &P.Ld}, {"Lq", &P.Lq}, {"kv", &P.kv}, {"rds", &P.rds},
+      {"tsw", &P.tsw}, {"coss", &P.coss}, {"vf", &P.vf}, {"vbus", &P.vbus}, {"noise", &P.noise}, {"J", &P.J},
+      {"B", &P.B}, {"tc", &P.tc}, {"tl", &P.tl}, {"cog", &P.cog}, {"ncog", &P.ncog}, {"cogph", &P.cogph},
+      {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
+      {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hhyst", &P.hhyst}};
   auto it = m.find(k);
-  if (it != m.end()) { *it->second = v; return true; }
+  return it == m.end() ? nullptr : it->second;
+}
+static bool setPlant(const std::string& k, double v) {
+  if (double* p = plantParam(k)) {
+    *p = v;
+    if (k == "tsw") g_plant->retime();
+    if (cfg.count(k)) cfg[k] = v;  // kept for a restart
+    return true;
+  }
+  PlantParams& P = g_plant->P;
   if (k == "brake") { P.brake = v != 0; return true; }
   if (k == "locked") { P.locked = v != 0; if (P.locked) g_plant->w = 0; return true; }
   if (cfg.count(k)) { cfg[k] = v; return true; }  // loop_us, adc_*, ...
+  return false;
+}
+static bool getParam(const std::string& k, double& v) {
+  if (double* p = plantParam(k)) { v = *p; return true; }
+  if (cfg.count(k)) { v = cfg[k]; return true; }
   return false;
 }
 
 // model from cfg, then the firmware start-up (setup(): ~4 s of sim time)
 static void startFirmware() {
   PlantParams pp;
-  pp.R = cfg["R"]; pp.tsw = cfg["tsw"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
+  pp.R = cfg["R"]; pp.Ld = cfg["Ld"]; pp.Lq = cfg["Lq"]; pp.kv = cfg["kv"]; pp.rds = cfg["rds"]; pp.tsw = cfg["tsw"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
   pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"];
   pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
   pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"];
@@ -479,5 +496,7 @@ EMSCRIPTEN_KEEPALIVE float* sim_status() {
   return g_status;
 }
 EMSCRIPTEN_KEEPALIVE int sim_set(const char* k, double v) { return setPlant(k, v) ? 1 : 0; }
+// current value of a model / simulation parameter (board profile defaults included), NaN if unknown
+EMSCRIPTEN_KEEPALIVE double sim_get(const char* k) { double v; return getParam(k, v) ? v : NAN; }
 }
 #endif

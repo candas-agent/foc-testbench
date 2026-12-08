@@ -2044,3 +2044,13 @@ Sim builds add `-DBENCH_FORCE_SERIAL` (include/config.h: undefines BENCH_USE_RTT
 server (W/O) and the page. Same libraries (dec72e1 / 624b912). Results unchanged: gd32f130 smoke.txt calibration
 0.5756 V, overcurrent / heartbeat / timeout cuts at the same times; esc1 DC1.5 0.1108 V; bench_cmd.py D through
 `simfw serve` + BENCH_SIM (`--port rtt`) OK; web page runs both boards.
+
+## 2026-12-08 — Web virtual bench: model tabs (Motor, Mechanics, Power stage, Halls), no board
+
+simfw: every model parameter readable / settable while running (`sim_get`, `sim_set`, also `set k=v` in scripts):
+R, Ld, Lq, KV, R_ds_on, switching delay (dead time recomputed at once), node capacitance, diode drop, Vbus, noise,
+J, B, dry friction, load, cogging, sensing offsets / gain errors, hall errors, loop times. Checks: gd32f130
+smoke.txt unchanged (0.5756 V, same cut times); esc1 `set tsw=0.3e-6` then DC1.5 -> 0.357 V (0.111 V by default).
+Page: real Vbus 20 V kept across Restart, the firmware start-up then warns "Vbus measured 19.98 V differs from
+SUPPLY_VOLTAGE 26"; "Copy to the firmware" -> MR0.48 MID0.0003686 MIQ0.0003686 MK17 accepted (Commander prints L
+with 3 decimals: 0.000). No console errors on either board, EN / FR.

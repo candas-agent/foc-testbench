@@ -49,6 +49,7 @@ class Plant {
   bool phaseEnabled(int x) const { return en >> x & 1; }
   // PWM frequency and dead time as configured by the driver (takes effect at the next period)
   void configure(double fpwm, double td) { P.fpwm = fpwm; P.td = td; Ts = 1.0 / fpwm; tdf = (P.td + P.tsw) / Ts; }
+  void retime() { tdf = (P.td + P.tsw) / Ts; }  // after a change of P.tsw
   void advance(double dt);                     // run the model for dt seconds
   double time() const { return t; }
   // current sense: phase currents sampled at the start of the period (low sides on) + noise

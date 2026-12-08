@@ -84,7 +84,11 @@ the wall clock; `speed=` changes the ratio). Tools that use pyOCD directly (regi
 same sources to `web/simfw_<board>.js` (wasm embedded, ~150 KB each); `web/index.html` loads the selected board
 (buttons in the header, `#esc1` in the URL) and runs it in real time: the motor in its electrical frame (rotor, hall
 sectors, current and voltage vectors, firmware angle), live traces (phase currents true / measured, Id/Iq, Ud/Uq,
-speed), mode presets, console with the bench commands, model sliders (load, offsets, J, friction, noise). On the
+speed), mode presets, console with the bench commands, and the model in tabs: Motor (R, Ld, Lq, KV; "Copy to the
+firmware" sends MR/MID/MIQ/MK), Mechanics (load, J, frictions, cogging), Power stage (real Vbus, switching delay,
+node capacitance, diode, R_ds_on, sensing noise / offsets / gain errors, loop times), Halls (offsets, hysteresis).
+Changes apply at once (`sim_set`) and are kept on Restart (passed to `sim_init`, so the start-up sees them); the
+power stage and hall changes are dropped when the board changes. Defaults: `sim_get` before the start-up. On the
 ESC1 only the open loop presets (no position sensor) and no halls in the drawings. Serve the folder
 (`python -m http.server`) or publish the three files. Same safety behaviour as the board (timeout 30 s, ...).
 
