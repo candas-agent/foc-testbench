@@ -22,7 +22,7 @@ simfw.cpp (all can be changed with `key=value`):
 |---|---|---|
 | bus, PWM, programmed dead time | 25.8 V (firmware 26), 16 kHz, 0.83 us | 12 V, 25 kHz, 0.8 us (dead_zone 2 %) |
 | switching delay `tsw` (adds to the dead time) | +0.75 us, fitted (calibration 0.576 V, bench 0.605) | **-0.43 us**, fitted (calibration 0.111 V, bench 0.113) |
-| current sense | R_ds_on, 2 phases, noise 0.25 A, +0.2 V with the MOSFETs off | 3 shunts + op-amps, noise 0.04 A, 0 A when off |
+| current sense | R_ds_on, 2 phases, noise 0.20 A (fitted, `noise_check.py`), +0.2 V with the MOSFETs off | 3 shunts + op-amps, noise 0.04 A, 0 A when off |
 | position sensor | halls (SmoothingSensor) | none: open loop, observer in parallel |
 | commands (on the board) | RTT | Serial |
 | loop `loop_us` / `loop_obs_us` | 219 / 286 us (measured) | 60 / 80 us (**estimate**, not measured) |

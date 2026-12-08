@@ -30,7 +30,7 @@ control algorithms in the library itself without the board; validate on the boar
 - **Board and motor (model, plant.cpp)**: center-aligned PWM 16 kHz, duties applied at the next update event,
   dead time 0.83 us + 0.75 us turn-on/turn-off delay, phase node 5 nF charged by the phase current during the dead
   time then clamped by the body diodes (0.8 V), R_ds_on 5 mOhm, real bus 25.8 V; phase currents sampled at the
-  start of each period (low sides on) with 0.25 A gaussian noise, 2 phases measured; dq motor R 0.48 Ohm,
+  start of each period (low sides on) with 0.20 A gaussian noise, 2 phases measured; dq motor R 0.48 Ohm,
   L 0.369 mH, KV 17, 15 pole pairs, sinusoidal back-EMF; wheel J 0.01, dry friction 0.05 Nm (estimates).
   R, the delay and the node capacitance were fitted to the bench log together: other close combinations fit
   almost as well.

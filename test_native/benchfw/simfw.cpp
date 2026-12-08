@@ -49,7 +49,7 @@ void loop();
 #define SIM_TSW 0.75e-6
 #define SIM_COSS 5e-9
 #define SIM_VBUS 25.8
-#define SIM_NOISE 0.25
+#define SIM_NOISE 0.20  // fitted: residual rms in open loop 1.8 V as on the bench (noise_check.py)
 #define SIM_ADC_OFF_SHIFT 0.2
 // bus capacitance: estimate (hoverboard boards: large electrolytics), not measured
 #define SIM_CBUS 1000e-6

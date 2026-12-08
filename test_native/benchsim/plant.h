@@ -36,7 +36,7 @@ struct PlantParams {
   // current sense errors left after the start-up offset calibration (R_ds_on sensing drifts with temperature and
   // switching): offset [A] and relative gain error of the two measured phases
   double offa = 0, offb = 0, gaina = 0, gainb = 0;  // (3rd phase, when measured: no error)
-  double noise = 0.25;       // current sense noise sigma [A] (R_ds_on sensing)
+  double noise = 0.20;       // current sense noise sigma [A] (R_ds_on sensing, fitted: benchfw/noise_check.py)
   // current sense settling: the reading of a phase starts from 0 when its low side turns on and settles with this
   // time constant [s]; sampled in the middle of the low side window, so a short window (high duty) reads low
   // (0: ideal sense)

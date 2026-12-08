@@ -2273,3 +2273,18 @@ Native: MC1 then MVL -> 2.000 (gd32f130, sim-hall; esc1 sim: no aligned sensor, 
 hall cogging 0.2 Nm, velocity 2 rad/s: starts (1.91 rad/s true after 3 s, never moved before). smoke.txt
 (gd32f130) closed loop 2 rad/s now uses up to 1.3 A: true 3.93 rad/s at 3 s (overshoot, was 1.77), 5 rad/s 5.00,
 overcurrent cut 16.2676 s. Same behaviour as the tools that sent MT2 before MC1. Not tested on the bench yet.
+
+2026-12-08, current sense noise of the GD32 model fitted to the bench: 0.25 -> 0.20 A (simfw GD32 profile and sim
+board, benchsim, plant default). Correction of an earlier note: the repeatable calibration (0.382 / 0.375 V) was the
+F103 board (shunts); on the GD32 only one calibration exists (0.605 V), its repeatability was never measured.
+Fit: residual rms of the measured phase current around its fundamental, open loop 1.8 V 0.5 rad/s, as ol_run.py
+(new test_native/benchfw/noise_check.py on a simfw trace). Bench 0.24 A without / 0.20 A with D0.605 DE1.
+| noise [A] | 0.10 | 0.15 | 0.20 | 0.25 |
+|---|---|---|---|---|
+| residual without / with comp [A] | 0.163 / 0.119 | 0.199 / 0.165 | 0.241 / 0.212 | 0.285 / 0.261 |
+| DC1.5, 12 draws: mean / sd / range [V] | 0.576 / 0.017 / 0.541-0.603 | 0.581 / 0.032 / 0.515-0.618 | 0.570 / 0.049 / 0.447-0.629 | 0.523 / 0.058 / 0.450-0.635 |
+Without noise: 0.587 V. benchsim compare after: calibration 0.572 +- 0.050 V (was 0.542 +- 0.091), R 0.581 +- 0.071
+Ohm (was 0.609 +- 0.136), the other rows unchanged within 0.001 except MT2 + D0.605 THD 3.38 % (3.86): all ok.
+smoke.txt seed 12345: calibration 0.4952 V (one draw, was 0.5756), overcurrent cut 16.2843 s.
+Prediction to check on the bench (GD32, DC1.5 five times): spread sd ~0.05 V, range ~0.45-0.63 V. The spread comes
+from the library (coarse ramp stopped on one reading, see the 2026-12-08 virtual bench entry), not from the model.
