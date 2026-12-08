@@ -88,10 +88,17 @@ void Plant::updateEnc() {
 
 // start of a PWM period: update event (new duties), ADC sample, switching segments of the period
 void Plant::newPeriod() {
-  for (int x = 0; x < 3; x++) D[x] = std::min(1.0, std::max(0.0, Dp[x]));
-  en = pend_en;
   double a, b, c;
   phaseCurrents(a, b, c);
+  if (P.tset > 0) {  // the sample is taken (1 - D - tdf) Ts / 2 after the low side turned on (previous duties)
+    double* ph[3] = {&a, &b, &c};
+    for (int x = 0; x < 3; x++) {
+      const double ton = (1 - D[x] - tdf) * Ts / 2;
+      *ph[x] *= ton > 0 ? 1 - std::exp(-ton / P.tset) : 0;
+    }
+  }
+  for (int x = 0; x < 3; x++) D[x] = std::min(1.0, std::max(0.0, Dp[x]));
+  en = pend_en;
   adc_a = (1 + P.gaina) * a + P.offa + P.noise * gauss();
   adc_b = (1 + P.gainb) * b + P.offb + P.noise * gauss();
   if (P.adc3) adc_c = c + P.noise * gauss();  // only drawn when used: same random sequence for 2 phases
@@ -142,8 +149,21 @@ void Plant::sub(double h, const int* st) {
   double al = (2 * vv[0] - vv[1] - vv[2]) / 3, be = (vv[1] - vv[2]) / S3;
   double vd = al * cs + be * sn, vq = -al * sn + be * cs;
   double psi = 1 / (P.kv * S3 * 0.104719755) / P.pp, we = w * P.pp;
-  double did = (vd - P.R * id + we * P.Lq * iq) / P.Ld, diq = (vq - P.R * iq - we * P.Ld * id - we * psi) / P.Lq;
-  te = 1.5 * P.pp * (psi * iq + (P.Ld - P.Lq) * id * iq);
+  double Ld = P.Ld, Lq = P.Lq;
+  if (P.lsat > 0 && P.lsat < 1) {
+    const double x = (id * id + iq * iq) / (P.isat * P.isat), f = 1 / (1 + x * P.lsat / (1 - P.lsat));
+    Ld *= f; Lq *= f;
+  }
+  // back-EMF per unit of we*psi in d/q (fundamental: 0, 1); harmonics 5, 7 in the phases
+  double gd = 0, gq = 1;
+  if (P.h5 != 0 || P.h7 != 0) {
+    double g[3];
+    for (int x = 0; x < 3; x++) { const double a = th - x * 2 * M_PI / 3; g[x] = -(std::sin(a) + P.h5 * std::sin(5 * a) + P.h7 * std::sin(7 * a)); }
+    const double ga = (2 * g[0] - g[1] - g[2]) / 3, gb = (g[1] - g[2]) / S3;
+    gd = ga * cs + gb * sn; gq = -ga * sn + gb * cs;
+  }
+  double did = (vd - P.R * id + we * Lq * iq - we * psi * gd) / Ld, diq = (vq - P.R * iq - we * Ld * id - we * psi * gq) / Lq;
+  te = 1.5 * P.pp * (psi * (gd * id + gq * iq) + (Ld - Lq) * id * iq);
   double dw = 0;
   if (!P.locked) {
     double tl = t >= P.tload ? P.tl : 0, fr = P.tc + (P.brake ? tl : 0), net = te - (P.brake ? 0 : tl) - P.B * w + (P.cog != 0 ? P.cog * std::sin(P.ncog * th / P.pp + P.cogph) : 0);

@@ -17,6 +17,12 @@ struct PlantParams {
   double coss = 5e-9;        // phase node capacitance, sets the commutation time during the dead time (fitted)
   double R = 0.48;           // real phase resistance incl. wiring (fitted, calibration gives ~0.50)
   double Ld = 0.36858e-3, Lq = 0.36858e-3;
+  // magnetic saturation: both inductances drop by the fraction lsat at the current isat [A] (L / (1 + x lsat /
+  // (1 - lsat)), x = (|i| / isat)^2: smooth, keeps falling above isat), lsat = 0: linear
+  double lsat = 0, isat = 10;
+  // back-EMF harmonics 5 and 7 (fractions of the fundamental, phase back-EMF sin + h5 sin 5x + h7 sin 7x): a 6th
+  // harmonic ripple of the d/q back-EMF and of the torque at constant current
+  double h5 = 0, h7 = 0;
   double kv = 17;            // rpm/V (SimpleFOC convention, back-EMF ~0.324 V per rad/s)
   int pp = 15;
   double J = 0.01, B = 0.002, tc = 0.05;  // wheel inertia, viscous and dry friction (estimates)
@@ -31,6 +37,10 @@ struct PlantParams {
   // switching): offset [A] and relative gain error of the two measured phases
   double offa = 0, offb = 0, gaina = 0, gainb = 0;  // (3rd phase, when measured: no error)
   double noise = 0.25;       // current sense noise sigma [A] (R_ds_on sensing)
+  // current sense settling: the reading of a phase starts from 0 when its low side turns on and settles with this
+  // time constant [s]; sampled in the middle of the low side window, so a short window (high duty) reads low
+  // (0: ideal sense)
+  double tset = 0;
   bool adc3 = false;         // 3rd phase current measured too (adc_c)
   uint32_t seed = 12345;
   // hall sensors (GD32 bench alignment: zero_electric_angle 2.09, CCW, sequence 2-6-4-5-1-3 forward)

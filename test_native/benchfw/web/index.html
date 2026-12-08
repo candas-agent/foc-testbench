@@ -68,6 +68,8 @@ select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radiu
 .leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:6px}
 .leg i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
 label.sl{display:grid;grid-template-columns:9em minmax(0,1fr) 5.4em;gap:8px;align-items:center;font-size:14px}
+.ph{margin:-2px 0 6px;font-size:12.5px;color:var(--mute)}
+label.sl span[title]{cursor:help}
 label.sl output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 .sl-list{display:grid;gap:6px}
@@ -84,6 +86,8 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 .cc .it code{color:var(--mute);font-size:13px}
 .cc .add{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,7em) auto;gap:4px;margin-top:4px}
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.cbar{justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid var(--rule)}
+.cbar .note{margin:0;flex:1 1 12em}
 #load{padding:40px max(3vw,16px);font-weight:600}
 @media(max-width:1100px){.s3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.s3>.cli{grid-column:1/-1}}
 @media(max-width:640px){.s3{grid-template-columns:minmax(0,1fr)}.fg b{font-size:18px}}
@@ -157,6 +161,7 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
         <div class="sl-list" id="model"></div>
         <div class="row" style="margin-top:10px"><button id="mcopy" data-t="mcopy">Copy to the firmware</button><button id="mreset" data-t="mreset">Defaults</button></div>
         <p class="note" id="modn" data-t="modn"></p></div>
+      <div class="row cbar"><span id="mmod" class="note"></span><span class="row"><button id="mhelp">Show help</button><button id="mlink" data-t="mlink">Copy link</button><button id="mall" data-t="mall">Reset all</button></span></div>
     </fieldset>
     <div class="col">
       <fieldset class="card"><legend data-t="sGc">General controls</legend><div class="row"><button id="sen">Enable</button><button id="szero" data-t="sZero">Sensor zero</button><button id="sztg" data-t="sZtg">Zero target</button></div></fieldset>
@@ -182,18 +187,18 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
   </ul>
   <h3>What is simulated</h3>
   <ul>
-    <li><b>Motor</b>: three-phase PMSM in the d/q frame (R, Ld, Lq, KV, pole pairs, sinusoidal back-EMF), wheel inertia, dry and viscous friction, optional cogging and load torque. The firmware starts with the motor's true data; changing R, Ld, Lq or KV afterwards simulates wrong motor data (a pole pairs change restarts the firmware with the new value).</li>
+    <li><b>Motor</b>: three-phase PMSM in the d/q frame (R, Ld, Lq, KV, pole pairs, optional magnetic saturation and 5th / 7th back-EMF harmonics), wheel inertia, dry and viscous friction, optional cogging and load torque. The firmware starts with the motor's true data; changing R, Ld, Lq or KV afterwards simulates wrong motor data (a pole pairs change restarts the firmware with the new value).</li>
     <li><b>Power stage</b>: centre-aligned PWM switched edge by edge in each period, dead time plus switching delay, node capacitance, body diodes, R_ds_on.</li>
     <li><b>Bus</b>: capacitor fed by a lab supply (absorbs nothing: braking raises the bus) or a battery; the firmware reads the bus voltage at start-up only.</li>
-    <li><b>Current sense</b>: low-side, sampled at the start of each period, sense resistance and amplifier gain, 2 or 3 phases, 12-bit ADC, noise, offset and gain errors appearing after the start-up calibration.</li>
+    <li><b>Current sense</b>: low-side, sampled at the start of each period, sense resistance and amplifier gain, 2 or 3 phases, 12-bit ADC, noise, settling of the reading in the low-side window, offset and gain errors appearing after the start-up calibration.</li>
     <li><b>Sensors</b>: hall edges from the true angle (placement errors, hysteresis), quadrature encoder counts.</li>
     <li><b>Microcontroller</b>: only the duration of one firmware loop (the motor keeps moving while the firmware computes).</li>
     <li><b>Sound</b>: synthesised from the simulated currents (torque ripple, radial force, PWM whine), not recorded.</li>
   </ul>
   <h3>What is not simulated</h3>
   <ul>
-    <li>Any specific microcontroller or driver: no timer or ADC registers, ADC sampling window and settling, interrupt latency, clock, RAM or flash limits. A bug in a hardware driver will not show here.</li>
-    <li>Temperature (R_ds_on and winding resistance drift), magnetic saturation, iron losses, non-sinusoidal back-EMF, mechanical resonances, switching noise and EMI.</li>
+    <li>Any specific microcontroller or driver: no timer or ADC registers, interrupt latency, clock, RAM or flash limits. A bug in a hardware driver will not show here.</li>
+    <li>Temperature (R_ds_on and winding resistance drift), iron losses, back-EMF harmonics other than the 5th and 7th, mechanical resonances, switching noise and EMI.</li>
     <li>Your own sketch: only the bench firmware runs, with its commands. No connection to a real board.</li>
   </ul>
   <p class="note">Default values: a hoverboard hub motor and a hoverboard power stage, fitted to measurements of one test bench. The layout follows SimpleFOC Studio’s form view. Wide pale curves in the graph: true values of the simulated motor.</p>
@@ -225,7 +230,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   srcn:{lab:'Absorbs no current: braking energy charges the bus capacitor and the bus rises. 0.1 Ω leads, no current limit.',
    bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
    custom:'Source resistance, current it can absorb and current limit (0: none).'},
-  gsn:'Firmware values (MCD, MLC, MLV, MLU, D, DT), sent with the Commander and read back.', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', board:'Power stage', pwm:'PWM', cs:'Current sense', sensor:'Sensor'}, mcopy:'Copy to the firmware', mreset:'Defaults',
+  gsn:'Firmware values (MCD, MLC, MLV, MLU, D, DT), sent with the Commander and read back.', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', board:'Power stage', pwm:'PWM', cs:'Current sense', sensor:'Sensor'}, mcopy:'Copy to the firmware', mreset:'Defaults', mall:'Reset all', mlink:'Copy link', linkOk:'Link copied', linkNo:'Copy the address bar', helpOn:'Show help', helpOff:'Hide help', nmod0:'All parameters at their defaults', nmod:k=>k + (k > 1 ? ' parameters changed' : ' parameter changed'),
   mtn:{motor:'The simulated motor. The firmware starts with these values (R, Ld, Lq, KV; current PI tuned from them). A change here only changes the motor: the firmware keeps its data (wrong motor data) until “Copy to the firmware” (MR, MID, MIQ, MK; PI gains and observer flux not re-tuned) or the next start-up. Pole pairs ↻: motor and firmware together, new start-up.',
    mech:'Wheel and load, unknown to SimpleFOC. Inertia and friction are estimates until measured on the bench.',
    board:'Power source, bus and MOSFETs. Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
@@ -238,7 +243,8 @@ const SENSORS = {
  encoder: {file:'simfw_sim-encoder.js', name:'Encoder', halls:false, closed:true, init:['MC1','M2','ME1']},
  sensorless: {file:'simfw_sim-sensorless.js', name:'Sensorless', halls:false, closed:true, init:['MC1','M2','ME1']}};
 let sensor = 'hall';
-try { const q = location.hash.slice(1), b = localStorage.getItem('benchsim.sensor'); sensor = SENSORS[q] ? q : SENSORS[b] ? b : sensor; } catch (e) {}
+let help = false;
+try { const q = location.hash.slice(1).split('&')[0], b = localStorage.getItem('benchsim.sensor'); sensor = SENSORS[q] ? q : SENSORS[b] ? b : sensor; help = localStorage.getItem('benchsim.help') === '1'; } catch (e) {}
 const B = () => SENSORS[sensor];
 let LL = null;
 const L = () => LL || (LL = Object.assign({}, TXT));
@@ -249,50 +255,56 @@ const CH = {t:0,ia:1,ib:2,ic:3,mia:4,mib:5,id:6,iq:7,mid:8,miq:9,ud:10,uq:11,w:1
 // hardware model parameters by tab: sim key, names, slider range in display units (value = display / sc), decimals
 const MT = {
  motor: [
-  {k:'R', n:'Resistance R', min:0.05, max:1.5, step:0.01, sc:1, u:'Ω', d:2},
-  {k:'Ld', n:'Inductance Ld', min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3},
-  {k:'Lq', n:'Inductance Lq', min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3},
-  {k:'kv', n:'KV', min:5, max:60, step:0.5, sc:1, u:'rpm/V', d:1},
-  {k:'pp', n:'Pole pairs', min:1, max:30, step:1, sc:1, u:'', d:0, fw:1}],
+  {k:'R', n:'Resistance R', min:0.05, max:1.5, step:0.01, sc:1, u:'Ω', d:2, h:'Phase resistance, wiring included. Sets the current PI tuning at start-up and the observer.'},
+  {k:'Ld', n:'Inductance Ld', min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3, h:'d-axis inductance (along the magnets).'},
+  {k:'Lq', n:'Inductance Lq', min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3, h:'q-axis inductance. Ld ≠ Lq adds reluctance torque.'},
+  {k:'kv', n:'KV', min:5, max:60, step:0.5, sc:1, u:'rpm/V', d:1, h:'Speed per volt (SimpleFOC convention). Sets the back-EMF and the torque per amp.'},
+  {k:'pp', n:'Pole pairs', min:1, max:30, step:1, sc:1, u:'', d:0, fw:1, h:'Magnet pairs. Motor and firmware change together (new start-up).'},
+  {k:'lsat', n:'Saturation', min:0, max:60, step:1, sc:100, u:'%', d:0, h:'Inductance drop at the saturation current (iron saturation). The firmware keeps the nominal L: its current PI is mistuned at high current.'},
+  {k:'isat', n:'Saturation current', min:1, max:20, step:0.5, sc:1, u:'A', d:1, h:'Current at which the inductance has dropped by the saturation value (smooth, keeps falling above).'},
+  {k:'h5', n:'Back-EMF H5', min:0, max:15, step:0.5, sc:100, u:'%', d:1, h:'Non-sinusoidal back-EMF (fraction of the fundamental): torque ripple at 6× the electrical frequency, observer angle error.'},
+  {k:'h7', n:'Back-EMF H7', min:0, max:15, step:0.5, sc:100, u:'%', d:1, h:'As the 5th: both make the 6th harmonic ripple in the d/q frame.'}],
  mech: [
-  {k:'tl', n:'Load', min:0, max:0.4, step:0.01, sc:1, u:'N·m', d:2},
-  {k:'J', n:'Inertia J', min:0.001, max:0.03, step:0.001, sc:1, u:'kg·m²', d:3},
-  {k:'tc', n:'Dry friction', min:0, max:0.3, step:0.005, sc:1, u:'N·m', d:3},
-  {k:'B', n:'Viscous friction', min:0, max:0.02, step:0.0005, sc:1, u:'N·m·s', d:4},
-  {k:'cog', n:'Cogging', min:0, max:0.2, step:0.005, sc:1, u:'N·m', d:3}],
+  {k:'tl', n:'Load', min:0, max:0.4, step:0.01, sc:1, u:'N·m', d:2, h:'Load torque opposing the motion (a brake).'},
+  {k:'J', n:'Inertia J', min:0.001, max:0.03, step:0.001, sc:1, u:'kg·m²', d:3, h:'Rotor and wheel inertia: slower speed changes, more energy back to the bus when braking.'},
+  {k:'tc', n:'Dry friction', min:0, max:0.3, step:0.005, sc:1, u:'N·m', d:3, h:'Constant friction (bearings, tyre): the torque needed to start.'},
+  {k:'B', n:'Viscous friction', min:0, max:0.02, step:0.0005, sc:1, u:'N·m·s', d:4, h:'Friction proportional to speed.'},
+  {k:'cog', n:'Cogging', min:0, max:0.2, step:0.005, sc:1, u:'N·m', d:3, h:'Detent torque between magnets and stator teeth (LCM of slots and poles per turn): holds the rotor at rest, ripple at low speed.'}],
  board: [
-  {k:'vbus', n:'Source voltage', min:6, max:42, step:0.1, sc:1, u:'V', d:1},
-  {k:'fw_vsup', n:'Firmware supply voltage', min:6, max:48, step:0.5, sc:1, u:'V', d:1, fw:1},
-  {k:'cbus', n:'Bus capacitance', min:0, max:3000, step:10, sc:1e6, u:'µF', d:0},
-  {k:'rsup', n:'Source resistance', min:0.01, max:1, step:0.01, sc:1, u:'Ω', d:2, src:1},
-  {k:'isink', n:'Source can absorb', min:0, max:50, step:0.5, sc:1, u:'A', d:1, src:1},
-  {k:'isrc', n:'Source current limit', min:0, max:20, step:0.1, sc:1, u:'A', d:1, src:1},
-  {k:'rds', n:'R_ds_on', min:1, max:20, step:0.5, sc:1e3, u:'mΩ', d:1},
-  {k:'vf', n:'Diode drop', min:0.3, max:1.2, step:0.05, sc:1, u:'V', d:2}],
+  {k:'vbus', n:'Source voltage', min:6, max:42, step:0.1, sc:1, u:'V', d:1, h:'Open-circuit voltage of the supply or battery.'},
+  {k:'fw_vsup', n:'Firmware supply voltage', min:6, max:48, step:0.5, sc:1, u:'V', d:1, fw:1, h:'Bus voltage the firmware assumes (driver.voltage_power_supply). A wrong value scales every applied voltage.'},
+  {k:'cbus', n:'Bus capacitance', min:0, max:3000, step:10, sc:1e6, u:'µF', d:0, h:'Bulk capacitors. Smaller: larger bus ripple and braking overvoltage. 0: ideal bus.'},
+  {k:'rsup', n:'Source resistance', min:0.01, max:1, step:0.01, sc:1, u:'Ω', d:2, src:1, h:'Supply or battery internal resistance plus leads.'},
+  {k:'isink', n:'Source can absorb', min:0, max:50, step:0.5, sc:1, u:'A', d:1, src:1, h:'Current the source accepts back when braking (lab supply: 0, battery: a lot).'},
+  {k:'isrc', n:'Source current limit', min:0, max:20, step:0.1, sc:1, u:'A', d:1, src:1, h:'Current limit of the supply (0: none): the bus sags above it.'},
+  {k:'rds', n:'R_ds_on', min:1, max:20, step:0.5, sc:1e3, u:'mΩ', d:1, h:'MOSFET on resistance: conduction losses and voltage drop.'},
+  {k:'vf', n:'Diode drop', min:0.3, max:1.2, step:0.05, sc:1, u:'V', d:2, h:'Body diode forward voltage, conducting during the dead time.'}],
  pwm: [
-  {k:'pwm', n:'PWM frequency', min:4, max:50, step:0.5, sc:1e-3, u:'kHz', d:1, fw:1},
-  {k:'dz', n:'Dead zone', min:0, max:5, step:0.01, sc:100, u:'%', d:2, fw:1},
-  {k:'tsw', n:'Switching delay', min:-0.8, max:1.5, step:0.01, sc:1e6, u:'µs', d:2},
-  {k:'coss', n:'Node capacitance', min:0, max:10, step:0.1, sc:1e9, u:'nF', d:1},
-  {k:'loop_us', n:'Loop time', min:20, max:1000, step:1, sc:1, u:'µs', d:0},
-  {k:'loop_obs_us', n:'Loop + observer', min:20, max:1200, step:1, sc:1, u:'µs', d:0}],
+  {k:'pwm', n:'PWM frequency', min:4, max:50, step:0.5, sc:1e-3, u:'kHz', d:1, fw:1, h:'Switching frequency (centre-aligned). The current is sampled once per period.'},
+  {k:'dz', n:'Dead zone', min:0, max:5, step:0.01, sc:100, u:'%', d:2, fw:1, h:'Dead time set in the driver, as a fraction of the period: voltage error at low current, compensated by the bench (D).'},
+  {k:'tsw', n:'Switching delay', min:-0.8, max:1.5, step:0.01, sc:1e6, u:'µs', d:2, h:'Turn-on minus turn-off delay of the gate driver and MOSFETs: adds to the dead time.'},
+  {k:'coss', n:'Node capacitance', min:0, max:10, step:0.1, sc:1e9, u:'nF', d:1, h:'Phase node capacitance: at low current the node swings slowly during the dead time, the error shrinks.'},
+  {k:'loop_us', n:'Loop time', min:20, max:1000, step:1, sc:1, u:'µs', d:0, h:'Duration of one firmware loop (loopFOC + move). The motor keeps moving meanwhile.'},
+  {k:'loop_obs_us', n:'Loop + observer', min:20, max:1200, step:1, sc:1, u:'µs', d:0, h:'Loop duration with the flux observer running.'}],
  cs: [
-  {k:'shunt', n:'Sense resistance', min:0.5, max:20, step:0.5, sc:1e3, u:'mΩ', d:1, fw:1},
-  {k:'csgain', n:'Amplifier gain', min:1, max:100, step:0.5, sc:1, u:'×', d:1, fw:1},
-  {k:'csn', n:'Measured phases', min:2, max:3, step:1, sc:1, u:'', d:0, fw:1},
-  {k:'adc_off_shift', n:'Reading, MOSFETs off', min:0, max:0.5, step:0.01, sc:1, u:'V', d:2},
-  {k:'noise', n:'Sense noise', min:0, max:0.5, step:0.01, sc:1, u:'A', d:2},
-  {k:'offa', n:'Offset A', min:-0.2, max:0.2, step:0.005, sc:1, u:'A', d:3},
-  {k:'offb', n:'Offset B', min:-0.2, max:0.2, step:0.005, sc:1, u:'A', d:3},
-  {k:'gaina', n:'Gain error A', min:-10, max:10, step:0.5, sc:100, u:'%', d:1},
-  {k:'gainb', n:'Gain error B', min:-10, max:10, step:0.5, sc:100, u:'%', d:1}],
+  {k:'shunt', n:'Sense resistance', min:0.5, max:20, step:0.5, sc:1e3, u:'mΩ', d:1, fw:1, h:'Shunt (or R_ds_on) the firmware assumes, with the gain: amps per ADC volt.'},
+  {k:'csgain', n:'Amplifier gain', min:1, max:100, step:0.5, sc:1, u:'×', d:1, fw:1, h:'Gain of the current amplifier (inverting).'},
+  {k:'csn', n:'Measured phases', min:2, max:3, step:1, sc:1, u:'', d:0, fw:1, h:'2: the third phase is computed; 3: all measured.'},
+  {k:'tset', n:'Settling time', min:0, max:10, step:0.1, sc:1e6, u:'µs', d:1, h:'Time constant of the reading after the low side turns on. Sampled in the middle of the low-side window: at high duty the window is short and the current reads low. 0: ideal.'},
+  {k:'adc_off_shift', n:'Reading, MOSFETs off', min:0, max:0.5, step:0.01, sc:1, u:'V', d:2, h:'ADC shift of a phase whose MOSFETs are off (R_ds_on sensing reads high).'},
+  {k:'noise', n:'Sense noise', min:0, max:0.5, step:0.01, sc:1, u:'A', d:2, h:'Random noise of each reading (standard deviation).'},
+  {k:'offa', n:'Offset A', min:-0.2, max:0.2, step:0.005, sc:1, u:'A', d:3, h:'Offset appearing after the start-up calibration (drift).'},
+  {k:'offb', n:'Offset B', min:-0.2, max:0.2, step:0.005, sc:1, u:'A', d:3, h:'Offset appearing after the start-up calibration (drift).'},
+  {k:'gaina', n:'Gain error A', min:-10, max:10, step:0.5, sc:100, u:'%', d:1, h:'Gain error of phase A: ripple at 2× the electrical frequency.'},
+  {k:'gainb', n:'Gain error B', min:-10, max:10, step:0.5, sc:100, u:'%', d:1, h:'Gain error of phase B.'}],
  sensor: [
-  {k:'ppr', n:'Encoder lines', min:16, max:4096, step:16, sc:1, u:'/turn', d:0, fw:1, enc:1},
-  {k:'hoff', n:'Common offset', min:-30, max:30, step:0.5, sc:1, u:'°', d:1},
-  {k:'hea', n:'Error A', min:-15, max:15, step:0.5, sc:1, u:'°', d:1},
-  {k:'heb', n:'Error B', min:-15, max:15, step:0.5, sc:1, u:'°', d:1},
-  {k:'hec', n:'Error C', min:-15, max:15, step:0.5, sc:1, u:'°', d:1},
-  {k:'hhyst', n:'Hysteresis', min:0, max:10, step:0.5, sc:1, u:'°', d:1}]};
+  {k:'ppr', n:'Encoder lines', min:16, max:4096, step:16, sc:1, u:'/turn', d:0, fw:1, enc:1, h:'Lines per turn (4 counts per line).'},
+  {k:'hoff', n:'Common offset', min:-30, max:30, step:0.5, sc:1, u:'°', d:1, h:'All halls shifted (electrical degrees): wrong zero angle, d-axis current.'},
+  {k:'hea', n:'Error A', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Placement error of hall A: uneven sectors.'},
+  {k:'heb', n:'Error B', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Placement error of hall B.'},
+  {k:'hec', n:'Error C', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Placement error of hall C.'},
+  {k:'hhyst', n:'Hysteresis', min:0, max:10, step:0.5, sc:1, u:'°', d:1, h:'Hall switching hysteresis: edges late in the direction of travel.'}]};
+const MKEYS = Object.values(MT).flat().map(p => p.k);
 // firmware read-back (sim_params): index of each field
 const PRM = {mc:0, mt:1, tg:2, en:3, pid:{V:4, A:10, Q:16, D:22}, ang:32, vel:33, cq:34, soff:35};
 const PIDF = ['P', 'I', 'D', 'R', 'L', 'F'];
@@ -310,7 +322,17 @@ let view = 'graph', turns = 0, lastThm = null, speed = 1, paused = false, last =
 // power source presets of the Power stage tab (Custom shows the three source sliders)
 const SOURCES = {lab:{rsup:0.1, isink:0, isrc:0}, bat:{rsup:0.2, isink:50, isrc:0}};
 let src = 'lab';
+function saveHash() {
+  const h = '#' + sensor + Object.keys(over).filter(k => MKEYS.includes(k)).map(k => '&' + k + '=' + +(+over[k]).toPrecision(6)).join('');
+  try { history.replaceState(null, '', h); } catch (e) {}
+}
 let ctab = 'pid', defs = {}, over = {}, pidSel = 'V', sFreeze = false, sAllView = false, sWin = 4, sSnap = null, cc = null;
+// the configuration in the address: #<sensor>&<key>=<value>... (changed parameters only), shared with Copy link
+for (const t of location.hash.slice(1).split('&').slice(1)) {
+  const [k, v] = t.split('='); if (MKEYS.includes(k) && v !== '' && isFinite(+v)) over[k] = +v;
+}
+if (['rsup', 'isink', 'isrc'].some(k => over[k] != null))
+  src = Object.keys(SOURCES).find(n => ['rsup', 'isink', 'isrc'].every(k => (over[k] != null ? over[k] : SOURCES.lab[k]) === SOURCES[n][k])) || 'custom';
 const sOn = {}; SIG.forEach(([k, , on]) => sOn[k] = !!on);
 try { cc = JSON.parse(localStorage.getItem('benchsim.cc') || 'null'); } catch (e) {}
 const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
@@ -609,11 +631,13 @@ const pwmHz = () => pval('pwm') || 16000;
 function buildConfig() {
   const l = L();
   $('ctabs').innerHTML = ['pid', 'gen', 'motor', 'mech', 'board', 'pwm', 'cs', 'sensor']
-    .map(t => `<button role="tab" data-c="${t}" class="${t === ctab ? 'on' : ''}" aria-selected="${t === ctab}">${l.ctabs[t]}</button>`).join('');
+    .map(t => `<button role="tab" data-c="${t}" class="${t === ctab ? 'on' : ''}" aria-selected="${t === ctab}">${l.ctabs[t]}${MT[t] && MT[t].some(p => over[p.k] != null) ? ' •' : ''}</button>`).join('');
+  modBar();
   $('cpid').hidden = ctab !== 'pid'; $('cgen').hidden = ctab !== 'gen'; $('cmodel').hidden = ctab === 'pid' || ctab === 'gen';
   $('smc').innerHTML = l.mc.map((nm, k) => `<option value="${k}"${k < 3 && !B().closed ? ' disabled' : ''}>${nm}${k < 3 && !B().closed ? l.noSens : ''}</option>`).join('');
   $('smt').innerHTML = l.mt.map((nm, k) => `<option value="${k}">${nm}</option>`).join('');
   $('spid').innerHTML = ['V', 'A', 'Q', 'D'].map((k, i) => `<option value="${k}"${k === pidSel ? ' selected' : ''}>${l.pid[i]}</option>`).join('');
+  $('mhelp').hidden = ctab === 'pid' || ctab === 'gen'; $('mhelp').textContent = help ? l.helpOff : l.helpOn;
   if (ctab === 'pid' || ctab === 'gen') return;
   $('mtn').textContent = ctab === 'sensor' ? l.mtn.sensor[sensor] : l.mtn[ctab];
   $('mcopy').hidden = ctab !== 'motor'; $('modn').hidden = !['board', 'pwm', 'cs'].includes(ctab);
@@ -622,18 +646,20 @@ function buildConfig() {
     <p class="note" style="margin:0">${l.srcn[src]}</p>`;
   const shown = p => (!p.src || src === 'custom') && (ctab !== 'sensor' || (p.enc ? sensor === 'encoder' : sensor === 'hall'));
   $('model').innerHTML = srcRow + MT[ctab].filter(shown).map(p => { const v = pval(p.k) * p.sc;
-    return `<label class="sl"><span>${p.n}${p.fw ? ' ↻' : ''}${over[p.k] != null ? ' •' : ''}</span><input type="range" id="m_${p.k}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><output id="o_${p.k}">${fmt(v, p.d)} ${p.u}</output></label>`; }).join('');
+    return `<label class="sl"><span title="${p.h || ''}">${p.n}${p.fw ? ' ↻' : ''}${over[p.k] != null ? ' •' : ''}</span><input type="range" id="m_${p.k}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><output id="o_${p.k}">${fmt(v, p.d)} ${p.u}</output></label>` + (help && p.h ? `<p class="ph">${p.h}</p>` : ''); }).join('');
   if ($('msrc')) $('msrc').onchange = e => {
     src = e.target.value;
     const ps = SOURCES[src];
     if (ps) for (const k in ps) { if (ps[k] === defs[k]) delete over[k]; else over[k] = ps[k]; if (M) M.ccall('sim_set', 'number', ['string', 'number'], [k, ps[k]]); }
-    buildConfig();
+    saveHash(); buildConfig();
   };
   for (const p of MT[ctab]) if ($('m_' + p.k)) $('m_' + p.k).oninput = e => {
     const d = +e.target.value, v = d / p.sc;
     $('o_' + p.k).textContent = fmt(d, p.d) + ' ' + p.u;
     over[p.k] = v; if (M && !p.fw) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, v]);
     const lab = e.target.previousElementSibling; if (!lab.textContent.endsWith(' •')) lab.textContent += ' •';
+    saveHash(); modBar();
+    const tb = document.querySelector(`#ctabs button[data-c="${ctab}"]`); if (tb && !tb.textContent.endsWith(' •')) tb.textContent += ' •';
   };
   for (const p of MT[ctab]) if (p.fw && $('m_' + p.k)) $('m_' + p.k).onchange = () => restart();  // firmware setting: new start-up
 }
@@ -642,7 +668,22 @@ $('mreset').onclick = () => {
   let fw = false;
   for (const p of MT[ctab]) if (over[p.k] != null) { delete over[p.k]; if (p.fw) fw = true; else if (M) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, defs[p.k]]); }
   if (ctab === 'board') src = 'lab';
+  saveHash();
   if (fw) restart(); else buildConfig();
+};
+// all modified parameters: count and names, reset all (new start-up), link with the configuration, help lines
+function modBar() {
+  const ks = MKEYS.filter(k => over[k] != null), l = L();
+  $('mmod').textContent = ks.length ? l.nmod(ks.length) + ': ' + ks.map(k => Object.values(MT).flat().find(p => p.k === k).n).join(', ') : l.nmod0;
+  $('mall').disabled = !ks.length;
+}
+$('mall').onclick = () => { over = {}; src = 'lab'; saveHash(); restart(); };
+$('mhelp').onclick = () => { help = !help; try { localStorage.setItem('benchsim.help', help ? '1' : '0'); } catch (e) {} buildConfig(); };
+$('mlink').onclick = async () => {
+  saveHash();
+  try { await navigator.clipboard.writeText(location.href); $('mlink').textContent = L().linkOk; }
+  catch (e) { $('mlink').textContent = L().linkNo; }
+  setTimeout(() => { $('mlink').textContent = L().mlink; }, 1800);
 };
 $('mcopy').onclick = () => sendAll(['MR' + +pval('R').toFixed(4), 'MID' + +pval('Ld').toFixed(7), 'MIQ' + +pval('Lq').toFixed(7), 'MK' + +pval('kv').toFixed(2)]);
 
@@ -719,7 +760,8 @@ $('cca').onclick = () => { const c = $('ccv').value.trim(); if (!c) return; save
 $('ssens').innerHTML = Object.keys(SENSORS).map(k => `<option value="${k}">${SENSORS[k].name}</option>`).join('');
 function setSensor(b) {  // the parameters are kept: only the firmware build changes
   sensor = b; LL = null;
-  try { localStorage.setItem('benchsim.sensor', b); history.replaceState(null, '', '#' + b); } catch (e) {}
+  try { localStorage.setItem('benchsim.sensor', b); } catch (e) {}
+  saveHash();
   $('ssens').value = b;
   applyText();
 }

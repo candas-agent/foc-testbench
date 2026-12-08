@@ -2216,3 +2216,22 @@ Velocity 2 then 5 rad/s, true w (native): sim-hall pp 15 / 7 / 4: 2.31 / 1.32 / 
 (fewer hall edges: worse at low speed); sim-encoder 1.97 / 1.91 / 2.03 then 4.99 / 4.93 / 4.97 (PP check: OK at
 15 and 7, "fail - est. pp 4.57" at 4); sim-sensorless torque 1 A: 10.2 / 10.3 / 10.2 rad/s at 2 s. Page, hall
 pp 7, velocity 3: 3.51 firmware / 3.53 true, 14 magnets, 12 teeth, no errors.
+
+2026-12-08, benchsim plant (also benchfw / page): optional model effects, all off by default.
+- Magnetic saturation `lsat`, `isat`: Ld, Lq x 1 / (1 + x lsat / (1 - lsat)), x = (|i| / isat)^2 (apparent inductance
+  in the voltage equations; the firmware keeps the nominal L).
+- Back-EMF harmonics `h5`, `h7` (phase back-EMF sin + h5 sin 5 + h7 sin 7, transformed to d/q; torque from the same
+  back-EMF vector, 1.5 pp psi (gd id + gq iq); fundamental alone: gd 0, gq 1 exactly).
+- Current sense settling `tset`: reading x (1 - exp(-t_on / tset)), t_on = (1 - D - tdf) Ts / 2 with the duties of the
+  ending period (0 when the low side never turns on).
+With the defaults, outputs identical byte for byte: benchsim modes 0-3, simfw gd32f130 smoke.txt, simfw_sim-hall
+velocity 2 / 5 rad/s. Effects (sim-encoder): velocity 30 rad/s limited to 10 rad/s by the 4 V voltage limit: at that
+modulation the low-side window is ~13 us, tset 1 us changes nothing, 3 us changes the readings (dbg ia -0.80 vs
+-0.68 A, noise included). h5 5 % + h7 3 %, torque 2 A: 10.10 rad/s (10.05 without). lsat 40 % at 3 A: runs, iq true
+0.229 (0.264). Not measured on the bench: no values fitted for these effects yet (defaults 0).
+Page: the new parameters (Real motor: Saturation, Saturation current, Back-EMF H5 / H7; Current sense: Settling
+time), a help text for every parameter (tooltip, "Show help" toggles a line under each slider, kept in the browser),
+a bar under the configuration tabs with the changed parameters, Copy link and Reset all, a • on tabs with changes,
+the configuration in the address (#encoder&h5=0.05&pp=7&rsup=0.2&isink=50 loads with the battery preset). Checked in
+Chromium: link loads 4 changes, PP check OK at pp 7, Copy link puts the address in the clipboard, Reset all goes
+back to #encoder; height 1663 px at 1440 (1942 with help), 3192 at 400 (motor tab), no overflow, no page errors.

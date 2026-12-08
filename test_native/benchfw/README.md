@@ -109,13 +109,17 @@ the sim time / real-time status and Restart, and every hardware value is a param
 real-time monitor, a Device configuration tab (limits, motion downsample, dead-time compensation and threshold), the
 bench commands as default custom commands (kept in the browser when edited), and configuration tabs for the
 simulated hardware: Real motor (R, Ld, Lq, KV; "Copy to the firmware" sends MR/MID/MIQ/MK; pole pairs, motor and
-firmware together at a new start-up, the cross-section drawn with 2 x pp magnets), Mechanics (load, J,
+firmware together at a new start-up, the cross-section drawn with 2 x pp magnets; saturation, back-EMF 5th / 7th
+harmonics), Mechanics (load, J,
 frictions, cogging), Power stage (power source preset, source voltage, firmware supply voltage, bus capacitance,
 R_ds_on, diode), PWM (frequency, dead zone, switching delay, node capacitance, loop times), Current sense (sense
-resistance, amplifier gain, measured phases, reading with the MOSFETs off, noise, offsets, gain errors), Sensor (hall
+resistance, amplifier gain, measured phases, settling time, reading with the MOSFETs off, noise, offsets, gain errors), Sensor (hall
 offsets and hysteresis, or encoder lines). Model values apply at once (`sim_set`); firmware settings (marked ↻) start
 the firmware again; all are kept on Restart and on a sensor change (passed to `sim_init`). Defaults: `sim_get`
-before the start-up. Sound (button in the motor view header):
+before the start-up. Every parameter has a help text (tooltip, or "Show help" for a line under each slider);
+the changed parameters are listed under the tabs (• on the tab), "Reset all" restores the defaults, and the address
+holds the sensor and the changed values (`#encoder&pp=7&h5=0.05`, "Copy link") so that a configuration can be shared
+or bookmarked. Sound (button in the motor view header):
 synthesised from the true state of the model, torque ripple (true iq averaged over each loop, high-passed), radial
 force (|i|^2) and a PWM whine at the PWM frequency (level from Vbus / (8 L f_pwm) and the modulation); played at the
 sim speed. Serve the folder (`python -m http.server`) or publish the four files. Same safety behaviour as the board
