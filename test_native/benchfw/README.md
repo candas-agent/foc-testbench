@@ -82,8 +82,8 @@ the wall clock; `speed=` changes the ratio). Tools that use pyOCD directly (regi
 
 `build_web.sh <lib> <drivers> [gd32f130|esc1]` (Emscripten, `source <emsdk>/emsdk_env.sh` first) compiles the
 same sources to `web/simfw_<board>.js` (wasm embedded, ~150 KB each); `web/index.html`: one view laid out like SimpleFOC Studio's form view (digital read out, control loop / torque
-mode, device, real time graph with signal checkboxes, PID configuration, general controls and settings, jogging,
-command line, custom commands), every change sent as a Commander command and read back from the firmware each frame
+mode and target with the jog buttons on the top row, Restart next to the board buttons, real time graph with signal
+checkboxes, PID configuration, general controls and settings, command line, custom commands), every change sent as a Commander command and read back from the firmware each frame
 (`sim_params`); wide pale curves are the true values of the simulated motor. Added to the Studio layout: the motor
 cross-section / vector views as tabs beside the real-time monitor (one full-width panel), a Device configuration tab (limits, motion downsample, dead-time compensation and threshold), the bench
 commands as default custom commands (kept in the browser when edited), and configuration tabs for the simulated

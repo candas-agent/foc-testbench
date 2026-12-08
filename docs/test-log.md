@@ -2111,3 +2111,8 @@ Checked in Chromium: MLV7 sent from the tab and read back 7 (log "Limits| vel: 7
 Page height unchanged (1787 px at 1440 px width): the custom commands column sets it now.
 
 2026-12-08, benchfw web: the "Jogging" group renamed "Target" (target field, increment, jog buttons), easier to find.
+
+2026-12-08, benchfw web: target on the top row (field, jog buttons ◀◀ ◀ ■ ▶ ▶▶, step) next to the control loop and
+torque modes; the Device group removed: Restart next to the board buttons, fault banner full width under the top row.
+Top row as a wrapping flex row. Checked in Chromium: M3 typed in the field read back 3.000, ◀ gives 2, Restart
+re-enables; no horizontal overflow at 1440 / 1280 / 1000 / 800 / 400 px; page height 1787 px at 1440 px.
