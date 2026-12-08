@@ -48,6 +48,7 @@ extern int sim_cs_pin_c;
 #define ENCODER_PPR         sim_encoder_ppr
 #define OBSERVER_DEFAULT_ON 0
 #else
-// sensorless: open loop, MXLEMMING observer in parallel
+// sensorless: the MXLEMMING observer is the motor's sensor (no alignment, no open loop start)
+#define OBSERVER_LINKED
 #define OBSERVER_DEFAULT_ON 1
 #endif

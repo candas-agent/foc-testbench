@@ -2150,3 +2150,15 @@ BENCH_FAST_MATH (not in the sim build). sim-encoder: "PP check: OK", velocity 5 
 buttons; firmware settings (marked ↻) restart the firmware: dead zone 2 % -> `D` prints expected Vbus*dead_zone
 0.5200 V (26 x 0.02); no page errors. With the hall PID defaults the encoder velocity loop oscillates +-0.3 rad/s at
 2 rad/s.
+
+2026-12-08, benchfw sim-sensorless: MXLEMMING observer linked as the motor sensor (`OBSERVER_LINKED` in
+board_sim.h, bench.cpp: linkSensor(&observer), CW, zero 0, no manual update, DO0 ignored), no open loop start.
+Start from standstill, 0.5 A torque (MC0) 3 s then velocity 3 rad/s (MC1) 3 s, true w at the end of each step:
+- defaults (firmware R 0.1664 vs model 0.48, R_ds_on noise 0.25 A, dead time uncompensated): -0.01 / 0.16 / -0.13
+  rad/s, observer estimate 148 / 3.9 / 2.9 (does not start, the estimate drifts);
+- MR0.48: 0.59 / -0.05 / 5.46 (estimate 4.0: runs in velocity, wrong speed);
+- MR0.48 + noise 0.02: 5.52 at the end (estimate 5.77);
+- MR0.48 + ideal power stage (tsw 0, dz 0.001, coss 0): torque starts (11.9 rad/s), velocity 3.00 (est 3.07);
+- MR0.48 + D0.58 (calibrated compensation): 12.07 rad/s in torque, velocity 3.01 (est 2.87).
+The dead-time distortion and the resistance error stop the observer at low speed, the sensing noise matters less.
+Page: sensorless closed loop modes enabled, start-up MC1 M2 ME1; with Copy to the firmware + D0.58: true 2.09 rad/s.

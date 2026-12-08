@@ -91,7 +91,8 @@ the simulation before `setup()` (`fw_vsup` SUPPLY_VOLTAGE, `pwm` frequency, `dz`
 (inverting), `csn` 2 or 3 measured phases, `ppr` encoder lines; defaults: the GD32F130 board); one build per position
 sensor: `sim-hall` (GD32 halls, known alignment), `sim-encoder` (SimpleFOC `Encoder`, A/B quadrature without index,
 added to bench.cpp under `ENCODER_A_PIN` for this board only: counts from the power-up position, initFOC aligns it
-and moves the motor during the start-up), `sim-sensorless` (open loop, observer on). `./build.sh <lib> <drivers>
+and moves the motor during the start-up), `sim-sensorless` (MXLEMMING observer linked as the motor sensor from the start, `OBSERVER_LINKED`: no open
+loop, no alignment, as in the MXLEMMING example). `./build.sh <lib> <drivers>
 sim-encoder` -> `./simfw_sim-encoder`. The model side is the GD32 profile.
 
 ## In the browser (web/)
@@ -112,7 +113,7 @@ R_ds_on, diode), PWM (frequency, dead zone, switching delay, node capacitance, l
 resistance, amplifier gain, measured phases, reading with the MOSFETs off, noise, offsets, gain errors), Sensor (hall
 offsets and hysteresis, or encoder lines). Model values apply at once (`sim_set`); firmware settings (marked ↻) start
 the firmware again; all are kept on Restart and on a sensor change (passed to `sim_init`). Defaults: `sim_get`
-before the start-up. Sensorless: the closed loop modes are greyed out. Sound (button in the motor view header):
+before the start-up. Sound (button in the motor view header):
 synthesised from the true state of the model, torque ripple (true iq averaged over each loop, high-passed), radial
 force (|i|^2) and a PWM whine at the PWM frequency (level from Vbus / (8 L f_pwm) and the modulation); played at the
 sim speed. Serve the folder (`python -m http.server`) or publish the four files. Same safety behaviour as the board

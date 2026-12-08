@@ -173,7 +173,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   vGraph:'Real-time monitor', vMech:'Cross-section', vVec:'Vectors', mot:'Motor (simulated)', lA:'coils A', lC:'C (brightness = current)', lN:'magnet N', lI:'true current', lU:'applied voltage', lF:'angle seen by the firmware',
   sensor:'Sensor', sub:'The real bench firmware (bench.cpp + SimpleFOC) runs in this page on simulated hardware: a hoverboard hub motor and a power stage set in the configuration tabs (defaults: GD32F130 split board). ↻: firmware setting, applied by a new start-up.',
   modn:'Defaults: GD32F130 split board fitted to the bench log of 18 Nov: R_ds_on current sensing on 2 phases, 25.8 V, 16 kHz, dead time 0.83 µs + 0.75 µs switching delay, 219 µs loop.',
-  noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The hall sensors are not used by this build (encoder or sensorless).',
+  noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The hall sensors are not used by this build (encoder or sensorless). Vectors view: angle seen by the firmware against the true angle.',
   noteVec:(e,h)=>`Electrical frame (1 turn = 1/15 wheel turn). Firmware angle − true angle: ${e}°` + (h == null ? '' : ` · hall state ${h}`),
   cmd:'Command: ME1, MC1, M2, MVP0.3, D0.6, X…',
   conn:'Same commands as on the board (on its serial port in the simulation). The bench safety features are active: 30 s run timeout, 4 A overcurrent cut, heartbeat (XH1).',
@@ -198,12 +198,12 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
    board:'Power source, bus and MOSFETs. Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
    pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Loop time: one loop() of the firmware on the MCU.',
    cs:'Low-side sensing: sense resistance (a shunt, or the R_ds_on of the low-side MOSFETs) and inverting amplifier gain, as given to LowsideCurrentSense; 2 phases (the 3rd from Kirchhoff) or 3. Reading with the MOSFETs off: R_ds_on sensing reads high while the driver is disabled. The offsets and gain errors appear after the start-up calibration (drift; phase C without error).',
-   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees.', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).'}}};
+   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees.', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV: “Copy to the firmware” in Real motor gives it the true ones. At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults the motor does not start.'}}};
 // one firmware build per position sensor (include/board_sim.h); the power stage values are parameters (tabs)
 const SENSORS = {
  hall: {file:'simfw_sim-hall.js', name:'Hall', halls:true, closed:true, init:['MC1','M2','ME1']},
  encoder: {file:'simfw_sim-encoder.js', name:'Encoder', halls:false, closed:true, init:['MC1','M2','ME1']},
- sensorless: {file:'simfw_sim-sensorless.js', name:'Sensorless', halls:false, closed:false, init:['MC3','MT0','DB1.8','M0.5','ME1']}};
+ sensorless: {file:'simfw_sim-sensorless.js', name:'Sensorless', halls:false, closed:true, init:['MC1','M2','ME1']}};
 let sensor = 'hall';
 try { const q = location.hash.slice(1), b = localStorage.getItem('benchsim.sensor'); sensor = SENSORS[q] ? q : SENSORS[b] ? b : sensor; } catch (e) {}
 const B = () => SENSORS[sensor];
@@ -564,8 +564,7 @@ const pval = k => over[k] != null ? over[k] : defs[k];
 const pwmHz = () => pval('pwm') || 16000;
 function buildConfig() {
   const l = L();
-  if (sensor === 'sensorless' && ctab === 'sensor') ctab = 'pid';
-  $('ctabs').innerHTML = ['pid', 'gen', 'motor', 'mech', 'board', 'pwm', 'cs', 'sensor'].filter(t => t !== 'sensor' || sensor !== 'sensorless')
+  $('ctabs').innerHTML = ['pid', 'gen', 'motor', 'mech', 'board', 'pwm', 'cs', 'sensor']
     .map(t => `<button role="tab" data-c="${t}" class="${t === ctab ? 'on' : ''}" aria-selected="${t === ctab}">${l.ctabs[t]}</button>`).join('');
   $('cpid').hidden = ctab !== 'pid'; $('cgen').hidden = ctab !== 'gen'; $('cmodel').hidden = ctab === 'pid' || ctab === 'gen';
   $('smc').innerHTML = l.mc.map((nm, k) => `<option value="${k}"${k < 3 && !B().closed ? ' disabled' : ''}>${nm}${k < 3 && !B().closed ? l.noSens : ''}</option>`).join('');

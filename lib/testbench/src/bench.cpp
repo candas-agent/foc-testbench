@@ -327,7 +327,7 @@ static void updateDebug() {
   dbg.hall_count = (int32_t)(hall.electric_rotations * 6 + hall.electric_sector);
 #else
   dbg.hall = 0;
-#ifdef ENCODER_A_PIN
+#if defined(ENCODER_A_PIN) || defined(OBSERVER_LINKED)
   dbg.sensor_angle = sensor_aligned ? motor.electricalAngle() : 0;
 #else
   dbg.sensor_angle = 0;
@@ -375,7 +375,9 @@ static void doDeadtime(char* cmd) {
       command.scalar(&openloop_voltage, cmd + 1);
       break;
     case 'O':  // MXLEMMING observer on/off (heavy on MCUs without FPU)
+#ifndef OBSERVER_LINKED  // linked: it is the motor's sensor, always on
       if (hasArg(cmd + 1)) observer_on = atoi(cmd + 1) ? 1 : 0;
+#endif
       bench_io.println(observer_on);
       break;
     case 'C':  // calibration
@@ -722,6 +724,12 @@ void bench_setup() {
   motor.zero_electric_angle = SENSOR_ZERO_ANGLE;
   motor.sensor_direction = SENSOR_DIRECTION;
 #endif
+#ifdef OBSERVER_LINKED
+  // sensorless (simulated board): the observer drives the FOC from the start, as in the MXLEMMING example
+  motor.linkSensor(&observer);
+  motor.sensor_direction = Direction::CW;
+  motor.zero_electric_angle = 0;
+#endif
 #ifdef ENCODER_A_PIN
   // no index: initFOC aligns the encoder (THE MOTOR MOVES at ALIGN_VOLTAGE during the start-up)
   encoder.quadrature = Quadrature::ON;
@@ -738,7 +746,7 @@ void bench_setup() {
   motor.tuneCurrentController(CURRENT_BANDWIDTH);
   // current sense alignment skipped, sensor alignment known (hall board) or no sensor: the motor does not move here
   motor.initFOC();
-#if defined(HALL_A_PIN) || defined(ENCODER_A_PIN)
+#if defined(HALL_A_PIN) || defined(ENCODER_A_PIN) || defined(OBSERVER_LINKED)
   sensor_aligned = motor.motor_status == FOCMotorStatus::motor_ready ? 1 : 0;
 #endif
 
@@ -774,7 +782,9 @@ static void bench_step_impl(bool profiled) {
 #endif
   updateVoltageLimit();
   // observer before loopFOC: it integrates the voltage applied during the last period (motor.Ualpha/Ubeta)
+#ifndef OBSERVER_LINKED  // linked: loopFOC updates it
   if (observer_on) observer.update();
+#endif
   LAP(P_OBS);
 #ifdef HALL_A_PIN
   if (!sensor_aligned) hall.update();  // not linked to the motor yet: update it here for the S command and dbg
