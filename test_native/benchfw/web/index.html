@@ -97,7 +97,6 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
     <fieldset class="card"><legend data-t="sMt">Torque mode</legend><select id="smt"></select></fieldset>
     <fieldset class="card"><legend data-t="sDev">Device</legend>
       <div class="row"><span id="sdev" style="font-weight:600"></span><span style="color:var(--mute);font-size:13px" data-t="sCmdId">command M</span><button id="srst" data-t="rst">Restart</button></div>
-      <div class="row" style="margin-top:6px"><button id="snd" aria-pressed="false">Sound off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.5" aria-label="Volume" style="width:110px"></div>
       <div class="banner" id="ban"><span id="bant"></span><button id="rearm" data-t="rearm">Re-arm</button></div></fieldset>
   </div>
   <div class="s2">
@@ -109,7 +108,8 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
         <span style="font-size:13px;color:var(--mute);margin-left:8px" data-t="spd">Sim speed</span><span id="spds"></span></div>
     </fieldset>
     <fieldset class="card" id="mfs"><legend data-t="mot">Motor (simulated)</legend>
-      <div class="row tabs" id="views"><button data-v="mech" class="on" data-t="vMech">Cross-section</button><button data-v="vec" data-t="vVec">Vectors</button></div>
+      <div class="row tabs"><span class="row" id="views"><button data-v="mech" class="on" data-t="vMech">Cross-section</button><button data-v="vec" data-t="vVec">Vectors</button></span>
+        <span class="row" style="margin-left:auto"><button id="snd" aria-pressed="false">Sound off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.5" aria-label="Volume" style="width:80px"></span></div>
       <svg id="mech" viewBox="0 0 300 300" role="img" aria-label="Hub motor cross-section"></svg>
       <svg id="motor" viewBox="0 0 300 300" role="img" aria-label="Motor in the electrical frame" hidden></svg>
       <div class="leg" id="legm"><span><i style="background:var(--meas)"></i><span data-t="lA">coils A</span></span><span><i style="background:var(--true)"></i>B</span><span><i style="background:var(--ochre)"></i><span data-t="lC">C (brightness = current)</span></span><span><i style="background:var(--ink)"></i><span data-t="lN">magnet N</span></span><span><i style="background:var(--steel)"></i>S</span></div>

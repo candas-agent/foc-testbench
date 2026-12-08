@@ -2097,3 +2097,6 @@ Spectrum of 2 s captured in Chromium (44.1 kHz): GD32 velocity 2 rad/s, low line
 6 x the electrical frequency (4.8 / 11.9 Hz: hall commutation ripple); 16 kHz PWM line on the GD32 (89-93 % of the
 energy before the gain change), none on the ESC1 (25 kHz, above the audio band). Final levels: rms 0.05 (GD32),
 0.02 (ESC1 open loop 0.5 rad/s), peak 0.23, volume slider on top.
+
+2026-12-08, benchfw web: the sound button and volume slider moved from the Device group to the motor view header
+(right of Cross-section / Vectors). Checked in Chromium: sound starts, view switching unchanged, no page errors.
