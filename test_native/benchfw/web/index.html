@@ -132,6 +132,14 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
         <span data-t="sL">Output limit</span><input data-f="L" inputmode="decimal" autocomplete="off">
         <span data-t="sF">Low pass filter</span><input data-f="F" inputmode="decimal" autocomplete="off"></div>
         <p class="note" data-t="pidn">Firmware values, sent with the Commander (MVP…, MQI…) and read back.</p></div>
+      <div id="cgen" hidden><div class="kv">
+        <span data-t="sMd">Motion downsample</span><input data-g="28" data-c="MCD" inputmode="decimal" autocomplete="off">
+        <span data-t="sCl">Current limit</span><input data-g="29" data-c="MLC" inputmode="decimal" autocomplete="off">
+        <span data-t="sVl">Velocity limit</span><input data-g="30" data-c="MLV" inputmode="decimal" autocomplete="off">
+        <span data-t="sUl">Voltage limit</span><input data-g="31" data-c="MLU" inputmode="decimal" autocomplete="off">
+        <span data-t="sDc">Dead-time comp. [V]</span><input data-g="41" data-c="D" inputmode="decimal" autocomplete="off">
+        <span data-t="sDt">Comp. threshold</span><input data-g="42" data-c="DT" inputmode="decimal" autocomplete="off"></div>
+        <p class="note" data-t="gsn">Firmware values (MCD, MLC, MLV, MLU, D, DT), sent with the Commander and read back.</p></div>
       <div id="cmodel" hidden>
         <p class="note" id="mtn" style="margin:0 0 8px"></p>
         <div class="sl-list" id="model"></div>
@@ -140,13 +148,6 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
     </fieldset>
     <div class="col">
       <fieldset class="card"><legend data-t="sGc">General controls</legend><div class="row"><button id="sen">Enable</button><button id="szero" data-t="sZero">Sensor zero</button><button id="sztg" data-t="sZtg">Zero target</button></div></fieldset>
-      <fieldset class="card"><legend data-t="sGs">General device settings</legend><div class="kv">
-        <span data-t="sMd">Motion downsample</span><input data-g="28" data-c="MCD" inputmode="decimal" autocomplete="off">
-        <span data-t="sCl">Current limit</span><input data-g="29" data-c="MLC" inputmode="decimal" autocomplete="off">
-        <span data-t="sVl">Velocity limit</span><input data-g="30" data-c="MLV" inputmode="decimal" autocomplete="off">
-        <span data-t="sUl">Voltage limit</span><input data-g="31" data-c="MLU" inputmode="decimal" autocomplete="off">
-        <span data-t="sDc">Dead-time comp. [V]</span><input data-g="41" data-c="D" inputmode="decimal" autocomplete="off">
-        <span data-t="sDt">Comp. threshold</span><input data-g="42" data-c="DT" inputmode="decimal" autocomplete="off"></div></fieldset>
       <fieldset class="card"><legend data-t="sJog">Jogging</legend><div class="kv">
         <span data-t="sTgt">Target</span><input id="stg" data-g="2" data-c="M" inputmode="decimal" autocomplete="off">
         <span data-t="sInc">Increment</span><input id="sinc" value="1" inputmode="decimal" autocomplete="off"></div>
@@ -185,7 +186,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   sCc:'Custom commands', ccAdd:'Add', ccName:'Name', ccCmd:'Command', ccDel:'Remove',
   mc:['Torque','Velocity','Angle','Velocity open loop','Angle open loop'], mt:['Voltage','DC current','FOC current'], pid:['Velocity','Angle','Current q','Current d'],
   sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',iq:'real Cq',w:'real Vel'}, noSens:' (no sensor)',
-  ctabs:{pid:'PID', motor:'Real motor', mech:'Mechanics', board:'Power stage', halls:'Halls'}, mcopy:'Copy to the firmware', mreset:'Defaults',
+  gsn:'Firmware values (MCD, MLC, MLV, MLU, D, DT), sent with the Commander and read back.', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', board:'Power stage', halls:'Halls'}, mcopy:'Copy to the firmware', mreset:'Defaults',
   mtn:{motor:'The simulated motor. The firmware keeps its own values (config.h: R 0.17 Ω); “Copy to the firmware” sends these (MR, MID, MIQ, MK), the current PI gains are not re-tuned.',
    mech:'Wheel and load, unknown to SimpleFOC. Inertia and friction are estimates until measured on the bench.',
    board:'The hardware side of the board (the button at the top picks the firmware build: pins, sensing gain, PWM frequency, programmed dead time). The firmware assumes its configured supply voltage: another real bus voltage is a supply error.',
@@ -542,13 +543,13 @@ const pval = k => over[k] != null ? over[k] : defs[k];
 function buildConfig() {
   const l = L();
   if (!B().halls && ctab === 'halls') ctab = 'pid';
-  $('ctabs').innerHTML = ['pid', 'motor', 'mech', 'board', 'halls'].filter(t => t !== 'halls' || B().halls)
+  $('ctabs').innerHTML = ['pid', 'gen', 'motor', 'mech', 'board', 'halls'].filter(t => t !== 'halls' || B().halls)
     .map(t => `<button role="tab" data-c="${t}" class="${t === ctab ? 'on' : ''}" aria-selected="${t === ctab}">${l.ctabs[t]}</button>`).join('');
-  $('cpid').hidden = ctab !== 'pid'; $('cmodel').hidden = ctab === 'pid';
+  $('cpid').hidden = ctab !== 'pid'; $('cgen').hidden = ctab !== 'gen'; $('cmodel').hidden = ctab === 'pid' || ctab === 'gen';
   $('smc').innerHTML = l.mc.map((nm, k) => `<option value="${k}"${k < 3 && !B().halls ? ' disabled' : ''}>${nm}${k < 3 && !B().halls ? l.noSens : ''}</option>`).join('');
   $('smt').innerHTML = l.mt.map((nm, k) => `<option value="${k}">${nm}</option>`).join('');
   $('spid').innerHTML = ['V', 'A', 'Q', 'D'].map((k, i) => `<option value="${k}"${k === pidSel ? ' selected' : ''}>${l.pid[i]}</option>`).join('');
-  if (ctab === 'pid') return;
+  if (ctab === 'pid' || ctab === 'gen') return;
   $('mtn').textContent = l.mtn[ctab];
   $('mcopy').hidden = ctab !== 'motor'; $('modn').hidden = ctab !== 'board';
   $('model').innerHTML = MT[ctab].map(p => { const v = pval(p.k) * p.sc;

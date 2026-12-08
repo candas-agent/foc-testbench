@@ -2105,3 +2105,7 @@ energy before the gain change), none on the ESC1 (25 kHz, above the audio band).
 panel with three tabs (monitor by default, sound button on the right). Only the visible tab is drawn; the
 recording and the sound go on in the background. Checked in Chromium on both boards: tabs switch, no page errors;
 page height 1787 px at 1440 px width.
+
+2026-12-08, benchfw web: "General device settings" moved into a "Device" tab of the Configuration group (after PID).
+Checked in Chromium: MLV7 sent from the tab and read back 7 (log "Limits| vel: 7.000"), tabs switch, no page errors.
+Page height unchanged (1787 px at 1440 px width): the custom commands column sets it now.
