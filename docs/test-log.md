@@ -2498,3 +2498,21 @@ the 4 ms PC reads are close to the 7 ms sector, the cv is a sampling artefact); 
 at 2 rad/s (XT0 in the simulation), with SV5 or SV2. Learning at 5 / 10 rad/s: shift +0.022 / +0.036 and
 +0.021 / +0.041 A for +0.03 / +0.03. 14 rad/s not reachable with the bench limits (VELOCITY_LIMIT 10, voltage
 limit 4 V, overspeed cut 15): 11.7 rad/s.
+
+### Smoothness after the offset learning: true rotor speed (virtual bench, F103 model, soft velocity PI, ST1)
+
+No stall after learning, but the true speed (model) at 1 rad/s still has sd 0.12 rad/s, min 0.60 (SV5). Causes,
+offsets 0 unless stated, 8 s at 1 rad/s: current sense noise 0 -> sd 0.06 (min 0.88); hall edge errors 0, friction
+low, compensation off: no change. The R_ds_on sense noise (0.18 A) goes through the current PI into the real
+current (true iq sd 0.04 A, white) and the inertia integrates it into a slow speed wander that the soft velocity
+loop corrects slowly. Current LPF Tf (MQF/MDF 1-10 ms): no gain, worse from 5 ms. Lower current PI bandwidth
+(MQP/MQI and MDP/MDI, auto-tuning gives 100 Hz: 0.23 / 105), learned offsets, sd / min of the true speed:
+| current PI | +1 rad/s (4 seeds) | R 0.12 / 0.25 | J 0.003 | noise 0.3 | -1 | 2 / 5 / 10 rad/s |
+|---|---|---|---|---|---|---|
+| 100 Hz | 0.11-0.13 / 0.53-0.66 | 0.12 / 0.13 | 0.14 / 0.40 | 0.19 / 0.43 | 0.10 / 0.64 | sd 0.09 / 0.08 / 0.06 |
+| 50 Hz (0.12 / 52) | 0.08-0.10 / 0.66-0.75 | 0.09 / 0.10 | 0.11 / 0.63 | 0.16 / 0.48 | 0.09 / 0.66 | sd 0.07 / 0.07 / - |
+| 25 Hz (0.06 / 26) | 0.07-0.16 (one seed oscillates) | 0.20 / 0.16 | | 0.12 | | sd 0.06 / 0.05 / 0.04 |
+Without learning, 50 Hz alone: sd 0.25, min 0.45 (100 Hz: 0.31 / 0.11). Velocity step 0 -> 3 rad/s: t90 0.61 s
+(100 Hz) vs 0.67 s (25 Hz). 25 Hz is fragile (estimate oscillation with another seed or R); 50 Hz is a consistent
+~25 % gain. estimated_current torque mode (XR1 MT3, no current sense in the loop) tried quickly: speed stuck at
+~0.65 rad/s (limits in that mode), not investigated further.
