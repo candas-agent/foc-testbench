@@ -2079,3 +2079,11 @@ command added, ESC1 open loop read back, EN / FR, 400 px wide layout. No console
 
 French texts and the language button removed (one text table). Same checks as the previous entry, both boards, no
 console errors (the calibration while running varies with the moment it starts: 0.559 / 0.623 V).
+
+## 2026-12-08 — Web virtual bench: steady graph
+
+The graph shimmered: the vertical scale followed the noisy extremes each frame and the 1-in-N decimation picked
+different samples each frame. Now each pixel column covers a fixed slot of sim time (aligned on absolute time) drawn
+as min / max of its samples, the scale snaps to tick steps, grows at once and shrinks after 1.5 s only; true values
+drawn wide and pale under the firmware values (moving dashes flickered too); read-out and header numbers at 8 Hz.
+Headless Chromium (software rendering): 27-29 frames/s with 4 s and 30 s windows, sim still real time, no errors.

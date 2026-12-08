@@ -52,7 +52,7 @@ select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radiu
 .cv canvas{position:absolute;inset:0;width:100%;height:100%}
 .sig label{display:inline-flex;gap:5px;align-items:center;font-size:14px;min-height:36px;cursor:pointer}
 .sig i{display:inline-block;width:16px;height:3px;border-radius:2px}
-.sig i.dash{background:none!important;border-top:3px dashed currentColor;height:0}
+.sig i.dash{height:7px;opacity:.45}
 .tabs{margin-bottom:8px}.tabs button{min-height:36px;padding:4px 10px}
 #motor,#mech{width:100%;aspect-ratio:1;display:block}
 #motor text,#mech text{font:600 12px "Libre Franklin",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3px}
@@ -170,7 +170,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   noteVec:(e,h)=>`Electrical frame (1 turn = 1/15 wheel turn). Firmware angle − true angle: ${e}°` + (h == null ? '' : ` · hall state ${h}`),
   cmd:'Command: ME1, MC1, M2, MVP0.3, D0.6, X…',
   conn:'Same commands as on the board (on its serial port in the simulation). The bench safety features are active: 30 s run timeout, 4 A overcurrent cut, heartbeat (XH1).',
-  sNote:'Laid out like SimpleFOC Studio’s form view. The device is the bench firmware running on simulated hardware: every change goes through its Commander, as on a board, and is read back from it. Dashed curves: the true values of the simulated motor.',
+  sNote:'Laid out like SimpleFOC Studio’s form view. The device is the bench firmware running on simulated hardware: every change goes through its Commander, as on a board, and is read back from it. Wide pale curves: the true values of the simulated motor.',
   fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost'], faultN:'Fault ',
   figs:['sim time','true speed [rad/s]','measured Iq [A]','|U| [V]','rate'], rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
   sDro:'Digital read out', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop mode', sMt:'Torque mode',
@@ -239,7 +239,7 @@ const BOARD_TABS = ['board', 'halls'];  // their changes are dropped when the bo
 // firmware read-back (sim_params): index of each field
 const PRM = {mc:0, mt:1, tg:2, en:3, pid:{V:4, A:10, Q:16, D:22}, ang:32, vel:33, cq:34, soff:35};
 const PIDF = ['P', 'I', 'D', 'R', 'L', 'F'];
-// graph signals: channel, colour, shown by default, dashed (true value of the model)
+// graph signals: channel, colour, shown by default, true value of the model (drawn wide and pale)
 const SIG = [['tg','--ink',1,0],['uq','--c-vq',0,0],['ud','--c-vd',0,0],['miq','--c-cq',1,0],['mid','--c-cd',0,0],['west','--c-vel',1,0],['ang','--c-ang',0,0],['iq','--c-cq',0,1],['w','--c-vel',0,1]];
 // custom commands (Studio's list): the bench commands; user changes kept in this browser
 const CC_DEF = [
@@ -321,6 +321,10 @@ function frame(ts) {
 }
 
 // ---------------------------------------------------------------- real time graph
+// Steady drawing: each pixel column covers a fixed slot of sim time (aligned on absolute time, not on the window
+// start) and is drawn as the min / max of its samples, so a column does not change while it scrolls; the vertical
+// scale snaps to tick steps, grows at once and shrinks only after it has been too large for 1.5 s.
+let yLo = null, yHi = null, yShrinkT = 0, yKey = '';
 function drawGraph() {
   const cv = $('sg'), r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
   const W = Math.max(10, r.width), H = Math.max(10, r.height);
@@ -330,29 +334,60 @@ function drawGraph() {
   if (!sFreeze || !sSnap) sSnap = {n, head};
   const N = sSnap.n, hd = sSnap.head, A = (c, i) => buf[c][(hd - N + i + CAP) % CAP];
   const tEnd = A(CH.t, N - 1), win = sAllView ? Math.max(0.01, tEnd - A(CH.t, 0)) : sWin, tStart = tEnd - win;
-  let lo = 0, hi = N - 1;  // first sample in the window (time is monotonic)
-  while (lo < hi) { const m = (lo + hi) >> 1; if (A(CH.t, m) < tStart) lo = m + 1; else hi = m; }
-  const i0 = lo, step = Math.max(1, Math.floor((N - i0) / (W * 2)));
+  const Lm = 44, Rm = 8, top = 6, bot = 18, ph = H - top - bot, pw = W - Lm - Rm, dtc = win / pw;
+  const b0 = Math.floor(tStart / dtc);
+  let lo = 0, hi = N - 1;  // first sample of the first full column (time is monotonic)
+  while (lo < hi) { const m = (lo + hi) >> 1; if (A(CH.t, m) < b0 * dtc) lo = m + 1; else hi = m; }
+  const i0 = lo;
+  // per signal: columns of [bucket, min, max, first, last]
+  const cols = {};
   let mn = Infinity, mx = -Infinity;
-  for (const [k] of SIG) if (sOn[k]) for (let i = i0; i < N; i += step) { const v = A(CH[k], i); if (v < mn) mn = v; if (v > mx) mx = v; }
+  for (const [k] of SIG) {
+    if (!sOn[k]) continue;
+    const c = CH[k], out = []; let cb = null, a1, a2, f, l;
+    for (let i = i0; i < N; i++) {
+      const bk = Math.floor(A(CH.t, i) / dtc), v = A(c, i);
+      if (bk !== cb) { if (cb !== null) out.push(cb, a1, a2, f, l); cb = bk; a1 = a2 = f = v; }
+      else { if (v < a1) a1 = v; if (v > a2) a2 = v; }
+      l = v;
+    }
+    if (cb !== null) out.push(cb, a1, a2, f, l);
+    for (let j = 0; j < out.length; j += 5) { if (out[j + 1] < mn) mn = out[j + 1]; if (out[j + 2] > mx) mx = out[j + 2]; }
+    cols[k] = out;
+  }
   if (!isFinite(mn)) { mn = -1; mx = 1; }
-  const pad = Math.max(0.05, (mx - mn) * 0.08); mn -= pad; mx += pad;
-  const Lm = 44, Rm = 8, top = 6, bot = 18, ph = H - top - bot;
-  const x = t => Lm + (t - tStart) / win * (W - Lm - Rm), y = v => top + (mx - v) / (mx - mn) * ph;
+  // nice, sticky vertical scale
+  const key = Object.keys(cols).join() + win;
+  const span0 = Math.max(0.1, mx - mn), e0 = Math.pow(10, Math.floor(Math.log10(span0 / 4)));
+  const stp0 = [1, 2, 5, 10].map(m => m * e0).find(v => span0 / v <= 6) || e0 * 10;
+  const nLo = Math.floor(mn / stp0 - 0.15) * stp0, nHi = Math.ceil(mx / stp0 + 0.15) * stp0, now = performance.now();
+  if (yLo === null || key !== yKey || nLo < yLo || nHi > yHi) { yLo = nLo; yHi = nHi; yShrinkT = now; yKey = key; }
+  else if ((nHi - nLo) < 0.6 * (yHi - yLo)) { if (now - yShrinkT > 1500) { yLo = nLo; yHi = nHi; yShrinkT = now; } }
+  else yShrinkT = now;
+  const ymn = yLo, ymx = yHi, span = ymx - ymn;
+  const x = t => Lm + (t - tStart) / win * pw, y = v => top + (ymx - v) / span * ph;
   g.font = '12px "Libre Franklin",sans-serif'; g.fillStyle = css('--mute'); g.strokeStyle = css('--rule'); g.lineWidth = 1;
-  const span = mx - mn, st0 = Math.pow(10, Math.floor(Math.log10(span / 4))), stp = [1, 2, 5, 10].map(m => m * st0).find(s => span / s <= 6) || st0 * 10;
+  const e1 = Math.pow(10, Math.floor(Math.log10(span / 4))), stp = [1, 2, 5, 10].map(m => m * e1).find(v => span / v <= 6) || e1 * 10;
   g.textAlign = 'right';
-  for (let v = Math.ceil(mn / stp) * stp; v <= mx; v += stp) { g.beginPath(); g.moveTo(Lm, y(v)); g.lineTo(W - Rm, y(v)); g.stroke(); g.fillText(fmt(v, stp < 1 ? (stp < 0.1 ? 2 : 1) : 0), Lm - 4, y(v) + 4); }
-  const ts = [0.1, 0.2, 0.5, 1, 2, 5, 10].find(s => win / s <= 8) || 10;
+  for (let v = Math.ceil(ymn / stp - 1e-9) * stp; v <= ymx + 1e-9; v += stp) { g.beginPath(); g.moveTo(Lm, y(v)); g.lineTo(W - Rm, y(v)); g.stroke(); g.fillText(fmt(v, stp < 1 ? (stp < 0.1 ? 2 : 1) : 0), Lm - 4, y(v) + 4); }
+  const ts = [0.1, 0.2, 0.5, 1, 2, 5, 10].find(v => win / v <= 8) || 10;
   g.textAlign = 'center';
   for (let k = 0; k * ts <= win + 1e-9; k++) { const px = x(tEnd - k * ts); g.globalAlpha = 0.35; g.beginPath(); g.moveTo(px, top); g.lineTo(px, top + ph); g.stroke(); g.globalAlpha = 1; g.fillText(k ? '−' + fmt(k * ts, ts < 1 ? 1 : 0) + ' s' : fmt(tEnd, 1) + ' s', Math.min(W - 24, Math.max(Lm + 12, px)), H - 3); }
-  for (const [k, col, , dash] of SIG) {
-    if (!sOn[k]) continue;
-    g.strokeStyle = css(col); g.lineWidth = dash ? 2 : 1.5; g.setLineDash(dash ? [6, 4] : []); g.beginPath();
-    for (let i = i0; i < N; i += step) { const px = x(A(CH.t, i)), py = y(A(CH[k], i)); i === i0 ? g.moveTo(px, py) : g.lineTo(px, py); }
+  g.save(); g.beginPath(); g.rect(Lm, top, pw, ph); g.clip();
+  // true values first, wide and translucent, then the firmware values on top
+  for (const pass of [1, 0]) for (const [k, col, , tru] of SIG) {
+    if (!cols[k] || tru !== pass) continue;
+    const o = cols[k];
+    g.strokeStyle = css(col); g.lineWidth = tru ? 4 : 1.5; g.globalAlpha = tru ? 0.4 : 1; g.lineJoin = 'round'; g.beginPath();
+    for (let j = 0; j < o.length; j += 5) {
+      const px = x((o[j] + 0.5) * dtc);
+      if (j === 0) g.moveTo(px, y(o[j + 3])); else g.lineTo(px, y(o[j + 3]));
+      if (o[j + 2] - o[j + 1] > 1e-9) { g.lineTo(px, y(o[j + 1])); g.lineTo(px, y(o[j + 2])); }
+      g.lineTo(px, y(o[j + 4]));
+    }
     g.stroke();
   }
-  g.setLineDash([]);
+  g.restore(); g.globalAlpha = 1;
 }
 
 // ---------------------------------------------------------------- motor in the electrical frame
@@ -437,10 +472,11 @@ function drawMech() {
 }
 
 // ---------------------------------------------------------------- read-back and status
+let lastTxt = 0, slow = true;  // numbers refreshed 8 times a second: readable digits
 function sync() {
   if (!prm) return;
   const act = document.activeElement;
-  $('dA').textContent = fmt(prm[PRM.ang], 3); $('dV').textContent = fmt(prm[PRM.vel], 3); $('dC').textContent = fmt(prm[PRM.cq], 3); $('dT').textContent = fmt(prm[PRM.tg], 3);
+  if (slow) { $('dA').textContent = fmt(prm[PRM.ang], 3); $('dV').textContent = fmt(prm[PRM.vel], 3); $('dC').textContent = fmt(prm[PRM.cq], 3); $('dT').textContent = fmt(prm[PRM.tg], 3); }
   if (act !== $('smc')) $('smc').value = prm[PRM.mc];
   if (act !== $('smt')) $('smt').value = prm[PRM.mt];
   document.querySelectorAll('#cpid input[data-f]').forEach(i => { if (i !== act && !i.classList.contains('dirty')) i.value = num(prm[PRM.pid[pidSel] + PIDF.indexOf(i.dataset.f)]); });
@@ -448,8 +484,9 @@ function sync() {
   const en = prm[PRM.en] > 0; $('sen').textContent = en ? L().sDis : L().sEn; $('sen').classList.toggle('run', en);
 }
 function draw() {
+  const now = performance.now(); slow = now - lastTxt > 125; if (slow) lastTxt = now;
   drawGraph(); if (view === 'mech') drawMech(); else drawMotor(); sync();
-  if (!st || !n) return;
+  if (!st || !n || !slow) return;
   const i = n - 1, en = st[11] > 0, f = st[5] | 0;
   const F = L().figs, figs = [[fmt(st[8], 1) + ' s', F[0]], [fmt(at(CH.w, i), 2), F[1]],
     [fmt(at(CH.miq, i), 2), F[2]], [fmt(Math.hypot(at(CH.uq, i), at(CH.ud, i)), 2), F[3]],
