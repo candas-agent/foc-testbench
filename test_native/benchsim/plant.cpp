@@ -60,6 +60,21 @@ void Plant::updateHall() {
   for (int k = 0; k < 3; k++) if (ch & (4 >> k)) { hall_edges++; if (onHall) onHall(k); }
 }
 
+// phases whose MOSFETs are both off (driver disabled, not the dead time): the current only flows through a body
+// diode, so it decays to zero and stays there (below the back-EMF that would rectify into the bus: > V + 2 vf
+// line to line, ~46 rad/s here). Without this the explicit step lets the inductance ring with the node
+// capacitance and the current grows with the driver off.
+void Plant::blockOff(const double* old) {
+  double nw[3];
+  phaseCurrents(nw[0], nw[1], nw[2]);
+  bool ch = false;
+  for (int x = 0; x < 3; x++)
+    if (!(en >> x & 1) && (old[x] * nw[x] <= 0 || std::fabs(nw[x]) > std::fabs(old[x]))) { nw[x] = 0; ch = true; }
+  if (!ch) return;
+  const double al = (2 * nw[0] - nw[1] - nw[2]) / 3, be = (nw[1] - nw[2]) / S3, cs = std::cos(th), sn = std::sin(th);
+  id = al * cs + be * sn; iq = -al * sn + be * cs;
+}
+
 // incremental encoder: one count per quarter line from the power-up position, one edge (A or B) per count
 void Plant::updateEnc() {
   const long c = (long)std::floor((th - th_start) / P.pp * 4 * P.ppr / (2 * M_PI));
@@ -138,6 +153,7 @@ void Plant::sub(double h, const int* st) {
   iq_acc += iq * h; i2_acc += (id * id + iq * iq) * h;
   busStep(h, ibus);
   id += did * h; iq += diq * h; th += we * h; w += dw * h; t += h;
+  if (en != 7) blockOff(ii);
   updateHall();
   if (P.ppr > 0) updateEnc();
   if (P.rec_dt > 0) while (t >= rec_next) {

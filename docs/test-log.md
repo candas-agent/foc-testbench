@@ -2174,3 +2174,12 @@ With the right resistance a high current starts it (the dead-time voltage error 
 ~Vdt / I, smaller at high current); with the firmware R a third of the model's the estimate runs away whatever the
 current. Model R 0.48 (fitted to the bench calibration) vs firmware 0.1664 (MXLEMMING README value): to check which
 one the real setups have.
+
+2026-12-08, benchsim plant: phases with the MOSFETs off (driver disabled, not the dead time) only let the current
+decay through a body diode, then hold it at zero (`blockOff`). Before, with the driver off, the explicit step let the
+phase inductance ring with the node capacitance and the current grew (sim-hall, 3 s after ME0: |i| ~1 A, also
+with coss 0), heard in the page as a pure tone (705 Hz with the 219 us loop, 250 Hz sensorless: the ringing aliased
+by the loop averages). After: 0.000 A 10 ms after ME0; page sound after ME0: rms 0.0000 (was 0.003, 82 % in the
+705 Hz line). benchsim outputs identical (mode 0, 1, 3); simfw gd32f130 smoke.txt: calibration 0.5756 V unchanged,
+closed loop values move slightly (the start-up has disabled phases), overcurrent cut 16.2818 s (was 16.2834).
+Target 0 with the motor enabled still sounds (velocity loop hunting on the halls, 20-60 Hz rumble, as before).
