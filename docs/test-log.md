@@ -2385,3 +2385,29 @@ show); the raw edge logs (data/2026-11-20/*_edges.csv, not in the repository) wo
 2026-11-19 (0.5 / 0.7 / 0.9 V -> 0.42 / 0.89 / 1.54 A on phase B) does not fit (model 0.18 / 0.38 / 0.67 A) while
 the later calibration does: to measure again. Mechanics on the GD32F130 profile left at the old guesses (same
 motor type, not checked on that board).
+
+2026-12-09, virtual bench: 1 rad/s on the STM32F103 model (profile of the entry above), library both = d0f4aa3 +
+b691018, compensation 0.38 V (DM0, DT0.2), soft PI 0.2 / 0.3 / 0.01, sim_lowspeed.py, 3 passes, +-1 rad/s 15 s.
+| config | +1: stalls / cv / true speed | -1: stalls / cv / true speed |
+|---|---|---|
+| ST0 (bench setup), offsets -0.03 A | 5.3 / 62 % / 0.96 | 0.3 / 41 % / 0.97 |
+| measured table ST1 (SV0 / SV1 / SV2 / SV3) | 4.7 / 3.7 / 3.0 / 8.0 stalls | 1.0 / 2.0 / 3.7 / 8.7 stalls |
+| ideal grid ST2 SV2 | 5.0 / 62 % / 0.95 | 0 / 41 % / 0.97 |
+| offsets 0 (upper bound) | 0 / 23 % / 0.99 | 0 / 22 % / 0.99 |
+| ST1 SV2, no tracking | 4.0 / 65 % / 0.94 | 4.0 / 64 % / 0.93 |
+| ST1 SV2, XA20 for 45 s at 2 rad/s then XA0 | **0 / 19 % / 0.99** | **0 / 16 % / 1.00** |
+- In the model the velocity estimates change little; the current sense offsets decide 1 rad/s.
+- New bench command XA<tau> (lib/testbench/src/bench.cpp, off by default): running offset tracking from the
+  correlation of the velocity PI current setpoint with sin / cos of the electrical angle, total shift limited to
+  0.1 A. Tried first: the mean phase voltage over electrical periods (physics only, independent of the loop), biased
+  by ~0.1 V (~0.05 A) by the hall edge errors (they put a real DC into the phase currents): dropped. Per-loop steps
+  were below the float resolution of the ADC volt offsets (1.65 V): applied by 0.1 mA steps.
+- Convergence at +-2 rad/s, soft PI, ST1 SV2, tau 20 s, 60 s: offsets (-0.03, -0.03) -> shift (+0.022..0.028,
+  +0.025..0.040), (0.04, -0.02) -> (-0.041..-0.053, +0.013..0.025), i.e. within ~0.01 A, for J 0.003-0.006, tc
+  0.06-0.18, noise 0.18-0.3 A, another seed, hall table errors of ~2 deg. Biased with ST0 (a -0.021 for +0.03, -0.097
+  for -0.04): needs the measured table. Diverges to the 0.1 A limit with PI 0.4 / 1 (the correlation phase depends on
+  the velocity loop): soft PI only. Tracked offsets change nothing at +-2 and 5 rad/s (0 stalls, cv 10-16 %).
+- Runtime sensor switch ST1 -> ST0 while the SmoothingSensor was not updated gave a wrong angle (true id -0.4 A at
+  iq 0.6): test artefact, avoid switching sensors between the tracking and the test.
+To try on the board (F103, combo_f103 env, compensation 0.38 V, soft PI, low values): ST1 SV2, M2, XA20, ME1 45 s,
+XA, XA0, then lowspeed_campaign.py --targets 1:15,-1:15 without reflashing, and the stall map; compare with XA not run.
