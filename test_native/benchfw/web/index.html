@@ -181,7 +181,7 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
   <h2 id="aboutT">What this tool does, and does not do</h2>
   <h3>What runs</h3>
   <ul>
-    <li>The real firmware of the test bench (SimpleFOC <code>BLDCMotor</code>, <code>LowsideCurrentSense</code>, <code>HallSensor</code> / <code>Encoder</code>, the SimpleFOC drivers <code>SmoothingSensor</code> and <code>MXLEMMINGObserverSensor</code>, <code>Commander</code>, and the bench code with its safety features: 30 s run timeout, 4 A overcurrent cut, heartbeat), compiled to WebAssembly. Same source as on a microcontroller; only the lowest hardware layer (6PWM driver, low-side ADC, pins, time) is replaced by the simulation.</li>
+    <li>The real firmware of the test bench (SimpleFOC <code>BLDCMotor</code>, <code>LowsideCurrentSense</code>, <code>HallSensor</code> / <code>Encoder</code>, the SimpleFOC drivers <code>SmoothingSensor</code> and <code>MXLEMMINGObserverSensor</code>, <code>Commander</code>, and the bench code with its safety features: 30 s run timeout, 4 A overcurrent cut, overspeed and wrong direction cuts, heartbeat), compiled to WebAssembly. Same source as on a microcontroller; only the lowest hardware layer (6PWM driver, low-side ADC, pins, time) is replaced by the simulation.</li>
     <li>One firmware build per position sensor: hall sensors, A/B encoder (no index, aligned at start-up), or sensorless (MXLEMMING flux observer as the sensor, no open-loop start).</li>
     <li>Every control in the page is a Commander command, as on a real board, and every value shown is read back from the firmware. The command line accepts the same commands (<code>?</code> lists the bench commands).</li>
   </ul>
@@ -216,7 +216,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   cmd:'Command: ME1, MC1, M2, MVP0.3, D0.6, X…',
 
 
-  fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost'], faultN:'Fault ',
+  fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost', 'Cut by the overspeed protection (> 15 rad/s)', 'Cut: running in the wrong direction (runaway)'], faultN:'Fault ',
   tru:'true ', simt:'sim time ', sBus:'Bus', sBusN:'V, true', sCtl:'Control', sSens:'Sensor', rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
   sDro:'Digital read out', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop', sMt:'Torque',
   sStop:'Stop', sStart:'Start', sAll:'View all', sCfg:'Configuration', sSel:'Select PID',

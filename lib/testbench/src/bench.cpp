@@ -77,6 +77,7 @@ int observer_on = OBSERVER_DEFAULT_ON;
 
 uint32_t run_timeout_s = RUN_TIMEOUT_S;
 float overcurrent_a = OVERCURRENT_A;
+float overspeed_rad_s = OVERSPEED_RAD_S;
 int heartbeat_on = 0;
 volatile int fault = 0;
 
@@ -84,6 +85,8 @@ static uint32_t enable_ms = 0;
 static int8_t was_enabled = 0;
 static int overcurrent_cnt = 0;
 static uint32_t last_rx_ms = 0;
+static uint32_t overspeed_ms = 0, wrongdir_ms = 0;  // start of the current overspeed / wrong direction episode (0 = none)
+static float wrongdir_v = 0;                         // |shaft velocity| at the start of the wrong direction window
 
 // ---------------------------------------------------------------------------
 // Dead-time compensation
@@ -275,7 +278,7 @@ void bench_disable(const __FlashStringHelper* reason) {
 static void safety() {
   if (motor.enabled && !was_enabled) enable_ms = millis();
   was_enabled = motor.enabled;
-  if (!motor.enabled) { overcurrent_cnt = 0; return; }
+  if (!motor.enabled) { overcurrent_cnt = 0; overspeed_ms = wrongdir_ms = 0; return; }
 
   if (run_timeout_s && millis() - enable_ms > run_timeout_s * 1000UL) {
     fault = 1;
@@ -289,6 +292,39 @@ static void safety() {
     bench_disable(F("overcurrent"));
     return;
   }
+  // Runaway: a sensor-to-rotor error beyond ~90 deg el. turns the feedback positive, the motor runs backwards at the
+  // speed where back-EMF meets the current limit while the current stays below the overcurrent threshold.
+  // Not in open loop (no feedback, shaft_velocity is the target there).
+  if (!isOpenLoop() && overspeed_rad_s > 0) {
+    float v = motor.shaft_velocity;
+    uint32_t now = millis() | 1;  // 0 means "no episode"
+    if (fabsf(v) > overspeed_rad_s || v != v) { if (!overspeed_ms) overspeed_ms = now; }
+    else overspeed_ms = 0;
+    // Wrong direction: moving against the velocity target or faster than it (velocity mode), or away from the angle
+    // target (angle mode), by more than WRONGDIR_RAD_S, without slowing down over a WRONGDIR_MS window. A normal
+    // reversal or overshoot decelerates, a runaway keeps its speed or accelerates.
+    float t = motor.target;
+    bool wrong = false;
+    if (motor.controller == MotionControlType::velocity)
+      wrong = (v * t < 0 && fabsf(v) > WRONGDIR_RAD_S) || fabsf(v) > fabsf(t) + WRONGDIR_RAD_S;
+    else if (motor.controller == MotionControlType::angle && fabsf(t - motor.shaft_angle) > 1.0f)
+      wrong = v * (t - motor.shaft_angle) < 0 && fabsf(v) > WRONGDIR_RAD_S;
+    if (!wrong) wrongdir_ms = 0;
+    else if (!wrongdir_ms) { wrongdir_ms = now; wrongdir_v = fabsf(v); }
+    else if (now - wrongdir_ms > WRONGDIR_MS) {
+      if (fabsf(v) > wrongdir_v - WRONGDIR_DECEL) {
+        fault = 5;
+        bench_disable(F("wrong direction"));
+        return;
+      }
+      wrongdir_ms = now; wrongdir_v = fabsf(v);  // slowing down: new window
+    }
+    if (overspeed_ms && now - overspeed_ms > OVERSPEED_MS) {
+      fault = 4;
+      bench_disable(F("overspeed"));
+      return;
+    }
+  } else overspeed_ms = wrongdir_ms = 0;
   if (heartbeat_on && millis() - last_rx_ms > HEARTBEAT_TIMEOUT_MS) {
     fault = 3;
     bench_disable(F("heartbeat lost"));
@@ -506,6 +542,7 @@ static void doRamp(char* cmd) {
 static void printSafety() {
   bench_io.print(F("timeout [s]: "));     bench_io.println(run_timeout_s);
   bench_io.print(F("overcurrent [A]: ")); bench_io.println(overcurrent_a, 2);
+  bench_io.print(F("overspeed [rad/s]: ")); bench_io.println(overspeed_rad_s, 2);
   bench_io.print(F("heartbeat: "));       bench_io.println(heartbeat_on);
   bench_io.print(F("last fault: "));      bench_io.println(fault);
   bench_io.print(F("Vbus at start-up [V]: ")); bench_io.println(dbg.vbus, 2);
@@ -566,6 +603,7 @@ static void doSafety(char* cmd) {
   switch (cmd[0]) {
     case 'T': if (hasArg(cmd + 1)) run_timeout_s = (uint32_t)atol(cmd + 1); break;
     case 'I': if (hasArg(cmd + 1)) overcurrent_a = (float)atof(cmd + 1); break;
+    case 'S': if (hasArg(cmd + 1)) overspeed_rad_s = (float)atof(cmd + 1); break;  // XS8: overspeed cut [rad/s], 0 = off
     case 'H': if (hasArg(cmd + 1)) heartbeat_on = atoi(cmd + 1) ? 1 : 0; break;
     case 'C': fault = 0; break;
     case 'F': if (hasArg(cmd + 1)) friction_ff_a = (float)atof(cmd + 1); break;  // XF0.3: friction feed-forward [A]

@@ -112,9 +112,10 @@ In open loop (voltage mode) the voltage limit is managed by the test bench (`DB`
 
 | Command | Action |
 |---|---|
-| `X` | print the safety settings and the last fault (1 timeout, 2 overcurrent, 3 heartbeat) |
+| `X` | print the safety settings and the last fault (1 timeout, 2 overcurrent, 3 heartbeat, 4 overspeed, 5 wrong direction) |
 | `XT30` | run timeout [s]: the motor is disabled after this time enabled (0 = none) |
 | `XI4` | overcurrent threshold [A] on any phase |
+| `XS15` | runaway cuts, closed loop only [rad/s] (0 = both off): overspeed above this for 100 ms; wrong direction: shaft velocity more than 2 rad/s against or above the velocity target, or away from the angle target (error > 1 rad), without slowing down by 0.5 rad/s within 500 ms (sensor offset > 90 deg el., frozen controller) |
 | `XH1` / `XH0` | heartbeat on/off: the motor is disabled if no command arrives for 2 s |
 | `XC` | clear the last fault |
 | `XP` | loop profile: mean/max time of each part of the loop, CPU cycle counter (`-D BENCH_PROFILE`, env gd32f130) |
@@ -172,7 +173,7 @@ pio test -e esc1 -f test_motor    # THE MOTOR MOVES
 | | `test_openloop_current` | same with current control (foc_current in the open loop frame) at 2 rad/s |
 | | `test_observer_ripple` | observer angle error ripple at 1, 2 and 4 rad/s, lower with the compensation at 1 rad/s |
 
-The run timeout and the overcurrent cut stay active during the tests.
+The run timeout, the overcurrent cut and the runaway cuts stay active during the tests.
 
 ## Measurement campaign
 
