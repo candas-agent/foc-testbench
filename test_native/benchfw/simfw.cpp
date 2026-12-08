@@ -367,7 +367,7 @@ int main(int argc, char** argv) {
 // ---------------------------------------------------------------- browser API (web/index.html)
 // One sample per firmware loop, read by the page from the wasm memory after each sim_run().
 enum { S_T, S_IA, S_IB, S_IC, S_MIA, S_MIB, S_ID, S_IQ, S_MID, S_MIQ, S_UD, S_UQ, S_W, S_WEST, S_TH, S_THFOC,
-       S_HALL, S_EN, S_TARGET, S_SP, S_N };
+       S_HALL, S_EN, S_TARGET, S_SP, S_THM, S_N };
 static std::vector<float> g_buf;
 static size_t g_out_pos = 0;
 static float g_status[12];
@@ -403,7 +403,8 @@ EMSCRIPTEN_KEEPALIVE int sim_run(double s) {
     float r[S_N] = {(float)g_plant->time(), (float)ia, (float)ib, (float)ic, dbg.ia, dbg.ib, (float)g_plant->id,
                     (float)g_plant->iq, dbg.id, dbg.iq, dbg.ud, dbg.uq, (float)g_plant->w, dbg.velocity,
                     (float)std::fmod(g_plant->th, 2 * M_PI), dbg.electrical_angle, (float)dbg.hall, (float)dbg.enabled,
-                    motor.target, motor.current_sp};
+                    motor.target, motor.current_sp,
+                    (float)std::fmod(std::fmod(g_plant->th / g_plant->P.pp, 2 * M_PI) + 2 * M_PI, 2 * M_PI)};
     g_buf.insert(g_buf.end(), r, r + S_N);
   }
   return (int)(g_buf.size() / S_N);

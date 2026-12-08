@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Banc virtuel GD32</title>
-<meta name="claude:search" content="Banc moteur virtuel dans le navigateur : le firmware de banc SimpleFOC compilé en WebAssembly pilote un modèle de carte hoverboard GD32 et de moteur. On tape les commandes du banc, on suit les courants de phase, Id/Iq, tensions et vitesse en courbes défilantes, et une vue du moteur montre rotor, secteurs hall et vecteurs. Sorte d'oscilloscope et de simulateur FOC.">
+<meta name="claude:search" content="Banc moteur virtuel dans le navigateur : le firmware de banc SimpleFOC compilé en WebAssembly pilote un modèle de carte hoverboard GD32 et de moteur. On tape les commandes du banc, on suit les courants de phase, Id/Iq, tensions et vitesse en courbes défilantes, une coupe du moteur hub (rotor à 30 aimants, stator à 27 dents bobinées, capteurs hall) tourne à l’angle réel, et une vue vectorielle montre courant, tension et angle du firmware. Sorte d'oscilloscope et de simulateur FOC.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -14,10 +14,11 @@
    COLOUR pale pink ground, ink, teal = true motor state, claret = what the firmware measures
    TYPE Libre Franklin 800 titles, Libre Franklin text
    LAYOUT laptop: status row, motor + controls left, traces right, console and model below; phone: stacked */
-:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--panel:light-dark(#fff3ef,#261c18);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#6d5f5a,#b3a39c);--rule:light-dark(#e8c3b8,#43332d);--true:light-dark(#0d7680,#3fb8c2);--meas:light-dark(#990f3d,#ff7aa2);--warn:light-dark(#b3261e,#ff8a80)}
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--panel:light-dark(#fff3ef,#261c18);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#6d5f5a,#b3a39c);--rule:light-dark(#e8c3b8,#43332d);--true:light-dark(#0d7680,#3fb8c2);--meas:light-dark(#990f3d,#ff7aa2);--warn:light-dark(#b3261e,#ff8a80);--ochre:light-dark(#a6741a,#e0b050);--steel:light-dark(#c9bcb7,#5d4f4a);--iron:light-dark(#8f817c,#3c312d);--rubber:light-dark(#2b2523,#0c0908)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
+[hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
 .band{padding:18px max(3vw,16px)}
 h1{font-weight:800;font-size:clamp(26px,3.2vw,38px);line-height:1.05;letter-spacing:-.02em;margin:0}
@@ -28,8 +29,9 @@ h1{font-weight:800;font-size:clamp(26px,3.2vw,38px);line-height:1.05;letter-spac
 .fg span{font-size:13px;color:var(--mute)}
 .main{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:18px;padding-top:4px}
 .card{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:12px}
-#motor{width:100%;aspect-ratio:1;display:block}
-#motor text{font:600 12px "Libre Franklin",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3px}
+#motor,#mech{width:100%;aspect-ratio:1;display:block}
+.views{margin-bottom:8px}.views button{min-height:36px}
+#motor text,#mech text{font:600 12px "Libre Franklin",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3px}
 .leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:6px}
 .leg i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
 .traces{display:grid;grid-template-rows:repeat(4,minmax(120px,1fr));gap:10px}
@@ -74,9 +76,12 @@ h2{font-size:17px;margin:0 0 8px;font-weight:800}
 <div class="band main" id="app" hidden>
   <div class="mv">
     <div class="card">
-      <svg id="motor" viewBox="0 0 300 300" role="img" aria-label="Moteur dans le repère électrique"></svg>
-      <div class="leg"><span><i style="background:var(--true)"></i>courant réel</span><span><i style="background:var(--ink)"></i>tension appliquée</span><span><i style="background:var(--meas)"></i>angle vu par le firmware</span></div>
-      <p class="note" id="mnote">Repère électrique : un tour = 1/15 de tour de roue.</p>
+      <div class="row views" id="views"><button data-v="mech" class="on">Moteur</button><button data-v="vec">Vecteurs</button></div>
+      <svg id="mech" viewBox="0 0 300 300" role="img" aria-label="Coupe du moteur hub : rotor extérieur à 30 aimants, stator à 27 dents"></svg>
+      <svg id="motor" viewBox="0 0 300 300" role="img" aria-label="Moteur dans le repère électrique" hidden></svg>
+      <div class="leg" id="legm"><span><i style="background:var(--meas)"></i>bobines A</span><span><i style="background:var(--true)"></i>B</span><span><i style="background:var(--ochre)"></i>C (intensité = courant)</span><span><i style="background:var(--ink)"></i>aimant N</span><span><i style="background:var(--steel)"></i>S</span></div>
+      <div class="leg" id="legv" hidden><span><i style="background:var(--true)"></i>courant réel</span><span><i style="background:var(--ink)"></i>tension appliquée</span><span><i style="background:var(--meas)"></i>angle vu par le firmware</span></div>
+      <p class="note" id="mnote">Coupe du moteur hub, angle mécanique réel. Les points dans l’entrefer sont les 3 hall (allumés = niveau haut lu par le firmware).</p>
     </div>
     <div class="ctl card">
       <div class="row"><button id="en">Activer (ME1)</button></div>
@@ -110,8 +115,8 @@ h2{font-size:17px;margin:0 0 8px;font-weight:800}
 <script>
 {
 const $ = id => document.getElementById(id);
-const CAP = 40000, NCH = 20;
-const CH = {t:0,ia:1,ib:2,ic:3,mia:4,mib:5,id:6,iq:7,mid:8,miq:9,ud:10,uq:11,w:12,west:13,th:14,thf:15,hall:16,en:17,tg:18,sp:19};
+const CAP = 40000, NCH = 21;
+const CH = {t:0,ia:1,ib:2,ic:3,mia:4,mib:5,id:6,iq:7,mid:8,miq:9,ud:10,uq:11,w:12,west:13,th:14,thf:15,hall:16,en:17,tg:18,sp:19,thm:20};
 const MODES = [
   {k:'vel', n:'Vitesse (hall)', cmds:['MC1'], tl:'Vitesse', min:-10, max:10, step:0.1, v:2, u:'rad/s'},
   {k:'trq', n:'Couple', cmds:['MC0'], tl:'Courant', min:-1, max:1, step:0.02, v:0.4, u:'A'},
@@ -126,7 +131,7 @@ const MODEL = [
   {k:'noise', n:'Bruit mesure', min:0, max:0.5, step:0.01, v:0.25, u:'A'}];
 const FAULT = ['', 'Coupé par le timeout de marche (30 s)', 'Coupé par la surintensité (> 4 A)', 'Coupé : heartbeat perdu'];
 let M = null, buf = Array.from({length:NCH}, () => new Float32Array(CAP)), n = 0, head = 0;
-let win = 1, speed = 1, paused = false, mode = MODES[0], last = null, st = null, hist = [], hp = 0, lateness = 1;
+let view = 'mech', turns = 0, lastThm = null, win = 1, speed = 1, paused = false, mode = MODES[0], last = null, st = null, hist = [], hp = 0, lateness = 1;
 const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
 const css = k => { probe.style.color = `var(${k})`; return getComputedStyle(probe).color; };  // light-dark() resolved
 const fmt = (v, d = 2) => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(d).replace('.', ',');
@@ -142,7 +147,7 @@ function sendAll(cs) { cs.forEach(send); }
 
 async function boot() {
   $('load').hidden = false; $('app').hidden = true; $('low').hidden = true;
-  n = 0; head = 0; $('log').textContent = '';
+  n = 0; head = 0; turns = 0; lastThm = null; $('log').textContent = '';
   M = await createSim();
   M.ccall('sim_init', 'number', ['string'], ['']);
   readOut();
@@ -261,8 +266,44 @@ function drawMotor() {
   $('mnote').textContent = `Repère électrique (1 tour = 1/15 de roue). Angle firmware − angle réel : ${fmt(err, 0)}° · état hall ${hall}`;
 }
 
+// ---------------------------------------------------------------- motor cross-section (mechanical angle)
+// hub motor: outer rotor with 30 magnets (15 pole pairs), inner stator 27 teeth wound as 9 slots / 10 poles x3
+// (A -A A, B -B B, C -C C), halls in the air gap 8 deg (120 deg electrical) apart: B at 0, A at 8, C at 16 deg
+const SL = 27, MG = 30, HALLS = [[8, 4, 'A'], [0, 2, 'B'], [16, 1, 'C']];
+function poly(pts) { return 'M' + pts.map(p => p.join(' ')).join('L') + 'Z'; }
+function wedge(r1, r2, a, w) { return poly([P(r2, a - w), P(r2, a + w), P(r1, a + w), P(r1, a - w)]); }
+function buildMech() {
+  let h = `<g id="rot"><circle cx="${C}" cy="${C}" r="139" fill="none" stroke="var(--rubber)" stroke-width="14" style="stroke:var(--rubber)"/>`;
+  h += `<circle cx="${C}" cy="${C}" r="127" fill="none" style="stroke:var(--iron)" stroke-width="10"/>`;
+  h += `<circle cx="${P(139, Math.PI / 2)[0]}" cy="${P(139, Math.PI / 2)[1]}" r="3.5" fill="#fff"/>`;
+  for (let k = 0; k < MG; k++) { const a = k * 12 * deg; h += `<path d="${arc(112, 121.5, a - 5.3 * deg, a + 5.3 * deg)}" style="fill:var(${k % 2 ? '--steel' : '--ink'})"/>`; }
+  h += `</g><circle cx="${C}" cy="${C}" r="66" fill="none" style="stroke:var(--iron)" stroke-width="12"/>`;
+  for (let j = 0; j < SL; j++) {
+    const a = (j - 1) * 360 / SL * deg, ph = Math.floor(j / 3) % 3;
+    h += `<path id="cl${j}" d="${wedge(73, 101, a, 6.2 * deg)}" style="fill:var(${['--meas', '--true', '--ochre'][ph]})" fill-opacity=".2"/>`;
+    h += `<path d="${poly([P(109.5, a - 6 * deg), P(109.5, a + 6 * deg), P(103, a + 6 * deg), P(101, a + 1.9 * deg), P(70, a + 2.4 * deg), P(70, a - 2.4 * deg), P(101, a - 1.9 * deg), P(103, a - 6 * deg)])}" style="fill:var(--steel)"/>`;
+  }
+  h += `<circle cx="${C}" cy="${C}" r="58" style="fill:var(--panel)"/><circle cx="${C}" cy="${C}" r="15" style="fill:var(--iron)"/>`;
+  h += `<rect x="${C - 15}" y="${C - 4}" width="30" height="8" style="fill:var(--panel)"/>`;
+  for (const [a, , nm] of HALLS) { const [x, y] = P(110.8, a * deg); h += `<circle id="h${nm}" cx="${x}" cy="${y}" r="2.6" style="stroke:var(--ink)" stroke-width="1"/>`; }
+  h += `<text id="mt" x="${C}" y="${C + 36}" text-anchor="middle"></text><text id="mt2" x="${C}" y="${C - 28}" text-anchor="middle"></text>`;
+  $('mech').innerHTML = h;
+}
+function drawMech() {
+  const i = n - 1; if (i < 0) return;
+  const thm = at(CH.thm, i), hall = at(CH.hall, i);
+  if (lastThm != null) { const d = thm - lastThm; if (d < -Math.PI) turns++; else if (d > Math.PI) turns--; }
+  lastThm = thm;
+  $('rot').setAttribute('transform', `rotate(${-thm / deg} ${C} ${C})`);
+  const ip = [at(CH.ia, i), at(CH.ib, i), at(CH.ic, i)];
+  for (let j = 0; j < SL; j++) $('cl' + j).setAttribute('fill-opacity', (0.18 + 0.82 * Math.min(1, Math.abs(ip[Math.floor(j / 3) % 3]) / 2)).toFixed(2));
+  for (const [, bit, nm] of HALLS) $('h' + nm).style.fill = (hall & bit) ? css('--meas') : css('--panel');
+  $('mt').textContent = fmt(at(CH.w, i) * 60 / (2 * Math.PI), 1) + ' tr/min';
+  $('mt2').textContent = 'tour ' + (turns + thm / (2 * Math.PI)).toFixed(2).replace('.', ',');
+}
+
 function draw() {
-  TR.forEach(drawTrace); drawMotor();
+  TR.forEach(drawTrace); if (view === 'mech') drawMech(); else drawMotor();
   if (!st || !n) return;
   const i = n - 1, en = st[11] > 0, f = st[5] | 0;
   const figs = [[fmt(st[8], 1) + ' s', 'temps simulé'], [fmt(at(CH.w, i), 2), 'vitesse réelle [rad/s]'],
@@ -274,6 +315,11 @@ function draw() {
 }
 
 // ---------------------------------------------------------------- controls
+buildMech();
+$('views').onclick = e => { const b = e.target.closest('button'); if (!b) return; view = b.dataset.v;
+  document.querySelectorAll('#views button').forEach(x => x.classList.toggle('on', x === b));
+  $('mech').hidden = view !== 'mech'; $('motor').hidden = view === 'mech'; $('legm').hidden = view !== 'mech'; $('legv').hidden = view === 'mech';
+  $('mnote').textContent = view === 'mech' ? 'Coupe du moteur hub, angle mécanique réel. Les points dans l’entrefer sont les 3 hall (allumés = niveau haut lu par le firmware).' : ''; };
 $('modes').innerHTML = MODES.map(m => `<button data-k="${m.k}">${m.n}</button>`).join('');
 $('modes').onclick = e => { const b = e.target.closest('button'); if (b) setMode(MODES.find(m => m.k === b.dataset.k)); };
 $('wins').innerHTML = [0.1, 0.5, 1, 4].map(w => `<button data-w="${w}" class="${w === win ? 'on' : ''}">${fmt(w, w < 1 ? 1 : 0)} s</button>`).join(' ');
