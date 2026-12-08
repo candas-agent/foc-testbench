@@ -32,14 +32,30 @@ class HallTableSensor : public Sensor {
     // velocity estimate: 0 HallSensor, 1 HallSensor at the edge + decay, 2 last sector (measured width) + decay,
     // 3 last 6 sectors + decay, 4 = 3 below 2.5 rad/s blended to 0 above 4 rad/s. Decay: never above the current
     // sector width / time since the last edge (instead of holding the value then dropping to 0)
+    // 5: observer (velocity, disturbance), see observe(): predicted from the current setpoint between edges,
+    // corrected at each edge from the measured mean velocity over the sector
     uint8_t vel_mode = 0;
+    float obs_J = 0.004f;              // [kg m^2] rotor inertia used by the observer
+    float obs_kt = 0.486f;             // [Nm/A] torque constant
+    float obs_l1 = 0, obs_l2 = 1.0f, obs_l3 = 0.6f;  // corrections: angle integral [1/s^2], velocity, disturbance
+    float obs_tmax = 0.15f;            // [s] longest time scale of the border correction
+    float obs_th = 0, obs_w = 0, obs_d = 0, obs_vb = 0;  // estimates: electrical angle [rad] (integrated), el. velocity [rad/s], disturbance [A]
+    uint32_t obs_edges = 0, obs_clamps = 0;  // debug counters
+    // last per-sector disturbance sample (SV5): the d that fits the sector just left [A], the electrical angle of
+    // the middle of that sector [rad, rotor frame], its duration [s]; obs_nsec counts the samples
+    float obs_dsec = 0, obs_dsec_el = 0, obs_dsec_t = 0;
+    uint32_t obs_nsec = 0;
   protected:
+    void observe(bool edge, float th_edge, float t_since_edge, float t_prev_sector);
+    long _obs_us = 0, _obs_start_us = 0;
+    float _obs_out = 0;               // output (electrical rad/s)
+    float _obs_int = 0, _obs_int_t = 0;  // integral of the predicted velocity and time since the last edge
     float getSensorAngle() override { return angle_prev; }
     HallSensorTs& _hall;
     const FOCMotor& _motor;
     int8_t _hall_dir;
     float _lower[8] = {0}, _width[8] = {0};  // [rad]
-    int8_t _last_state = -1;
+    int8_t _last_state = -1, _prev_state = -1;
     float _lower_cont = 0;             // continuous electrical angle of the lower edge of the current state
     long _prev_edge_us = 0;            // time of the previous transition
     float _v1 = 0, _v6 = 0, _vh_edge = 0;  // electrical rad/s, rotor frame

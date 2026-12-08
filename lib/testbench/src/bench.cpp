@@ -477,7 +477,30 @@ static void doSensor(char* cmd) {
   }
 #ifdef BENCH_HALL_TABLE_LOWER
   // ST0 SmoothingSensor (known alignment), ST1 measured hall table, ST2 ideal 60 deg grid (rotor frame, CW, zero 0)
-  if (cmd[0] == 'V' && hasArg(cmd + 1)) hall_table.vel_mode = (uint8_t)atoi(cmd + 1);  // SV0..4 velocity estimate
+  if (cmd[0] == 'V' && hasArg(cmd + 1)) hall_table.vel_mode = (uint8_t)atoi(cmd + 1);  // SV0..5 velocity estimate
+  // observer (SV5): SJ<J> inertia [kg m^2], SG<l1>,<l2>,<l3> edge gains, SU<s> longest border time scale;
+  // SJ / SG / SU alone print the settings and the estimates (commands are limited to 20 characters)
+  if (cmd[0] == 'J' || cmd[0] == 'G' || cmd[0] == 'U') {
+    if (hasArg(cmd + 1)) {
+      if (cmd[0] == 'J') hall_table.obs_J = (float)atof(cmd + 1);
+      if (cmd[0] == 'U') hall_table.obs_tmax = (float)atof(cmd + 1);
+      if (cmd[0] == 'G') {
+        const char* c = cmd;
+        hall_table.obs_l1 = (float)atof(c + 1); c = strchr(c + 1, ',');
+        if (c) { hall_table.obs_l2 = (float)atof(c + 1); c = strchr(c + 1, ','); }
+        if (c) hall_table.obs_l3 = (float)atof(c + 1);
+      }
+    }
+    bench_io.print(F("observer J ")); bench_io.print(hall_table.obs_J, 4);
+    bench_io.print(F(" gains ")); bench_io.print(hall_table.obs_l1, 2); bench_io.print(' ');
+    bench_io.print(hall_table.obs_l2, 2); bench_io.print(' '); bench_io.print(hall_table.obs_l3, 3);
+    bench_io.print(F(" tmax ")); bench_io.print(hall_table.obs_tmax, 3);
+    bench_io.print(F(", w_el ")); bench_io.print(hall_table.obs_w, 3);
+    bench_io.print(F(" d [A] ")); bench_io.print(hall_table.obs_d, 4);
+    bench_io.print(F(" edges ")); bench_io.print(hall_table.obs_edges);
+    bench_io.print(F(" clamps ")); bench_io.println(hall_table.obs_clamps);
+    return;
+  }
   if (cmd[0] == 'T' && hasArg(cmd + 1)) {
     if (motor.enabled) { bench_io.println(F("Disable the motor first (ME0)")); return; }
     int m = atoi(cmd + 1);
@@ -585,6 +608,8 @@ static void measureVbus() {
 // order. A slow integrator moves the offsets until the correlation is zero. Closed loop velocity / angle only,
 // above 5 rad/s electrical (the filter spans several periods).
 static float offtrack_tau = 0;            // integrator time constant [s], 0 = off
+static int offtrack_src = 0;              // correlated signal: 0 velocity PI current setpoint, 1 SV5 observer disturbance
+static uint32_t offtrack_nsec = 0;
 static float offtrack_s = 0, offtrack_c = 0, offtrack_da = 0, offtrack_db = 0;  // correlations [A], total shift [A]
 static float offtrack_pa = 0, offtrack_pb = 0, offtrack_ua = 0, offtrack_ub = 0;  // + mean phase voltages [V]
 static uint32_t offtrack_us = 0;
@@ -602,15 +627,34 @@ static void offsetTracking() {
   float sn, cs;
   _sincos(motor.electrical_angle, &sn, &cs);
   float k = dt / OFFTRACK_FILTER_S;
-  offtrack_s += (2.0f * motor.current_sp * sn - offtrack_s) * k;
-  offtrack_c += (2.0f * motor.current_sp * cs - offtrack_c) * k;
+#ifdef BENCH_HALL_TABLE_LOWER
+  if (offtrack_src == 1) {
+    // source 1: per-sector disturbance of the SV5 observer at the middle of each sector (independent of the
+    // velocity loop gains); needs the table sensor with SV5
+    if (hall_mode == 0 || hall_table.vel_mode != 5) return;
+    if (hall_table.obs_nsec != offtrack_nsec) {
+      offtrack_nsec = hall_table.obs_nsec;
+      float ss, cc, ks = _constrain(hall_table.obs_dsec_t / OFFTRACK_FILTER_S, 0.0f, 0.2f);
+      _sincos(hall_table.obs_dsec_el, &ss, &cc);
+      offtrack_s += (2.0f * hall_table.obs_dsec * ss - offtrack_s) * ks;
+      offtrack_c += (2.0f * hall_table.obs_dsec * cc - offtrack_c) * ks;
+    }
+  } else
+#endif
+  {
+    offtrack_s += (2.0f * motor.current_sp * sn - offtrack_s) * k;
+    offtrack_c += (2.0f * motor.current_sp * cs - offtrack_c) * k;
+  }
   float cm = (motor.Ua + motor.Ub + motor.Uc) / 3.0f;
   offtrack_ua += (motor.Ua - cm - offtrack_ua) * k;
   offtrack_ub += (motor.Ub - cm - offtrack_ub) * k;
   if (offtrack_tau <= 0) return;
   // setpoint ripple = projection on the q axis (-sin, cos) of the stator vector to remove: alpha s, beta c ... signs
   // checked on the virtual bench (test_native/benchfw), mapped to the measured phases a, b (c = -a - b)
-  float dal = OFFTRACK_SIGN * offtrack_s * dt / offtrack_tau, dbe = -OFFTRACK_SIGN * offtrack_c * dt / offtrack_tau;
+  // source 1 (true disturbance: deficit d = -sin(th) da_alpha + cos(th) da_beta, so da_alpha = -2<d sin>,
+  // da_beta = 2<d cos>) has the opposite sign of source 0: the soft velocity PI answers the ripple ~180 deg late
+  float sg = (offtrack_src == 1) ? -OFFTRACK_SIGN : OFFTRACK_SIGN;
+  float dal = sg * offtrack_s * dt / offtrack_tau, dbe = -sg * offtrack_c * dt / offtrack_tau;
   offtrack_pa += dal; offtrack_pb += -0.5f * dal + _SQRT3_2 * dbe;  // measured - real [A], not applied yet
   // the offsets are ADC volts (~1.65 V): per-loop steps are below the float resolution, apply them by 0.1 mA steps
   // never more than OFFTRACK_MAX_A in total (a wrong correlation phase, e.g. other velocity gains, would drift away)
@@ -699,9 +743,14 @@ static void doSafety(char* cmd) {
       return;
     }
 #endif
-    case 'A':  // XA<s>: running offset tracking time constant (0 = off); XA: print the shift applied so far
-      if (hasArg(cmd + 1)) offtrack_tau = (float)atof(cmd + 1);
+    case 'A':  // XA<s>[,<src>]: running offset tracking time constant (0 = off), source (0 PI setpoint, 1 SV5 observer); XA: print
+      if (hasArg(cmd + 1)) {
+        offtrack_tau = (float)atof(cmd + 1);
+        const char* c2 = strchr(cmd + 1, ',');
+        if (c2) { offtrack_src = atoi(c2 + 1) ? 1 : 0; offtrack_s = offtrack_c = 0; }
+      }
       bench_io.print(F("offset tracking tau [s]: ")); bench_io.print(offtrack_tau, 1);
+      bench_io.print(F(", source ")); bench_io.print(offtrack_src);
       bench_io.print(F(", measured currents shifted so far [A]: a ")); bench_io.print(offtrack_da, 4);
       bench_io.print(F(" b ")); bench_io.print(offtrack_db, 4);
       bench_io.print(F(", correlation [A]: sin ")); bench_io.print(offtrack_s, 4);

@@ -128,14 +128,14 @@ def main():
     a.add_argument("--targets", default="2:10,-2:10,5:8")
     a.add_argument("--passes", type=int, default=3)
     a.add_argument("--pi", default=None, help="P/I/Tf")
-    a.add_argument("--setup", default="", help="comma separated bench commands after the PI, e.g. D0.38,DT0.2")
+    a.add_argument("--setup", default="", help="bench commands after the PI, separated by commas (or by ; when a command has commas), e.g. D0.38,DT0.2")
     a.add_argument("--read-ms", type=float, default=4, help="mean interval of the PC reads [ms], 0: every 0.5 ms")
     a.add_argument("--sectors", action="store_true", help="also print the mean time per hall state / nominal")
     a.add_argument("--label", default="")
     a.add_argument("params", nargs="*", help="model key=value")
     o = a.parse_args()
     targets = parse_targets(o.targets)
-    setup = (pi_setup(o.pi) if o.pi else []) + [c for c in o.setup.split(",") if c]
+    setup = (pi_setup(o.pi) if o.pi else []) + [c for c in o.setup.split(";" if ";" in o.setup else ",") if c]
     res = campaign(o.fw, targets, o.passes, setup, o.params, o.read_ms)
     print(f"{o.label} " + " || ".join(fmt(tg, res[tg], o.sectors) for tg, _ in targets), flush=True)
 
