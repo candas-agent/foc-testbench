@@ -165,7 +165,10 @@ synthesised from the true state of the model, torque ripple (true iq averaged ov
 force (|i|^2) and a PWM whine at the PWM frequency (level from Vbus / (8 L f_pwm) and the modulation); played at the
 sim speed. Serve the folder (`python -m http.server`) or publish the four files. Same safety behaviour as the board, except
 the run timeout, the overspeed and the overcurrent cuts: the page sends XT0 XS0 XI0 at the start-up (a 30 s cut got in
-the way of using the page; XT30, XS15, XI4 restore the board values).
+the way of using the page; XT30, XS15, XI4 restore the board values). In closed loop the board firmware forces the FOC current
+torque control (MT2); the simulator builds (BENCH_SIMULATOR) keep voltage (MT0) and DC current (MT1) as in plain
+SimpleFOC. In voltage mode the firmware does not measure the currents: the page shows "–" for Cq / Cd (the true
+values stay).
 
 ## Results (2026-12-08, libraries dec72e1 / 624b912)
 

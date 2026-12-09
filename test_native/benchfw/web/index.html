@@ -289,7 +289,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   sDc:'Dead-time comp. [V]', sDt:'Comp. threshold', sJog:'Target', sInc:'Step', sCli:'Command line interface', sSend:'Send', sClr:'Clear', sList:'List commands', sEn:'Enable device', sDis:'Disable device',
   sCc:'Custom commands', ccAdd:'Add', ccName:'Name', ccCmd:'Command', ccDel:'Remove',
   mc:['Torque','Velocity','Angle','Velocity open loop','Angle open loop'], mt:['Voltage','DC current','FOC current'], pid:['Velocity','Angle','Current q','Current d'],
-  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',iq:'true Cq',w:'true Vel',dvb:'Vbus − supply',isa:'I supply'}, noSens:' (no sensor)',
+  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',iq:'true Cq',w:'true Vel',dvb:'Vbus − supply',isa:'I supply'}, noSens:' (no sensor)', notMeas:'Not measured in voltage torque mode (the firmware keeps an old value)',
   src:'Power source', srcs:{lab:'Lab power supply', bat:'Battery', custom:'Custom'},
   srcn:{lab:'Absorbs no current: braking energy charges the bus capacitor and the bus rises. 0.1 Ω leads.',
    bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
@@ -849,7 +849,9 @@ function sigVals(i) {
     const e2 = $('st_' + k);
     if (!sOn[k]) { e.textContent = ''; e2.textContent = ''; continue; }
     const v = k === 'tg' || k === 'ang' ? at(CH[k], i) : mean(CH[k]);
-    e.textContent = fmt(v, 2); e2.textContent = PAIR[k] ? 'true ' + fmt(mean(CH[PAIR[k]]), 2) : '';
+    // voltage torque mode: SimpleFOC does not measure the currents (Cq / Cd keep an old value)
+    const nm = (k === 'miq' || k === 'mid') && prm && prm[PRM.mt] === 0;
+    e.textContent = nm ? '–' : fmt(v, 2); e.title = nm ? L().notMeas : ''; e2.textContent = PAIR[k] ? 'true ' + fmt(mean(CH[PAIR[k]]), 2) : '';
   }
 }
 $('swins').onclick = e => { const b = e.target.closest('button'); if (!b) return; sWin = +b.dataset.w; sAllView = false; buildGraphCtl(); };

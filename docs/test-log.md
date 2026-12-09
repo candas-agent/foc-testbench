@@ -2570,3 +2570,9 @@ Libraries: d0f4aa38 (sim-*, gd32f130, esc1), combo d0f4aa38 + b6910183 (f103), d
   (MVI10: +-2.8 rad/s, MVI2 or the F103 soft PI: still; same with the hall decay fix), sensorless from rest
   below ~3 rad/s (firmware reads the target speed, rotor still: no open-loop start), closed loop forces MT2,
   a lower supply voltage with the firmware still assuming 26 V (fw_vsup) gives a weaker motor.
+- bench.cpp, BENCH_SIMULATOR only: voltage (MT0) and DC current (MT1) torque control kept in closed loop (the board
+  still forces MT2); updateTorqueControlType + updateVoltageLimit so the velocity PI limit follows the mode.
+  smoke.txt sends MT2 before its closed loop step (cuts unchanged). Page: Cq / Cd shown as "–" in voltage mode
+  (not measured, SimpleFOC keeps an old value). Checked on the 5 sensors x MC0/1 x MT0/1/2: the select keeps the
+  mode, velocity 4.8-5.2 rad/s at M5 (F103 MT0: 3.4 after 2.5 s, its soft PI tuned in amps), MT0 MC0 M1.5 V ->
+  2.8 rad/s; mode kept over a Restart; no page error.

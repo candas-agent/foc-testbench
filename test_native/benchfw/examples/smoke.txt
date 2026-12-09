@@ -12,7 +12,8 @@ ME1
 @3
 ?
 ME0
-# closed loop velocity on the halls (foc_current forced by the bench)
+# closed loop velocity on the halls, foc_current (forced on the board; MT0 / MT1 allowed in the simulator)
+MT2
 MC1
 M2
 ME1
