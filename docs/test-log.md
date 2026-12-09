@@ -2608,3 +2608,8 @@ M0 (velocity PI saturated in braking), lab supply (isink 0, 1000 uF): the brakin
   37.0 / 47.0 / 39.2 / 29.8 V, true id +4.47 / +3.77 / +0.63 / -3.05 / -3.98 A: same as hoff with the same sign
   (within 0.1 A, 8 ms): a zero angle too large by err = halls shifted by +err. Field weakening in braking for
   zero_electric_angle too large.
+- Calibrations in the simulator (simfw_sim-hall). `SA` (SimpleFOC alignment) with the halls shifted by hoff: zero
+  2.0944 for hoff -15..+30, 3.1416 for -30..-60, 1.0472 for +45..+60: only multiples of 60 deg el. (pi/3), the
+  correct zero being 2.090 - hoff, so up to 30 deg left. Braking 20 -> 0 rad/s after SA (MLC5): hoff +30 / -30 ->
+  residual 30 deg, true id -2.03 A, iq -4.20 A, stop 91 ms (85 ms exact); hoff +45 -> -15 deg, id +1.84 A.
+  `XO` (DB0 MC4 MT0 ME1, noise 0): offa 0.05 -> measured ia at 0 A 0.044 -> 0.000 A ("offset error removed a 0.0440").
