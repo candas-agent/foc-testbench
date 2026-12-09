@@ -2643,3 +2643,14 @@ M0 (velocity PI saturated in braking), lab supply (isink 0, 1000 uF): the brakin
   open loop voltage is voltage_limit, DB0 alone left it at 4 V and XO refused; the sequence now sends DB0;MLU0 with
   SimpleFOC dev and {ctl} restores MLU (sim_params()[31]). page_test.js + library checks (default dev / XR1 / no
   dead-time fields, bench selected -> fields shown, link, M5, re-centre): 38/38.
+- Torque mode at the friction threshold, is the motion jerky because of the dead time? (2026-12-09, native
+  simfw_sim-hall / simfw_sim-encoder, XR1 MLU4 D0 MT2 MC0, M0.2 2 s then M0.105, last 10 s of 30 s; model Kt 0.487
+  Nm/A, dry friction 0.05 Nm, 0.105 A = 0.051 Nm). True velocity, mean and 20 ms min..max:
+  hall: dead time, noise 0: 0.52 (0.47..0.58); no dead time (dz=0 tsw=0), noise 0: 0.76 (0.72..0.80); with the
+  current noise 0.2 A: 0.72 (0.42..0.97) / 0.70 (0.45..0.94), 1 s means wandering 0.53..0.89 in both.
+  encoder: noise 0: 0.35 (0.28..0.44) / 0.77 (0.72..0.83); noise 0.2: 0.51 (0.15..0.88) / 0.47 (0.00..0.89).
+  The slow up/down (seconds) comes from the current noise, with or without dead time; without noise the motion is
+  smooth with dead time too (fast ripple slightly larger). The dead time lowers the true torque by ~1 % at this
+  current (speed 0.52 vs 0.76 at the threshold): the PI regulates the current sampled mid-period, the ripple shape
+  changes with the dead time (at rest: measured iq 0.138 A, true 0.117 A). From rest, noise 0, M0.13 did not start
+  (true iq 0.117 A with the hall sector at 20 deg el. from the rotor).
