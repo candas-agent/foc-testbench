@@ -2556,3 +2556,17 @@ Libraries: d0f4aa38 (sim-*, gd32f130, esc1), combo d0f4aa38 + b6910183 (f103), d
   values, 0.1 s means over 3 s): smoothing M5 5.00+-0.03 rad/s, Cq 0.12+-0.02 A; raw 5.00+-0.03, 0.12+-0.01; M10 both
   10.0; M2 both oscillate (1.8 +- 1.4..1.7 rad/s, default velocity PI). "S" prints hall mode 5. Native builds
   (gd32f130, f103, esc1, sim-*) OK, smoke test unchanged, no page error.
+- Page scenario sweep (Playwright, headless Chromium, scripts not kept): 5 sensors x 5 control loops x 3 torque
+  modes, supply OFF/ON while running, Restart while disabled, Reset all, reload with a hash, 6 sensor changes in
+  1 s, overcurrent / overspeed / run timeout cuts + Re-arm, 18 malformed commands, pause / speeds / views, phone
+  panes / picker / supply buttons, 14 extreme model settings, Device / PID fields kept over a restart, jog, custom
+  commands, F103 "Learn offsets" (done in 73 s). No page error, no NaN in the page. Fixed:
+  - cut banner said "> 4 A" / "30 s" whatever XI / XT: now the set threshold (XI, XS) or the command (XT);
+  - "Hall F103" showed the Pole pairs slider (and took pp from the link or another sensor) though that firmware
+    has 15 compiled in: motor 1 pole pair, firmware 15, velocity 12 rad/s for target 1. pp is now hidden and not
+    applied on a real board profile (kept for the other sensors);
+  - bench.cpp prints "Vbus at start-up [V]: not read" instead of nan (F103: run time reading only).
+  Seen, not bugs (as on the bench or by design): hall velocity loop hunting at target 0 with the default PI
+  (MVI10: +-2.8 rad/s, MVI2 or the F103 soft PI: still; same with the hall decay fix), sensorless from rest
+  below ~3 rad/s (firmware reads the target speed, rotor still: no open-loop start), closed loop forces MT2,
+  a lower supply voltage with the firmware still assuming 26 V (fw_vsup) gives a weaker motor.

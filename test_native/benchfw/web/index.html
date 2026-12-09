@@ -280,7 +280,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   cmd:'Command: ME1, MC1, M2, MVP0.3, D0.6, X…',
 
 
-  fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost', 'Cut by the overspeed protection (Device: Overspeed cut, 0 = off; then Enable)', 'Cut: running in the wrong direction (runaway)'], faultN:'Fault ',
+  fault:['', 'Cut by the run timeout (XT<s>, XT0 = off)', 'Cut by the overcurrent protection (> {I} A; Device: Overcurrent cut, 0 = off)', 'Cut: heartbeat lost', 'Cut by the overspeed protection (> {S} rad/s; Device: Overspeed cut, 0 = off)', 'Cut: running in the wrong direction (runaway)'], faultN:'Fault ',
   tru:'true ', simt:'sim time ', sBus:'Bus', sPsu:'Supply', sBusN:'V, true', sCtl:'Control', sSens:'Sensor', rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
   sDro:'Lab supply', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop', sMt:'Torque',
   sStop:'Stop', sStart:'Start', sAll:'View all', sCfg:'Configuration', sSel:'Select PID',
@@ -461,6 +461,9 @@ function factory(b) {  // each build defines createSim: keep the one of each bui
 }
 function readOut() { const s = M.UTF8ToString(M.ccall('sim_output', 'number', [], [])); if (s) logLine(s); }
 let booted = false;
+// a real board profile (F103: no firmware side of the simulated board, fw_vsup NaN) has its pole pairs compiled in:
+// the motor keeps them too (a pole pair change of another sensor is not applied there, and comes back with it)
+const fixedFw = k => k === 'pp' && Number.isNaN(defs.fw_vsup);
 async function boot() {
   learn = null; $('slearn').disabled = false; $('slearnn').hidden = true; $('slearn').hidden = !B().learn;
   // a restart (firmware setting ↻, Restart, sensor change) keeps the page shown and where it was scrolled: hiding
@@ -472,7 +475,7 @@ async function boot() {
   const m = await (await factory(sensor))();
   defs = {};
   for (const t in MT) for (const p of MT[t]) defs[p.k] = m.ccall('sim_get', 'number', ['string'], [p.k]);  // build defaults, before the start-up
-  m.ccall('sim_init', 'number', ['string'], [Object.entries(over).map(([k, v]) => k + '=' + v).join(' ')]);
+  m.ccall('sim_init', 'number', ['string'], [Object.entries(over).filter(([k]) => !fixedFw(k)).map(([k, v]) => k + '=' + v).join(' ')]);
   M = m; readOut();
   $('load').hidden = true; $('app').hidden = false;
   buildConfig(); buildMech();
@@ -731,11 +734,11 @@ function draw() {
   psuShow(i);
   $('stat').textContent = phone ? fmt(st[8], 1) + ' s' + (lateness > 0.97 ? '' : ' ×' + fmt(lateness * speed, 2))  // phone: sim time only, speed when not real time
     : L().simt + fmt(st[8], 1) + ' s · ' + (lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2));
-  $('ban').classList.toggle('show', f > 0 && !en); $('bant').textContent = L().fault[f] || (L().faultN + f);
+  $('ban').classList.toggle('show', f > 0 && !en); $('bant').textContent = (L().fault[f] || (L().faultN + f)).replace('{I}', prm ? +prm[47].toFixed(2) : '?').replace('{S}', prm ? +prm[46].toFixed(2) : '?');
 }
 
 // ---------------------------------------------------------------- configuration tabs (PID + hardware model)
-const pval = k => over[k] != null ? over[k] : defs[k];
+const pval = k => over[k] != null && !fixedFw(k) ? over[k] : defs[k];
 const pwmHz = () => pval('pwm') || 16000;
 function buildConfig() {
   const l = L();
@@ -758,7 +761,7 @@ function buildConfig() {
     ['lab', 'bat', 'custom'].map(k => `<option value="${k}"${k === src ? ' selected' : ''}>${l.srcs[k]}</option>`).join('')}</select></label>
     <p class="note" style="margin:0">${l.srcn[src]}</p>`;
   // a parameter the build does not have (sim_get NaN: firmware side of the simulated board on a real board profile) is not shown
-  const shown = p => !Number.isNaN(defs[p.k]) && (!p.src || src === 'custom') && (ctab !== 'sensor' || (p.enc ? sensor === 'encoder' : B().halls));
+  const shown = p => !Number.isNaN(defs[p.k]) && !fixedFw(p.k) && (!p.src || src === 'custom') && (ctab !== 'sensor' || (p.enc ? sensor === 'encoder' : B().halls));
   $('model').innerHTML = srcRow + MT[ctab].filter(shown).map(p => { const v = pval(p.k) * p.sc;
     return `<label class="sl"><span title="${p.h || ''}">${p.n}${p.fw ? ' ↻' : ''}${over[p.k] != null ? ' •' : ''}</span><input type="range" id="m_${p.k}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><output id="o_${p.k}">${fmt(v, p.d)} ${p.u}</output></label>` + (help && p.h ? `<p class="ph">${p.h}</p>` : ''); }).join('');
   if ($('msrc')) $('msrc').onchange = e => {

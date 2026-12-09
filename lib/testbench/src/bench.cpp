@@ -614,7 +614,8 @@ static void printSafety() {
   bench_io.print(F("overspeed [rad/s]: ")); bench_io.println(overspeed_rad_s, 2);
   bench_io.print(F("heartbeat: "));       bench_io.println(heartbeat_on);
   bench_io.print(F("last fault: "));      bench_io.println(fault);
-  bench_io.print(F("Vbus at start-up [V]: ")); bench_io.println(dbg.vbus, 2);
+  bench_io.print(F("Vbus at start-up [V]: "));
+  if (isnan(dbg.vbus)) bench_io.println(F("not read")); else bench_io.println(dbg.vbus, 2);
 #ifdef BENCH_VBUS_RUNTIME_PIN
   bench_io.print(F("Vbus run time [V]: ")); bench_io.print(vbus_rt, 2);
   bench_io.print(F(" reads ")); bench_io.print(vbus_rt_reads);
