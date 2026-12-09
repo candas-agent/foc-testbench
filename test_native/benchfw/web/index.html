@@ -13,7 +13,8 @@
    PICTURE the motor cross-section next to the real-time graph
    COLOUR pale pink ground, ink, teal = true motor state, claret = what the firmware measures; one hue per signal
    TYPE Libre Franklin 800 titles, Libre Franklin text, monospace read-out
-   LAYOUT laptop: Studio rows (read-out / modes / device, graph + motor, configuration / controls / command line); phone: stacked */
+   LAYOUT laptop: Studio rows (read-out / modes / device, graph + motor, configuration / controls / command line); phone (< 700 px):
+   read-out, enable / target bar and graph fixed at the top, panes Control / Firmware / Hardware / Console from a bottom tab bar */
 :root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--panel:light-dark(#fff3ef,#261c18);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#6d5f5a,#b3a39c);--rule:light-dark(#e8c3b8,#43332d);--true:light-dark(#0d7680,#3fb8c2);--meas:light-dark(#990f3d,#ff7aa2);--warn:light-dark(#b3261e,#ff8a80);--ochre:light-dark(#a6741a,#e0b050);--steel:light-dark(#c9bcb7,#5d4f4a);--iron:light-dark(#8f817c,#3c312d);--rubber:light-dark(#2b2523,#0c0908)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 :root{--c-vq:light-dark(#1f5fbf,#6fa8ff);--c-vd:light-dark(#6a3fb5,#b48cff);--c-cq:light-dark(#a87400,#f2c94c);--c-cd:light-dark(#8d4b25,#d9925f);--c-vel:light-dark(#d9661f,#ffa45c);--c-ang:light-dark(#1f8a4c,#5fd394);--c-vb:light-dark(#b0233f,#ff7a93);--c-is:light-dark(#4b5563,#aab4c3)}
@@ -91,6 +92,35 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 #load{padding:40px max(3vw,16px);font-weight:600}
 @media(max-width:1100px){.s3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.s3>.cli{grid-column:1/-1}}
 @media(max-width:640px){.s3{grid-template-columns:minmax(0,1fr)}.fg b{font-size:18px}}
+/* phone (body.phone, set by the script under 700 px): read-out, target bar and graph stay at the top; the rest in
+   panes chosen with the tab bar at the bottom, so a setting and its effect are on the same screen */
+#ptop,#ppanes,#pnav,#pbar,#pmore{display:none}
+body.phone{padding-bottom:64px}
+body.phone .top{padding:8px 12px;gap:6px}body.phone h1{font-size:21px}body.phone .s1,body.phone .s3,body.phone .s2{display:none}
+body.phone #app{padding:0 8px}
+body.phone #ptop{display:block;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 4px;box-shadow:0 6px 8px -8px rgba(0,0,0,.35)}
+body.phone #ptop .card{padding:6px 8px 8px}body.phone #ptop legend{display:none}
+body.phone .dro{flex-wrap:nowrap;justify-content:space-between;gap:4px}
+body.phone .dro>div:nth-child(1),body.phone .dro>div:nth-child(4){display:none}
+body.phone .dro b{font-size:18px;min-width:0}body.phone .dro span{font-size:12px}body.phone .dro i{font-size:11px}
+body.phone #pbar{display:flex;gap:6px;align-items:center;margin:5px 0;flex-wrap:nowrap}body.phone #pbar button,body.phone #pbar input{min-height:36px}
+body.phone #pbar .tgt{gap:4px;flex:1 1 auto;justify-content:flex-end}body.phone #pbar #stg{width:4.8em}
+body.phone #pbar .jog button[data-j="-2"],body.phone #pbar .jog button[data-j="2"]{display:none}
+body.phone #pbar .jog button{min-width:38px}body.phone #pbar #sinc{width:3em}
+body.phone #pen{min-width:5.2em}
+body.phone #mfs{margin-top:0}body.phone #mfs .tabs{margin-bottom:4px;flex-wrap:nowrap}
+body.phone #mfs .tabs button{min-height:32px;padding:2px 8px;font-size:13px}body.phone #views{flex-wrap:nowrap}
+body.phone #vol{display:none}body.phone #mfs .tabs>.row{flex:none}body.phone #pmore{display:inline-block}
+body.phone .cv{height:24vh;min-height:150px}
+body.phone #motor,body.phone #mech{height:24vh;min-height:150px}
+body.phone #ssig{flex-wrap:nowrap;overflow-x:auto;gap:2px 12px;margin-top:2px!important}body.phone #ssig label{flex:none;white-space:nowrap;font-size:13px;min-height:30px}body.phone #ssig input{margin:0}
+body.phone #gctl{display:none}body.phone #gctl.open{display:flex}
+body.phone #vmot .note{display:none}
+body.phone #ppanes{display:block;padding-top:8px}body.phone #ppanes>section{display:grid;gap:10px}
+body.phone #log{height:180px}
+body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--panel);border-top:1px solid var(--rule);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+#pnav button{border:0;background:none;min-height:50px;font-size:14px;font-weight:600;color:var(--mute);border-radius:6px}
+#pnav button.on{color:var(--ink);background:var(--bg)}
 </style>
 </head>
 <body>
@@ -101,6 +131,8 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 </div>
 <div id="load" data-t="load">Loading the firmware…</div>
 <div class="band" id="app" hidden style="padding-top:0">
+  <div id="ptop"><div id="pbar"><button id="pen">Enable</button></div></div>
+  <div id="ppanes"><section data-p="ctl"></section><section data-p="cfg"></section><section data-p="con"></section></div>
   <div class="s1">
     <fieldset class="card"><legend data-t="sDro">Digital read out</legend><div class="dro">
       <div><span data-t="sAng">Angle</span><b id="dA">0</b><i>&nbsp;</i></div><div><span data-t="sVel">Velocity</span><b id="dV">0</b><i id="tV"></i></div>
@@ -119,11 +151,11 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
   <div class="s2">
     <fieldset class="card" id="mfs"><legend data-t="mot">Motor (simulated)</legend>
       <div class="row tabs"><span class="row" id="views"><button data-v="graph" class="on" data-t="vGraph">Real-time monitor</button><button data-v="mech" data-t="vMech">Cross-section</button><button data-v="vec" data-t="vVec">Vectors</button></span>
-        <span class="row" style="margin-left:auto"><button id="snd" aria-pressed="false">Sound off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.5" aria-label="Volume" style="width:80px"></span></div>
+        <span class="row" style="margin-left:auto"><button id="pmore" aria-label="Graph controls" aria-expanded="false">⋯</button><button id="snd" aria-pressed="false">Sound off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.5" aria-label="Volume" style="width:80px"></span></div>
       <div id="vgraph">
       <div class="cv"><canvas id="sg"></canvas></div>
       <div class="row sig" id="ssig" style="margin-top:6px"></div>
-      <div class="row" style="margin-top:4px"><button id="sstop" data-t="sStop">Stop</button><button id="spause" data-t="pause">Pause</button><button id="sall" data-t="sAll">View all</button>
+      <div class="row" id="gctl" style="margin-top:4px"><button id="sstop" data-t="sStop">Stop</button><button id="spause" data-t="pause">Pause</button><button id="sall" data-t="sAll">View all</button>
         <span style="font-size:13px;color:var(--mute);margin-left:8px" data-t="win">Window</span><span id="swins"></span>
         <span style="font-size:13px;color:var(--mute);margin-left:8px" data-t="spd">Sim speed</span><span id="spds"></span></div>
       </div>
@@ -137,7 +169,7 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
     </fieldset>
   </div>
   <div class="s3">
-    <fieldset class="card"><legend data-t="sCfg">Configuration</legend>
+    <fieldset class="card" id="cfgC"><legend id="cfgL">Configuration</legend>
       <div class="row tabs" id="ctabs" role="tablist"></div>
       <div id="cpid"><div class="kv">
         <span data-t="sSel">Select PID</span><select id="spid"></select>
@@ -178,6 +210,7 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
     </div>
   </div>
 </div>
+<nav id="pnav" aria-label="Panels"><button data-p="ctl">Control</button><button data-p="fw">Firmware</button><button data-p="hw">Hardware</button><button data-p="con">Console</button></nav>
 <dialog id="about" aria-labelledby="aboutT">
   <h2 id="aboutT">What this tool does, and does not do</h2>
   <h3>What runs</h3>
@@ -374,7 +407,12 @@ function learnTick() {
   learnNote('Done: offsets corrected (shift printed by XA in the command line), back to 1 rad/s. Restart to compare without.');
 }
 function learnNote(t) { $('slearnn').hidden = false; $('slearnn').textContent = t; }
-function send(c) { if (!M) return; logLine('> ' + c + '\n', 'c'); M.ccall('sim_cmd', null, ['string'], [c]); }
+// firmware settings changed by the user (limits, safety, PID, dead-time compensation): sent again after a restart
+// (a firmware setting ↻, Restart, a sensor change), which starts the firmware from its defaults; Reset all forgets them
+let fwSet = {};
+const FWSET = /^(MLU|MLC|MLV|MCD|XS|XT|XI|DT|D|M[VAQD][PIDRLF])(-?[0-9.]+)$/;
+function send(c) { if (!M) return; logLine('> ' + c + '\n', 'c'); M.ccall('sim_cmd', null, ['string'], [c]);
+  const m = FWSET.exec(c); if (m) fwSet[m[1]] = c; }
 function sendAll(cs) { cs.forEach(send); }
 const factories = {};
 function factory(b) {  // each build defines createSim: keep the one of each sensor build
@@ -403,6 +441,8 @@ async function boot() {
   $('load').hidden = true; $('app').hidden = false;
   buildConfig(); buildMech();
   sendAll(B().init);
+  const kept = Object.values(fwSet);
+  if (kept.length) { logLine('Settings kept from before the restart:\n'); sendAll(kept); }
   last = null; booted = true;
   if (!first) scrollTo(scrollX, y);
 }
@@ -484,7 +524,7 @@ function drawGraph() {
   const e1 = Math.pow(10, Math.floor(Math.log10(span / 4))), stp = [1, 2, 5, 10].map(m => m * e1).find(v => span / v <= 6) || e1 * 10;
   g.textAlign = 'right';
   for (let v = Math.ceil(ymn / stp - 1e-9) * stp; v <= ymx + 1e-9; v += stp) { g.beginPath(); g.moveTo(Lm, y(v)); g.lineTo(W - Rm, y(v)); g.stroke(); g.fillText(fmt(v, stp < 1 ? (stp < 0.1 ? 2 : 1) : 0), Lm - 4, y(v) + 4); }
-  const ts = [0.1, 0.2, 0.5, 1, 2, 5, 10].find(v => win / v <= 8) || 10;
+  const ts = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30].find(v => win / v <= Math.min(8, pw / 60)) || 30;  // >= 60 px per label
   g.textAlign = 'center';
   for (let k = 0; k * ts <= win + 1e-9; k++) { const px = x(tEnd - k * ts); g.globalAlpha = 0.35; g.beginPath(); g.moveTo(px, top); g.lineTo(px, top + ph); g.stroke(); g.globalAlpha = 1; g.fillText(k ? '−' + fmt(k * ts, ts < 1 ? 1 : 0) + ' s' : fmt(tEnd, 1) + ' s', Math.min(W - 24, Math.max(Lm + 12, px)), H - 3); }
   g.save(); g.beginPath(); g.rect(Lm, top, pw, ph); g.clip();
@@ -643,7 +683,7 @@ function sync() {
   if (act !== $('smt')) $('smt').value = prm[PRM.mt];
   document.querySelectorAll('#cpid input[data-f]').forEach(i => { if (i !== act && !i.classList.contains('dirty')) i.value = num(prm[PRM.pid[pidSel] + PIDF.indexOf(i.dataset.f)]); });
   document.querySelectorAll('#app input[data-g]').forEach(i => { if (i !== act && !i.classList.contains('dirty')) i.value = num(prm[+i.dataset.g]); });
-  const en = prm[PRM.en] > 0; $('sen').textContent = en ? L().sDis : L().sEn; $('sen').classList.toggle('run', en);
+  const en = prm[PRM.en] > 0; for (const b of [$('sen'), $('pen')]) { b.textContent = en ? (b.id === 'pen' ? 'Disable' : L().sDis) : (b.id === 'pen' ? 'Enable' : L().sEn); b.classList.toggle('run', en); }
 }
 function draw() {
   const now = performance.now(); slow = now - lastTxt > 125; if (slow) lastTxt = now;
@@ -662,7 +702,10 @@ const pval = k => over[k] != null ? over[k] : defs[k];
 const pwmHz = () => pval('pwm') || 16000;
 function buildConfig() {
   const l = L();
-  $('ctabs').innerHTML = ['pid', 'gen', 'motor', 'mech', 'board', 'pwm', 'cs', 'sensor']
+  const tabs = !phone ? ['pid', 'gen', 'motor', 'mech', 'board', 'pwm', 'cs', 'sensor'] : pane === 'fw' ? ['pid', 'gen'] : ['motor', 'mech', 'board', 'pwm', 'cs', 'sensor'];
+  if (!tabs.includes(ctab)) ctab = tabs[0];
+  $('cfgL').textContent = !phone ? l.sCfg : pane === 'fw' ? 'Firmware (as on the board)' : 'Simulated hardware';
+  $('ctabs').innerHTML = tabs
     .map(t => `<button role="tab" data-c="${t}" class="${t === ctab ? 'on' : ''}" aria-selected="${t === ctab}">${l.ctabs[t]}${MT[t] && MT[t].some(p => over[p.k] != null) ? ' •' : ''}</button>`).join('');
   modBar();
   $('cpid').hidden = ctab !== 'pid'; $('cgen').hidden = ctab !== 'gen'; $('cmodel').hidden = ctab === 'pid' || ctab === 'gen';
@@ -710,7 +753,7 @@ function modBar() {
   $('mmod').textContent = ks.length ? l.nmod(ks.length) + ': ' + ks.map(k => Object.values(MT).flat().find(p => p.k === k).n).join(', ') : l.nmod0;
   $('mall').disabled = !ks.length;
 }
-$('mall').onclick = () => { over = {}; src = 'lab'; saveHash(); restart(); };
+$('mall').onclick = () => { over = {}; src = 'lab'; fwSet = {}; saveHash(); restart(); };
 $('mhelp').onclick = () => { help = !help; try { localStorage.setItem('benchsim.help', help ? '1' : '0'); } catch (e) {} buildConfig(); };
 $('mlink').onclick = async () => {
   saveHash();
@@ -734,7 +777,7 @@ document.querySelectorAll('#app .kv input, #stg').forEach(i => {
 $('smc').onchange = e => send('MC' + e.target.value);
 $('smt').onchange = e => send('MT' + e.target.value);
 $('spid').onchange = e => { pidSel = e.target.value; document.querySelectorAll('#cpid input').forEach(i => i.classList.remove('dirty')); };
-$('sen').onclick = () => send(prm && prm[PRM.en] > 0 ? 'ME0' : 'ME1');
+$('sen').onclick = $('pen').onclick = () => send(prm && prm[PRM.en] > 0 ? 'ME0' : 'ME1');
 $('slearn').onclick = () => { if (learn || !M) return; learn = {i:0, until:null}; $('slearn').disabled = true; learnNote('Starting…'); };
 $('szero').onclick = () => { if (prm) send('MSM' + +(prm[PRM.soff] + prm[PRM.ang]).toFixed(4)); };
 $('sztg').onclick = () => send('M0');
@@ -805,9 +848,55 @@ function applyText() {
   document.querySelectorAll('[data-t]').forEach(el => { const v = L()[el.dataset.t]; if (typeof v === 'string') el.textContent = v; });
   $('cmd').placeholder = L().cmd; 
   if (view === 'mech') $('mnote').textContent = B().halls ? L().noteMech : L().noteMechNH;
-  buildConfig(); buildGraphCtl(); buildCc();
+  buildConfig(); buildGraphCtl(); buildCc(); viewLabels();
 }
+function viewLabels() {  // short labels on the phone: the three views and the sound button on one line
+  const l = L(), sh = {graph:'Graph', mech:'Motor', vec:'Vectors'};
+  document.querySelectorAll('#views button').forEach(b => b.textContent = phone ? sh[b.dataset.v] : l[b.dataset.t]);
+}
+// ---------------------------------------------------------------- phone layout
+// Under 700 px: the read-out, a bar (enable, target, jog) and the motor card (graph) are moved into #ptop (sticky),
+// the other cards into the panes of the tab bar: Control, Firmware and Hardware (the configuration card with the
+// firmware tabs or the simulated hardware tabs), Console. Elements are moved, not copied (handlers kept), and put
+// back in place when the window widens.
+const mq = matchMedia('(max-width: 700px)'), home = [];
+let phone = false, pane = 'ctl';
+function moveTo(el, parent) { home.push([el, el.parentNode, el.nextSibling]); parent.appendChild(el); }
+function showPane(p) {
+  pane = p;
+  document.querySelectorAll('#pnav button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  document.querySelectorAll('#ppanes>section').forEach(s => s.hidden = s.dataset.p !== (p === 'fw' || p === 'hw' ? 'cfg' : p));
+  buildConfig();
+  const top = $('ppanes').getBoundingClientRect().top + scrollY - $('ptop').offsetHeight - 8;
+  if (scrollY > top) scrollTo(0, top);
+}
+function layout() {
+  if (mq.matches === phone) return;
+  phone = mq.matches; document.body.classList.toggle('phone', phone);
+  if (phone) {
+    const pt = $('ptop'), sec = k => document.querySelector(`#ppanes>section[data-p="${k}"]`);
+    moveTo(document.querySelector('.dro').parentNode, pt);
+    moveTo($('stg').parentNode, $('pbar'));
+    moveTo($('pbar'), pt);
+    moveTo($('ban'), pt);
+    moveTo($('mfs'), pt);
+    moveTo($('ssens').closest('fieldset'), sec('ctl'));
+    moveTo($('sen').closest('fieldset'), sec('ctl'));
+    moveTo($('cfgC'), sec('cfg'));
+    moveTo(document.querySelector('.col.cli'), sec('con'));
+    showPane(pane);
+  } else {
+    while (home.length) { const [el, p, nx] = home.pop(); p.insertBefore(el, nx); }
+    buildConfig();
+  }
+  viewLabels();
+}
+mq.addEventListener('change', layout);
+$('pnav').onclick = e => { const b = e.target.closest('button'); if (b) showPane(b.dataset.p); };
+$('pmore').onclick = () => { const o = $('gctl').classList.toggle('open'); $('pmore').setAttribute('aria-expanded', o); };
+
 buildMech();
+layout();
 setSensor(sensor);
 boot().catch(e => { $('load').textContent = L().err + e; });
 requestAnimationFrame(frame);

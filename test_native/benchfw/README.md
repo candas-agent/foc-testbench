@@ -107,6 +107,12 @@ firmware restores every loop). With KV 17 and 15 pole pairs the back-EMF reaches
 current PI is saturated and the speed stays there. The overspeed cut is still 15 rad/s (`XS<rad/s>`, 0 = off; page:
 Device tab, "Overspeed cut", read back as `sim_params()[46]`).
 
+Phone (window under 700 px): the read-out, an Enable / target / jog bar and the graph stay at the top of the
+screen; the other cards are in four panes chosen from a tab bar at the bottom: Control (sensor, modes, general
+controls), Firmware (PID and Device tabs), Hardware (the simulated hardware tabs), Console (command line, custom
+commands); the graph controls are behind "⋯". Firmware settings changed in the page or typed (limits, XS, XT, XI, PID,
+D, DT) are sent again after a restart (↻ setting, Restart, sensor change); Reset all forgets them.
+
 ## In the cloud (.github/workflows/virtual-bench.yml)
 
 Every push that touches `test_native/`, `lib/testbench/`, `include/`, `src/main.cpp` or the workflow (or

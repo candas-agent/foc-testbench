@@ -2530,3 +2530,7 @@ Libraries: d0f4aa38 (sim-*, gd32f130, esc1), combo d0f4aa38 + b6910183 (f103), d
 - .github/workflows/virtual-bench.yml: native builds + smoke test + page on every push (run 48256301510 green).
 - Page: "Overspeed cut [rad/s]" field in the Device tab (XS, read back as sim_params()[46], 0 = off). MLU20 + XS0,
   target 25: true 25.03 rad/s (Hall), 25.05 rad/s (F103), no page error; artifact 1796804233-a133.
+- Page: a restart keeps the scroll position; firmware settings changed by the user (MLU, MLC, MLV, MCD, XS, XT, XI,
+  D, DT, PID) sent again after a restart (checked: MLU8, PWM frequency change -> MLU 8 after the restart); phone
+  layout (< 700 px: sticky read-out + target bar + graph, bottom tabs Control / Firmware / Hardware / Console; checked
+  in iPhone 13 emulation, no horizontal overflow, no page error; laptop layout unchanged and restored on widening).
