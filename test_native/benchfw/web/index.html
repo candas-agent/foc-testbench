@@ -59,10 +59,14 @@ select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radiu
 .kv input.dirty{border-color:var(--meas)}
 .cv{position:relative;height:min(50vh,430px);min-height:240px}
 .cv canvas{position:absolute;inset:0;width:100%;height:100%}
-.sig label{display:inline-flex;gap:5px;align-items:center;font-size:14px;min-height:36px;cursor:pointer}
+.gwrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;position:relative}
+#ssig{display:flex;flex-direction:column;max-height:min(50vh,430px);overflow-y:auto;min-width:11em}
+.sig label{display:grid;grid-template-columns:auto 16px auto minmax(4em,1fr);column-gap:6px;align-items:center;font-size:14px;min-height:30px;cursor:pointer}
+.sig small.st{grid-column:3/5;justify-self:end;font:12px/1.1 ui-monospace,Menlo,Consolas,monospace;color:var(--mute);margin:-5px 0 3px}.sig small.st:empty{display:none}
+#spick{display:none}
 .sig i{display:inline-block;width:16px;height:3px;border-radius:2px}
 .sig i.dash{height:7px;opacity:.45}
-.sig .sv{font:600 13px ui-monospace,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--ink);margin-left:2px}.sig .sv:empty{display:none}
+.sig .sv{font:600 13px ui-monospace,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--ink);text-align:right}
 .tabs{margin-bottom:8px}.tabs button{min-height:36px;padding:4px 10px}
 #motor,#mech{height:min(50vh,430px);min-height:240px;max-width:100%;aspect-ratio:1;display:block;margin:0 auto}
 #vmot{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:14px;align-items:center}
@@ -127,10 +131,15 @@ body.phone #ptop>.ctl{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;marg
 body.phone #mfs{margin-top:0}body.phone #mfs .tabs{margin-bottom:4px;flex-wrap:nowrap}
 body.phone #mfs .tabs button{min-height:32px;padding:2px 8px;font-size:13px}body.phone #views{flex-wrap:nowrap}
 body.phone #vol{display:none}body.phone #mfs .tabs>.row{flex:none}body.phone #pmore{display:inline-block}
-body.phone .cv{height:24vh;min-height:150px}
+body.phone .cv{height:calc(24vh + 30px);min-height:180px}
 body.phone #vmot{grid-template-columns:auto minmax(0,1fr);column-gap:10px}body.phone #vmot>svg{grid-column:1}body.phone #vmot>.leg{grid-column:2}
 body.phone #motor,body.phone #mech{height:max(184px,calc(24vh + 34px));width:max(184px,calc(24vh + 34px));max-width:none;min-height:0;margin:0}
-body.phone #ssig{flex-wrap:nowrap;overflow-x:auto;gap:2px 12px;margin-top:2px!important}body.phone #ssig label{flex:none;white-space:nowrap;font-size:13px;min-height:30px}body.phone #ssig input{margin:0}
+body.phone .gwrap{gap:6px}body.phone #ssig{min-width:0;width:7.6em;max-height:max(180px,calc(24vh + 30px))}
+body.phone #ssig label{grid-template-columns:16px auto minmax(0,1fr);column-gap:4px;font-size:13px;min-height:26px}body.phone #ssig label input{display:none}
+body.phone #ssig:not(.pick) label:has(input:not(:checked)){display:none}body.phone #ssig small.st{grid-column:2/4}
+body.phone #spick{display:block;min-height:28px;padding:0 6px;margin-top:4px;font-size:13px}
+body.phone #ssig.pick{position:absolute;right:0;top:0;z-index:4;width:12em;background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:6px;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+body.phone #ssig.pick label{grid-template-columns:auto 16px auto minmax(0,1fr)}body.phone #ssig.pick small.st{grid-column:3/5}body.phone #ssig.pick label input{display:block}
 body.phone #gctl{display:none}body.phone #gctl.open{display:flex}
 body.phone #vmot .note{display:none}
 body.phone #ppanes{display:block;padding-top:8px}body.phone #ppanes>section{display:grid;gap:10px}
@@ -171,8 +180,7 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
       <div class="row tabs"><span class="row" id="views"><button data-v="graph" class="on" data-t="vGraph">Real-time monitor</button><button data-v="mech" data-t="vMech">Cross-section</button><button data-v="vec" data-t="vVec">Vectors</button></span>
         <span class="row" style="margin-left:auto"><button id="pmore" aria-label="Graph controls" aria-expanded="false">⋯</button><button id="snd" aria-pressed="false">Sound off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.5" aria-label="Volume" style="width:80px"></span></div>
       <div id="vgraph">
-      <div class="cv"><canvas id="sg"></canvas></div>
-      <div class="row sig" id="ssig" style="margin-top:6px"></div>
+      <div class="gwrap"><div class="cv"><canvas id="sg"></canvas></div><div class="sig" id="ssig"></div></div>
       <div class="row" id="gctl" style="margin-top:4px"><button id="sstop" data-t="sStop">Stop</button><button id="spause" data-t="pause">Pause</button><button id="sall" data-t="sAll">View all</button>
         <span style="font-size:13px;color:var(--mute);margin-left:8px" data-t="win">Window</span><span id="swins"></span>
         <span style="font-size:13px;color:var(--mute);margin-left:8px" data-t="spd">Sim speed</span><span id="spds"></span></div>
@@ -807,14 +815,14 @@ document.querySelectorAll('.jog button').forEach(b => b.onclick = () => {
 });
 function buildGraphCtl() {
   const l = L();
-  // phone: the checked signals first (the legend is one scrolling line), order kept while ticking
-  const sigs = phone ? SIG.filter(x => sOn[x[0]]).concat(SIG.filter(x => !sOn[x[0]])) : SIG;
-  $('ssig').innerHTML = sigs.map(([k, col, , dash]) => `<label><input type="checkbox" data-s="${k}"${sOn[k] ? ' checked' : ''}><i class="${dash ? 'dash' : ''}" style="background:var(${col});color:var(${col})"></i>${l.sig[k]}<b class="sv" id="sv_${k}"></b></label>`).join('');
+  // column beside the graph; phone: only the checked signals, ＋ opens the full list
+  $('ssig').innerHTML = SIG.map(([k, col, , dash]) => `<label><input type="checkbox" data-s="${k}"${sOn[k] ? ' checked' : ''}><i class="${dash ? 'dash' : ''}" style="background:var(${col});color:var(${col})"></i><span>${l.sig[k]}</span><b class="sv" id="sv_${k}"></b><small class="st" id="st_${k}"></small></label>`).join('') + `<button id="spick" aria-expanded="${$('ssig').classList.contains('pick')}">${$('ssig').classList.contains('pick') ? '✓ Done' : '＋ Signals'}</button>`;
   $('swins').innerHTML = [1, 4, 10, 30].map(w => `<button data-w="${w}" class="${w === sWin && !sAllView ? 'on' : ''}">${w} s</button>`).join(' ');
   $('spds').innerHTML = [1, 0.25, 0.05].map(v => `<button data-s="${v}" class="${v === speed ? 'on' : ''}">×${fmt(v, v < 1 ? 2 : 0)}</button>`).join(' ');
   $('sstop').textContent = paused ? l.sStart : l.sStop; $('sstop').classList.toggle('on', paused);
   $('spause').textContent = sFreeze ? l.resume : l.pause; $('spause').classList.toggle('on', sFreeze); $('sall').classList.toggle('on', sAllView);
 }
+$('ssig').onclick = e => { if (e.target.id !== 'spick') return; $('ssig').classList.toggle('pick'); buildGraphCtl(); if (st && n) sigVals(n - 1); };
 $('ssig').onchange = e => { const c = e.target.closest('input'); if (c) { sOn[c.dataset.s] = c.checked; if (st && n) sigVals(n - 1); } };
 // legend values (8 per second): mean over the last 0.1 s (last sample for the target and the angle); velocity and Cq
 // also give the true value of the simulated motor ("true": the model, what a perfect instrument would read; the
@@ -824,9 +832,10 @@ function sigVals(i) {
   const t1 = at(CH.t, i) - 0.1, mean = c => { let a = 0, k = 0; for (let j = i; j >= 0 && at(CH.t, j) > t1; j--) { a += at(c, j); k++; } return k ? a / k : at(c, i); };
   for (const [k] of SIG) {
     const e = $('sv_' + k); if (!e) continue;
-    if (!sOn[k]) { e.textContent = ''; continue; }
+    const e2 = $('st_' + k);
+    if (!sOn[k]) { e.textContent = ''; e2.textContent = ''; continue; }
     const v = k === 'tg' || k === 'ang' ? at(CH[k], i) : mean(CH[k]);
-    e.textContent = fmt(v, 2) + (PAIR[k] ? ' · true ' + fmt(mean(CH[PAIR[k]]), 2) : '');
+    e.textContent = fmt(v, 2); e2.textContent = PAIR[k] ? 'true ' + fmt(mean(CH[PAIR[k]]), 2) : '';
   }
 }
 $('swins').onclick = e => { const b = e.target.closest('button'); if (!b) return; sWin = +b.dataset.w; sAllView = false; buildGraphCtl(); };
