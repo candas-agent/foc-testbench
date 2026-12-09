@@ -2538,3 +2538,6 @@ Libraries: d0f4aa38 (sim-*, gd32f130, esc1), combo d0f4aa38 + b6910183 (f103), d
   0.5 A + MLU20 XS0 M30 -> CC, bus 13.8-14.0 V during the acceleration (slower), then CV 25.8 V 0.12 A at 30 rad/s;
   OFF -> board off (0 V, firmware stopped), ON -> new start-up with vbus 36 V and MLU6 kept; no page error (phone and
   laptop).
+- Page: overspeed cut off by default (XS0 in the start-up commands, like XT0); the start-up commands are no longer
+  recorded as user settings (they overwrote a typed XS15, and the F103 profile's D0.38 / PID would have followed a
+  sensor change). Checked: XS 0 at start, MLU20 M20 -> 20.0 rad/s, no cut; XS15 + Restart -> XS 15 kept.

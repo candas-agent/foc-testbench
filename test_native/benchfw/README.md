@@ -104,8 +104,9 @@ sim-encoder` -> `./simfw_sim-encoder`. The model side is the GD32 profile.
 Simulator-only setting (`BENCH_SIMULATOR`, set by build.sh and build_web.sh for every board): `MLU<V>` sets the voltage
 limit of the current controllers in closed loop (default and board value: FOC_VOLTAGE_LIMIT 4 V, which the board
 firmware restores every loop). With KV 17 and 15 pole pairs the back-EMF reaches 4 V at ~10 rad/s: above, the
-current PI is saturated and the speed stays there. The overspeed cut is still 15 rad/s (`XS<rad/s>`, 0 = off; page:
-Device tab, "Overspeed cut", read back as `sim_params()[46]`).
+current PI is saturated and the speed stays there. The overspeed cut is 15 rad/s in the firmware (`XS<rad/s>`, 0 = off);
+the page turns it off at start-up (XS0, like XT0 for the run timeout; Device tab, "Overspeed cut", read back as
+`sim_params()[46]`).
 
 Phone (window under 700 px): the lab supply (one line), the sensor / control loop / torque selects on one line, an Enable /
 target / jog bar and the graph stay at the top of the screen; the other cards are in four panes chosen from a tab bar
