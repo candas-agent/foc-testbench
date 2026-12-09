@@ -69,10 +69,13 @@ select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radiu
 .sig .sv{font:600 13px ui-monospace,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--ink);text-align:right}
 .tabs{margin-bottom:8px}.tabs button{min-height:36px;padding:4px 10px}
 #motor,#mech{height:min(50vh,430px);min-height:240px;max-width:100%;aspect-ratio:1;display:block;margin:0 auto}
-#vmot{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:14px;align-items:center}
-#vmot>svg{grid-column:2;grid-row:1}#vmot>.leg{grid-column:3;grid-row:1;flex-direction:column;flex-wrap:nowrap;gap:6px;margin:0;justify-self:start}
-#vmot>.leg span{white-space:nowrap}#vmot>.leg small{font-size:12px;line-height:1.25;max-width:9em}
-#vmot>.note{grid-column:1/-1;text-align:center}
+#vmot{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:start}
+#vmot>svg{grid-column:1;grid-row:1;justify-self:center}#vmot>.note{grid-column:1/-1;text-align:center}
+/* legend column of the motor and vector views: the rows of the signal list (#ssig) */
+#vmot>.leg{grid-column:2;grid-row:1;display:flex;flex-direction:column;flex-wrap:nowrap;gap:0;margin:0;min-width:11em;font-size:14px;color:var(--ink)}
+#vmot>.leg>span{display:grid;grid-template-columns:16px auto;column-gap:6px;align-items:center;min-height:30px;white-space:nowrap;padding-left:19px}  /* 19 px: the checkbox column of the signal list */
+#vmot>.leg>span>i{width:16px;height:3px;margin:0;border-radius:2px}
+#vmot>.leg small{font-size:12px;line-height:1.25;color:var(--mute);margin-top:4px;max-width:11em;padding-left:19px}
 #motor text,#mech text{font:600 12px "Libre Franklin",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3px}
 .leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:6px}
 .leg i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
@@ -132,8 +135,8 @@ body.phone #mfs{margin-top:0}body.phone #mfs .tabs{margin-bottom:4px;flex-wrap:n
 body.phone #mfs .tabs button{min-height:32px;padding:2px 8px;font-size:13px}body.phone #views{flex-wrap:nowrap}
 body.phone #vol{display:none}body.phone #mfs .tabs>.row{flex:none}body.phone #pmore{display:inline-block}
 body.phone .cv{height:calc(24vh + 30px);min-height:180px}
-body.phone #vmot{grid-template-columns:auto minmax(0,1fr);column-gap:10px}body.phone #vmot>svg{grid-column:1}body.phone #vmot>.leg{grid-column:2}
-body.phone #motor,body.phone #mech{height:max(184px,calc(24vh + 34px));width:max(184px,calc(24vh + 34px));max-width:none;min-height:0;margin:0}
+body.phone #vmot{column-gap:6px}body.phone #vmot>.leg{min-width:0;width:7.6em;font-size:13px}body.phone #vmot>.leg>span{grid-template-columns:16px minmax(0,1fr);column-gap:4px;min-height:26px;padding-left:0;white-space:normal;line-height:1.15}body.phone #vmot>.leg small{max-width:7.6em;padding-left:0}
+body.phone #motor,body.phone #mech{height:max(180px,calc(24vh + 30px));width:max(180px,calc(24vh + 30px));max-width:100%;min-height:0;margin:0}
 body.phone .gwrap{gap:6px}body.phone #ssig{min-width:0;width:7.6em;max-height:max(180px,calc(24vh + 30px))}
 body.phone #ssig label{grid-template-columns:16px auto minmax(0,1fr);column-gap:4px;font-size:13px;min-height:26px}body.phone #ssig label input{display:none}
 body.phone #ssig:not(.pick) label:has(input:not(:checked)){display:none}body.phone #ssig small.st{grid-column:2/4}
