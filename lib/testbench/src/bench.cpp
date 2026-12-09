@@ -120,13 +120,22 @@ static bool isOpenLoop() {
 
 // In open loop (voltage mode) the voltage amplitude is the voltage limit: it is set from openloop_voltage,
 // optionally lowered to keep the same fundamental amplitude with and without compensation.
-// In the other modes the voltage limit is FOC_VOLTAGE_LIMIT.
+// In the other modes the voltage limit is foc_voltage_limit (FOC_VOLTAGE_LIMIT, settable with MLU in the simulator).
 // XR1: plain SimpleFOC behaviour for bug reproduction (docs/equiv-tests.md): the bench no longer sets the voltage
 // limit every loop nor forces foc_current in closed loop. XR0 (default) restores the bench behaviour.
 static int raw_simplefoc = 0;
 // XK<n>: voltage feed-forward in foc_current, computed before each loopFOC (feed_forward_voltage, SimpleFOC dev):
 // 0 off, 1 back-EMF (estimateBEMF, from KV), 2 + R * current setpoint, 3 + dq decoupling (L * electrical speed)
 static int ff_mode = 0;
+
+// Voltage limit of the current controllers in closed loop. On the board it is the constant FOC_VOLTAGE_LIMIT (never
+// raised without asking: ~0.17 Ohm). BENCH_SIMULATOR (virtual bench builds, test_native/benchfw): MLU sets it, so the
+// page can go past the speed where the back-EMF reaches 4 V (~10 rad/s with KV 17, 15 pole pairs).
+#ifdef BENCH_SIMULATOR
+static float foc_voltage_limit = FOC_VOLTAGE_LIMIT;
+#else
+static const float foc_voltage_limit = FOC_VOLTAGE_LIMIT;
+#endif
 
 static void updateVoltageLimit() {
   if (raw_simplefoc) return;
@@ -140,7 +149,7 @@ static void updateVoltageLimit() {
     // updateVoltageLimit() and not voltage_limit = : the current PI limits must follow. SimpleFOC copies
     // voltage_limit into them on every motion/torque mode change (MC/MT commands), so after a voltage mode
     // run they kept the small open loop voltage and capped the current controllers.
-    motor.updateVoltageLimit(FOC_VOLTAGE_LIMIT);
+    motor.updateVoltageLimit(foc_voltage_limit);
   }
 }
 
@@ -431,6 +440,15 @@ static void doDeadtime(char* cmd) {
 
 static void doMotor(char* cmd) {
   command.motor(&motor, cmd);
+#ifdef BENCH_SIMULATOR
+  if (cmd[0] == 'L' && cmd[1] == 'U' && hasArg(cmd + 2)) {  // MLU<V>: closed loop voltage limit (virtual bench only)
+    float u = motor.voltage_limit;
+    if (u < 0) u = 0;
+    if (u > driver.voltage_limit) u = driver.voltage_limit;
+    foc_voltage_limit = u;
+    updateVoltageLimit();
+  }
+#endif
   if (!isOpenLoop()) {
     if (!sensor_aligned) {
       // no aligned position sensor: only the open loop motion controls are possible

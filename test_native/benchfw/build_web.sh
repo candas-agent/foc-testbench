@@ -21,7 +21,7 @@ case "$BOARD" in
   sim-sensorless) DEFS="-DBOARD_SIM" ;;
   *) echo "board: gd32f130, esc1, f103, sim-hall, sim-encoder or sim-sensorless"; exit 2 ;;
 esac
-DEFS="$DEFS -DBENCH_FORCE_SERIAL"  # all boards on Serial (RTT not simulated)
+DEFS="$DEFS -DBENCH_FORCE_SERIAL -DBENCH_SIMULATOR"  # all boards on Serial (RTT not simulated); simulator-only bench settings (MLU)
 INC="-I stub -I ../benchsim/stub -I ../benchsim -I $ROOT/include -I $T -I $S -I $D"
 mkdir -p web obj_web/$BOARD
 OBJS=""

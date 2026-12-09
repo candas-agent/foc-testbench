@@ -101,6 +101,11 @@ and moves the motor during the start-up), `sim-sensorless` (MXLEMMING observer l
 loop, no alignment, as in the MXLEMMING example). `./build.sh <lib> <drivers>
 sim-encoder` -> `./simfw_sim-encoder`. The model side is the GD32 profile.
 
+Simulator-only setting (`BENCH_SIMULATOR`, set by build.sh and build_web.sh for every board): `MLU<V>` sets the voltage
+limit of the current controllers in closed loop (default and board value: FOC_VOLTAGE_LIMIT 4 V, which the board
+firmware restores every loop). With KV 17 and 15 pole pairs the back-EMF reaches 4 V at ~10 rad/s: above, the
+current PI is saturated and the speed stays there. The overspeed cut is still 15 rad/s (`XS<rad/s>`, 0 = off).
+
 ## In the cloud (.github/workflows/virtual-bench.yml)
 
 Every push that touches `test_native/`, `lib/testbench/`, `include/`, `src/main.cpp` or the workflow (or

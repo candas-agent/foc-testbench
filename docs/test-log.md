@@ -2516,3 +2516,15 @@ Without learning, 50 Hz alone: sd 0.25, min 0.45 (100 Hz: 0.31 / 0.11). Velocity
 (100 Hz) vs 0.67 s (25 Hz). 25 Hz is fragile (estimate oscillation with another seed or R); 50 Hz is a consistent
 ~25 % gain. estimated_current torque mode (XR1 MT3, no current sense in the loop) tried quickly: speed stuck at
 ~0.65 rad/s (limits in that mode), not investigated further.
+
+## 2026-12-09 - Virtual bench: closed loop voltage limit settable (MLU), cloud workflow
+
+Libraries: d0f4aa38 (sim-*, gd32f130, esc1), combo d0f4aa38 + b6910183 (f103), drivers 624b9125; Emscripten 7.0.3.
+- Page: the sound changes from ~10-12 rad/s: the back-EMF (~0.32 V per rad/s) reaches FOC_VOLTAGE_LIMIT 4 V, uq
+  stays at 4.00 and the speed at ~10.0 (sim-hall) / ~10.4 rad/s (F103) whatever the target. The page "Voltage limit"
+  (MLU) had no effect: bench.cpp sets FOC_VOLTAGE_LIMIT again every loop.
+- `BENCH_SIMULATOR` (virtual bench builds only): MLU sets the closed loop limit (clamped to the driver limit 24.7 V).
+  MLU8: target 12 -> true 12.00 rad/s, uq 4.68 V (sim-hall), 12.08 rad/s, uq 4.53 V (F103); target 14 -> 13.99 /
+  13.91 rad/s. Board firmware unchanged (constant FOC_VOLTAGE_LIMIT). Smoke test unchanged (3 cuts). Page checked
+  in headless Chromium (no error, true 12.006 rad/s), artifact republished (1796803944-9f4b).
+- .github/workflows/virtual-bench.yml: native builds + smoke test + page on every push (run 48256301510 green).
