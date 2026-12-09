@@ -501,9 +501,6 @@ static void doSensor(char* cmd) {
     bench_io.println(F("Automatic sensor alignment, the motor moves..."));
     motor.zero_electric_angle = NOT_SET;
     motor.sensor_direction = Direction::UNKNOWN;
-    // shaft_velocity is not updated while disabled (still the open loop target, or the last hall estimate): the
-    // SmoothingSensor adds its 30 deg el. phase correction whenever it is not 0, and the zero came out 30 deg off
-    motor.shaft_velocity = 0;
     motor.enable();
     motor.updateVoltageLimit(FOC_VOLTAGE_LIMIT);
     int ok = motor.initFOC();

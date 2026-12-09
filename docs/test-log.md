@@ -2633,3 +2633,6 @@ M0 (velocity PI saturated in braking), lab supply (isink 0, 1000 uF): the brakin
   and the bottom tab bar left the screen); the command text now wraps. page_test.js measured the overflow against
   innerWidth, which grows with the page: now against screen.width (the bug put back -> 29/34), a tab that cannot be
   tapped is a failure, not a crash; + checks SA zero after a run and the re-centre sequence: 34/34.
+- Reverted the SA velocity reset (the tool keeps SimpleFOC's defects): SA after an open loop run again gives 2.6180
+  (30 deg off) in simfw_sim-hall, the SimpleFOC behaviour; page_test.js checks SA at standstill (3 s after ME0,
+  2.0944), 34/34.

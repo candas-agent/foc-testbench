@@ -121,14 +121,14 @@ async function main() {
 
   // 6b. a blocking command (SA: alignment, delay() inside) is replayed: the motor is seen to move
   p = await open('hall');
-  await cmd(p, 'MC3'); await cmd(p, 'M3'); await p.waitForTimeout(1500); await cmd(p, 'ME0'); await p.waitForTimeout(1500); await cmd(p, 'SA');
+  await cmd(p, 'ME0'); await p.waitForTimeout(3000); await cmd(p, 'SA');  // after the hall velocity timeout: no stale velocity
   let seen = false, wmax = 0;
   for (let i = 0; i < 25; i++) { await p.waitForTimeout(150); const s = await p.evaluate(() => document.getElementById('stat').textContent); r = await sig(p);
     if (/replay/.test(s)) { seen = true; if (r.t_west === r.t_west) wmax = Math.max(wmax, Math.abs(r.t_west)); } }
   check(seen && wmax > 0.1, 'SA: alignment replayed, the motor moves', `replay ${seen}, |w| max ${wmax.toFixed(2)}`);
   await p.waitForTimeout(2000);
   const lg = await logText(p), z = /zero el. angle: ([0-9.]+)/.exec(lg.slice(lg.lastIndexOf('Alignment done')));
-  check(z && near(+z[1], 2.0944, 0.01), 'SA after a run: zero 2.0944 (stale velocity no longer adds 30 deg)', z && z[1]);
+  check(z && near(+z[1], 2.0944, 0.01), 'SA at standstill: zero 2.0944', z && z[1]);
   await p.context().close();
 
   // 6c. custom command sequence: re-centre the current offsets (waits, XO at standstill), control restored
