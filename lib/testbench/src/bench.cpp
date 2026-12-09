@@ -295,7 +295,12 @@ static void safety() {
     return;
   }
   float imax = max(fabsf(dbg.ia), max(fabsf(dbg.ib), fabsf(dbg.ic)));
+#ifdef BENCH_SIMULATOR
+  // virtual bench only: XI0 turns the cut off (on the board 0 A would cut at once)
+  overcurrent_cnt = (overcurrent_a > 0 && imax > overcurrent_a) ? overcurrent_cnt + 1 : 0;
+#else
   overcurrent_cnt = imax > overcurrent_a ? overcurrent_cnt + 1 : 0;
+#endif
   if (overcurrent_cnt > OVERCURRENT_SAMPLES) {
     fault = 2;
     bench_disable(F("overcurrent"));

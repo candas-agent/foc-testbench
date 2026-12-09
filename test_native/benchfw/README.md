@@ -106,7 +106,8 @@ limit of the current controllers in closed loop (default and board value: FOC_VO
 firmware restores every loop). With KV 17 and 15 pole pairs the back-EMF reaches 4 V at ~10 rad/s: above, the
 current PI is saturated and the speed stays there. The overspeed cut is 15 rad/s in the firmware (`XS<rad/s>`, 0 = off);
 the page turns it off at start-up (XS0, like XT0 for the run timeout; Device tab, "Overspeed cut", read back as
-`sim_params()[46]`).
+`sim_params()[46]`). Same for the overcurrent cut (4 A in the firmware, `XI<A>`): XI0 at start-up, Device tab
+"Overcurrent cut", `sim_params()[47]`. XI0 means off in the BENCH_SIMULATOR builds only (on the board 0 A cuts at once).
 
 Phone (window under 700 px): the lab supply (one line), the sensor / control loop / torque selects on one line, an Enable /
 target / jog bar and the graph stay at the top of the screen; the other cards are in four panes chosen from a tab bar
@@ -161,7 +162,8 @@ see docs/test-log.md 2026-12-08, velocity PID limit). Sound (button in the motor
 synthesised from the true state of the model, torque ripple (true iq averaged over each loop, high-passed), radial
 force (|i|^2) and a PWM whine at the PWM frequency (level from Vbus / (8 L f_pwm) and the modulation); played at the
 sim speed. Serve the folder (`python -m http.server`) or publish the four files. Same safety behaviour as the board, except
-the run timeout: the page sends XT0 at the start-up (a 30 s cut got in the way of using the page; XT30 restores it).
+the run timeout, the overspeed and the overcurrent cuts: the page sends XT0 XS0 XI0 at the start-up (a 30 s cut got in
+the way of using the page; XT30, XS15, XI4 restore the board values).
 
 ## Results (2026-12-08, libraries dec72e1 / 624b912)
 

@@ -2541,3 +2541,8 @@ Libraries: d0f4aa38 (sim-*, gd32f130, esc1), combo d0f4aa38 + b6910183 (f103), d
 - Page: overspeed cut off by default (XS0 in the start-up commands, like XT0); the start-up commands are no longer
   recorded as user settings (they overwrote a typed XS15, and the F103 profile's D0.38 / PID would have followed a
   sensor change). Checked: XS 0 at start, MLU20 M20 -> 20.0 rad/s, no cut; XS15 + Restart -> XS 15 kept.
+- Page: overcurrent cut off by default (XI0 in the start-up commands, Device tab "Overcurrent cut [A]", read back as
+  sim_params()[47]). bench.cpp: under BENCH_SIMULATOR only, XI0 = no cut (the board keeps `imax > overcurrent_a`, so
+  0 A would cut at once). Checked: XI 0 at start; MLU6 ME1 M20 then M-20 -> Cq up to 1.9 A, no cut; same with XI1
+  -> "MOTOR DISABLED: overcurrent"; XI4 + Restart -> XI 4 kept; smoke test unchanged (overcurrent | heartbeat lost |
+  run timeout), no page error.
