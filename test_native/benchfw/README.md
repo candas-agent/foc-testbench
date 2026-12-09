@@ -170,6 +170,12 @@ torque control (MT2); the simulator builds (BENCH_SIMULATOR) keep voltage (MT0) 
 SimpleFOC. In voltage mode the firmware does not measure the currents: the page shows "–" for Cq / Cd (the true
 values stay).
 
+Page test: `node page_test.js [web folder]` (playwright package + its Chromium; serves the folder itself, ~80 s)
+checks in headless Chromium the scenarios that found bugs: the 5 sensors start and reach 5 rad/s, safety cuts off
+at the start-up, MT0 / MT1 kept in closed loop, a sensor change keeps the control, a restart keeps the settings,
+overcurrent cut at the XI value + banner + Re-arm, supply OFF / ON, F103 pole pairs fixed, phone layout without
+overflow, no page error. Run by .github/workflows/virtual-bench.yml after the page build (exit code 1 on a failure).
+
 ## Results (2026-12-08, libraries dec72e1 / 624b912)
 
 - `examples/smoke.txt`: calibration DC1.5 0.576 V (bench 0.605), closed loop on the halls 2 and 5 rad/s, overcurrent

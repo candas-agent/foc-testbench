@@ -2576,3 +2576,6 @@ Libraries: d0f4aa38 (sim-*, gd32f130, esc1), combo d0f4aa38 + b6910183 (f103), d
   (not measured, SimpleFOC keeps an old value). Checked on the 5 sensors x MC0/1 x MT0/1/2: the select keeps the
   mode, velocity 4.8-5.2 rad/s at M5 (F103 MT0: 3.4 after 2.5 s, its soft PI tuned in amps), MT0 MC0 M1.5 V ->
   2.8 rad/s; mode kept over a Restart; no page error.
+- test_native/benchfw/page_test.js: 30 pass / fail checks of the page in headless Chromium (scenarios of the sweep
+  that found bugs), 78 s, 30/30 locally. Mutation check: the old "> 4 A" banner put back -> 29/30, exit 1. Added to
+  the web job of virtual-bench.yml (playwright 1.63.0), before the page artifact upload.

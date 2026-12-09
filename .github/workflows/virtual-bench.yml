@@ -1,5 +1,6 @@
 # Virtual bench (test_native/benchfw): native builds + smoke test, and the web page built with Emscripten.
-# Runs on every push that touches the firmware, the model or the page; the page (index.html + simfw_*.js) is kept
+# Runs on every push that touches the firmware, the model or the page; the page is checked in headless Chromium
+# (test_native/benchfw/page_test.js) then kept (index.html + simfw_*.js)
 # as the artifact "virtual-bench-web" (download it, then republish the "SimpleFOC Virtual Bench" artifact).
 #   gh workflow run virtual-bench.yml --ref ccr-3219e7b3-wgstjk
 #   gh run download <run id> -n virtual-bench-web -D test_native/benchfw/web
@@ -26,6 +27,7 @@ env:
   DRV_REPO: candas-agent/Arduino-FOC-drivers
   DRV: 624b9125fb3a501640ca4bb9e2ee1231b23e1946
   EMSDK_VERSION: 7.0.3
+  PLAYWRIGHT_VERSION: 1.63.0
 jobs:
   libs:
     # one checkout of the libraries for both jobs
@@ -100,6 +102,15 @@ jobs:
           for b in sim-hall sim-encoder sim-sensorless; do ./build_web.sh $L/dt $L/drv $b; done
           ./build_web.sh $L/combo $L/drv f103
           ls -l web
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Page test (headless Chromium)
+        working-directory: test_native/benchfw
+        run: |
+          npm install --no-save --no-package-lock playwright@${{ env.PLAYWRIGHT_VERSION }}
+          npx playwright install --with-deps chromium
+          node page_test.js web
       - uses: actions/upload-artifact@v4
         with:
           name: virtual-bench-web

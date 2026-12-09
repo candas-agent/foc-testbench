@@ -1,0 +1,134 @@
+// Page test of the virtual bench (web/index.html + simfw_*.js) in headless Chromium: the scenarios that found bugs
+// in the page, as pass / fail checks. Serves the folder itself; exit code 1 on any failure.
+//   node page_test.js [web folder]          (needs the playwright package and its Chromium)
+// Run by .github/workflows/virtual-bench.yml after the page build. About 3 min.
+const http = require('http'), fs = require('fs'), path = require('path');
+const { chromium, devices } = require('playwright');
+
+const DIR = path.resolve(process.argv[2] || path.join(__dirname, 'web'));
+const TYPES = {'.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css'};
+let fails = 0, checks = 0;
+function check(ok, what, got) {
+  checks++; if (!ok) fails++;
+  console.log((ok ? 'ok   ' : 'FAIL ') + what + (got !== undefined ? '  [' + got + ']' : ''));
+}
+
+function serve() {
+  return new Promise(ok => {
+    const s = http.createServer((q, r) => {
+      const f = path.join(DIR, decodeURIComponent(q.url.split(/[?#]/)[0]).replace(/^\/+/, '') || 'index.html');
+      if (!f.startsWith(DIR)) { r.writeHead(403); r.end(); return; }
+      fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; }
+        r.writeHead(200, {'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream'}); r.end(d); });
+    });
+    s.listen(0, '127.0.0.1', () => ok(s));
+  });
+}
+
+let URL, browser;
+const errors = [];
+async function open(hash, phone = false) {
+  const c = await browser.newContext(phone ? {...devices['iPhone 13']} : {viewport: {width: 1400, height: 900}});
+  const p = await c.newPage();
+  p.on('pageerror', e => errors.push(hash + ': ' + e.message));
+  p.on('console', m => { if (m.type() === 'error') errors.push(hash + ': ' + m.text()); });
+  await p.goto(URL + '#' + hash);
+  await p.waitForSelector('#app:not([hidden])', {timeout: 20000}); await p.waitForTimeout(800);
+  // every signal on: values in the list beside the graph (desktop)
+  if (!phone) await p.evaluate(() => document.querySelectorAll('#ssig input[data-s]').forEach(i => { if (!i.checked) i.click(); }));
+  return p;
+}
+const cmd = async (p, c) => { await p.fill('#cmd', c); await p.press('#cmd', 'Enter'); };
+const logText = p => p.locator('#log').innerText();
+// read-out: firmware values (0.1 s means) and the true values of the model
+function sig(p) {
+  return p.evaluate(() => {
+    const o = {}, $ = id => document.getElementById(id);
+    document.querySelectorAll('#ssig .sv').forEach(e => { const k = e.id.slice(3), t = $('st_' + k);
+      o[k] = e.textContent; const m = t && /true (-?[0-9.]+)/.exec(t.textContent); if (m) o['t_' + k] = +m[1]; });
+    o.en = /Disable/.test($('sen').textContent); o.ban = $('ban').offsetParent !== null ? $('bant').textContent : '';
+    o.mc = $('smc').value; o.mt = $('smt').value; o.sens = $('ssens').value;
+    o.bad = (document.body.innerText.match(/NaN|Infinity|undefined/g) || []).join(','); return o;
+  });
+}
+// mean of the true velocity over ms
+async function vel(p, ms = 2000) {
+  let a = 0, n = 0, last;
+  for (let i = 0; i < 10; i++) { await p.waitForTimeout(ms / 10); last = await sig(p); if (last.t_west === last.t_west) { a += last.t_west; n++; } }
+  if (last.bad) check(false, 'no NaN / undefined in the page', last.bad);
+  return {...last, v: n ? a / n : NaN};
+}
+const near = (x, t, tol) => Math.abs(x - t) <= tol;
+
+async function main() {
+  const server = await serve(); URL = `http://127.0.0.1:${server.address().port}/index.html`;
+  browser = await chromium.launch();
+  let p, r;
+
+  // 1. every sensor starts, page safety cuts off at the start-up, closed loop velocity reaches the target
+  for (const s of ['hall', 'hallraw', 'f103', 'encoder', 'sensorless']) {
+    p = await open(s);
+    check(/Ready/.test(await logText(p)), `${s}: firmware started`);
+    if (s === 'hall') {
+      await p.click('#ctabs button[data-c="gen"]'); await p.waitForTimeout(300);
+      const f = await p.evaluate(() => ['XS', 'XI'].map(c => document.querySelector(`#cgen input[data-c="${c}"]`).value).join(','));
+      check(f === '0,0', 'hall: overspeed and overcurrent cuts off at the start-up (XS0 XI0)', f);
+    }
+    await cmd(p, 'M5'); r = await vel(p, 3000);
+    check(r.en && !r.ban && near(r.v, 5, 0.5), `${s}: M5 -> true velocity 5 rad/s`, r.v.toFixed(2));
+    if (s === 'hallraw') { await cmd(p, 'S'); await p.waitForTimeout(300); check(/hall mode: 5/.test(await logText(p)), 'hallraw: HallSensor alone (ST5)'); }
+    await p.context().close();
+  }
+
+  // 2. voltage / DC current torque control kept in closed loop (simulator); Cq not measured in voltage mode
+  p = await open('encoder');
+  for (const mt of ['0', '1']) {
+    await p.selectOption('#smt', mt); await p.waitForTimeout(500); await cmd(p, 'M5'); r = await vel(p, 2500);
+    check(r.mt === mt && r.mc === '1' && near(r.v, 5, 0.5), `encoder: MT${mt} kept in closed loop velocity, 5 rad/s`, `MT${r.mt} MC${r.mc} ${r.v.toFixed(2)}`);
+    if (mt === '0') check(r.miq === '–', 'encoder: Cq shown as "–" in voltage mode', r.miq);
+  }
+
+  // 3. a sensor change keeps the control (loop, torque mode, target, enable); a restart keeps firmware settings
+  await cmd(p, 'MLU8'); await cmd(p, 'XS30'); await cmd(p, 'M9'); await p.waitForTimeout(1000);
+  await p.selectOption('#ssens', 'hall'); await p.waitForTimeout(4000); r = await vel(p, 2000);
+  check(r.sens === 'hall' && r.mt === '1' && r.mc === '1' && r.en && near(r.v, 9, 0.7), 'sensor change keeps MT1 MC1 M9 enabled', `${r.sens} MT${r.mt} MC${r.mc} en ${r.en} ${r.v.toFixed(2)}`);
+  await cmd(p, 'ME0'); await p.click('#srst'); await p.waitForTimeout(4000); r = await sig(p);
+  await p.click('#ctabs button[data-c="gen"]'); await p.waitForTimeout(300);
+  const g = await p.evaluate(() => ['MLU', 'XS'].map(c => document.querySelector(`#cgen input[data-c="${c}"]`).value).join(','));
+  check(!r.en && g === '8,30', 'Restart keeps the disable and MLU8 XS30', `en ${r.en} ${g}`);
+
+  // 4. overcurrent cut at the set threshold, banner with that value, Re-arm
+  await cmd(p, 'ME1'); await cmd(p, 'MT2'); await cmd(p, 'XI1'); await cmd(p, 'MLU6'); await cmd(p, 'M20'); await p.waitForTimeout(1500);
+  await cmd(p, 'M-20'); await p.waitForTimeout(2000); r = await sig(p);
+  check(!r.en && /> 1 A/.test(r.ban), 'XI1: overcurrent cut, banner "> 1 A"', r.ban);
+  await cmd(p, 'XI0'); await p.click('#rearm'); await p.waitForTimeout(2500); r = await sig(p);
+  check(r.en && !r.ban, 'Re-arm enables again', `en ${r.en}`);
+
+  // 5. supply OFF: board off; ON: same target, running again
+  await cmd(p, 'M5'); await p.waitForTimeout(1500); await p.click('#pon'); await p.waitForTimeout(800);
+  const off = await p.evaluate(() => document.getElementById('dB').textContent);
+  await p.click('#pon'); await p.waitForTimeout(4000); r = await vel(p, 2000);
+  check(/^0\.0/.test(off) && r.en && near(r.v, 5, 0.5), 'supply OFF -> 0 V, ON -> running at the same target', `${off}, ${r.v.toFixed(2)}`);
+  await p.context().close();
+
+  // 6. F103 profile: pole pairs compiled in, a pp in the link is not applied (firmware and model agree)
+  p = await open('f103&pp=1');
+  await p.click('#ctabs button[data-c="motor"]'); await p.waitForTimeout(300);
+  check(!(await p.$('#m_pp')), 'f103: no pole pairs slider');
+  await cmd(p, 'M5'); r = await vel(p, 3000);
+  check(near(r.v, 5, 0.6) && near(parseFloat(r.west), r.v, 0.6), 'f103&pp=1: firmware and true velocity agree at 5 rad/s', `fw ${r.west} true ${r.v.toFixed(2)}`);
+  await p.context().close();
+
+  // 7. phone layout: every pane and view without horizontal overflow
+  p = await open('hall', true);
+  const ov = () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  for (const pane of ['fw', 'hw', 'con', 'ctl']) { await p.tap(`#pnav button[data-p="${pane}"]`); await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: pane ${pane} fits the width`, o); }
+  for (const v of ['mech', 'vec', 'graph']) { await p.tap(`#views button[data-v=${v}]`); await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: view ${v} fits the width`, o); }
+  await p.context().close();
+
+  check(errors.length === 0, 'no page error', errors.slice(0, 3).join(' | '));
+  await browser.close(); server.close();
+  console.log(`${checks - fails}/${checks} checks passed`);
+  process.exit(fails ? 1 : 0);
+}
+main().catch(e => { console.error(e); process.exit(1); });
