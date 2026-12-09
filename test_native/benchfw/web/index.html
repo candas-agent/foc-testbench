@@ -95,11 +95,10 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 #load{padding:40px max(3vw,16px);font-weight:600}
 .psu{display:flex;flex-direction:column}.psu em{font:normal 700 11px/1 ui-monospace,Menlo,Consolas,monospace;padding:1px 4px;border-radius:3px;background:var(--true);color:#fff}
 .psu em.cc{background:var(--warn)}
-.phead{display:flex;gap:5px;align-items:center;margin-bottom:2px}
-.pval{display:flex;flex-direction:column;align-items:flex-start;padding:2px 8px;min-height:0;background:var(--panel);font:inherit}
-.pval b{font:800 20px/1.1 ui-monospace,Menlo,Consolas,monospace;color:var(--ink)}.pval i{font:600 13px/1.2 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);font-style:normal}
-#pon{min-height:22px;padding:0 8px;font:700 12px/1 ui-monospace,Menlo,Consolas,monospace;border-radius:11px}#pon:not(.run){background:var(--bg);color:var(--mute)}
-#ppan{margin-top:8px;padding-top:8px;border-top:1px solid var(--rule)}
+.dro .pgrid{display:grid;grid-template-columns:auto 26px 26px auto;column-gap:3px;row-gap:2px;align-items:center}
+.dro .pgrid>i{font-style:normal;color:var(--ink);font-size:13px}.pgrid i.set,.pgrid b.set{color:var(--warn)}
+.pgrid button[data-ps]{min-height:22px;height:22px;padding:0;font:700 15px/1 ui-monospace,Menlo,Consolas,monospace;touch-action:manipulation}
+#pon{grid-column:4;grid-row:1/3;margin-left:5px;min-height:0;height:100%;padding:0 8px;font:700 12px/1 ui-monospace,Menlo,Consolas,monospace}#pon:not(.run){background:var(--bg);color:var(--mute)}
 body.off #ptop .dro>div:not(.psu) b,body.off .s1 .dro>div:not(.psu) b,body.off .cv,body.off #vmot{opacity:.35}
 @media(max-width:1100px){.s3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.s3>.cli{grid-column:1/-1}}
 @media(max-width:640px){.s3{grid-template-columns:minmax(0,1fr)}.fg b{font-size:18px}}
@@ -115,7 +114,7 @@ body.phone #ptop{display:block;position:sticky;top:0;z-index:5;background:var(--
 body.phone #ptop .card{padding:6px 8px 8px}body.phone #ptop legend{display:none}
 body.phone .dro{flex-wrap:nowrap;justify-content:space-between;gap:4px}
 body.phone .dro>div:nth-child(1),body.phone .dro>div:nth-child(4){display:none}
-body.phone .dro b{font-size:18px;min-width:0}body.phone #ppan{margin-top:6px;padding-top:6px}body.phone #ppan .note{display:none}body.phone #ppan .kv{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:6px;font-size:13px}body.phone #ppan input{min-height:34px}body.phone .pval b{font-size:17px}body.phone .pval i{font-size:12px}body.phone .dro span{font-size:12px}body.phone .dro i{font-size:11px}
+body.phone .dro b{font-size:18px;min-width:0}body.phone .dro .pgrid{grid-template-columns:auto 24px 24px auto}body.phone #pon{padding:0 5px}body.phone .dro span{font-size:12px}body.phone .dro i{font-size:11px}
 body.phone #pbar{display:flex;gap:6px;align-items:center;margin:5px 0;flex-wrap:nowrap}body.phone #pbar button,body.phone #pbar input{min-height:36px}
 body.phone #pbar .tgt{gap:4px;flex:1 1 auto;justify-content:flex-end}body.phone #pbar #stg{width:4.8em}
 body.phone #pbar .jog button[data-j="-2"],body.phone #pbar .jog button[data-j="2"]{display:none}
@@ -152,11 +151,10 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
     <fieldset class="card"><legend data-t="sDro">Digital read out</legend><div class="dro">
       <div><span data-t="sAng">Angle</span><b id="dA">0</b><i>&nbsp;</i></div><div><span data-t="sVel">Velocity</span><b id="dV">0</b><i id="tV"></i></div>
       <div><span data-t="sCur">Current</span><b id="dC">0</b><i id="tC"></i></div><div><span data-t="sTgt">Target</span><b id="dT">0</b><i>&nbsp;</i></div>
-      <div class="psu"><span class="phead"><span data-t="sPsu">Supply</span><em id="pcv">CV</em><button id="pon" class="run" aria-pressed="true" aria-label="Supply output on / off">ON</button></span><button id="pset" class="pval" aria-expanded="false" aria-label="Supply settings"><b id="dB" class="tru">0</b><i id="dI">0 A</i></button></div></div>
-      <div id="ppan" hidden><div class="kv">
-        <span data-t="pV">Voltage [V]</span><input id="pv" inputmode="decimal" autocomplete="off">
-        <span data-t="pI">Current limit [A]</span><input id="pi" inputmode="decimal" autocomplete="off"></div>
-        <p class="note" data-t="pNote">The board runs from this supply, as on the bench: OFF switches everything off, ON powers it up again (the firmware starts, reads the bus, calibrates; your firmware settings are sent again). A lab supply absorbs no current: braking raises the bus. Current limit 0: none; CC: the limit is reached and the bus sags.</p></div></fieldset>
+      <div class="psu"><span><span data-t="sPsu">Supply</span> <em id="pcv">CV</em></span><div class="pgrid">
+        <b id="dB" class="tru">0</b><button data-ps="vbus" data-d="-1" aria-label="Lower the voltage">−</button><button data-ps="vbus" data-d="1" aria-label="Raise the voltage">+</button>
+        <button id="pon" class="run" aria-pressed="true" aria-label="Supply output on / off">ON</button>
+        <i id="dI">0 A</i><button data-ps="isrc" data-d="-1" aria-label="Lower the current limit">−</button><button data-ps="isrc" data-d="1" aria-label="Raise the current limit">+</button></div></div></div></fieldset>
     <fieldset class="card"><legend data-t="sCtl">Control</legend><div class="ctl">
       <span data-t="sSens">Sensor</span><select id="ssens" aria-label="Sensor"></select>
       <span data-t="sMc">Control loop</span><select id="smc" aria-label="Control loop"></select>
@@ -270,7 +268,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
 
 
   fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost', 'Cut by the overspeed protection (Device: Overspeed cut, 0 = off; then Enable)', 'Cut: running in the wrong direction (runaway)'], faultN:'Fault ',
-  tru:'true ', simt:'sim time ', sBus:'Bus', sPsu:'Supply', pV:'Voltage [V]', pI:'Current limit [A]', sBusN:'V, true', sCtl:'Control', sSens:'Sensor', rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
+  tru:'true ', simt:'sim time ', sBus:'Bus', sPsu:'Supply', sBusN:'V, true', sCtl:'Control', sSens:'Sensor', rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
   sDro:'Digital read out', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop', sMt:'Torque',
   sStop:'Stop', sStart:'Start', sAll:'View all', sCfg:'Configuration', sSel:'Select PID',
   sP:'Proportional gain', sI:'Integral gain', sD:'Derivative gain', sR:'Output ramp', sL:'Output limit', sF:'Low pass filter', pidn:'Firmware values, sent with the Commander (MVP…, MQI…) and read back.',
@@ -731,6 +729,7 @@ function buildConfig() {
   $('cpid').hidden = ctab !== 'pid'; $('cgen').hidden = ctab !== 'gen'; $('cmodel').hidden = ctab === 'pid' || ctab === 'gen';
   $('smc').innerHTML = l.mc.map((nm, k) => `<option value="${k}"${k < 3 && !B().closed ? ' disabled' : ''}>${nm}${k < 3 && !B().closed ? l.noSens : ''}</option>`).join('');
   $('smt').innerHTML = l.mt.map((nm, k) => `<option value="${k}">${nm}</option>`).join('');
+  if (prm) { $('smc').value = prm[PRM.mc]; $('smt').value = prm[PRM.mt]; }  // rebuilt options keep the mode (also when the board is off)
   $('spid').innerHTML = ['V', 'A', 'Q', 'D'].map((k, i) => `<option value="${k}"${k === pidSel ? ' selected' : ''}>${l.pid[i]}</option>`).join('');
   $('mhelp').hidden = ctab === 'pid' || ctab === 'gen'; $('mhelp').textContent = help ? l.helpOff : l.helpOn;
   if (ctab === 'pid' || ctab === 'gen') return;
@@ -789,7 +788,7 @@ function commit(i) {  // Enter / leaving a changed field: one Commander command,
   if (isFinite(v)) send((i.dataset.f ? 'M' + pidSel + i.dataset.f : i.dataset.c) + v);
 }
 document.querySelectorAll('#app .kv input, #stg').forEach(i => {
-  if (i.id === 'sinc' || i.id === 'pv' || i.id === 'pi') return;  // step, supply panel: not firmware commands
+  if (i.id === 'sinc') return;
   i.oninput = () => i.classList.add('dirty');
   i.onkeydown = e => { if (e.key === 'Enter') { commit(i); i.blur(); } else if (e.key === 'Escape') { i.classList.remove('dirty'); i.blur(); } };
   i.onblur = () => { if (i.classList.contains('dirty')) commit(i); };
@@ -880,32 +879,52 @@ function viewLabels() {  // short labels on the phone: the three views and the s
 // the simulation (board off), ON boots the firmware again (restart: model parameters and firmware settings kept).
 let psuOn = true;
 function psuShow(i) {
-  if (!psuOn) { $('dB').textContent = '0.0 V'; $('dI').textContent = '0.00 A'; $('pcv').hidden = true; return; }
+  const setting = performance.now() < psuSetT, lim = +pval('isrc') || 0;
+  $('dB').classList.toggle('set', setting && psuSetK === 'vbus'); $('dI').classList.toggle('set', setting && psuSetK === 'isrc');
+  const vSet = fmt(+pval('vbus'), 1) + ' V', iSet = 'lim ' + (lim > 0 ? fmt(lim, 2) + ' A' : '∞');
+  if (!psuOn) { $('dB').textContent = setting && psuSetK === 'vbus' ? vSet : '0.0 V'; $('dI').textContent = setting && psuSetK === 'isrc' ? iSet : '0.00 A'; $('pcv').hidden = true; return; }
   let a = 0, k = 0; const t1 = at(CH.t, i) - 0.1;
   for (let j = i; j >= 0 && at(CH.t, j) > t1; j--) { a += at(CH.isa, j); k++; }
-  const ia = k ? a / k : 0, lim = pval('isrc'), cc = lim > 0 && ia >= 0.97 * lim;
-  $('dB').textContent = fmt(st[9], 1) + ' V'; $('dI').textContent = fmt(ia, 2) + ' A';
+  const ia = k ? a / k : 0, cc = lim > 0 && ia >= 0.97 * lim;
+  $('dB').textContent = setting && psuSetK === 'vbus' ? vSet : fmt(st[9], 1) + ' V';
+  $('dI').textContent = setting && psuSetK === 'isrc' ? iSet : fmt(ia, 2) + ' A';
   $('pcv').hidden = false; $('pcv').textContent = cc ? 'CC' : 'CV'; $('pcv').className = cc ? 'cc' : '';
 }
-function psuPanel() { $('pv').value = +(+pval('vbus')).toFixed(2); $('pi').value = +(+pval('isrc') || 0).toFixed(2); }
 function psuSet(k, v) {
-  if (!isFinite(v)) return psuPanel();
+  if (!isFinite(v)) return;
   const p = MT.board.find(q => q.k === k); v = Math.min(p.max, Math.max(p.min, v));
   if (v === defs[k]) delete over[k]; else over[k] = v;
   if (M) M.ccall('sim_set', 'number', ['string', 'number'], [k, v]);
-  saveHash(); buildConfig(); psuPanel();
+  saveHash(); buildConfig();
 }
-for (const [id, k] of [['pv', 'vbus'], ['pi', 'isrc']]) {
-  const e = $(id);
-  e.onkeydown = ev => { if (ev.key === 'Enter') e.blur(); };
-  e.onchange = () => psuSet(k, parse(e.value));
+// +/-: voltage by 0.5 V (6-42 V), current limit along LIM (Infinity = no limit, isrc 0); the set value is shown for
+// 1.5 s in place of the reading; a held button repeats
+const LIM = [0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20, Infinity];
+let psuSetT = 0, psuSetK = '';
+function psuStep(k, d) {
+  if (k === 'vbus') psuSet(k, Math.round((+pval('vbus') + 0.5 * d) * 2) / 2);
+  else {
+    const cur = +pval('isrc') > 0 ? +pval('isrc') : Infinity, j = LIM.findIndex(v => v >= cur - 1e-9);
+    const nx = LIM[Math.max(0, Math.min(LIM.length - 1, (j < 0 ? LIM.length - 1 : j) + d))];
+    psuSet(k, nx === Infinity ? 0 : nx);
+  }
+  psuSetT = performance.now() + 1500; psuSetK = k; psuNow();
+  clearTimeout(psuStep.t); psuStep.t = setTimeout(psuNow, 1600);  // back to the reading (also when OFF: no frames)
 }
-$('pset').onclick = () => { const o = $('ppan').hidden; $('ppan').hidden = !o; $('pset').setAttribute('aria-expanded', o); if (o) psuPanel(); };
+function psuNow() { if (st && n) psuShow(n - 1); else psuShow(0); }
+document.querySelectorAll('.pgrid button[data-ps]').forEach(b => {
+  let tm = null;
+  const stop = () => { clearTimeout(tm); tm = null; };
+  b.onpointerdown = e => { e.preventDefault(); stop(); psuStep(b.dataset.ps, +b.dataset.d);
+    const again = dl => { tm = setTimeout(() => { psuStep(b.dataset.ps, +b.dataset.d); again(90); }, dl); }; again(450); };
+  b.onpointerup = b.onpointerleave = b.onpointercancel = stop;
+  b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); psuStep(b.dataset.ps, +b.dataset.d); } };
+});
 function psuPower(on) {
   psuOn = on; document.body.classList.toggle('off', !on);
   $('pon').textContent = on ? 'ON' : 'OFF'; $('pon').classList.toggle('run', on); $('pon').setAttribute('aria-pressed', on);
   if (on) restart();
-  else { M = null; aPrev = null; learn = null; logLine('Supply OFF: board off\n'); psuShow(0);
+  else { M = null; aPrev = null; learn = null; logLine('Supply OFF: board off\n'); psuNow();
     for (const b of [$('sen'), $('pen')]) { b.textContent = b.id === 'pen' ? 'Enable' : L().sEn; b.classList.remove('run'); } }
 }
 $('pon').onclick = () => psuPower(!psuOn);
@@ -919,7 +938,7 @@ const mq = matchMedia('(max-width: 700px)'), home = [];
 let phone = false, pane = 'ctl';
 function moveTo(el, parent) { home.push([el, el.parentNode, el.nextSibling]); parent.appendChild(el); }
 function showPane(p) {
-  pane = p; $('ppan').hidden = true; $('pset').setAttribute('aria-expanded', false);
+  pane = p;
   document.querySelectorAll('#pnav button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
   document.querySelectorAll('#ppanes>section').forEach(s => s.hidden = s.dataset.p !== (p === 'fw' || p === 'hw' ? 'cfg' : p));
   buildConfig();

@@ -114,9 +114,9 @@ commands); the graph controls are behind "⋯". Firmware settings changed in the
 D, DT) are sent again after a restart (↻ setting, Restart, sensor change); Reset all forgets them.
 
 Lab supply (read-out, in place of the bus voltage): the true bus voltage and the supply current (0.1 s average), CV /
-CC (CC: the current limit is reached and the bus sags), an ON / OFF output button, and a settings panel (tap the
-display) for the source voltage (`vbus`) and the current limit (`isrc`, 0 = none; no longer part of the lab / battery
-presets). The board is powered by the supply as on the bench: OFF stops everything, ON is a power-up (new start-up of
+CC (CC: the current limit is reached and the bus sags), - / + buttons beside each value (voltage `vbus` by 0.5 V,
+current limit `isrc` along 0.05 ... 20 A and none; held: repeats; the set value is shown 1.5 s; the limit is no longer
+part of the lab / battery presets) and the ON / OFF output button beside the digits. The board is powered by the supply as on the bench: OFF stops everything, ON is a power-up (new start-up of
 the firmware, model parameters and firmware settings kept).
 
 ## In the cloud (.github/workflows/virtual-bench.yml)
