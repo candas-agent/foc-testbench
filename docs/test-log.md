@@ -2603,3 +2603,8 @@ M0 (velocity PI saturated in braking), lab supply (isink 0, 1000 uF): the brakin
 - Braking torque down with |err| (stop 85 -> 107 / 141 ms at +45 / +60), less energy back to the bus (peak 47.0 ->
   39.0 / 29.8 V): the id current only heats the windings. Field weakening brakes a little better than the same
   flux boost (stop 107 vs 134 ms at 45 deg). With the zero right the velocity PI (MVI10) overshoots to -8 rad/s.
+- Same with the error in the firmware instead of the halls: MSE<zero_electric_angle> = 2.090 (start-up value) +
+  err, halls exact, MLC5: err -60 / -45 / 0 / +45 / +60 deg -> stop 196 / 133 / 85 / 107 / 141 ms, bus peak 28.0 /
+  37.0 / 47.0 / 39.2 / 29.8 V, true id +4.47 / +3.77 / +0.63 / -3.05 / -3.98 A: same as hoff with the same sign
+  (within 0.1 A, 8 ms): a zero angle too large by err = halls shifted by +err. Field weakening in braking for
+  zero_electric_angle too large.
