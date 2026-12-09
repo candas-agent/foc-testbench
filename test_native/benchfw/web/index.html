@@ -111,6 +111,7 @@ body.phone #pbar .tgt{gap:4px;flex:1 1 auto;justify-content:flex-end}body.phone 
 body.phone #pbar .jog button[data-j="-2"],body.phone #pbar .jog button[data-j="2"]{display:none}
 body.phone #pbar .jog button{min-width:38px}body.phone #pbar #sinc{width:3em}
 body.phone #pen{min-width:5.2em}
+body.phone #ptop>.ctl{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:5px}body.phone #ptop>.ctl>span{display:none}body.phone #ptop>.ctl select{min-height:36px;font-size:14px;padding:2px 4px}
 body.phone #mfs{margin-top:0}body.phone #mfs .tabs{margin-bottom:4px;flex-wrap:nowrap}
 body.phone #mfs .tabs button{min-height:32px;padding:2px 8px;font-size:13px}body.phone #views{flex-wrap:nowrap}
 body.phone #vol{display:none}body.phone #mfs .tabs>.row{flex:none}body.phone #pmore{display:inline-block}
@@ -143,9 +144,9 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
       <div><span data-t="sCur">Current</span><b id="dC">0</b><i id="tC"></i></div><div><span data-t="sTgt">Target</span><b id="dT">0</b><i>&nbsp;</i></div>
       <div><span data-t="sBus">Bus</span><b id="dB" class="tru">0</b><i data-t="sBusN">V, true</i></div></div></fieldset>
     <fieldset class="card"><legend data-t="sCtl">Control</legend><div class="ctl">
-      <span data-t="sSens">Sensor</span><select id="ssens"></select>
-      <span data-t="sMc">Control loop</span><select id="smc"></select>
-      <span data-t="sMt">Torque</span><select id="smt"></select></div></fieldset>
+      <span data-t="sSens">Sensor</span><select id="ssens" aria-label="Sensor"></select>
+      <span data-t="sMc">Control loop</span><select id="smc" aria-label="Control loop"></select>
+      <span data-t="sMt">Torque</span><select id="smt" aria-label="Torque"></select></div></fieldset>
     <fieldset class="card"><legend data-t="sJog">Target</legend><div class="row tgt">
       <input id="stg" data-g="2" data-c="M" inputmode="decimal" autocomplete="off" aria-label="Target">
       <span class="jog"><button data-j="-2" aria-label="Fast reverse">◀◀</button><button data-j="-1" aria-label="Reverse">◀</button><button data-j="0" aria-label="Stop">■</button><button data-j="1" aria-label="Forward">▶</button><button data-j="2" aria-label="Fast forward">▶▶</button></span>
@@ -880,11 +881,11 @@ function layout() {
   if (phone) {
     const pt = $('ptop'), sec = k => document.querySelector(`#ppanes>section[data-p="${k}"]`);
     moveTo(document.querySelector('.dro').parentNode, pt);
+    moveTo(document.querySelector('.ctl'), pt);  // sensor, control loop, torque: one line above the target bar
     moveTo($('stg').parentNode, $('pbar'));
     moveTo($('pbar'), pt);
     moveTo($('ban'), pt);
     moveTo($('mfs'), pt);
-    moveTo($('ssens').closest('fieldset'), sec('ctl'));
     moveTo($('sen').closest('fieldset'), sec('ctl'));
     moveTo($('cfgC'), sec('cfg'));
     moveTo(document.querySelector('.col.cli'), sec('con'));
