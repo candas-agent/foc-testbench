@@ -201,3 +201,10 @@ overflow, no page error. Run by .github/workflows/virtual-bench.yml after the pa
 - Open loop 1.8 V 0.5 rad/s, D0 / D0.605 DE1: fundamental 1.905 / 1.881 A, THD 9.4 / 4.3 % (benchsim 1.915 / 1.892 A,
   9.2 / 4.3 %; bench 2.05 / 2.02 A, 10.0 / 2.7 %).
 - `ol_run.py` through the server (1.8 V, 0.5 rad/s, D0.605 DE1): ia 1.883 A, sensor - open loop angle 79.8 deg el.
+
+## Characterisation routines against the model (charac_check.py)
+
+`./charac_check.py [--profile gd32f130|f103] [--quick]` runs XO, DC1.5, XM, SA and the KV / friction / inertia
+procedures on the native firmware and compares each result with the model's true value, then repeats the chain
+with one upstream step left wrong (offsets, no dead-time compensation, sensor zero 20 deg el. off). ~1 min per
+profile (4 cores). Results of 2026-12-09: docs/test-log.md, docs/charac-check-2026-12-09.md.

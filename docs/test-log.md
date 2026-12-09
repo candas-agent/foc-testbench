@@ -2654,3 +2654,34 @@ M0 (velocity PI saturated in braking), lab supply (isink 0, 1000 uF): the brakin
   current (speed 0.52 vs 0.76 at the threshold): the PI regulates the current sampled mid-period, the ripple shape
   changes with the dead time (at rest: measured iq 0.138 A, true 0.117 A). From rest, noise 0, M0.13 did not start
   (true iq 0.117 A with the hall sector at 20 deg el. from the rotor).
+
+## 2026-12-09 — Characterisation routines checked against the model (test_native/benchfw/charac_check.py, no board)
+
+Native firmware on the board model (simfw = gd32f130 on dt d0f4aa3, simfw_f103_combo = f103 on combo, drivers
+624b912, rebuilt: the old f103 binary cut on overcurrent with XI0), one fresh start per measurement, results against
+the model's true values. Full tables: docs/charac-check-2026-12-09.md. GD32F130 / F103:
+- `XO` (offsets a +0.05 b -0.03 left after start-up): removed +0.055 / -0.033 and +0.052 / -0.026 A. Without noise
+  +0.044 / -0.037: the ADC step is 0.04 A (12 bit, 8 mOhm x 2.5), the current noise dithers it. Good.
+- `DC1.5`: compensation 0.565 / 0.295 V for a dead-time voltage Vbus (td + tsw) fpwm of 0.659 / 0.555 V (-14 / -47 %),
+  Est. R 0.59 / 0.69 for 0.485 Ohm (+22 / +42 %). Noise 0: 0.587 / 0.372 V; noise 0 and coss 0 (instant
+  commutation): 0.702 / 0.498 V, R 0.490 / 0.480. The bias is the current dependent commutation (the loss grows with
+  the current: the two-point line fit at low currents gives a steeper R and a smaller intercept), plus noise.
+  Offsets left (+0.05 / -0.03): 0.502 / 0.350 V, R 0.67 / 0.62. Note: the F103 tsw was fitted to make DC1.5 give the
+  bench value (noise 0): if the routine under-estimates on the board too, the real dead time is larger.
+- `XM` (characteriseMotor): not usable. (1) the library applies the dead-time compensation only in motor_ready and
+  characteriseMotor runs in motor_calibrating: the bench option `XM<V>,<comp>` has no effect (identical numbers),
+  so the 2026-11-22 board differences with / without were spread, not the compensation. (2) without dead time
+  (tsw = -td, coss 0) R 0.66 / 0.65 = 2R/1.5 (+33 %: the 2x of "Est. R" and correction factor 1.5, simplefoc#572).
+  (3) with the dead time R 1.6-4.9 (gd32), 1.05-2.0 (F103), L 0.05-1.2 mH for 0.369, Ld inf at noise 0.
+- `SA` with the halls (shifted 20 deg el.): the zero only moves in 60 deg steps: 20 deg error left (gd32), 17 deg
+  (F103 with the hall table). Angle error measured as atan2(true id, true iq) in closed loop (id* = 0).
+- KV (closed loop 3 / 6 / 9 rad/s, uq - R iq over the electrical speed): one point 15.5 / 16.2, slope 16.2 / 16.8
+  for 17. No compensation: one point 13.8 / 14.5, slope 12.3 / 16.7. Zero 20 deg off: 16.5-17.7 / 17.1-18.5.
+- Friction (torque mode, steady speeds ~2-8 rad/s, Kt from the true KV): tc 0.050 / 0.124 Nm, B 0.0020 / 0.0024 for
+  0.05 / 0.12, 0.002 / 0.003. F103 with offsets left: tc 0.137, B -0.013; zero 20 deg off: B 0.0024 / 0.0111.
+- Inertia (velocity 8 rad/s then MC0 M0, coast-down fit): the current PI lags the falling back-EMF, the true iq is
+  ~0.017 A during the coast (16 % of the friction on the GD32 model): measured iq now in the fit. J 0.0117 / 0.0054 for
+  0.010 / 0.004 with the firmware velocity, 0.0105 / 0.0043 with the true one: the velocity estimate lags in the
+  deceleration (+17 / +35 %). Zero 20 deg off: +20-75 %.
+Order confirmed: Vbus, offsets, dead time (DC), R from the DC fit (not XM), sensor zero (finer than SA with halls),
+KV from a slope over speeds, friction, inertia; offsets again when warm.
