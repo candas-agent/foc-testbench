@@ -64,7 +64,10 @@ select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radiu
 .sig i.dash{height:7px;opacity:.45}
 .tabs{margin-bottom:8px}.tabs button{min-height:36px;padding:4px 10px}
 #motor,#mech{height:min(50vh,430px);min-height:240px;max-width:100%;aspect-ratio:1;display:block;margin:0 auto}
-#vmot .leg,#vmot .note{justify-content:center;text-align:center}
+#vmot{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:14px;align-items:center}
+#vmot>svg{grid-column:2;grid-row:1}#vmot>.leg{grid-column:3;grid-row:1;flex-direction:column;flex-wrap:nowrap;gap:6px;margin:0;justify-self:start}
+#vmot>.leg span{white-space:nowrap}#vmot>.leg small{font-size:12px;line-height:1.25;max-width:9em}
+#vmot>.note{grid-column:1/-1;text-align:center}
 #motor text,#mech text{font:600 12px "Libre Franklin",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3px}
 .leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:6px}
 .leg i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
@@ -112,7 +115,8 @@ body.phone #mfs{margin-top:0}body.phone #mfs .tabs{margin-bottom:4px;flex-wrap:n
 body.phone #mfs .tabs button{min-height:32px;padding:2px 8px;font-size:13px}body.phone #views{flex-wrap:nowrap}
 body.phone #vol{display:none}body.phone #mfs .tabs>.row{flex:none}body.phone #pmore{display:inline-block}
 body.phone .cv{height:24vh;min-height:150px}
-body.phone #motor,body.phone #mech{height:24vh;min-height:150px}
+body.phone #vmot{grid-template-columns:auto minmax(0,1fr);column-gap:10px}body.phone #vmot>svg{grid-column:1}body.phone #vmot>.leg{grid-column:2}
+body.phone #motor,body.phone #mech{height:max(184px,calc(24vh + 34px));width:max(184px,calc(24vh + 34px));max-width:none;min-height:0;margin:0}
 body.phone #ssig{flex-wrap:nowrap;overflow-x:auto;gap:2px 12px;margin-top:2px!important}body.phone #ssig label{flex:none;white-space:nowrap;font-size:13px;min-height:30px}body.phone #ssig input{margin:0}
 body.phone #gctl{display:none}body.phone #gctl.open{display:flex}
 body.phone #vmot .note{display:none}
@@ -162,8 +166,8 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
       <div id="vmot" hidden>
       <svg id="mech" viewBox="0 0 300 300" role="img" aria-label="Hub motor cross-section"></svg>
       <svg id="motor" viewBox="0 0 300 300" role="img" aria-label="Motor in the electrical frame" hidden></svg>
-      <div class="leg" id="legm"><span><i style="background:var(--meas)"></i><span data-t="lA">coils A</span></span><span><i style="background:var(--true)"></i>B</span><span><i style="background:var(--ochre)"></i><span data-t="lC">C (brightness = current)</span></span><span><i style="background:var(--ink)"></i><span data-t="lN">magnet N</span></span><span><i style="background:var(--steel)"></i>S</span></div>
-      <div class="leg" id="legv" hidden><span><i style="background:var(--true)"></i><span data-t="lI">true current</span></span><span><i style="background:var(--ink)"></i><span data-t="lU">applied voltage</span></span><span><i style="background:var(--meas)"></i><span data-t="lF">angle seen by the firmware</span></span></div>
+      <div class="leg" id="legm"><span><i style="background:var(--meas)"></i><span data-t="lA">Coil A</span></span><span><i style="background:var(--true)"></i><span data-t="lB">Coil B</span></span><span><i style="background:var(--ochre)"></i><span data-t="lC">Coil C</span></span><span><i style="background:var(--ink)"></i><span data-t="lN">Magnet N</span></span><span><i style="background:var(--steel)"></i><span data-t="lS">Magnet S</span></span><small data-t="lBr">brighter = more current</small></div>
+      <div class="leg" id="legv" hidden><span><i style="background:var(--true)"></i><span data-t="lI">Current</span></span><span><i style="background:var(--ink)"></i><span data-t="lU">Voltage</span></span><span><i style="background:var(--meas)"></i><span data-t="lF">Firmware angle</span></span><small data-t="lVt">current: true value</small></div>
       <p class="note" id="mnote"></p>
       </div>
     </fieldset>
@@ -242,7 +246,7 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
 {
 const $ = id => document.getElementById(id);
 const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rst:'Restart', rearm:'Re-arm', pause:'Pause', resume:'Resume', win:'Window', spd:'Sim speed',
-  vGraph:'Real-time monitor', vMech:'Cross-section', vVec:'Vectors', mot:'Motor (simulated)', lA:'coils A', lC:'C (brightness = current)', lN:'magnet N', lI:'true current', lU:'applied voltage', lF:'angle seen by the firmware',
+  vGraph:'Real-time monitor', vMech:'Cross-section', vVec:'Vectors', mot:'Motor (simulated)', lA:'Coil A', lB:'Coil B', lS:'Magnet S', lBr:'brighter = more current', lVt:'current: true value', lC:'Coil C', lN:'Magnet N', lI:'Current', lU:'Voltage', lF:'Firmware angle',
   sensor:'Sensor',
   modn:'Defaults: a hoverboard power stage fitted to bench measurements: R_ds_on current sensing on 2 phases, 25.8 V, 16 kHz, dead time 0.83 µs + 0.75 µs switching delay, 219 µs loop.',
   noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The hall sensors are not used by this build (encoder or sensorless). Vectors view: angle seen by the firmware against the true angle.',
