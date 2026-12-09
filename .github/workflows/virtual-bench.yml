@@ -36,7 +36,9 @@ jobs:
       - name: Libraries at the pinned commits
         run: |
           set -e
-          get() { git init -q "$1"; git -C "$1" fetch -q --depth=1 "https://github.com/$2" "$3"; git -C "$1" checkout -q FETCH_HEAD; }
+          # no background gc / maintenance after the fetches: it raced the rm -rf .git below (run 48346583179)
+          get() { git init -q "$1"; git -C "$1" config gc.auto 0; git -C "$1" config maintenance.auto false
+                  git -C "$1" fetch -q --depth=1 "https://github.com/$2" "$3"; git -C "$1" checkout -q FETCH_HEAD; }
           get libs/dt    $FOC_REPO $FOC_DT
           get libs/dev   $FOC_REPO $FOC_DEV
           get libs/drv   $DRV_REPO $DRV
