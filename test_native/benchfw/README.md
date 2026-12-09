@@ -101,6 +101,16 @@ and moves the motor during the start-up), `sim-sensorless` (MXLEMMING observer l
 loop, no alignment, as in the MXLEMMING example). `./build.sh <lib> <drivers>
 sim-encoder` -> `./simfw_sim-encoder`. The model side is the GD32 profile.
 
+## In the cloud (.github/workflows/virtual-bench.yml)
+
+Every push that touches `test_native/`, `lib/testbench/`, `include/`, `src/main.cpp` or the workflow (or
+`gh workflow run virtual-bench.yml --ref <branch>`) builds, with the pinned library commits listed at the top of the
+workflow: the 7 native firmwares (gd32f130, esc1, f103-dev on dev ae7b3ad, f103 on the combo d0f4aa3 + b691018,
+sim-*), runs `examples/smoke.txt` on `simfw` (fails unless the three safety cuts happen, in order, and no other), and
+builds the page with Emscripten 7.0.3 (sim-* on d0f4aa3, f103 on the combo; drivers 624b912). The page is the run
+artifact `virtual-bench-web` (index.html + simfw_*.js): `gh run download <id> -n virtual-bench-web -D web`, then
+republish the "SimpleFOC Virtual Bench" artifact. Change a pinned commit there and here together.
+
 ## In the browser (web/)
 
 `build_web.sh <lib> <drivers> sim-hall|sim-encoder|sim-sensorless|f103` (Emscripten, `source <emsdk>/emsdk_env.sh`

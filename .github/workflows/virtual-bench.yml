@@ -1,0 +1,107 @@
+# Virtual bench (test_native/benchfw): native builds + smoke test, and the web page built with Emscripten.
+# Runs on every push that touches the firmware, the model or the page; the page (index.html + simfw_*.js) is kept
+# as the artifact "virtual-bench-web" (download it, then republish the "SimpleFOC Virtual Bench" artifact).
+#   gh workflow run virtual-bench.yml --ref ccr-3219e7b3-wgstjk
+#   gh run download <run id> -n virtual-bench-web -D test_native/benchfw/web
+# Library commits (pinned, same as test_native/benchfw/README.md):
+#   dt     candas-agent/arduino-foc feat/deadtime-compensation-dev d0f4aa38 (dev ae7b3add + dead-time compensation)
+#   combo  dt + fix/hall-velocity-decay b6910183 (cherry-picked: page "Hall F103 (table)", simfw_f103)
+#   dev    simplefoc dev ae7b3add (plain SimpleFOC, simfw_f103-dev, BENCH_NO_DEADTIME)
+#   drv    candas-agent/Arduino-FOC-drivers fix/mxlemming-checks 624b9125 (the two compiled files: dev + the fix)
+name: virtual-bench
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'test_native/**'
+      - 'lib/testbench/**'
+      - 'include/**'
+      - 'src/main.cpp'
+      - '.github/workflows/virtual-bench.yml'
+env:
+  FOC_REPO: candas-agent/arduino-foc
+  FOC_DT: d0f4aa38bb3534eaf42d4e33c151a619b5db34ae
+  FOC_DECAY: b6910183dce94aa38c6c4b4991df7ef069d0bf75
+  FOC_DEV: ae7b3add93b7ddb863cbb21ed31aae44330ae216
+  DRV_REPO: candas-agent/Arduino-FOC-drivers
+  DRV: 624b9125fb3a501640ca4bb9e2ee1231b23e1946
+  EMSDK_VERSION: 7.0.3
+jobs:
+  libs:
+    # one checkout of the libraries for both jobs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Libraries at the pinned commits
+        run: |
+          set -e
+          get() { git init -q "$1"; git -C "$1" fetch -q --depth=1 "https://github.com/$2" "$3"; git -C "$1" checkout -q FETCH_HEAD; }
+          get libs/dt    $FOC_REPO $FOC_DT
+          get libs/dev   $FOC_REPO $FOC_DEV
+          get libs/drv   $DRV_REPO $DRV
+          get libs/combo $FOC_REPO $FOC_DT
+          git -C libs/combo fetch -q --depth=2 "https://github.com/$FOC_REPO" $FOC_DECAY
+          git -C libs/combo diff $FOC_DECAY~1 $FOC_DECAY | git -C libs/combo apply
+          rm -rf libs/*/.git
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libs
+          path: libs
+          retention-days: 1
+  native:
+    needs: libs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: libs
+          path: ${{ runner.temp }}/libs
+      - name: Build every board
+        working-directory: test_native/benchfw
+        run: |
+          set -e
+          L=${{ runner.temp }}/libs
+          ./build.sh $L/dt $L/drv gd32f130
+          ./build.sh $L/dt $L/drv esc1
+          OBJTAG=dev   ./build.sh $L/dev   $L/drv f103-dev
+          OBJTAG=combo ./build.sh $L/combo $L/drv f103
+          for b in sim-hall sim-encoder sim-sensorless; do ./build.sh $L/dt $L/drv $b; done
+      - name: Smoke test (GD32F130 profile)
+        working-directory: test_native/benchfw
+        run: |
+          ./simfw script=examples/smoke.txt | tee smoke.out
+          # the three safety cuts of the script, in order, and no other cut
+          got=$(grep -o 'MOTOR DISABLED: .*' smoke.out | tr '\n' '|')
+          want='MOTOR DISABLED: overcurrent|MOTOR DISABLED: heartbeat lost|MOTOR DISABLED: run timeout|'
+          [ "$got" = "$want" ] || { echo "::error::safety cuts: got '$got', want '$want'"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-output
+          path: test_native/benchfw/smoke.out
+  web:
+    needs: libs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: libs
+          path: ${{ runner.temp }}/libs
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: ${{ env.EMSDK_VERSION }}
+          actions-cache-folder: emsdk-cache
+      - name: Build the page
+        working-directory: test_native/benchfw
+        run: |
+          set -e
+          L=${{ runner.temp }}/libs
+          for b in sim-hall sim-encoder sim-sensorless; do ./build_web.sh $L/dt $L/drv $b; done
+          ./build_web.sh $L/combo $L/drv f103
+          ls -l web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: virtual-bench-web
+          path: test_native/benchfw/web
+          if-no-files-found: error
