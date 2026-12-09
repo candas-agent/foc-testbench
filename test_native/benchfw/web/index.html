@@ -387,9 +387,13 @@ function factory(b) {  // each build defines createSim: keep the one of each sen
   });
 }
 function readOut() { const s = M.UTF8ToString(M.ccall('sim_output', 'number', [], [])); if (s) logLine(s); }
+let booted = false;
 async function boot() {
   learn = null; $('slearn').disabled = false; $('slearnn').hidden = true; $('slearn').hidden = !B().learn;
-  M = null; $('load').hidden = false; $('app').hidden = true;
+  // a restart (firmware setting ↻, Restart, sensor change) keeps the page shown and where it was scrolled: hiding
+  // it while the firmware loads made the page short, so the browser scrolled to the top
+  const y = scrollY, first = !booted;
+  M = null; if (first) { $('load').hidden = false; $('app').hidden = true; }
   n = 0; head = 0; turns = 0; lastThm = null; $('log').textContent = '';
   const m = await (await factory(sensor))();
   defs = {};
@@ -399,7 +403,8 @@ async function boot() {
   $('load').hidden = true; $('app').hidden = false;
   buildConfig(); buildMech();
   sendAll(B().init);
-  last = null;
+  last = null; booted = true;
+  if (!first) scrollTo(scrollX, y);
 }
 function pull(k) {
   const p = M.ccall('sim_samples', 'number', [], []) >> 2, H = M.HEAPF32;
