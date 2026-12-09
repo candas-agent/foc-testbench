@@ -2685,3 +2685,19 @@ the model's true values. Full tables: docs/charac-check-2026-12-09.md. GD32F130 
   deceleration (+17 / +35 %). Zero 20 deg off: +20-75 %.
 Order confirmed: Vbus, offsets, dead time (DC), R from the DC fit (not XM), sensor zero (finer than SA with halls),
 KV from a slope over speeds, friction, inertia; offsets again when warm.
+- New routines checked on the model (test_native/benchfw/charac_new.py, same builds; tables in
+  docs/charac-check-2026-12-09.md), GD32F130 / F103:
+  - Dead time + R: static voltage vector (MC4 MT0, 6 angles x 2 directions x 6 amplitudes up to ~1.3-1.6 A phase),
+    fit of u_ab = R i_ab + Clarke(g(ia), g(ib), g(ic)) with the per phase loss of a finite commutation (node swing
+    in Coss Vbus / i: Ud (1 - i0 / 2|i|) above i0, linear below). R 0.490 / 0.502 for 0.485, Ud 0.700 / 0.475 for
+    the plateau 0.702 / 0.498 (library DC1.5: R 0.590 / 0.690, 0.565 / 0.295 V); offsets left: R 0.467 / 0.473.
+    Right for Coss 2.5-10 nF and tsw 0.3-1.2 us (R 0.479-0.492, Ud within 2 %); a tanh loss gives R +10-23 % though
+    its residual is smaller: kept the physical shape. Knee i0 0.08-0.11 A (a compensation threshold DT).
+  - Flux + sensor zero: closed loop at +-3, 6, 9 rad/s, slopes of ud and uq over the electrical speed:
+    psi = |slope|, angle error = atan2(-slope_d, slope_q). Halls shifted 20 deg el.: error measured 20.8 / 21.7 deg
+    (true 20.1 / 22.4), zero - error -> true error -0.8 / +0.5 deg (SA left 20 / 17). KV 16.6-17.9 for 17. Same sign
+    for sensor direction -1 (GD32F130) and +1 (F103 table, zero 0 after ST1).
+  - Inertia: torque mode at ~4 rad/s, steps +1 x / -0.6 x the friction current (0.6 s), fit w - w0 =
+    (1/J) int (Kt iq - tc - B w) dt - b t over the steps: J 0.0108 / 0.0049 for 0.010 / 0.004 (coast-down 0.0109 /
+    0.0056). The derivative form was biased by the velocity noise; without the bias term b a few mA of current
+    sense bias (dead-time sampling, measured 0.121 for 0.116 A true) made J wrong on small speed changes.

@@ -208,3 +208,9 @@ overflow, no page error. Run by .github/workflows/virtual-bench.yml after the pa
 procedures on the native firmware and compares each result with the model's true value, then repeats the chain
 with one upstream step left wrong (offsets, no dead-time compensation, sensor zero 20 deg el. off). ~1 min per
 profile (4 cores). Results of 2026-12-09: docs/test-log.md, docs/charac-check-2026-12-09.md.
+
+`./charac_new.py [--profile gd32f130|f103] [--hoff 20]`: candidate routines checked the same way (dead time + R
+from a static vector fit with a commutation loss model, flux + sensor zero from the ud / uq slopes over the speed,
+inertia from torque steps with an integral fit). They only use bench commands and dbg variables, so they can run on
+the board through RTT once a tool drives them.
+
