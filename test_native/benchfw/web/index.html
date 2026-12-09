@@ -99,7 +99,9 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
    panes chosen with the tab bar at the bottom, so a setting and its effect are on the same screen */
 #ptop,#ppanes,#pnav,#pbar,#pmore{display:none}
 body.phone{padding-bottom:64px}
-body.phone .top{padding:8px 12px;gap:6px}body.phone h1{font-size:21px}body.phone .s1,body.phone .s3,body.phone .s2{display:none}
+body.phone .top{padding:6px 8px 4px;gap:8px;flex-wrap:nowrap;align-items:center}body.phone .top>.row{flex-wrap:nowrap;gap:6px!important}body.phone h1{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.phone .top>.row:first-child{flex:1 1 auto;min-width:0}body.phone .top>.row:last-child{flex:none}
+@media(max-width:370px){body.phone .tgt label>span{display:none}body.phone #pbar #stg{width:3.8em}body.phone #pen{min-width:0}body.phone #pbar .jog button{min-width:34px;padding:4px 6px}}
+body.phone .info{width:24px;height:24px;min-height:24px;font-size:14px}body.phone #stat{font-size:12px;white-space:nowrap}body.phone #srst{min-height:32px;padding:2px 10px;font-size:14px}body.phone .s1,body.phone .s3,body.phone .s2{display:none}
 body.phone #app{padding:0 8px}
 body.phone #ptop{display:block;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 4px;box-shadow:0 6px 8px -8px rgba(0,0,0,.35)}
 body.phone #ptop .card{padding:6px 8px 8px}body.phone #ptop legend{display:none}
@@ -698,7 +700,8 @@ function draw() {
   // firmware values in the read out (sync), true values of the model under them
   $('tV').textContent = L().tru + fmt(at(CH.w, i), 3); $('tC').textContent = L().tru + fmt(at(CH.iq, i), 3);
   $('dB').textContent = fmt(st[9], 1);
-  $('stat').textContent = L().simt + fmt(st[8], 1) + ' s · ' + (lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2));
+  $('stat').textContent = phone ? fmt(st[8], 1) + ' s' + (lateness > 0.97 ? '' : ' ×' + fmt(lateness * speed, 2))  // phone: sim time only, speed when not real time
+    : L().simt + fmt(st[8], 1) + ' s · ' + (lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2));
   $('ban').classList.toggle('show', f > 0 && !en); $('bant').textContent = L().fault[f] || (L().faultN + f);
 }
 
