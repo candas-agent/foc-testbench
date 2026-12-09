@@ -597,6 +597,45 @@ static uint32_t vbus_alt_bad = 0;
 #endif
 
 float friction_ff_a = 0;  // [A] friction feed-forward in velocity mode (XF command)
+
+#ifdef BENCH_SIMULATOR
+// XD<wc>,<wo>,<b0>: linear ADRC velocity control (virtual bench only, board firmware unchanged). Plant seen as
+// dw/dt = b0 iq + f, f the total disturbance (friction, load, model errors). Third order extended state observer
+// on the shaft angle (angle, velocity, f), bandwidth wo [rad/s]; control iq = (wc (target - w_est) - f_est) / b0,
+// within the current limit; b0 = Kt / J [rad/s^2/A]. Velocity mode with foc_current only: it replaces the velocity
+// PI output (PI integrator held at 0). XD0: off, XD: print.
+static float adrc_wc = 0, adrc_wo = 0, adrc_b0 = 0;
+static float adrc_z1 = 0, adrc_z2 = 0, adrc_z3 = 0, adrc_u = 0;
+static uint32_t adrc_us = 0;
+static bool adrc_run = false;
+static void adrcUpdate() {
+  bool on = adrc_wc > 0 && adrc_wo > 0 && adrc_b0 > 0 && motor.enabled && motor.controller == MotionControlType::velocity
+            && motor.torque_controller == TorqueControlType::foc_current;
+  uint32_t now = micros();
+  if (!on) { adrc_run = false; return; }
+  if (!adrc_run) {  // (re)start: observer on the present state, no disturbance estimate yet
+    adrc_z1 = motor.shaft_angle; adrc_z2 = motor.shaft_velocity; adrc_z3 = 0; adrc_u = 0;
+    adrc_us = now; adrc_run = true;
+  }
+  float dt = (now - adrc_us) * 1e-6f;
+  adrc_us = now;
+  if (dt > 0 && dt < 0.01f) {
+    float e = motor.shaft_angle - adrc_z1, wo = adrc_wo;
+    adrc_z1 += dt * (adrc_z2 + 3 * wo * e);
+    adrc_z2 += dt * (adrc_z3 + 3 * wo * wo * e + adrc_b0 * adrc_u);
+    adrc_z3 += dt * (wo * wo * wo * e);
+  }
+  float u = (adrc_wc * (motor.target - adrc_z2) - adrc_z3) / adrc_b0;
+  adrc_u = _constrain(u, -motor.current_limit, motor.current_limit);
+  motor.current_sp = adrc_u;  // used by the next loopFOC
+  motor.PID_velocity.reset();
+}
+static void adrcPrint() {
+  bench_io.print(F("ADRC wc ")); bench_io.print(adrc_wc, 2); bench_io.print(F(" wo ")); bench_io.print(adrc_wo, 2);
+  bench_io.print(F(" b0 ")); bench_io.print(adrc_b0, 2); bench_io.print(F(" | w_est ")); bench_io.print(adrc_z2, 3);
+  bench_io.print(F(" f_est ")); bench_io.print(adrc_z3, 3); bench_io.print(F(" iq* ")); bench_io.println(adrc_u, 3);
+}
+#endif
 // Velocity through a position ramp (V command): angle mode, target advanced by ramp_v * dt each loop, ramp_v also
 // given as velocity feed-forward. The angle loop catches up what is lost while the wheel sticks.
 static int8_t ramp_on = 0;
@@ -779,6 +818,17 @@ static void doSafety(char* cmd) {
       bench_io.print(F(", Lq [mH] ")); bench_io.println(motor.axis_inductance.q * 1000.0f, 4);
       return;
     }
+#ifdef BENCH_SIMULATOR
+    case 'D':  // XD<wc>,<wo>,<b0>: ADRC velocity control (virtual bench), XD0 off, XD print
+      if (hasArg(cmd + 1)) {
+        adrc_wc = (float)atof(cmd + 1);
+        const char* c2 = strchr(cmd + 1, ',');
+        if (c2) { adrc_wo = (float)atof(c2 + 1); const char* c3 = strchr(c2 + 1, ','); if (c3) adrc_b0 = (float)atof(c3 + 1); }
+        adrc_run = false;
+      }
+      adrcPrint();
+      return;
+#endif
     case 'K':  // XK0..XK3: voltage feed-forward mode (see ff_mode)
       if (hasArg(cmd + 1)) ff_mode = atoi(cmd + 1);
       if (ff_mode < 0 || ff_mode > 3) ff_mode = 0;
@@ -1034,6 +1084,9 @@ static void bench_step_impl(bool profiled) {
   offsetTracking();
   LAP(P_FOC);
   motor.move();
+#ifdef BENCH_SIMULATOR
+  adrcUpdate();
+#endif
   LAP(P_MOVE);
   updateDebug();
   LAP(P_DBG);

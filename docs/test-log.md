@@ -2701,3 +2701,47 @@ KV from a slope over speeds, friction, inertia; offsets again when warm.
     (1/J) int (Kt iq - tc - B w) dt - b t over the steps: J 0.0108 / 0.0049 for 0.010 / 0.004 (coast-down 0.0109 /
     0.0056). The derivative form was biased by the velocity noise; without the bias term b a few mA of current
     sense bias (dead-time sampling, measured 0.121 for 0.116 A true) made J wrong on small speed changes.
+
+## 2026-12-09 — ADRC velocity control on the model (XD, BENCH_SIMULATOR only, no board)
+
+bench.cpp: `XD<wc>,<wo>,<b0>` (virtual bench builds only, board firmware unchanged): linear ADRC, third order ESO on
+the shaft angle (angle, velocity, total disturbance f, dw/dt = b0 iq + f), iq = (wc (target - w_est) - f_est) / b0
+within the current limit, replaces the velocity PI output in velocity mode with foc_current (PI reset each loop).
+With XF set the bench friction feed-forward is added by loopFOC outside the ESO input, so the ESO only estimates
+what the feed-forward leaves. Builds: simfw_f103_combo (combo), simfw (gd32f130, dt d0f4aa3), drivers 624b912.
+At 2 rad/s (F103, XD5..10,40,121.5) f_est -28..-34 rad/s^2 for -(tc + B w) / J = -31.5.
+
+Steady speed, sim_lowspeed.py F103 (ST1 SV5 D0.38 DT0.2, PI 0.2 / 0.3 / 0.01 as on the bench, 3 passes), +-1 rad/s:
+PI 0.0-0.7 stalls, cv 33-37 %, true speed 0.95-0.97; ADRC 5,40 / 10,40: 0-0.3 stalls, cv 33-40 %, true 1.00-1.01;
+wo 80: iq sd x2 (0.27-0.31 A); wo 20: 1.0-3.3 stalls; J +-30 % in b0: 0-2 stalls. +-2, 5 rad/s: all alike.
+
+Transients (test_native/benchfw/adrc_compare.py, true velocity, mean of 3 noise seeds, b0 = Kt / J):
+| control | load step at 2 rad/s: dip [rad/s] / back within 10 % [s] | start 0 -> 1 rad/s: time to 0.9 [s] / overshoot | reversal +2 -> -2: time to -1.8 [s] |
+|---|---|---|---|
+| PI (soft, as on the bench) | 0.74 / 0.98 | 1.30 / +0.42 | 1.51 |
+| PI + friction ff XF0.25 | 0.63 / 1.37 | 0.06 / +0.44 | 0.16 |
+| ADRC 5,40 | 0.83 / 0.56 | 1.13 / +0.91 | 1.01 |
+| ADRC 10,40 | 0.62 / 0.28 | 0.64 / +0.75 | 0.59 |
+| ADRC 10,40 + friction ff XF0.25 | 0.59 / 0.31 | 0.37 / +0.55 | 0.38 |
+| ADRC 10,40, J +30 % | 0.41 / 0.22 | 0.49 / +0.57 | 0.50 |
+| ADRC 10,40, J -30 % | 0.87 / 1.06 | 0.78 / +0.76 | 0.65 |
+
+| control | load step at 2 rad/s: dip [rad/s] / back within 10 % [s] | start 0 -> 1 rad/s: time to 0.9 [s] / overshoot | reversal +2 -> -2: time to -1.8 [s] |
+|---|---|---|---|
+| PI (soft, as on the bench) | 0.21 / 0.12 | 0.25 / +0.09 | 0.20 |
+| PI + friction ff XF0.1 | 0.25 / 0.39 | 0.12 / +0.35 | 0.15 |
+| ADRC 5,40 | 0.12 / 0.00 | 0.56 / +0.07 | 0.72 |
+| ADRC 10,40 | 0.07 / 0.00 | 0.35 / +0.16 | 0.26 |
+| ADRC 10,40 + friction ff XF0.1 | 0.07 / 0.00 | 0.30 / +0.14 | 0.24 |
+| ADRC 10,40, J +30 % | 0.06 / 0.00 | 0.18 / +0.59 | 0.22 |
+| ADRC 10,40, J -30 % | 0.11 / 0.00 | 0.44 / +0.10 | 0.31 |
+
+- ADRC rejects an unknown load much better: F103 back within 10 % in 0.28 s (PI 0.98, PI + friction ff 1.37),
+  GD32F130 dip 0.07 rad/s (PI 0.21, PI + ff 0.25).
+- The known friction is best handled by the feed-forward: start 0.06 s and reversal 0.16 s on the F103 (PI 1.30 /
+  1.51, ADRC 0.64 / 0.59): the ESO has to learn the friction again at each sign change. ADRC + ff: 0.37 / 0.38 s with
+  the load rejection kept (0.31 s). On the GD32F130 model (more inertia, less friction) the PI is already fast at
+  start and reversal (0.25 / 0.20 s), ADRC 0.35 / 0.26.
+- b0 too high (J -30 %) is the bad side (F103 load recovery 1.06 s); b0 30 % low was even a bit better: take J a
+  little high. Overshoot of the 0 -> 1 rad/s start 0.4-0.75 rad/s for every control on the F103 model.
+- Not on the board: porting XD to the board firmware needs the user's go-ahead.

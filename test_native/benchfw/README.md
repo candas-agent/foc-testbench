@@ -214,3 +214,7 @@ from a static vector fit with a commutation loss model, flux + sensor zero from 
 inertia from torque steps with an integral fit). They only use bench commands and dbg variables, so they can run on
 the board through RTT once a tool drives them.
 
+`XD<wc>,<wo>,<b0>` (simulator builds only): linear ADRC velocity control (ESO on the shaft angle, b0 = Kt / J),
+`XD0` off, `XD` prints the estimates. `./adrc_compare.py [--profile f103|gd32f130]` compares it with the PI and the
+friction feed-forward on a load step, a start from rest and a reversal (results: docs/test-log.md, 2026-12-09).
+
