@@ -107,13 +107,13 @@ firmware restores every loop). With KV 17 and 15 pole pairs the back-EMF reaches
 current PI is saturated and the speed stays there. The overspeed cut is still 15 rad/s (`XS<rad/s>`, 0 = off; page:
 Device tab, "Overspeed cut", read back as `sim_params()[46]`).
 
-Phone (window under 700 px): the read-out, the sensor / control loop / torque selects on one line, an Enable /
+Phone (window under 700 px): the lab supply (one line), the sensor / control loop / torque selects on one line, an Enable /
 target / jog bar and the graph stay at the top of the screen; the other cards are in four panes chosen from a tab bar
 at the bottom: Control (general controls), Firmware (PID and Device tabs), Hardware (the simulated hardware tabs), Console (command line, custom
 commands); the graph controls are behind "⋯". Firmware settings changed in the page or typed (limits, XS, XT, XI, PID,
 D, DT) are sent again after a restart (↻ setting, Restart, sensor change); Reset all forgets them.
 
-Lab supply (read-out, in place of the bus voltage): the true bus voltage and the supply current (0.1 s average), CV /
+Lab supply (in place of the digital read out): the true bus voltage and the supply current (0.1 s average), CV /
 CC (CC: the current limit is reached and the bus sags), - / + buttons beside each value (voltage `vbus` by 0.5 V,
 current limit `isrc` along 0.05 ... 20 A and none; held: repeats; the set value is shown 1.5 s; the limit is no longer
 part of the lab / battery presets) and the ON / OFF output button beside the digits. The board is powered by the supply as on the bench: OFF stops everything, ON is a power-up (new start-up of
@@ -133,11 +133,13 @@ republish the "SimpleFOC Virtual Bench" artifact. Change a pinned commit there a
 
 `build_web.sh <lib> <drivers> sim-hall|sim-encoder|sim-sensorless|f103` (Emscripten, `source <emsdk>/emsdk_env.sh`
 first) compiles the same sources to `web/simfw_<build>.js` (wasm embedded, ~160 KB each). `web/index.html`: one view
-laid out like SimpleFOC Studio's form view (digital read out, control loop / torque mode and target with the jog
+laid out like SimpleFOC Studio's form view (lab supply in place of the digital read out, control loop / torque mode and target with the jog
 buttons on the top row, real time graph with signal checkboxes, PID configuration, general controls and settings,
 command line, custom commands), every change sent as a Commander command and read back from the firmware each frame
-(`sim_params`); wide pale curves are the true values of the simulated motor, and the read out shows the true
-velocity, Iq and bus voltage under the firmware values. Sensor option "Hall F103 (table)" (`web/simfw_f103.js`, F103 profile, built with the combo library d0f4aa3 + b691018): the STM32F103 model fitted to the bench, with the measured hall table (`ST1`), the observer (`SV5`) and offset learning (`XA20,1`): it starts at 1 rad/s with ST1 SV5 D0.38 and the soft PI, and a "Learn offsets (60 s)" button (General controls) runs XA20,1 at 2 rad/s for 60 s then goes back to 1 rad/s; the power stage parameters of the simulated board are hidden there (fixed by the profile). Otherwise no board choice: the Sensor select in the Control card, above
+(`sim_params`); wide pale curves are the true values of the simulated motor ("true": the model, what a perfect
+instrument would read; the other value is what the firmware computes from its sensors). The graph legend gives the
+value of each checked signal (0.1 s mean), with the true value beside the firmware velocity and Cq (on the phone the
+checked signals come first). Sensor option "Hall F103 (table)" (`web/simfw_f103.js`, F103 profile, built with the combo library d0f4aa3 + b691018): the STM32F103 model fitted to the bench, with the measured hall table (`ST1`), the observer (`SV5`) and offset learning (`XA20,1`): it starts at 1 rad/s with ST1 SV5 D0.38 and the soft PI, and a "Learn offsets (60 s)" button (General controls) runs XA20,1 at 2 rad/s for 60 s then goes back to 1 rad/s; the power stage parameters of the simulated board are hidden there (fixed by the profile). Otherwise no board choice: the Sensor select in the Control card, above
 the control loop mode (Hall, Encoder, Sensorless; `#encoder` in the URL), picks the firmware build; the header holds
 the sim time / real-time status and Restart, and every hardware value is a parameter. Added to the Studio layout: the motor cross-section / vector views as tabs beside the
 real-time monitor, a Device configuration tab (limits, motion downsample, dead-time compensation and threshold), the

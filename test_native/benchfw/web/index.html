@@ -62,6 +62,7 @@ select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radiu
 .sig label{display:inline-flex;gap:5px;align-items:center;font-size:14px;min-height:36px;cursor:pointer}
 .sig i{display:inline-block;width:16px;height:3px;border-radius:2px}
 .sig i.dash{height:7px;opacity:.45}
+.sig .sv{font:600 13px ui-monospace,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--ink);margin-left:2px}.sig .sv:empty{display:none}
 .tabs{margin-bottom:8px}.tabs button{min-height:36px;padding:4px 10px}
 #motor,#mech{height:min(50vh,430px);min-height:240px;max-width:100%;aspect-ratio:1;display:block;margin:0 auto}
 #vmot{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:14px;align-items:center}
@@ -99,7 +100,8 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 .dro .pgrid>i{font-style:normal;color:var(--ink);font-size:13px}.pgrid i.set,.pgrid b.set{color:var(--warn)}
 .pgrid button[data-ps]{min-height:22px;height:22px;padding:0;font:700 15px/1 ui-monospace,Menlo,Consolas,monospace;touch-action:manipulation}
 #pon{grid-column:4;grid-row:1/3;margin-left:5px;min-height:0;height:100%;padding:0 8px;font:700 12px/1 ui-monospace,Menlo,Consolas,monospace}#pon:not(.run){background:var(--bg);color:var(--mute)}
-body.off #ptop .dro>div:not(.psu) b,body.off .s1 .dro>div:not(.psu) b,body.off .cv,body.off #vmot{opacity:.35}
+body.off .cv,body.off #vmot,body.off #ssig .sv{opacity:.35}
+.s1 .psu [data-t=sPsu]{display:none}
 @media(max-width:1100px){.s3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.s3>.cli{grid-column:1/-1}}
 @media(max-width:640px){.s3{grid-template-columns:minmax(0,1fr)}.fg b{font-size:18px}}
 /* phone (body.phone, set by the script under 700 px): read-out, target bar and graph stay at the top; the rest in
@@ -113,8 +115,9 @@ body.phone #app{padding:0 8px}
 body.phone #ptop{display:block;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 4px;box-shadow:0 6px 8px -8px rgba(0,0,0,.35)}
 body.phone #ptop .card{padding:6px 8px 8px}body.phone #ptop legend{display:none}
 body.phone .dro{flex-wrap:nowrap;justify-content:space-between;gap:4px}
-body.phone .dro>div:nth-child(1),body.phone .dro>div:nth-child(4){display:none}
-body.phone .dro b{font-size:18px;min-width:0}body.phone .dro .pgrid{grid-template-columns:auto 24px 24px auto}body.phone #pon{padding:0 5px}body.phone .dro span{font-size:12px}body.phone .dro i{font-size:11px}
+body.phone .dro b{font-size:18px;min-width:0}body.phone .psu{flex-direction:row;align-items:center;gap:6px}body.phone .dro .pgrid{grid-template-columns:auto 24px 24px auto 24px 24px auto;flex:1 1 auto;justify-content:space-between}
+body.phone .dro .pgrid>i{grid-column:4;grid-row:1;font-size:14px;margin-left:6px}body.phone .pgrid button[data-ps=isrc][data-d="-1"]{grid-column:5;grid-row:1}body.phone .pgrid button[data-ps=isrc][data-d="1"]{grid-column:6;grid-row:1}
+body.phone #pon{grid-column:7;grid-row:1;height:28px;margin-left:6px}body.phone .psu>span{display:flex;flex-direction:column;align-items:flex-start;font-size:12px;gap:1px}body.phone #dB{font-size:16px}body.phone #pon{padding:0 5px}body.phone .dro span{font-size:12px}body.phone .dro i{font-size:11px}
 body.phone #pbar{display:flex;gap:6px;align-items:center;margin:5px 0;flex-wrap:nowrap}body.phone #pbar button,body.phone #pbar input{min-height:36px}
 body.phone #pbar .tgt{gap:4px;flex:1 1 auto;justify-content:flex-end}body.phone #pbar #stg{width:4.8em}
 body.phone #pbar .jog button[data-j="-2"],body.phone #pbar .jog button[data-j="2"]{display:none}
@@ -148,9 +151,7 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
   <div id="ptop"><div id="pbar"><button id="pen">Enable</button></div></div>
   <div id="ppanes"><section data-p="ctl"></section><section data-p="cfg"></section><section data-p="con"></section></div>
   <div class="s1">
-    <fieldset class="card"><legend data-t="sDro">Digital read out</legend><div class="dro">
-      <div><span data-t="sAng">Angle</span><b id="dA">0</b><i>&nbsp;</i></div><div><span data-t="sVel">Velocity</span><b id="dV">0</b><i id="tV"></i></div>
-      <div><span data-t="sCur">Current</span><b id="dC">0</b><i id="tC"></i></div><div><span data-t="sTgt">Target</span><b id="dT">0</b><i>&nbsp;</i></div>
+    <fieldset class="card"><legend data-t="sDro">Lab supply</legend><div class="dro">
       <div class="psu"><span><span data-t="sPsu">Supply</span> <em id="pcv">CV</em></span><div class="pgrid">
         <b id="dB" class="tru">0</b><button data-ps="vbus" data-d="-1" aria-label="Lower the voltage">−</button><button data-ps="vbus" data-d="1" aria-label="Raise the voltage">+</button>
         <button id="pon" class="run" aria-pressed="true" aria-label="Supply output on / off">ON</button>
@@ -269,14 +270,14 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
 
   fault:['', 'Cut by the run timeout (30 s)', 'Cut by the overcurrent protection (> 4 A)', 'Cut: heartbeat lost', 'Cut by the overspeed protection (Device: Overspeed cut, 0 = off; then Enable)', 'Cut: running in the wrong direction (runaway)'], faultN:'Fault ',
   tru:'true ', simt:'sim time ', sBus:'Bus', sPsu:'Supply', sBusN:'V, true', sCtl:'Control', sSens:'Sensor', rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
-  sDro:'Digital read out', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop', sMt:'Torque',
+  sDro:'Lab supply', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop', sMt:'Torque',
   sStop:'Stop', sStart:'Start', sAll:'View all', sCfg:'Configuration', sSel:'Select PID',
   sP:'Proportional gain', sI:'Integral gain', sD:'Derivative gain', sR:'Output ramp', sL:'Output limit', sF:'Low pass filter', pidn:'Firmware values, sent with the Commander (MVP…, MQI…) and read back.',
   sGc:'General controls', sZero:'Sensor zero', sZtg:'Zero target', sGs:'General device settings', sMd:'Motion downsample', sCl:'Current limit', sVl:'Velocity limit', sUl:'Voltage limit', sOs:'Overspeed cut [rad/s]',
   sDc:'Dead-time comp. [V]', sDt:'Comp. threshold', sJog:'Target', sInc:'Step', sCli:'Command line interface', sSend:'Send', sClr:'Clear', sList:'List commands', sEn:'Enable device', sDis:'Disable device',
   sCc:'Custom commands', ccAdd:'Add', ccName:'Name', ccCmd:'Command', ccDel:'Remove',
   mc:['Torque','Velocity','Angle','Velocity open loop','Angle open loop'], mt:['Voltage','DC current','FOC current'], pid:['Velocity','Angle','Current q','Current d'],
-  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',iq:'real Cq',w:'real Vel',dvb:'Vbus − supply',isa:'I supply'}, noSens:' (no sensor)',
+  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',iq:'true Cq',w:'true Vel',dvb:'Vbus − supply',isa:'I supply'}, noSens:' (no sensor)',
   src:'Power source', srcs:{lab:'Lab power supply', bat:'Battery', custom:'Custom'},
   srcn:{lab:'Absorbs no current: braking energy charges the bus capacitor and the bus rises. 0.1 Ω leads.',
    bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
@@ -695,7 +696,6 @@ let lastTxt = 0, slow = true;  // numbers refreshed 8 times a second: readable d
 function sync() {
   if (!prm) return;
   const act = document.activeElement;
-  if (slow) { $('dA').textContent = fmt(prm[PRM.ang], 3); $('dV').textContent = fmt(prm[PRM.vel], 3); $('dC').textContent = fmt(prm[PRM.cq], 3); $('dT').textContent = fmt(prm[PRM.tg], 3); }
   if (act !== $('smc')) $('smc').value = prm[PRM.mc];
   if (act !== $('smt')) $('smt').value = prm[PRM.mt];
   document.querySelectorAll('#cpid input[data-f]').forEach(i => { if (i !== act && !i.classList.contains('dirty')) i.value = num(prm[PRM.pid[pidSel] + PIDF.indexOf(i.dataset.f)]); });
@@ -707,8 +707,7 @@ function draw() {
   if (view === 'graph') drawGraph(); else if (view === 'mech') drawMech(); else drawMotor(); sync();
   if (!st || !n || !slow) return;
   const i = n - 1, en = st[11] > 0, f = st[5] | 0;
-  // firmware values in the read out (sync), true values of the model under them
-  $('tV').textContent = L().tru + fmt(at(CH.w, i), 3); $('tC').textContent = L().tru + fmt(at(CH.iq, i), 3);
+    sigVals(i);
   psuShow(i);
   $('stat').textContent = phone ? fmt(st[8], 1) + ' s' + (lateness > 0.97 ? '' : ' ×' + fmt(lateness * speed, 2))  // phone: sim time only, speed when not real time
     : L().simt + fmt(st[8], 1) + ' s · ' + (lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2));
@@ -807,13 +806,28 @@ document.querySelectorAll('.jog button').forEach(b => b.onclick = () => {
 });
 function buildGraphCtl() {
   const l = L();
-  $('ssig').innerHTML = SIG.map(([k, col, , dash]) => `<label><input type="checkbox" data-s="${k}"${sOn[k] ? ' checked' : ''}><i class="${dash ? 'dash' : ''}" style="background:var(${col});color:var(${col})"></i>${l.sig[k]}</label>`).join('');
+  // phone: the checked signals first (the legend is one scrolling line), order kept while ticking
+  const sigs = phone ? SIG.filter(x => sOn[x[0]]).concat(SIG.filter(x => !sOn[x[0]])) : SIG;
+  $('ssig').innerHTML = sigs.map(([k, col, , dash]) => `<label><input type="checkbox" data-s="${k}"${sOn[k] ? ' checked' : ''}><i class="${dash ? 'dash' : ''}" style="background:var(${col});color:var(${col})"></i>${l.sig[k]}<b class="sv" id="sv_${k}"></b></label>`).join('');
   $('swins').innerHTML = [1, 4, 10, 30].map(w => `<button data-w="${w}" class="${w === sWin && !sAllView ? 'on' : ''}">${w} s</button>`).join(' ');
   $('spds').innerHTML = [1, 0.25, 0.05].map(v => `<button data-s="${v}" class="${v === speed ? 'on' : ''}">×${fmt(v, v < 1 ? 2 : 0)}</button>`).join(' ');
   $('sstop').textContent = paused ? l.sStart : l.sStop; $('sstop').classList.toggle('on', paused);
   $('spause').textContent = sFreeze ? l.resume : l.pause; $('spause').classList.toggle('on', sFreeze); $('sall').classList.toggle('on', sAllView);
 }
-$('ssig').onchange = e => { const c = e.target.closest('input'); if (c) sOn[c.dataset.s] = c.checked; };
+$('ssig').onchange = e => { const c = e.target.closest('input'); if (c) { sOn[c.dataset.s] = c.checked; if (st && n) sigVals(n - 1); } };
+// legend values (8 per second): mean over the last 0.1 s (last sample for the target and the angle); velocity and Cq
+// also give the true value of the simulated motor ("true": the model, what a perfect instrument would read; the
+// other value is what the firmware computes from its sensors)
+const PAIR = {west:'w', miq:'iq'};
+function sigVals(i) {
+  const t1 = at(CH.t, i) - 0.1, mean = c => { let a = 0, k = 0; for (let j = i; j >= 0 && at(CH.t, j) > t1; j--) { a += at(c, j); k++; } return k ? a / k : at(c, i); };
+  for (const [k] of SIG) {
+    const e = $('sv_' + k); if (!e) continue;
+    if (!sOn[k]) { e.textContent = ''; continue; }
+    const v = k === 'tg' || k === 'ang' ? at(CH[k], i) : mean(CH[k]);
+    e.textContent = fmt(v, 2) + (PAIR[k] ? ' · true ' + fmt(mean(CH[PAIR[k]]), 2) : '');
+  }
+}
 $('swins').onclick = e => { const b = e.target.closest('button'); if (!b) return; sWin = +b.dataset.w; sAllView = false; buildGraphCtl(); };
 $('spds').onclick = e => { const b = e.target.closest('button'); if (!b) return; speed = +b.dataset.s; buildGraphCtl(); };
 $('sstop').onclick = () => { paused = !paused; buildGraphCtl(); };
@@ -964,7 +978,7 @@ function layout() {
     while (home.length) { const [el, p, nx] = home.pop(); p.insertBefore(el, nx); }
     buildConfig();
   }
-  viewLabels();
+  viewLabels(); buildGraphCtl();
 }
 mq.addEventListener('change', layout);
 $('pnav').onclick = e => { const b = e.target.closest('button'); if (b) showPane(b.dataset.p); };
