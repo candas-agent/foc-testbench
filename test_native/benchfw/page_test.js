@@ -141,6 +141,22 @@ async function main() {
   check(r.mc === '1' && r.mt === '2' && r.en && near(r.v, 5, 0.5), 'Re-centre offsets: control restored (MC1 MT2 M5 enabled)', `MC${r.mc} MT${r.mt} ${r.v.toFixed(2)}`);
   await p.context().close();
 
+  // 6d. library: official SimpleFOC dev by default in XR1 (no dead-time fields); the bench library from the Device tab
+  p = await open('hall');
+  await p.click('#ctabs button[data-c="gen"]'); await p.waitForTimeout(300);
+  const libInfo = async () => p.evaluate(() => ({lib: document.getElementById('slib').value, dt: !document.querySelector('#cgen input[data-c="DT"]').hidden, hash: location.hash}));
+  let li = await libInfo();
+  check(li.lib === 'dev' && !li.dt && /plain SimpleFOC mode: 1/.test(await logText(p)), 'library: SimpleFOC dev by default, XR1, dead-time fields hidden', JSON.stringify(li));
+  await p.selectOption('#slib', 'bench'); await p.waitForTimeout(4000);
+  li = await libInfo();
+  check(li.lib === 'bench' && li.dt && /lib=bench/.test(li.hash), 'library: bench changes selected, dead-time fields shown, in the link', JSON.stringify(li));
+  await cmd(p, 'M5'); r = await vel(p, 3000);
+  check(r.en && near(r.v, 5, 0.5), 'library bench: M5 -> true velocity 5 rad/s', r.v.toFixed(2));
+  for (const x of await p.$$('#cc button[data-k]')) if ((await x.textContent()).startsWith('Re-centre')) { await x.click(); break; }
+  await p.waitForTimeout(5000); r = await vel(p, 2000);
+  check(/offset error removed/.test(await logText(p)) && r.mc === '1' && r.en && near(r.v, 5, 0.5), 'library bench: Re-centre offsets done, control restored', `MC${r.mc} ${r.v.toFixed(2)}`);
+  await p.context().close();
+
   // 7. phone layout: every pane and view without horizontal overflow
   p = await open('hall', true);
   // against the screen width: a too wide element also widens the layout viewport (innerWidth), the browser zooms out

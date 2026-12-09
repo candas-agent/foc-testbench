@@ -636,9 +636,17 @@ EMSCRIPTEN_KEEPALIVE const char* sim_output() {
   g_out_pos = SimSerial::out_log.size();
   return o.c_str();
 }
+// plain SimpleFOC (BENCH_NO_DEADTIME): no dead-time compensation, NaN for the page (fields hidden)
+#ifdef BENCH_NO_DEADTIME
+#define DT_COMP ((float)NAN)
+#define DT_THR ((float)NAN)
+#else
+#define DT_COMP motor.deadtime_compensation
+#define DT_THR motor.deadtime_comp_threshold
+#endif
 // controller, torque mode, target, compensation, voltage limit, fault, observer, sensor aligned, sim time, vbus
 EMSCRIPTEN_KEEPALIVE float* sim_status() {
-  float v[12] = {(float)motor.controller, (float)motor.torque_controller, motor.target, motor.deadtime_compensation,
+  float v[12] = {(float)motor.controller, (float)motor.torque_controller, motor.target, DT_COMP,
                  motor.voltage_limit, (float)dbg.fault, (float)observer_on, (float)sensor_aligned,
                  (float)g_plant->time(), (float)g_plant->vb, (float)g_plant->P.tl, (float)dbg.enabled};
   memcpy(g_status, v, sizeof v);
@@ -660,8 +668,8 @@ EMSCRIPTEN_KEEPALIVE float* sim_params() {
   o[28] = (float)motor.motion_downsample; o[29] = motor.current_limit; o[30] = motor.velocity_limit; o[31] = motor.voltage_limit;
   o[32] = motor.shaft_angle; o[33] = motor.shaft_velocity; o[34] = motor.current.q; o[35] = motor.sensor_offset;
   o[36] = motor.zero_electric_angle; o[37] = motor.phase_resistance; o[38] = motor.axis_inductance.d;
-  o[39] = motor.axis_inductance.q; o[40] = motor.KV_rating; o[41] = motor.deadtime_compensation;
-  o[42] = motor.deadtime_comp_threshold; o[43] = (float)motor.foc_modulation; o[44] = motor.voltage.q; o[45] = motor.voltage.d;
+  o[39] = motor.axis_inductance.q; o[40] = motor.KV_rating; o[41] = DT_COMP;
+  o[42] = DT_THR; o[43] = (float)motor.foc_modulation; o[44] = motor.voltage.q; o[45] = motor.voltage.d;
   o[46] = overspeed_rad_s;  // bench safety: overspeed cut [rad/s], 0 = off (XS)
   o[47] = overcurrent_a;    // bench safety: overcurrent cut [A], 0 = off in the simulator (XI)
   o[48] = openloop_voltage; // open loop voltage amplitude [V] (DB)

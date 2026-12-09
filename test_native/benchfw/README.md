@@ -129,14 +129,24 @@ Every push that touches `test_native/`, `lib/testbench/`, `include/`, `src/main.
 `gh workflow run virtual-bench.yml --ref <branch>`) builds, with the pinned library commits listed at the top of the
 workflow: the 7 native firmwares (gd32f130, esc1, f103-dev on dev ae7b3ad, f103 on the combo d0f4aa3 + b691018,
 sim-*), runs `examples/smoke.txt` on `simfw` (fails unless the three safety cuts happen, in order, and no other), and
-builds the page with Emscripten 7.0.3 (sim-* on d0f4aa3, f103 on the combo; drivers 624b912). The page is the run
+builds the page with Emscripten 7.0.3 (bench library: sim-* on d0f4aa3, f103 on the combo, drivers 624b912; default
+library: the four `-dev` variants on the official simplefoc/Arduino-FOC dev ae7b3ad and Arduino-FOC-drivers dev
+1f67e02), then checks it in headless Chromium (`page_test.js`). The page is the run
 artifact `virtual-bench-web` (index.html + simfw_*.js): `gh run download <id> -n virtual-bench-web -D web`, then
 republish the "SimpleFOC Virtual Bench" artifact. Change a pinned commit there and here together.
 
 ## In the browser (web/)
 
-`build_web.sh <lib> <drivers> sim-hall|sim-encoder|sim-sensorless|f103` (Emscripten, `source <emsdk>/emsdk_env.sh`
-first) compiles the same sources to `web/simfw_<build>.js` (wasm embedded, ~160 KB each). `web/index.html`: one view
+`build_web.sh <lib> <drivers> sim-hall|sim-encoder|sim-sensorless|f103 [dev]` (Emscripten, `source <emsdk>/emsdk_env.sh`
+first) compiles the same sources to `web/simfw_<build>.js` (wasm embedded, ~160 KB each); `dev` adds
+`BENCH_NO_DEADTIME` and writes `web/simfw_<build>-dev.js`.
+
+Library (Device tab, "SimpleFOC library", `&lib=bench` in the link, remembered by the browser): by default the page
+runs the `-dev` builds, official SimpleFOC dev and SimpleFOC-drivers dev, started in `XR1` (plain SimpleFOC: the
+bench no longer sets the voltage limit each loop nor forces foc_current in closed loop; `MLU` is the open loop
+voltage, as in SimpleFOC) with `MLU4`, so the tool has SimpleFOC's defects. "dev + bench changes" runs the bench
+library (dead-time compensation, hall velocity decay on F103) in `XR0`, to compare. The bench additions (safety
+cuts, X / S / D commands, F103 profile) are in both; the dead-time fields are hidden with SimpleFOC dev. `web/index.html`: one view
 laid out like SimpleFOC Studio's form view (lab supply in place of the digital read out, control loop / torque mode and target with the jog
 buttons on the top row, real time graph with signal checkboxes, PID configuration, general controls and settings,
 command line, custom commands), every change sent as a Commander command and read back from the firmware each frame

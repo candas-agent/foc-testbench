@@ -2636,3 +2636,10 @@ M0 (velocity PI saturated in braking), lab supply (isink 0, 1000 uF): the brakin
 - Reverted the SA velocity reset (the tool keeps SimpleFOC's defects): SA after an open loop run again gives 2.6180
   (30 deg off) in simfw_sim-hall, the SimpleFOC behaviour; page_test.js checks SA at standstill (3 s after ME0,
   2.0944), 34/34.
+- Page library choice (2026-12-09). Default: official simplefoc/Arduino-FOC dev ae7b3add + Arduino-FOC-drivers dev
+  1f67e02e (still the dev heads), `-dev` builds (BENCH_NO_DEADTIME), started with XR1 MLU4 (dead-time init commands
+  D* skipped); "dev + bench changes" = the earlier builds (d0f4aa3 / combo, drivers 624b912) in XR0. M5 true velocity:
+  hall 5.03 (dev) / 5.04 (bench), f103 5.06, encoder 5.01, sensorless 4.92 (dev). Re-centre sequence: under XR1 the
+  open loop voltage is voltage_limit, DB0 alone left it at 4 V and XO refused; the sequence now sends DB0;MLU0 with
+  SimpleFOC dev and {ctl} restores MLU (sim_params()[31]). page_test.js + library checks (default dev / XR1 / no
+  dead-time fields, bench selected -> fields shown, link, M5, re-centre): 38/38.
