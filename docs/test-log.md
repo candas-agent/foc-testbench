@@ -2613,3 +2613,9 @@ M0 (velocity PI saturated in braking), lab supply (isink 0, 1000 uF): the brakin
   correct zero being 2.090 - hoff, so up to 30 deg left. Braking 20 -> 0 rad/s after SA (MLC5): hoff +30 / -30 ->
   residual 30 deg, true id -2.03 A, iq -4.20 A, stop 91 ms (85 ms exact); hoff +45 -> -15 deg, id +1.84 A.
   `XO` (DB0 MC4 MT0 ME1, noise 0): offa 0.05 -> measured ia at 0 A 0.044 -> 0.000 A ("offset error removed a 0.0440").
+- Page: a blocking command (SA, DC, XM) ran ~3 s of sim time inside one sim_run with no sample (the page saw only
+  the end: motor still). simfw.cpp: delay() / delayMicroseconds() inside sim_run advance the model by loop_us steps
+  and record a sample each (blockingAdvance); page: when a sim_run returns more than 2 x the asked time, its samples
+  are replayed at the sim speed, the firmware waiting. Checked: SA on Hall -> 3 s of replay, true velocity +1.1 ..
+  -0.5 rad/s in the cross-section, then "Alignment done"; page_test.js 32/32 (SA replay check added); native
+  builds unchanged (smoke test: 3 cuts).

@@ -119,6 +119,17 @@ async function main() {
   check(near(r.v, 5, 0.6) && near(parseFloat(r.west), r.v, 0.6), 'f103&pp=1: firmware and true velocity agree at 5 rad/s', `fw ${r.west} true ${r.v.toFixed(2)}`);
   await p.context().close();
 
+  // 6b. a blocking command (SA: alignment, delay() inside) is replayed: the motor is seen to move
+  p = await open('hall');
+  await cmd(p, 'ME0'); await p.waitForTimeout(2500); await cmd(p, 'SA');
+  let seen = false, wmax = 0;
+  for (let i = 0; i < 25; i++) { await p.waitForTimeout(150); const s = await p.evaluate(() => document.getElementById('stat').textContent); r = await sig(p);
+    if (/replay/.test(s)) { seen = true; if (r.t_west === r.t_west) wmax = Math.max(wmax, Math.abs(r.t_west)); } }
+  check(seen && wmax > 0.1, 'SA: alignment replayed, the motor moves', `replay ${seen}, |w| max ${wmax.toFixed(2)}`);
+  await p.waitForTimeout(2000);
+  check(/Alignment done/.test(await logText(p)), 'SA: alignment done');
+  await p.context().close();
+
   // 7. phone layout: every pane and view without horizontal overflow
   p = await open('hall', true);
   const ov = () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);

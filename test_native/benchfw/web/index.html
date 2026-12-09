@@ -289,7 +289,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   sDc:'Dead-time comp. [V]', sDt:'Comp. threshold', sJog:'Target', sInc:'Step', sCli:'Command line interface', sSend:'Send', sClr:'Clear', sList:'List commands', sEn:'Enable device', sDis:'Disable device',
   sCc:'Custom commands', ccAdd:'Add', ccName:'Name', ccCmd:'Command', ccDel:'Remove',
   mc:['Torque','Velocity','Angle','Velocity open loop','Angle open loop'], mt:['Voltage','DC current','FOC current'], pid:['Velocity','Angle','Current q','Current d'],
-  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',iq:'true Cq',w:'true Vel',dvb:'Vbus − supply',isa:'I supply'}, noSens:' (no sensor)', notMeas:'Not measured in voltage torque mode (the firmware keeps an old value)',
+  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',iq:'true Cq',w:'true Vel',dvb:'Vbus − supply',isa:'I supply'}, noSens:' (no sensor)', replay:' · replay (firmware busy)', notMeas:'Not measured in voltage torque mode (the firmware keeps an old value)',
   src:'Power source', srcs:{lab:'Lab power supply', bat:'Battery', custom:'Custom'},
   srcn:{lab:'Absorbs no current: braking energy charges the bus capacitor and the bus rises. 0.1 Ω leads.',
    bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
@@ -471,7 +471,7 @@ async function boot() {
   const y = scrollY, first = !booted;
   const ctl = booted && keepCtl && prm ? [prm[PRM.mt], prm[PRM.mc], prm[PRM.tg]] : null; keepCtl = true;
   M = null; if (first) { $('load').hidden = false; $('app').hidden = true; }
-  n = 0; head = 0; turns = 0; lastThm = null; $('log').textContent = '';
+  n = 0; head = 0; turns = 0; replay = null; lastThm = null; $('log').textContent = '';
   const m = await (await factory(sensor))();
   defs = {};
   for (const t in MT) for (const p of MT[t]) defs[p.k] = m.ccall('sim_get', 'number', ['string'], [p.k]);  // build defaults, before the start-up
@@ -487,22 +487,36 @@ async function boot() {
   last = null; booted = true;
   if (!first) scrollTo(scrollX, y);
 }
-function pull(k) {
-  const p = M.ccall('sim_samples', 'number', [], []) >> 2, H = M.HEAPF32;
-  for (let i = 0; i < k; i++) {
+function pull(k) { pushFrom(M.HEAPF32, M.ccall('sim_samples', 'number', [], []) >> 2, 0, k); }
+function pushFrom(H, p, a, b) {  // samples a..b-1 of the block at p
+  for (let i = a; i < b; i++) {
     for (let c = 0; c < NCH; c++) buf[c][head] = H[p + i * NCH + c];
     head = (head + 1) % CAP; if (n < CAP) n++;
   }
 }
+// a command that blocks the firmware (SA, DC, XM: delay() inside) runs seconds of sim time in one sim_run: its samples
+// are replayed at the sim speed, the firmware waiting, so that the motor is seen to move
+let replay = null;
 const at = (c, i) => buf[c][(head - n + i + CAP) % CAP];   // i-th oldest sample
 function frame(ts) {
   if (M && !paused) {
     const dt = last == null ? 0 : Math.min(0.05, (ts - last) / 1000);
     if (dt > 0) {
-      const t0 = performance.now(), k = M.ccall('sim_run', 'number', ['number'], [dt * speed]);
-      const cost = (performance.now() - t0) / 1000;
-      lateness = 0.9 * lateness + 0.1 * Math.min(1, dt / Math.max(cost, 1e-6));
-      pull(k); readOut(); sound(k, dt);
+      let k;
+      if (replay) {
+        const R = replay; R.t += dt * speed; let j = R.i;
+        while (j < R.k && R.d[j * NCH] <= R.t) j++;
+        pushFrom(R.d, 0, R.i, j); k = j - R.i; R.i = j; if (j >= R.k) replay = null;
+      } else {
+        const t0 = performance.now(), kk = M.ccall('sim_run', 'number', ['number'], [dt * speed]);
+        const cost = (performance.now() - t0) / 1000;
+        lateness = 0.9 * lateness + 0.1 * Math.min(1, dt / Math.max(cost, 1e-6));
+        const p = M.ccall('sim_samples', 'number', [], []) >> 2, H = M.HEAPF32;
+        if (kk > 1 && H[p + (kk - 1) * NCH] - H[p] > 2 * dt * speed + 0.02) {
+          replay = {d: H.slice(p, p + kk * NCH), k: kk, i: 0, t: H[p]}; k = 0;
+        } else { pull(kk); k = kk; }
+      }
+      readOut(); sound(k, dt);
     }
   }
   last = ts;
@@ -732,8 +746,9 @@ function draw() {
   const i = n - 1, en = st[11] > 0, f = st[5] | 0;
     sigVals(i);
   psuShow(i);
-  $('stat').textContent = phone ? fmt(st[8], 1) + ' s' + (lateness > 0.97 ? '' : ' ×' + fmt(lateness * speed, 2))  // phone: sim time only, speed when not real time
-    : L().simt + fmt(st[8], 1) + ' s · ' + (lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2));
+  const tsim = replay ? replay.t : st[8];  // replay of a blocking command: its time
+  $('stat').textContent = (phone ? fmt(tsim, 1) + ' s' + (lateness > 0.97 ? '' : ' ×' + fmt(lateness * speed, 2))  // phone: sim time only, speed when not real time
+    : L().simt + fmt(tsim, 1) + ' s · ' + (lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2))) + (replay ? L().replay : '');
   $('ban').classList.toggle('show', f > 0 && !en); $('bant').textContent = (L().fault[f] || (L().faultN + f)).replace('{I}', prm ? +prm[47].toFixed(2) : '?').replace('{S}', prm ? +prm[46].toFixed(2) : '?');
 }
 

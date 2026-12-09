@@ -177,8 +177,14 @@ static SimSerial serial_;
 Stream& Serial = serial_;
 unsigned long micros() { return g_plant ? (unsigned long)(uint32_t)(g_plant->time() * 1e6) : 0; }
 unsigned long millis() { return micros() / 1000; }
-void delay(unsigned long ms) { if (g_plant) g_plant->advance(ms * 1e-3); }
-void delayMicroseconds(unsigned int us) { if (g_plant) g_plant->advance(us * 1e-6); }
+#ifdef __EMSCRIPTEN__
+static void blockingAdvance(double s);  // page: the time a blocking command waits is recorded too (sim_run)
+#define SIM_ADVANCE(s) blockingAdvance(s)
+#else
+#define SIM_ADVANCE(s) g_plant->advance(s)
+#endif
+void delay(unsigned long ms) { if (g_plant) SIM_ADVANCE(ms * 1e-3); }
+void delayMicroseconds(unsigned int us) { if (g_plant) SIM_ADVANCE(us * 1e-6); }
 static int self_hold = -1;
 void pinMode(int, int) {}
 void digitalWrite(int pin, int v) {
@@ -558,6 +564,7 @@ int main(int argc, char** argv) {
 enum { S_T, S_IA, S_IB, S_IC, S_MIA, S_MIB, S_ID, S_IQ, S_MID, S_MIQ, S_UD, S_UQ, S_W, S_WEST, S_TH, S_THFOC,
        S_HALL, S_EN, S_TARGET, S_SP, S_THM, S_ANG, S_IQA, S_I2A, S_VB, S_ISUP, S_N };
 static std::vector<float> g_buf;
+static bool g_rec = false;  // inside sim_run: samples recorded
 static size_t g_out_pos = 0;
 static float g_status[12];
 extern "C" {
@@ -581,13 +588,9 @@ EMSCRIPTEN_KEEPALIVE void sim_cmd(const char* c) {
   for (const char* x = c; *x; x++) SimSerial::in.push_back(*x);
   SimSerial::in.push_back('\n');
 }
-// runs the firmware for s seconds of sim time, one sample per loop; returns the number of samples
-EMSCRIPTEN_KEEPALIVE int sim_run(double s) {
-  g_buf.clear();
-  const double end = g_plant->time() + s;
-  while (g_plant->time() < end) {
-    const double t0 = g_plant->time(), q0 = g_plant->iq_acc, e0 = g_plant->i2_acc, s0 = g_plant->isup_acc;
-    step();
+}  // extern "C"
+// one sample: the model and the firmware after a step from (t0, accumulators q0 e0 s0)
+static void pushSample(double t0, double q0, double e0, double s0) {
     const double dt = std::max(1e-9, g_plant->time() - t0);  // loop averages: no PWM ripple folded into the sound
     double ia, ib, ic;
     g_plant->phaseCurrents(ia, ib, ic);
@@ -599,7 +602,29 @@ EMSCRIPTEN_KEEPALIVE int sim_run(double s) {
                     motor.shaft_angle, (float)((g_plant->iq_acc - q0) / dt), (float)((g_plant->i2_acc - e0) / dt),
                     (float)(g_plant->vb - g_plant->P.vbus), (float)((g_plant->isup_acc - s0) / dt)};  // bus - supply
     g_buf.insert(g_buf.end(), r, r + S_N);
+}
+// a command that blocks the firmware (delay() in SA / initFOC, DC, XM...): the model runs on, one sample per loop
+// time, so that the page shows the motor move (it replays the samples in real time)
+static void blockingAdvance(double s) {
+  if (!g_rec) { g_plant->advance(s); return; }
+  const double h = cfg["loop_us"] * 1e-6;
+  while (s > 1e-12) {
+    const double d = std::min(s, h), t0 = g_plant->time(), q0 = g_plant->iq_acc, e0 = g_plant->i2_acc, s0 = g_plant->isup_acc;
+    g_plant->advance(d); s -= d;
+    if (d >= 0.5 * h) pushSample(t0, q0, e0, s0);
   }
+}
+extern "C" {
+// runs the firmware for s seconds of sim time, one sample per loop; returns the number of samples
+EMSCRIPTEN_KEEPALIVE int sim_run(double s) {
+  g_buf.clear(); g_rec = true;
+  const double end = g_plant->time() + s;
+  while (g_plant->time() < end) {
+    const double t0 = g_plant->time(), q0 = g_plant->iq_acc, e0 = g_plant->i2_acc, s0 = g_plant->isup_acc;
+    step();
+    pushSample(t0, q0, e0, s0);
+  }
+  g_rec = false;
   return (int)(g_buf.size() / S_N);
 }
 EMSCRIPTEN_KEEPALIVE float* sim_samples() { return g_buf.data(); }
