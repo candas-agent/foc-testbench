@@ -2546,3 +2546,7 @@ Libraries: d0f4aa38 (sim-*, gd32f130, esc1), combo d0f4aa38 + b6910183 (f103), d
   0 A would cut at once). Checked: XI 0 at start; MLU6 ME1 M20 then M-20 -> Cq up to 1.9 A, no cut; same with XI1
   -> "MOTOR DISABLED: overcurrent"; XI4 + Restart -> XI 4 kept; smoke test unchanged (overcurrent | heartbeat lost |
   run timeout), no page error.
+- Page: a sensor change (or any restart) keeps the control: control loop, torque mode, target and the user's last
+  ME (a safety cut is still cleared by a restart); Reset all goes back to the start-up values. Checked: MC1 MT2 M5 on
+  Hall -> Encoder -> Sensorless -> F103, each 1 2 target 5, enabled, 4.87-5.00 rad/s; MC0 M0.5 ME0 -> Hall: 0 2,
+  target 0.5, disabled; no page error.

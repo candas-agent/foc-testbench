@@ -113,7 +113,9 @@ Phone (window under 700 px): the lab supply (one line), the sensor / control loo
 target / jog bar and the graph stay at the top of the screen; the other cards are in four panes chosen from a tab bar
 at the bottom: Control (general controls), Firmware (PID and Device tabs), Hardware (the simulated hardware tabs), Console (command line, custom
 commands); the graph controls are behind "⋯". Firmware settings changed in the page or typed (limits, XS, XT, XI, PID,
-D, DT) are sent again after a restart (↻ setting, Restart, sensor change); Reset all forgets them.
+D, DT) are sent again after a restart (↻ setting, Restart, sensor change), and so is the control (control loop,
+torque mode, target, and the last Enable / Disable of the user: a safety cut is cleared by a restart); Reset all
+forgets them.
 
 Lab supply (in place of the digital read out): the true bus voltage and the supply current (0.1 s average), CV /
 CC (CC: the current limit is reached and the bus sags), - / + buttons beside each value (voltage `vbus` by 0.5 V,

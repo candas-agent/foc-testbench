@@ -441,8 +441,12 @@ function learnNote(t) { $('slearnn').hidden = false; $('slearnn').textContent = 
 // (a firmware setting ↻, Restart, a sensor change), which starts the firmware from its defaults; Reset all forgets them
 let fwSet = {};
 const FWSET = /^(MLU|MLC|MLV|MCD|XS|XT|XI|DT|D|M[VAQD][PIDRLF])(-?[0-9.]+)$/;
+// the control (mode, torque, target, enable) is kept too: a sensor change or a restart only changes the firmware build
+// or its settings. The enable kept is the user's last ME (a safety cut is cleared by a restart, as before)
+let userEn = 1, keepCtl = true;
 function send(c) { if (!M) return; logLine('> ' + c + '\n', 'c'); M.ccall('sim_cmd', null, ['string'], [c]);
-  const m = FWSET.exec(c); if (m) fwSet[m[1]] = c; }
+  const m = FWSET.exec(c); if (m) fwSet[m[1]] = c;
+  const e = /^ME([01])$/.exec(c); if (e) userEn = +e[1]; }
 function sendAll(cs) { cs.forEach(send); }
 const factories = {};
 function factory(b) {  // each build defines createSim: keep the one of each sensor build
@@ -461,6 +465,7 @@ async function boot() {
   // a restart (firmware setting ↻, Restart, sensor change) keeps the page shown and where it was scrolled: hiding
   // it while the firmware loads made the page short, so the browser scrolled to the top
   const y = scrollY, first = !booted;
+  const ctl = booted && keepCtl && prm ? [prm[PRM.mt], prm[PRM.mc], prm[PRM.tg]] : null; keepCtl = true;
   M = null; if (first) { $('load').hidden = false; $('app').hidden = true; }
   n = 0; head = 0; turns = 0; lastThm = null; $('log').textContent = '';
   const m = await (await factory(sensor))();
@@ -470,9 +475,10 @@ async function boot() {
   M = m; readOut();
   $('load').hidden = true; $('app').hidden = false;
   buildConfig(); buildMech();
-  const mine = fwSet; fwSet = {};
+  const mine = fwSet, en = userEn; fwSet = {};
   sendAll(B().init);  // the page's start-up commands are not user settings: not kept
-  fwSet = mine; const kept = Object.values(fwSet);
+  fwSet = mine; userEn = en; const kept = Object.values(fwSet);
+  if (ctl) kept.push('MT' + ctl[0], 'MC' + ctl[1], 'M' + +ctl[2].toFixed(4), 'ME' + userEn);
   if (kept.length) { logLine('Settings kept from before the restart:\n'); sendAll(kept); }
   last = null; booted = true;
   if (!first) scrollTo(scrollX, y);
@@ -784,7 +790,7 @@ function modBar() {
   $('mmod').textContent = ks.length ? l.nmod(ks.length) + ': ' + ks.map(k => Object.values(MT).flat().find(p => p.k === k).n).join(', ') : l.nmod0;
   $('mall').disabled = !ks.length;
 }
-$('mall').onclick = () => { over = {}; src = 'lab'; fwSet = {}; saveHash(); restart(); };
+$('mall').onclick = () => { over = {}; src = 'lab'; fwSet = {}; keepCtl = false; userEn = 1; saveHash(); restart(); };
 $('mhelp').onclick = () => { help = !help; try { localStorage.setItem('benchsim.help', help ? '1' : '0'); } catch (e) {} buildConfig(); };
 $('mlink').onclick = async () => {
   saveHash();
