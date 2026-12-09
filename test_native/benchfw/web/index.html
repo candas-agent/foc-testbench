@@ -95,7 +95,7 @@ input[type=range]{width:100%;accent-color:var(--meas);height:28px}
 .cc{display:grid;gap:4px}
 .cc .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}
 .cc .it button:first-child{text-align:left;display:flex;justify-content:space-between;gap:8px}
-.cc .it code{color:var(--mute);font-size:13px}
+.cc .it code{color:var(--mute);font-size:13px;overflow-wrap:anywhere;min-width:0;text-align:right}
 .cc .add{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,7em) auto;gap:4px;margin-top:4px}
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
 .cbar{justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid var(--rule)}
@@ -382,7 +382,11 @@ const CC_DEF = [
   {n:'Calibrate dead time', c:'DC1.5'}, {n:'Dead-time settings', c:'D'},
   {n:'Equal amplitude in open loop', c:'DE1'}, {n:'Open loop voltage', c:'DB*'},
   {n:'Observer on', c:'DO1'}, {n:'Observer off', c:'DO0'},
-  {n:'Safety status', c:'X'}, {n:'Clear fault', c:'XC'}];
+  {n:'Safety status', c:'X'}, {n:'Clear fault', c:'XC'},
+  {n:'Align sensor (halls, motor moves)', c:'ME0;SA'},
+  {n:'Re-centre current offsets', c:'ME0;@1500;DB0;MC4;MT0;ME1;@20;XO;ME0;{ctl}'}];
+// several commands in one: separated by ';', @<ms> waits that much sim time (the firmware applies a command in its next loops). {ctl}: the control as it was when pressed (open loop voltage, torque mode,
+// control loop, target, enable), to come back to it after a procedure
 
 let M = null, buf = Array.from({length:NCH}, () => new Float32Array(CAP)), n = 0, head = 0;
 let view = 'graph', turns = 0, lastThm = null, speed = 1, paused = false, last = null, st = null, prm = null, hist = [], hp = 0, lateness = 1;
@@ -471,7 +475,7 @@ async function boot() {
   const y = scrollY, first = !booted;
   const ctl = booted && keepCtl && prm ? [prm[PRM.mt], prm[PRM.mc], prm[PRM.tg]] : null; keepCtl = true;
   M = null; if (first) { $('load').hidden = false; $('app').hidden = true; }
-  n = 0; head = 0; turns = 0; replay = null; lastThm = null; $('log').textContent = '';
+  n = 0; head = 0; turns = 0; replay = null; ccQ = []; lastThm = null; $('log').textContent = '';
   const m = await (await factory(sensor))();
   defs = {};
   for (const t in MT) for (const p of MT[t]) defs[p.k] = m.ccall('sim_get', 'number', ['string'], [p.k]);  // build defaults, before the start-up
@@ -522,8 +526,8 @@ function frame(ts) {
   last = ts;
   if (M) {
     st = M.HEAPF32.subarray(M.ccall('sim_status', 'number', [], []) >> 2).slice(0, 12);
-    learnTick();
-    const pp = M.ccall('sim_params', 'number', [], []) >> 2; prm = M.HEAPF32.slice(pp, pp + 48);
+    learnTick(); if (!replay) ccTick();
+    const pp = M.ccall('sim_params', 'number', [], []) >> 2; prm = M.HEAPF32.slice(pp, pp + 49);
     draw();
   }
   requestAnimationFrame(frame);
@@ -897,6 +901,13 @@ $('views').onclick = e => { const b = e.target.closest('button'); if (!b) return
 // custom commands: default list (bench commands) until the user changes it
 const ccList = () => cc || CC_DEF;
 const ccCmd = c => c === 'DB*' ? 'DB1.8' : c;
+const ccCtl = () => prm ? `DB${+prm[48].toFixed(3)};MT${prm[PRM.mt]};MC${prm[PRM.mc]};M${+prm[PRM.tg].toFixed(4)};ME${prm[PRM.en] > 0 ? 1 : 0}` : '';
+let ccQ = [], ccWait = 0;  // commands left of a sequence, sim time to wait for
+const ccSend = c => { ccQ = ccCmd(c).replace('{ctl}', ccCtl()).split(';').map(x => x.trim()).filter(Boolean); ccWait = 0; ccTick(); };
+function ccTick() {  // each frame: sends the next commands of a sequence, up to the next wait
+  if (!ccQ.length || !M || !st || st[8] < ccWait) return;
+  while (ccQ.length) { const c = ccQ.shift(), w = /^@([0-9.]+)$/.exec(c); if (w) { ccWait = st[8] + w[1] / 1000; return; } send(c); }
+}
 function buildCc() {
   $('cc').innerHTML = ccList().map((x, k) => `<div class="it"><button data-k="${k}"><span>${x.n}</span><code>${ccCmd(x.c)}</code></button><button data-del="${k}" aria-label="${L().ccDel}">×</button></div>`).join('');
   $('ccn').placeholder = L().ccName; $('ccv').placeholder = L().ccCmd;
@@ -904,7 +915,7 @@ function buildCc() {
 function saveCc(list) { cc = list; try { localStorage.setItem('benchsim.cc', JSON.stringify(list)); } catch (e) {} buildCc(); }
 $('cc').onclick = e => { const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.del != null) { const l = ccList().slice(); l.splice(+b.dataset.del, 1); saveCc(l); }
-  else send(ccCmd(ccList()[+b.dataset.k].c)); };
+  else ccSend(ccList()[+b.dataset.k].c); };
 $('cca').onclick = () => { const c = $('ccv').value.trim(); if (!c) return; saveCc(ccList().concat({n: $('ccn').value.trim() || c, c})); $('ccn').value = ''; $('ccv').value = ''; };
 
 // ---------------------------------------------------------------- position sensor (firmware build), texts

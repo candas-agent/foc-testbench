@@ -2619,3 +2619,17 @@ M0 (velocity PI saturated in braking), lab supply (isink 0, 1000 uF): the brakin
   are replayed at the sim speed, the firmware waiting. Checked: SA on Hall -> 3 s of replay, true velocity +1.1 ..
   -0.5 rad/s in the cross-section, then "Alignment done"; page_test.js 32/32 (SA replay check added); native
   builds unchanged (smoke test: 3 cuts).
+- bench.cpp `SA`: shaft_velocity set to 0 before the alignment. It is not updated while the motor is disabled (the
+  open loop target, or the last hall estimate), and the SmoothingSensor adds its 30 deg el. phase correction whenever
+  it is not 0: SA after an open loop run (MC3 M3, ME0, 10 s) or 1 s after a closed loop stop gave 2.6180 instead of
+  2.0944 (simfw_sim-hall, halls exact). Now 2.0944 for MC3 M3 / MC1 M5, 0.3, 1, 6 s after ME0. Board firmware too
+  (no limit or safety change). Same trap for plain SimpleFOC with a SmoothingSensor (initFOC after an open loop run).
+- Page custom commands: sequences (`;`, `@<ms>` sim time wait, `{ctl}` = DB / MT / MC / M / ME as when pressed; DB
+  read back as sim_params()[48]), defaults "Align sensor (halls, motor moves)" ME0;SA and "Re-centre current offsets"
+  ME0;@1500;DB0;MC4;MT0;ME1;@20;XO;ME0;{ctl}. Without the waits XO was refused (DB0 applied in the next loop) or,
+  with the rotor still coasting, removed real back-EMF current (b 0.0357 A for no offset). Checked (offa 0.05,
+  noise 0, from M5): removed a 0.0440 b 0.0037 A, back to MC1 MT2 M5 enabled at 5.00 rad/s, DB0.3 restored.
+- Phone: the long sequence in its button widened the page (layout 429 px for a 390 px screen: the browser zoomed out
+  and the bottom tab bar left the screen); the command text now wraps. page_test.js measured the overflow against
+  innerWidth, which grows with the page: now against screen.width (the bug put back -> 29/34), a tab that cannot be
+  tapped is a failure, not a crash; + checks SA zero after a run and the re-centre sequence: 34/34.

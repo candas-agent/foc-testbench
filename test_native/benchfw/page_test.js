@@ -121,20 +121,34 @@ async function main() {
 
   // 6b. a blocking command (SA: alignment, delay() inside) is replayed: the motor is seen to move
   p = await open('hall');
-  await cmd(p, 'ME0'); await p.waitForTimeout(2500); await cmd(p, 'SA');
+  await cmd(p, 'MC3'); await cmd(p, 'M3'); await p.waitForTimeout(1500); await cmd(p, 'ME0'); await p.waitForTimeout(1500); await cmd(p, 'SA');
   let seen = false, wmax = 0;
   for (let i = 0; i < 25; i++) { await p.waitForTimeout(150); const s = await p.evaluate(() => document.getElementById('stat').textContent); r = await sig(p);
     if (/replay/.test(s)) { seen = true; if (r.t_west === r.t_west) wmax = Math.max(wmax, Math.abs(r.t_west)); } }
   check(seen && wmax > 0.1, 'SA: alignment replayed, the motor moves', `replay ${seen}, |w| max ${wmax.toFixed(2)}`);
   await p.waitForTimeout(2000);
-  check(/Alignment done/.test(await logText(p)), 'SA: alignment done');
+  const lg = await logText(p), z = /zero el. angle: ([0-9.]+)/.exec(lg.slice(lg.lastIndexOf('Alignment done')));
+  check(z && near(+z[1], 2.0944, 0.01), 'SA after a run: zero 2.0944 (stale velocity no longer adds 30 deg)', z && z[1]);
+  await p.context().close();
+
+  // 6c. custom command sequence: re-centre the current offsets (waits, XO at standstill), control restored
+  p = await open('hall&offa=0.05&noise=0');
+  await cmd(p, 'M5'); await p.waitForTimeout(2000);
+  for (const x of await p.$$('#cc button[data-k]')) if ((await x.textContent()).startsWith('Re-centre')) { await x.click(); break; }
+  await p.waitForTimeout(5000); r = await vel(p, 2000);
+  const xo = /offset error removed \[A\]: a (-?[0-9.]+) b (-?[0-9.]+)/.exec(await logText(p));
+  check(xo && near(+xo[1], 0.044, 0.01) && near(+xo[2], 0.004, 0.01), 'Re-centre offsets: offset a removed at standstill', xo && xo.slice(1).join(' '));
+  check(r.mc === '1' && r.mt === '2' && r.en && near(r.v, 5, 0.5), 'Re-centre offsets: control restored (MC1 MT2 M5 enabled)', `MC${r.mc} MT${r.mt} ${r.v.toFixed(2)}`);
   await p.context().close();
 
   // 7. phone layout: every pane and view without horizontal overflow
   p = await open('hall', true);
-  const ov = () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  for (const pane of ['fw', 'hw', 'con', 'ctl']) { await p.tap(`#pnav button[data-p="${pane}"]`); await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: pane ${pane} fits the width`, o); }
-  for (const v of ['mech', 'vec', 'graph']) { await p.tap(`#views button[data-v=${v}]`); await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: view ${v} fits the width`, o); }
+  // against the screen width: a too wide element also widens the layout viewport (innerWidth), the browser zooms out
+  const ov = () => p.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth) - screen.width);
+  // a tap that cannot reach its button (covered, off screen) is a failure, not a crash
+  const tap = async (sel, what) => { try { await p.tap(sel, {timeout: 5000}); return true; } catch (e) { check(false, `phone: ${what} can be tapped`); return false; } };
+  for (const pane of ['fw', 'hw', 'con', 'ctl']) { if (!await tap(`#pnav button[data-p="${pane}"]`, `tab ${pane}`)) continue; await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: pane ${pane} fits the width`, o); }
+  for (const v of ['mech', 'vec', 'graph']) { if (!await tap(`#views button[data-v=${v}]`, `view ${v}`)) continue; await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: view ${v} fits the width`, o); }
   await p.context().close();
 
   check(errors.length === 0, 'no page error', errors.slice(0, 3).join(' | '));

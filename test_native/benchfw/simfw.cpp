@@ -664,6 +664,7 @@ EMSCRIPTEN_KEEPALIVE float* sim_params() {
   o[42] = motor.deadtime_comp_threshold; o[43] = (float)motor.foc_modulation; o[44] = motor.voltage.q; o[45] = motor.voltage.d;
   o[46] = overspeed_rad_s;  // bench safety: overspeed cut [rad/s], 0 = off (XS)
   o[47] = overcurrent_a;    // bench safety: overcurrent cut [A], 0 = off in the simulator (XI)
+  o[48] = openloop_voltage; // open loop voltage amplitude [V] (DB)
   return g_params;
 }
 // current value of a model / simulation parameter (board profile defaults included), NaN if unknown

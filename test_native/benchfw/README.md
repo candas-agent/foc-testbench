@@ -147,7 +147,10 @@ the phone it shows the checked signals only, "＋ Signals" opens the full list. 
 the control loop mode (Hall, Encoder, Sensorless; `#encoder` in the URL), picks the firmware build; the header holds
 the sim time / real-time status and Restart, and every hardware value is a parameter. Added to the Studio layout: the motor cross-section / vector views as tabs beside the
 real-time monitor, a Device configuration tab (limits, motion downsample, dead-time compensation and threshold), the
-bench commands as default custom commands (kept in the browser when edited), and configuration tabs for the
+bench commands as default custom commands (kept in the browser when edited; several commands in one
+button separated by `;`, `@<ms>` waits that much sim time, `{ctl}` puts back the control as it was when pressed: open
+loop voltage, torque mode, loop, target, enable; defaults include "Align sensor" `ME0;SA` and "Re-centre current
+offsets" `ME0;@1500;DB0;MC4;MT0;ME1;@20;XO;ME0;{ctl}`: XO at standstill, the control restored), and configuration tabs for the
 simulated hardware: Real motor (R, Ld, Lq, KV; "Copy to the firmware" sends MR/MID/MIQ/MK; pole pairs, motor and
 firmware together at a new start-up, the cross-section drawn with 2 x pp magnets; saturation, back-EMF 5th / 7th
 harmonics), Mechanics (load, J,
