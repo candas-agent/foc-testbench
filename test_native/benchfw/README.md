@@ -113,6 +113,12 @@ at the bottom: Control (general controls), Firmware (PID and Device tabs), Hardw
 commands); the graph controls are behind "⋯". Firmware settings changed in the page or typed (limits, XS, XT, XI, PID,
 D, DT) are sent again after a restart (↻ setting, Restart, sensor change); Reset all forgets them.
 
+Lab supply (read-out, in place of the bus voltage): the true bus voltage and the supply current (0.1 s average), CV /
+CC (CC: the current limit is reached and the bus sags), an ON / OFF output button, and a settings panel (tap the
+display) for the source voltage (`vbus`) and the current limit (`isrc`, 0 = none; no longer part of the lab / battery
+presets). The board is powered by the supply as on the bench: OFF stops everything, ON is a power-up (new start-up of
+the firmware, model parameters and firmware settings kept).
+
 ## In the cloud (.github/workflows/virtual-bench.yml)
 
 Every push that touches `test_native/`, `lib/testbench/`, `include/`, `src/main.cpp` or the workflow (or

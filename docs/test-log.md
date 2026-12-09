@@ -2534,3 +2534,7 @@ Libraries: d0f4aa38 (sim-*, gd32f130, esc1), combo d0f4aa38 + b6910183 (f103), d
   D, DT, PID) sent again after a restart (checked: MLU8, PWM frequency change -> MLU 8 after the restart); phone
   layout (< 700 px: sticky read-out + target bar + graph, bottom tabs Control / Firmware / Hardware / Console; checked
   in iPhone 13 emulation, no horizontal overflow, no page error; laptop layout unchanged and restored on widening).
+- Page: lab supply front panel (voltage / current / CV-CC / ON-OFF, settings vbus and isrc). Checked: current limit
+  0.5 A + MLU20 XS0 M30 -> CC, bus 13.8-14.0 V during the acceleration (slower), then CV 25.8 V 0.12 A at 30 rad/s;
+  OFF -> board off (0 V, firmware stopped), ON -> new start-up with vbus 36 V and MLU6 kept; no page error (phone and
+  laptop).
