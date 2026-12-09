@@ -2579,3 +2579,27 @@ Libraries: d0f4aa38 (sim-*, gd32f130, esc1), combo d0f4aa38 + b6910183 (f103), d
 - test_native/benchfw/page_test.js: 30 pass / fail checks of the page in headless Chromium (scenarios of the sweep
   that found bugs), 78 s, 30/30 locally. Mutation check: the old "> 4 A" banner put back -> 29/30, exit 1. Added to
   the web job of virtual-bench.yml (playwright 1.63.0), before the page artifact upload.
+
+2026-12-09, simulation (simfw_sim-hall, libraries d0f4aa3 / 624b912, BENCH_SIMULATOR): braking with a wrong hall
+zero. Common hall offset `hoff` (all 3 halls, electrical degrees) = sensor zero error; MLU10, MC1 MT2, 20 rad/s then
+M0 (velocity PI saturated in braking), lab supply (isink 0, 1000 uF): the braking energy charges the bus. Trace
+0.5 ms, bus from `?` every 5 ms; means over the braking (until true w < 0.5 rad/s). Figure docs/brake_zero_error.png.
+
+| hoff | MLC5: stop [ms] | bus peak [V] | true id mean | true iq mean | fw iq | MLC2: stop [ms] | bus peak | true id | true iq |
+|---|---|---|---|---|---|---|---|---|---|
+| -60 | 188 | 28.7 | +4.42 | -1.98 | -4.84 | 408 | 45.2 | +1.76 | -0.84 |
+| -45 | 134 | 37.1 | +3.81 | -2.84 | -4.76 | 293 | 51.6 | +1.48 | -1.23 |
+| -30 | 106 | 42.7 | +2.93 | -3.61 | -4.68 | 238 | 54.6 | +1.11 | -1.54 |
+| -15 | 90 | 45.7 | +1.76 | -4.28 | -4.62 | 210 | 56.2 | +0.63 | -1.76 |
+| 0 | 85 | 47.0 | +0.63 | -4.53 | -4.59 | 200 | 56.8 | +0.13 | -1.86 |
+| +15 | 85 | 46.5 | -0.76 | -4.55 | -4.61 | 203 | 56.5 | -0.34 | -1.82 |
+| +30 | 90 | 43.8 | -1.90 | -4.25 | -4.64 | 218 | 55.2 | -0.87 | -1.68 |
+| +45 | 107 | 39.0 | -3.10 | -3.56 | -4.73 | 258 | 52.5 | -1.30 | -1.40 |
+| +60 | 141 | 29.8 | -3.99 | -2.69 | -4.80 | 342 | 47.1 | -1.65 | -1.02 |
+
+- In braking a positive offset gives negative true id (field weakening), a negative one positive id (flux boost);
+  the firmware still reads its full iq (-4.6..-4.8 A): the current vector is turned by the error, true iq ~ I cos(err),
+  id ~ -I sin(err). Same |i| (5.1-5.3 A peak).
+- Braking torque down with |err| (stop 85 -> 107 / 141 ms at +45 / +60), less energy back to the bus (peak 47.0 ->
+  39.0 / 29.8 V): the id current only heats the windings. Field weakening brakes a little better than the same
+  flux boost (stop 107 vs 134 ms at 45 deg). With the zero right the velocity PI (MVI10) overshoots to -8 rad/s.
