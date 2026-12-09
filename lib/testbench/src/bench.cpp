@@ -29,8 +29,9 @@ static SmoothingSensor smooth = SmoothingSensor(hall, motor);
 static HallTableSensor hall_table = HallTableSensor(hall, motor, (int8_t)SENSOR_DIRECTION);
 static const float hall_table_lower[8] = BENCH_HALL_TABLE_LOWER, hall_table_width[8] = BENCH_HALL_TABLE_WIDTH;
 static const float hall_ideal_lower[8] = BENCH_HALL_IDEAL_LOWER, hall_ideal_width[8] = BENCH_HALL_IDEAL_WIDTH;
-static int hall_mode = 0;  // 0 SmoothingSensor, 1 measured table, 2 ideal grid (same class as 1)
 #endif
+// 0 SmoothingSensor, 1 measured table, 2 ideal grid (same class as 1), 5 HallSensor alone (60 deg steps)
+static int hall_mode = 0;
 // Hall edge log: every sector change timestamped in the interrupt (micros()), read by pyOCD (tools/board_mem.py
 // read_hall_edges). Exact edge times, independent of how fast the PC polls dbg (~370 reads/s through the ST-Link).
 // Ring buffer: entry k is in hall_edges[k % HALL_EDGE_N], hall_edge_n counts all edges since boot.
@@ -476,8 +477,8 @@ static void printSensor() {
   bench_io.print(F("aligned: "));         bench_io.println(sensor_aligned);
   bench_io.print(F("zero el. angle: "));  bench_io.println(motor.zero_electric_angle, 4);
   bench_io.print(F("direction: "));       bench_io.println((int)motor.sensor_direction);
-#ifdef BENCH_HALL_TABLE_LOWER
   bench_io.print(F("hall mode: "));       bench_io.println(hall_mode);
+#ifdef BENCH_HALL_TABLE_LOWER
   bench_io.print(F("velocity mode: "));   bench_io.println(hall_table.vel_mode);
   bench_io.print(F("el. angle [deg]: ")); bench_io.println(motor.electricalAngle() * 180.0f / _PI, 1);
 #endif
@@ -499,7 +500,7 @@ static void doSensor(char* cmd) {
     bench_io.println(ok ? F("Alignment done") : F("ALIGNMENT FAILED"));
   }
 #ifdef BENCH_HALL_TABLE_LOWER
-  // ST0 SmoothingSensor (known alignment), ST1 measured hall table, ST2 ideal 60 deg grid (rotor frame, CW, zero 0)
+  // ST1 measured hall table, ST2 ideal 60 deg grid (rotor frame, CW, zero 0); ST0 / ST5 below
   if (cmd[0] == 'V' && hasArg(cmd + 1)) hall_table.vel_mode = (uint8_t)atoi(cmd + 1);  // SV0..6 velocity estimate
   // observer (SV5): SJ<J> inertia [kg m^2], SG<l1>,<l2>,<l3> edge gains, SU<s> longest border time scale;
   // SK<deg>,<sa>,<sd> Kalman filter (SV6); SJ / SG / SU / SK alone print the settings and the estimates (commands are limited to 20 characters)
@@ -535,9 +536,13 @@ static void doSensor(char* cmd) {
     bench_io.println(hall_table.kf_k2, 5);
     return;
   }
+#endif
+  // ST0 SmoothingSensor, ST5 HallSensor alone (angle in 60 deg electrical steps, plain SimpleFOC): both with the known
+  // alignment; ST1..ST4 hall table (boards with a measured table)
   if (cmd[0] == 'T' && hasArg(cmd + 1)) {
     if (motor.enabled) { bench_io.println(F("Disable the motor first (ME0)")); return; }
     int m = atoi(cmd + 1);
+#ifdef BENCH_HALL_TABLE_LOWER
     if (m >= 1 && m <= 4) {
       // 1 measured table, 2 ideal grid; 3 / 4 kept as aliases of 2 / 1 (velocity estimate chosen with SV)
       bool table = (m == 1 || m == 4);
@@ -547,6 +552,14 @@ static void doSensor(char* cmd) {
       motor.zero_electric_angle = 0;
       motor.sensor_direction = Direction::CW;
       hall_mode = m;
+    } else
+#endif
+    if (m == 5) {
+      hall.update();
+      motor.linkSensor(&hall);
+      motor.zero_electric_angle = SENSOR_ZERO_ANGLE;
+      motor.sensor_direction = SENSOR_DIRECTION;
+      hall_mode = 5;
     } else {
       smooth.update();
       motor.linkSensor(&smooth);
@@ -555,7 +568,6 @@ static void doSensor(char* cmd) {
       hall_mode = 0;
     }
   }
-#endif
   printSensor();
 }
 #endif
@@ -665,7 +677,7 @@ static void offsetTracking() {
   if (offtrack_src == 1) {
     // source 1: per-sector disturbance of the SV5 observer at the middle of each sector (independent of the
     // velocity loop gains); needs the table sensor with SV5
-    if (hall_mode == 0 || hall_table.vel_mode < 5) return;
+    if (hall_mode == 0 || hall_mode == 5 || hall_table.vel_mode < 5) return;
     if (hall_table.obs_nsec != offtrack_nsec) {
       offtrack_nsec = hall_table.obs_nsec;
       float ss, cc, ks = _constrain(hall_table.obs_dsec_t / OFFTRACK_FILTER_S, 0.0f, 0.2f);

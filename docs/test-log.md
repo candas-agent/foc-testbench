@@ -2550,3 +2550,9 @@ Libraries: d0f4aa38 (sim-*, gd32f130, esc1), combo d0f4aa38 + b6910183 (f103), d
   ME (a safety cut is still cleared by a restart); Reset all goes back to the start-up values. Checked: MC1 MT2 M5 on
   Hall -> Encoder -> Sensorless -> F103, each 1 2 target 5, enabled, 4.87-5.00 rad/s; MC0 M0.5 ME0 -> Hall: 0 2,
   target 0.5, disabled; no page error.
+- bench.cpp: `ST5` links the HallSensor alone (plain SimpleFOC, 60 deg electrical steps, known alignment), `ST0`
+  back to the SmoothingSensor; ST0 / ST5 on every board with hall sensors (ST1..ST4 still table boards only). Page:
+  "Hall (smoothing)" and "Hall (raw)" (same simfw_sim-hall.js, ST5 at the start-up). Checked in the page (true
+  values, 0.1 s means over 3 s): smoothing M5 5.00+-0.03 rad/s, Cq 0.12+-0.02 A; raw 5.00+-0.03, 0.12+-0.01; M10 both
+  10.0; M2 both oscillate (1.8 +- 1.4..1.7 rad/s, default velocity PI). "S" prints hall mode 5. Native builds
+  (gd32f130, f103, esc1, sim-*) OK, smoke test unchanged, no page error.

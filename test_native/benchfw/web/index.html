@@ -246,7 +246,7 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
   <h3>What runs</h3>
   <ul>
     <li>The real firmware of the test bench (SimpleFOC <code>BLDCMotor</code>, <code>LowsideCurrentSense</code>, <code>HallSensor</code> / <code>Encoder</code>, the SimpleFOC drivers <code>SmoothingSensor</code> and <code>MXLEMMINGObserverSensor</code>, <code>Commander</code>, and the bench code with its safety features: run timeout (30 s on the board, turned off in this page with XT0 at the start-up; XT30 turns it back on), overcurrent cut (4 A on the board, off in this page with XI0), overspeed cut (15 rad/s on the board, off in this page with XS0; both in the Device tab), wrong direction cut, heartbeat), compiled to WebAssembly. Same source as on a microcontroller; only the lowest hardware layer (6PWM driver, low-side ADC, pins, time) is replaced by the simulation.</li>
-    <li>One firmware build per position sensor: hall sensors, A/B encoder (no index, aligned at start-up), or sensorless (MXLEMMING flux observer as the sensor, no open-loop start).</li>
+    <li>One firmware build per position sensor: hall sensors (interpolated by the SmoothingSensor, or raw with ST5: HallSensor alone, 60° steps; same build), A/B encoder (no index, aligned at start-up), or sensorless (MXLEMMING flux observer as the sensor, no open-loop start).</li>
     <li>Every control in the page is a Commander command, as on a real board, and every value shown is read back from the firmware. The command line accepts the same commands (<code>?</code> lists the bench commands).</li>
   </ul>
   <h3>What is simulated</h3>
@@ -300,10 +300,11 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
    board:'Power source, bus and MOSFETs. Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
    pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Loop time: one loop() of the firmware on the MCU.',
    cs:'Low-side sensing: sense resistance (a shunt, or the R_ds_on of the low-side MOSFETs) and inverting amplifier gain, as given to LowsideCurrentSense; 2 phases (the 3rd from Kirchhoff) or 3. Reading with the MOSFETs off: R_ds_on sensing reads high while the driver is disabled. The offsets and gain errors appear after the start-up calibration (drift; phase C without error).',
-   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees.', f103:'Model of the STM32F103 hoverboard board, fitted to the bench (current sense offsets of -0.03 A left after the start-up calibration). It starts at 1 rad/s with the measured hall table, the velocity observer and the soft velocity PI. “Learn offsets” (General controls) runs at 2 rad/s for 60 s while the firmware corrects the offsets (XA20,1), then goes back to 1 rad/s: compare the velocity curve before and after. Restart forgets the learning.', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
+   sensor:{hall:'Placement errors of the hall sensors, in electrical degrees. The angle is interpolated between the edges (SmoothingSensor).', hallraw:'Placement errors of the hall sensors, in electrical degrees. HallSensor alone (ST5): the angle moves in 60° electrical steps.', f103:'Model of the STM32F103 hoverboard board, fitted to the bench (current sense offsets of -0.03 A left after the start-up calibration). It starts at 1 rad/s with the measured hall table, the velocity observer and the soft velocity PI. “Learn offsets” (General controls) runs at 2 rad/s for 60 s while the firmware corrects the offsets (XA20,1), then goes back to 1 rad/s: compare the velocity curve before and after. Restart forgets the learning.', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
 // one firmware build per position sensor (include/board_sim.h); the power stage values are parameters (tabs)
 const SENSORS = {
- hall: {file:'simfw_sim-hall.js', name:'Hall', halls:true, closed:true, init:['XT0','XS0','XI0','MT2','MC1','M2','ME1']},
+ hall: {file:'simfw_sim-hall.js', name:'Hall (smoothing)', halls:true, closed:true, init:['XT0','XS0','XI0','MT2','MC1','M2','ME1']},
+ hallraw: {file:'simfw_sim-hall.js', name:'Hall (raw)', halls:true, closed:true, init:['XT0','XS0','XI0','ST5','MT2','MC1','M2','ME1']},
  f103: {file:'simfw_f103.js', name:'Hall F103 (table)', halls:true, closed:true, learn:true,
    init:['XT0','XS0','XI0','ST1','SV5','D0.38','DM0','DT0.2','MVP0.2','MVI0.3','MT2','MC1','M1','ME1']},
  encoder: {file:'simfw_sim-encoder.js', name:'Encoder', halls:false, closed:true, init:['XT0','XS0','XI0','MT2','MC1','M2','ME1']},
@@ -449,12 +450,12 @@ function send(c) { if (!M) return; logLine('> ' + c + '\n', 'c'); M.ccall('sim_c
   const e = /^ME([01])$/.exec(c); if (e) userEn = +e[1]; }
 function sendAll(cs) { cs.forEach(send); }
 const factories = {};
-function factory(b) {  // each build defines createSim: keep the one of each sensor build
-  if (factories[b]) return Promise.resolve(factories[b]);
+function factory(b) {  // each build defines createSim: keep the one of each build file (Hall raw / smoothing share one)
+  b = SENSORS[b].file; if (factories[b]) return Promise.resolve(factories[b]);
   return new Promise((ok, ko) => {
-    const sc = document.createElement('script'); sc.src = SENSORS[b].file;
+    const sc = document.createElement('script'); sc.src = b;
     sc.onload = () => { factories[b] = window.createSim; ok(factories[b]); };
-    sc.onerror = () => ko(new Error(SENSORS[b].file));
+    sc.onerror = () => ko(new Error(b));
     document.head.appendChild(sc);
   });
 }
