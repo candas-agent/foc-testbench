@@ -1,0 +1,32 @@
+# Next bench session: measurements to do
+
+Pending measurements found while working on the model or the tools without the board. Each one needs the user at the
+bench; anything that moves the motor or flashes needs their go in that session (CLAUDE.md safety rules). Remove an
+item once its result is in docs/test-log.md.
+
+## Board consumption (for the simulated supply current)
+- Supply current, read on the lab supply display: motor disabled (logic, regulators) and enabled at 0 V (gate drive
+  and switching, no motor current), at the board's PWM frequency; if possible also at a second frequency (the
+  switching part should scale with it).
+- Boards: GD32F130 split (already: 0.04 / 0.08 A at 26 V, 16 kHz, 2026-11-22: repeat with a better reading if
+  possible), Gen 1 F103, B-G431B-ESC1.
+- Then: two board parameters in the model (idle current, switching current while the driver is on) and in the page
+  presets (added 2026-12-10 as a request).
+
+## B-G431B-ESC1
+- Loop time with `XP` (observer off and on): the page uses estimates (60 / 80 us). An exactly periodic 80 us loop
+  locked to the PWM in the model (docs/test-log.md 2026-12-10, loop jitter).
+- Loop time jitter, if the profiler can show it (the page assumes +-1 % on every board).
+- Sensorless from standstill (observer as the sensor): torque mode worked before (user report, conditions not
+  logged); velocity mode start at 2 / 5 / 10 rad/s (the model is uncertain there with the measured wheel friction).
+- `tools/charac_run.py deadtime`: Ud and the knee i0 (never measured on this board), and the sense noise.
+
+## GD32F130 split
+- `tools/charac_run.py` (deadtime, fluxzero, friction, inertia), then DT = 2.2 x i0.
+- PHASE_RESISTANCE: config.h has 0.1664, the bench fits give ~0.48 (observer floor 5 rad/s -> 2 in the model).
+- Dead-time compensation none / ramp (DT 2.2 x i0) / physical shape (needs a build of the patched library,
+  test_native/benchfw/patches/dt-physical-shape.patch): current quality and observer in parallel (DO1) vs the halls.
+- Current offsets and the sampling sweep with raw reads; PWM centre from the compare registers.
+
+## Gen 1 F103
+- Cost of the physical-shape compensation in the loop (perf_run).
