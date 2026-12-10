@@ -227,6 +227,11 @@ flipped (`adc_rail` < 0).
 drive), error sources one at a time (noise, dead time, compensation, observer R, offsets, load); `XV<Ud>,<i0>` (virtual
 bench only) feeds the observer the voltage really applied. The trace CSV has an `obs_angle` column.
 
+`./dt_shape.py`: dead-time compensation shape and current quality (ia distortion, 6th harmonic of iq) at 2 / 5 rad/s,
+0 / 0.3 Nm: none, library linear ramp, physical shape. The physical shape is an experiment on the library
+(`patches/dt-physical-shape.patch` on candas-agent/Arduino-FOC d0f4aa38: DT < 0 = knee); binary built with
+`OBJTAG=shape ./build.sh <patched library> <drivers> gd32f130` -> `simfw_shape`.
+
 `XD<wc>,<wo>,<b0>` (simulator builds only): linear ADRC velocity control (ESO on the shaft angle, b0 = Kt / J),
 `XD0` off, `XD` prints the estimates. `./adrc_compare.py [--profile f103|gd32f130]` compares it with the PI and the
 friction feed-forward on a load step, a start from rest and a reversal (results: docs/test-log.md, 2026-12-09).

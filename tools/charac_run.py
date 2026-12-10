@@ -5,7 +5,9 @@ charac_new.py). THE MOTOR MOVES: only with the owner next to the bench (CLAUDE.m
 
   deadtime  static voltage vector, 6 angles x 2 directions, 6 amplitudes up to --imax per phase (max 2 A): fit
             u_ab = R i_ab + Clarke(g(ia), g(ib), g(ic)), g the dead-time loss of one phase with a finite commutation
-            (Ud (1 - i0 / 2|i|) above i0, linear below) -> R, Ud (plateau, the D value), i0 (knee, a DT value).
+            (Ud (1 - i0 / 2|i|) above i0, linear below) -> R, Ud (plateau, the D value), i0 (knee). The library's
+            linear ramp gets DT = 2.2 x i0 (the knee itself over-compensates at low current: the observer integrates
+            the excess, test_native/benchfw/obs_floor.py, 2026-12-10).
             The rotor aligns on each vector (it turns by up to half an electrical turn).
   fluxzero  closed loop velocity at +-3, 6, 9 rad/s: slopes of ud and uq over the electrical speed -> flux (KV, Kt)
             and the sensor zero error; suggested MSE value (applied with --apply).
@@ -108,6 +110,11 @@ def mean(rows, k):
 
 
 # ---- dead time + R -------------------------------------------------------------------------------------------------
+# threshold of the library's linear ramp for a physical knee i0: best observer floor on the model at 2.0-2.2 x i0
+# (2.6 x i0 is the least-squares fit of the shape, slightly worse at low speed), 1 x i0 over-compensates
+RAMP_DT_PER_I0 = 2.2
+
+
 def g_loss(i, i0):
     a = np.abs(i)
     return np.sign(i) * np.where(a > i0, 1 - i0 / (2 * np.maximum(a, 1e-9)), a / (2 * i0))
@@ -127,7 +134,7 @@ def fit_deadtime(pts):
         if best is None or r < best[0]:
             best = (r, x[0], x[1], i0)
     _, R, Ud, i0 = best
-    return dict(R=float(R), Ud=float(Ud), i0=float(i0))
+    return dict(R=float(R), Ud=float(Ud), i0=float(i0), DT=float(RAMP_DT_PER_I0 * i0))
 
 
 def deadtime(b, a):
@@ -166,7 +173,8 @@ def deadtime(b, a):
         b.cmd("P", 0.5)            # a short pause, the heartbeat kept
     res = fit_deadtime(pts)
     res["points"] = len(pts)
-    print(f"deadtime: R {res['R']:.3f} Ohm, Ud {res['Ud']:.3f} V (D), knee {res['i0']:.3f} A (DT), {len(pts)} points")
+    print(f"deadtime: R {res['R']:.3f} Ohm, Ud {res['Ud']:.3f} V (D), knee i0 {res['i0']:.3f} A -> DT {res['DT']:.3f} A "
+          f"(linear ramp, {RAMP_DT_PER_I0} x i0), {len(pts)} points")
     return res
 
 
@@ -310,7 +318,7 @@ def main():
             if "deadtime" in steps:
                 res["deadtime"] = deadtime(b, a)
             if res.get("deadtime"):
-                b.cmd(f"D{res['deadtime']['Ud']:.3f}"); b.cmd(f"DT{res['deadtime']['i0']:.3f}")
+                b.cmd(f"D{res['deadtime']['Ud']:.3f}"); b.cmd(f"DT{res['deadtime']['DT']:.3f}")
             elif d0 == d0:
                 b.cmd(f"D{d0}")
             if "fluxzero" in steps:

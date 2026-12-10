@@ -32,6 +32,11 @@ CASES = {
     "R+10%+comp": ([], ["MR0.53"] + COMP),
     "R-ideal-inv": (IDEAL_INV, ["MR0.48", "D0"]),         # dead time gone entirely: noise and R only
     "R+comp-th0.2": ([], ["MR0.48", "D0.72", "DT0.2"]),
+    "R+comp-th0.24": ([], ["MR0.48", "D0.72", "DT0.24"]),  # best linear ramp for the physical loss: 2.6 x i0
+    # physical loss shape (knee 0.09 A): only with a library built with the experiment (DT < 0), e.g. simfw_shape
+    "R+comp-shape": ([], ["MR0.48", "D0.72", "DT-0.09"]),
+    "L:R+comp-shape": (["tl=0.3"], ["MR0.48", "D0.72", "DT-0.09"]),
+    "L:R+comp-th0.24": (["tl=0.3"], ["MR0.48", "D0.72", "DT0.24"]),
     "R+comp-th0.3": ([], ["MR0.48", "D0.72", "DT0.3"]),
     "R+comp-th0.5": ([], ["MR0.48", "D0.72", "DT0.5"]),
     "R+half-comp": ([], ["MR0.48", "D0.36", "DT0.09"]),

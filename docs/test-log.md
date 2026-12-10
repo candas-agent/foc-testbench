@@ -2841,3 +2841,35 @@ gd32f130 profile (lib d0f4aa38), velocity loop on the halls with the soft PI (MV
 - The observer R matters little at these currents (R 0.1664 vs 0.48: floor 1 unloaded, 2 with 0.6 A); config.h
   PHASE_RESISTANCE 0.1664 is ~3x below the model and the DC estimate (~0.5): to correct once measured on the board.
 - Passive observer only: with the observer driving the FOC (sensorless) the error feeds back; not tested yet.
+
+## 2026-12-10 — Dead-time compensation shape: observer floor and current quality (model only)
+Physical loss shape (Ud |i| / (2 i0) below the knee, Ud (1 - i0 / (2|i|)) above) as an experiment on the library
+(test_native/benchfw/patches/dt-physical-shape.patch on d0f4aa38: DT < 0 selects it, knee = -DT), against the library's
+linear ramp. gd32f130 model, D 0.72, i0 0.09 (charac_run values), MR0.48.
+
+Observer (obs_floor.py, p95 of the angle error [deg el.], passive observer on the halls):
+
+| compensation | floor no load | p95 at 1 rad/s no load / 0.3 Nm |
+|---|---|---|
+| none | 5 rad/s | 57 / 75 |
+| ramp DT 0.09 (= i0, what charac_run applied) | 5 (+-158 deg below 2) | 172 / - |
+| ramp DT 0.12 / 0.15 / 0.18 / 0.20 / 0.22 / 0.24 / 0.30 | - | 163 / 62 / 28 / 27 / 30 / 33 / 38 (load 25-33) |
+| physical shape (knee 0.09) | 1 rad/s | 27 / **9** |
+| none + XV (observer voltage corrected) | 1 rad/s | 27 / 11 |
+
+Current quality (dt_shape.py, true ia distortion h2-h13 / 6th harmonic of true iq):
+
+| compensation | 2 rad/s 0 Nm | 5 rad/s 0 Nm | 2 rad/s 0.3 Nm | 5 rad/s 0.3 Nm |
+|---|---|---|---|---|
+| none | 3 % / 1 mA | 6 % / 3 mA | 11 % / 53 mA | 14 % / 69 mA |
+| ramp DT 0.09 | 4 % / 5 mA | 10 % / 7 mA | 8 % / 11 mA | 8 % / 15 mA |
+| ramp DT 0.24 | 3 % / 1 mA | 6 % / 3 mA | 4 % / 17 mA | 6 % / 23 mA |
+| physical shape | 3 % / 0 mA | 7 % / 5 mA | **1 % / 3 mA** | **3 % / 3 mA** |
+
+- The place of the compensation (per phase in setPhaseVoltage, Ualpha/Ubeta without it) is right: with a compensation
+  equal to the loss, the observer needs no correction. The linear ramp at DT = knee over-compensates ~0.3 V at the
+  low speed currents (~0.1 A): the current PI absorbs it, the observer integrates it (back-EMF 0.16 V at 0.5 rad/s).
+- Best linear ramp for the observer: DT 2.0-2.2 x i0 (least squares on the shape: 2.6 x i0). tools/charac_run.py now
+  applies DT = 2.2 x i0 (checked on simfw serve: i0 0.087 -> DT 0.191).
+- The physical shape is best everywhere: same observer floor as XV, much lower torque ripple under load. Cost: one
+  division per phase (F103 without FPU: to measure). Candidate for a library change, after the board measurements.
