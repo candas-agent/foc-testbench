@@ -2885,3 +2885,16 @@ p95 |error| deg el. at 0.5/1/2/3/5 rad/s: R 109/39/22/15/7 (floor 2); R+XV 66/29
 R+XV-hardsign 167/176/163/70/35 (none); loaded 0.3 Nm: L:R+XV floor 1, L:R+XV-hardsign floor 3.
 The hard sign flips the 0.72 V term at each zero crossing of a small current: worse than no compensation unloaded.
 VESC softens this with filtered currents and the heavy modulation filter (not reproduced here).
+
+## 2026-12-10 - MESC-style dead-time compensation (model, GD32 profile)
+MESC (davidmolony/MESC_Firmware master, MESC_Common/Src/MESCpwm.c, `#ifdef DEADTIME_COMP`, read verbatim): after SVPWM,
+each CCR is moved by +/- `FOC.deadtime_comp` timer ticks by the hard sign of the measured phase current (threshold
+-30 mA, so a near-zero current gets +). The step is measured by `MESCmeasure_GetDeadtime` (TEST_TYPE_DEAD_TIME_IDENT):
+one phase on, the others at 0, the on-time is servoed to hold 1 A and averaged (phase U result used for all three).
+DEADTIME_COMP_V default 0. The flux observer (MESCfluxobs.c) reads FOC.Vab, computed from Vd/Vq before the CCR step:
+it sees the uncompensated command (like SimpleFOC). Source comment: "slight audible buzz", "ineffective" near zero.
+Model: library ramp with DT0.001 (hard sign of the current setpoints, D0.72).
+dt_shape.py THD / iq h6 at 2 and 5 rad/s, 0 Nm: 44 % / 7 mA, 42 % / 11 mA (none: 3 % / 1 mA, 6 % / 3 mA);
+0.3 Nm: 10 % / 9 mA, 10 % / 12 mA (physical shape: 1 % / 3 mA, 3 % / 3 mA; none 11 % / 53 mA, 14 % / 69 mA).
+obs_floor.py p95 at 0.5/1/2/3/5 rad/s: R+comp-hardsign 177/176/166/86/36 (no floor); loaded floor 2 (ramp DT0.24: 1 / 2).
+(R+comp-shape rows in that run used simfw, not simfw_shape: not valid; shape results are in the earlier entry.)

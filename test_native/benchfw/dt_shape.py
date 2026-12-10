@@ -20,6 +20,7 @@ CASES = {  # name: (binary, firmware commands)
     "ramp DT0.09": ("simfw", ["D0.72", "DT0.09"]),
     "ramp DT0.24": ("simfw", ["D0.72", "DT0.24"]),
     "physical i0 0.09": ("simfw_shape", ["D0.72", "DT-0.09"]),
+    "hard sign (MESC)": ("simfw", ["D0.72", "DT0.001"]),  # MESC: fixed duty step by current sign (setpoints here)
 }
 POINTS = [(2, 0), (5, 0), (2, 0.3), (5, 0.3)]  # speed [rad/s], load [Nm]
 

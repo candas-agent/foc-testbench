@@ -37,6 +37,9 @@ CASES = {
     "R+comp-shape": ([], ["MR0.48", "D0.72", "DT-0.09"]),
     "L:R+comp-shape": (["tl=0.3"], ["MR0.48", "D0.72", "DT-0.09"]),
     "L:R+comp-th0.24": (["tl=0.3"], ["MR0.48", "D0.72", "DT0.24"]),
+    # MESC style (MESCpwm.c DEADTIME_COMP): PWM step by hard current sign, observer sees the uncompensated command
+    "R+comp-hardsign": ([], ["MR0.48", "D0.72", "DT0.001"]),
+    "L:R+comp-hardsign": (["tl=0.3"], ["MR0.48", "D0.72", "DT0.001"]),
     "R+comp-th0.3": ([], ["MR0.48", "D0.72", "DT0.3"]),
     "R+comp-th0.5": ([], ["MR0.48", "D0.72", "DT0.5"]),
     "R+half-comp": ([], ["MR0.48", "D0.36", "DT0.09"]),
