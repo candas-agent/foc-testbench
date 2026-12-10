@@ -2873,3 +2873,15 @@ Current quality (dt_shape.py, true ia distortion h2-h13 / 6th harmonic of true i
   applies DT = 2.2 x i0 (checked on simfw serve: i0 0.087 -> DT 0.191).
 - The physical shape is best everywhere: same observer floor as XV, much lower torque ripple under load. Cost: one
   division per phase (F103 without FPU: to measure). Candidate for a library change, after the board measurements.
+
+## 2026-12-10 - VESC-style dead-time compensation on the observer (model, GD32 profile)
+VESC (vedderb/bldc master, motor/mcpwm_foc.c `update_valpha_vbeta`, read verbatim): `foc_dt_us` compensates only the
+voltage given to the observer (comment "not used to control the switching times"); the PWM (`foc_svm(mod_alpha_raw,
+...)`) is not compensated. Shape: hard sign of the filtered measured currents (id_filter/iq_filter rotated to a, b, c),
+magnitude foc_dt_us * f_zv (modulation units), no knee; the modulation is then EMA-filtered (0.01 at 0 rpm). Optional
+measured phase voltages (phase filters) replace the magnitude below `foc_phase_filter_max_erpm`.
+Model: obs_floor.py, simfw, XV<Ud>,0.001 (hard sign of the current setpoints) vs XV0.72,0.09 (physical shape).
+p95 |error| deg el. at 0.5/1/2/3/5 rad/s: R 109/39/22/15/7 (floor 2); R+XV 66/29/21/19/16 (floor 1);
+R+XV-hardsign 167/176/163/70/35 (none); loaded 0.3 Nm: L:R+XV floor 1, L:R+XV-hardsign floor 3.
+The hard sign flips the 0.72 V term at each zero crossing of a small current: worse than no compensation unloaded.
+VESC softens this with filtered currents and the heavy modulation filter (not reproduced here).

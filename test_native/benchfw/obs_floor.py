@@ -49,6 +49,9 @@ CASES = {
     "R+XV-i0x2": ([], ["MR0.48", "XV0.72,0.18"]),
     "R+XV+offs": (["offa=0.03", "offb=-0.02"], ["MR0.48", "XV0.72,0.09"]),
     "R+10%+XV": ([], ["MR0.53", "XV0.72,0.09"]),
+    # VESC style (update_valpha_vbeta, foc_dt_us): observer voltage only, hard sign of the currents, no knee
+    "R+XV-hardsign": ([], ["MR0.48", "XV0.72,0.001"]),
+    "L:R+XV-hardsign": (["tl=0.3"], ["MR0.48", "XV0.72,0.001"]),
     # with a load torque of 0.3 Nm (~0.6 A, brake): the resistive term R i grows
     "L:today": (["tl=0.3"], []),
     "L:R+XV": (["tl=0.3"], ["MR0.48", "XV0.72,0.09"]),
