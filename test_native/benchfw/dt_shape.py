@@ -82,6 +82,8 @@ def main():
     import sys
     if "--board" in sys.argv and sys.argv[sys.argv.index("--board") + 1] == "good":
         CASES, MODEL = CASES_GOOD, GOOD
+    if "--extra" in sys.argv:  # model parameters added to every case, e.g. --extra loop_jit=0.01
+        MODEL = MODEL + [a for a in sys.argv[sys.argv.index("--extra") + 1:] if "=" in a]
     if "--mesc" in sys.argv:  # MESC-like sign source: measured currents
         CASES = mesc_cases(0.135, 0.042) if MODEL else mesc_cases(0.72, 0.09)
     jobs = [(c, w, tl) for c in CASES for (w, tl) in POINTS]

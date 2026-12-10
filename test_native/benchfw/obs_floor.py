@@ -84,7 +84,7 @@ def run(binary, case, w, a):
         tr = os.path.join(d, "t.csv")
         sc = ["ME0", "XH0", "DO1", "MT2", "MC1", "MVP0.2", "MVI0.3", *cmds, f"M{w}", "ME1", f"@{settle}",
               f"trace {tr} 1", f"@{rec}", "trace off", "ME0", "quit"]
-        subprocess.run([binary, "stamp=0", "echo=0", *params], input="\n".join(sc) + "\n", capture_output=True,
+        subprocess.run([binary, "stamp=0", "echo=0", *params, *a.extra], input="\n".join(sc) + "\n", capture_output=True,
                        text=True, timeout=600)
         x = np.genfromtxt(tr, delimiter=",", names=True)
     e = np.angle(np.exp(1j * (x["obs_angle"] - x["true_angle"])))
@@ -97,6 +97,7 @@ def main():
     p.add_argument("--speeds", type=float, nargs="+", default=[0.5, 1, 2, 3, 5, 8])
     p.add_argument("--cases", nargs="+", default=list(CASES))
     p.add_argument("--limit", type=float, default=30.0)
+    p.add_argument("--extra", nargs="*", default=[], help="model parameters added to every case, e.g. loop_jit=0.01")
     a = p.parse_args()
     jobs = [(c, w) for c in a.cases for w in a.speeds]
     with ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:

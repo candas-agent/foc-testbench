@@ -3012,3 +3012,59 @@ lasts loop_us x (1 + u), u uniform +-loop_jit. ESC1 at 80 us: loop_jit 0.002 no 
 "Loop jitter" slider in the PWM tab). page_test 44/44, new check: ESC1 sensorless torque 1 A from standstill starts.
 Seen on the way: after a sensor change from a running hall motor to sensorless (velocity 5 kept), switching to torque
 1 A left the ESC1 at 0 rad/s; from a fresh start it runs. Not investigated.
+
+## 2026-12-10 - Earlier dead-time / observer studies re-run with loop jitter (model, GD32 profile)
+simfw / simfw_shape rebuilt with loop_jit; obs_floor.py and dt_shape.py take `--extra k=v` (model parameters added to
+every case). GD32 loop 219 us = 7.008 half PWM periods: not locked (the sampling point drifts slowly). Same runs with
+loop_jit 0 and 0.01 (frame reference: ideal case at 8 rad/s, so the numbers differ from the earlier tables):
+```
+== loop_jit 0
+# simfw, frame offset -1.1 deg el. (ideal at 8.0 rad/s)
+case                          0.5                1                2                3                5                8   floor
+ideal               +1/  3/  6      +1/  1/  2      +1/  0/  1      +1/  0/  1      +1/  0/  1      +0/  0/  0    0.5
+today              +52/ 22/ 96     +40/ 11/ 58     +29/  7/ 41     +25/  6/ 34     +18/  4/ 25     +14/  3/ 18    5.0
+R                  +57/ 30/126     +39/ 11/ 57     +28/  7/ 40     +24/  6/ 33     +18/  4/ 24     +13/  3/ 18    5.0
+R+comp-th0.24      +28/ 14/ 49     +20/  8/ 33     +13/  5/ 21     +12/  4/ 18      +9/  3/ 13      +6/  2/  9    2.0
+R+XV                -3/ 31/ 65     +10/ 12/ 27      +6/  6/ 17      +7/  5/ 14      +5/  2/  9      +4/  2/  7    1.0
+L:today            +79/ 34/116~    +51/ 14/ 75     +40/ 11/ 58     +34/  8/ 47     +26/  6/ 34     +19/  4/ 25    8.0
+L:R+XV            +170/ 68/163~     -4/  4/ 11      +0/  3/  6      +1/  3/  5      +1/  2/  4      +1/  1/  2    1.0
+L:R+comp-th0.24   -170/ 58/178~     +1/ 17/ 29      +2/  7/ 12      +1/  4/  8      +0/  2/  4      -0/  1/  3    1.0
+# simfw_shape, frame offset -1.1 deg el. (ideal at 8.0 rad/s)
+case                          0.5                1                2                3                5                8   floor
+ideal               +1/  3/  6      +1/  1/  2      +1/  0/  1      +1/  0/  1      +1/  0/  1      +0/  0/  0    0.5
+R+comp-shape        +9/ 26/ 58      +9/ 12/ 27      +6/  6/ 16      +7/  5/ 14      +5/  2/  9      +4/  2/  7    1.0
+L:R+comp-shape    +167/ 66/164~     +2/  4/  9      +2/  2/  6      +2/  2/  5      +1/  1/  3      +1/  1/  2    1.0
+case                 2 rad/s 0 Nm                  5 rad/s 0 Nm                  2 rad/s 0.3 Nm                5 rad/s 0.3 Nm              
+none                THD   3% iq6   1mA hf  22mA   THD   6% iq6   3mA hf  42mA   THD  11% iq6  53mA hf  45mA   THD  14% iq6  69mA hf  56mA 
+ramp DT0.09         THD   4% iq6   5mA hf  22mA   THD  10% iq6   7mA hf  42mA   THD   8% iq6  11mA hf  45mA   THD   8% iq6  15mA hf  56mA 
+ramp DT0.24         THD   3% iq6   1mA hf  22mA   THD   6% iq6   3mA hf  41mA   THD   4% iq6  17mA hf  45mA   THD   6% iq6  23mA hf  57mA 
+physical i0 0.09    THD   3% iq6   0mA hf  22mA   THD   7% iq6   5mA hf  41mA   THD   1% iq6   3mA hf  45mA   THD   3% iq6   3mA hf  56mA 
+hard sign (MESC)    THD  44% iq6   7mA hf  23mA   THD  42% iq6  11mA hf  41mA   THD  10% iq6   9mA hf  45mA   THD  10% iq6  12mA hf  56mA 
+iq mean [A]: 2/0: 0.11, 5/0: 0.12, 2/0.3: 0.73, 5/0.3: 0.74
+== loop_jit 0.01
+# simfw, frame offset -1.1 deg el. (ideal at 8.0 rad/s)
+case                          0.5                1                2                3                5                8   floor
+ideal               +1/  3/  7      +1/  1/  2      +1/  0/  1      +1/  0/  1      +1/  0/  1      +0/  0/  0    0.5
+today              +63/ 28/125     +38/ 11/ 56     +29/  7/ 42     +25/  6/ 34     +19/  4/ 25     +14/  3/ 19    5.0
+R                  +69/ 43/153     +36/ 11/ 55     +28/  7/ 40     +24/  6/ 33     +18/  4/ 24     +13/  3/ 18    5.0
+R+comp-th0.24      +31/ 14/ 53     +15/  8/ 28     +13/  5/ 22     +12/  4/ 17      +9/  3/ 14      +6/  2/  9    1.0
+R+XV                -2/ 52/120      +4/ 14/ 29      +6/  7/ 19      +6/  4/ 12      +6/  3/ 10      +4/  2/  7    1.0
+L:today            +86/ 31/116~    +51/ 15/ 75     +40/ 11/ 58     +34/  8/ 47     +26/  6/ 34     +19/  4/ 24    8.0
+L:R+XV            -108/108/165~     -4/  5/ 11      +0/  4/  7      +1/  3/  6      +1/  2/  4      +1/  1/  2    1.0
+L:R+comp-th0.24   -138/ 97/163~     +1/ 22/ 38      +2/  8/ 16      +1/  5/ 10      +1/  2/  5      -0/  1/  3    2.0
+# simfw_shape, frame offset -1.1 deg el. (ideal at 8.0 rad/s)
+case                          0.5                1                2                3                5                8   floor
+ideal               +1/  3/  7      +1/  1/  2      +1/  0/  1      +1/  0/  1      +1/  0/  1      +0/  0/  0    0.5
+R+comp-shape       +17/ 39/105      +4/ 15/ 30      +6/  7/ 19      +6/  4/ 12      +6/  3/ 10      +4/  2/  7    2.0
+L:R+comp-shape    -169/130/177~     +2/  5/ 10      +2/  3/  7      +2/  2/  6      +1/  1/  3      +1/  1/  2    1.0
+case                 2 rad/s 0 Nm                  5 rad/s 0 Nm                  2 rad/s 0.3 Nm                5 rad/s 0.3 Nm              
+none                THD   4% iq6   1mA hf  22mA   THD   7% iq6   4mA hf  41mA   THD  11% iq6  52mA hf  45mA   THD  13% iq6  65mA hf  59mA 
+ramp DT0.09         THD   4% iq6   6mA hf  22mA   THD  11% iq6   9mA hf  42mA   THD   8% iq6  12mA hf  45mA   THD   8% iq6  19mA hf  59mA 
+ramp DT0.24         THD   4% iq6   1mA hf  22mA   THD   7% iq6   4mA hf  41mA   THD   4% iq6  18mA hf  46mA   THD   6% iq6  26mA hf  59mA 
+physical i0 0.09    THD   4% iq6   0mA hf  22mA   THD   8% iq6   7mA hf  41mA   THD   1% iq6   1mA hf  45mA   THD   3% iq6   2mA hf  59mA 
+hard sign (MESC)    THD  45% iq6   7mA hf  23mA   THD  43% iq6   9mA hf  41mA   THD  10% iq6  10mA hf  45mA   THD  10% iq6  16mA hf  59mA 
+iq mean [A]: 2/0: 0.11, 5/0: 0.12, 2/0.3: 0.73, 5/0.3: 0.74
+```
+Conclusions unchanged: today floor 5 (8 loaded), ramp 2.6 i0 / XV / physical shape 1-2 rad/s, the floor moves by one
+step only where p95 sits at the 30 deg limit (R+comp-shape 1 rad/s: 27 -> 30 deg). Current quality within +-1 % THD
+and +-4 mA iq6; physical shape still best under load (1-3 mA), hard sign still 42-45 % THD unloaded.
