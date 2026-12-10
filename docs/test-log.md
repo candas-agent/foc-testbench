@@ -2972,3 +2972,24 @@ buzz); the physical shape on measured currents still 103-108 mA (its slope Ud/(2
 resistance on the noise, and it loses the 6th harmonic correction under load, 34-48 mA). From the setpoints both add no
 ripple; physical shape best. Good board: the noise is 10x smaller, the measured sign adds little ripple (23 vs 17 mA);
 the buzz MESC reports is not reproduced (MESC loop at the PWM rate, -30 mA threshold, real noise spectrum not modelled).
+
+## 2026-12-10 - Web page: boards and motors as presets (simulated board builds), no board
+Page: Board (GD32F130 split, Gen 1 F103, B-G431B-ESC1) x Motor (hoverboard wheel, hoverboard wheel of the F103 bench)
+x Sensor (hall smoothing / raw, encoder, sensorless), all on the three SimpleFOC dev builds (simfw_sim-*-dev.js,
+official Arduino-FOC ae7b3add, drivers 1f67e02). New start-up keys of the simulated board (include/board_sim.h,
+simfw.cpp): fw_align (ALIGN_VOLTAGE), fw_cbw (CURRENT_BANDWIDTH), fw_csdrv (offset calibration with the driver on;
+bench.cpp: CS_CALIBRATE_DRIVER_ON, true on the real boards), fw_R (phase resistance given to the firmware, 0 = model R).
+- F103 preset + F103 bench motor on simfw_sim-hall_dev vs the former simfw_f103-dev_dev (same commands as the page:
+  XR1 MLU4 MVP0.2 MVI0.3 MT2 MC1 M1/M3): identical traces bit for bit (max |dw| 0) at 1 and 3 rad/s, noise 0 and 0.18.
+  The difference found on the way: the dedicated build gives the firmware PHASE_RESISTANCE 0.1664 (config.h), the
+  simulated board the model R 0.48 (current PI I 104.6 vs 301.6): fw_R=0.1664 in the F103 bench motor preset.
+  Not modelled on the generic build: the F103 run-time Vbus reads (constant bus here: no effect) and TORQUE_TARGET_MAX.
+- ESC1 preset on simfw_sim-sensorless_dev vs simfw_esc1_dev (EXTRA_DEFS=-DBENCH_NO_DEADTIME), open loop 0.5 rad/s
+  MLU0.6: same statistics (w 0.5007 sd 0.052, peak ia 0.8275 A); traces not identical (the sensorless build links the
+  observer as the sensor: other start-up timing). With noise=0 the dev observer gives NaN angles (zero currents).
+- ESC1 sensorless (observer as the sensor) does not start from standstill in the model, M5 velocity or 1 A torque:
+  the observer angle wanders, uq/ud at the 4 V limit, |i| ~0.2 A; with noise=0.2 (GD32 level) it starts at 5 rad/s.
+  Written in the ESC1 description; not tested on the board.
+- Default motor: the firmware gets the model R (0.48); the F103 bench motor keeps 0.1664 as on that bench (with it the
+  GD32 sensorless start at M5 fails: 0.28 rad/s).
+- page_test.js: 43/43 (boards x sensors start-ups, #f103 link, board change to ESC1). GD32 smoke: calibration 0.576 V.

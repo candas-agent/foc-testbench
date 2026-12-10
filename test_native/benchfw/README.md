@@ -156,11 +156,16 @@ command line, custom commands), every change sent as a Commander command and rea
 (`sim_params`); wide pale curves are the true values of the simulated motor ("true": the model, what a perfect
 instrument would read; the other value is what the firmware computes from its sensors). The signal list, beside the
 graph, gives the value of each checked signal (0.1 s mean), with the true value under the firmware velocity and Cq; on
-the phone it shows the checked signals only, "＋ Signals" opens the full list. Sensor options "Hall (smoothing)" and "Hall (raw)" share `web/simfw_sim-hall.js`: raw sends `ST5` at the start-up (HallSensor linked alone, angle in 60° electrical steps, plain SimpleFOC). Sensor option "Hall F103" (`web/simfw_f103-dev.js`): the STM32F103 model fitted to the bench, with the standard
-SmoothingSensor (no hall table, velocity observer or offset learning since 2026-12-10: bench features, not in SimpleFOC
-dev), started at 1 rad/s with the soft PI (MVP0.2 MVI0.3); the power stage parameters of the simulated board are hidden
-there (fixed by the profile). Otherwise no board choice: the Sensor select in the Control card, above
-the control loop mode (Hall, Encoder, Sensorless; `#encoder` in the URL), picks the firmware build; the header holds
+the phone it shows the checked signals only, "＋ Signals" opens the full list. Sensor options "Hall (smoothing)" and "Hall (raw)" share `web/simfw_sim-hall.js`: raw sends `ST5` at the start-up (HallSensor linked alone, angle in 60° electrical steps, plain SimpleFOC). Boards and motors (Control card, `&board=gd32|f103|esc1&motor=wheel|wheelf103` in the link): presets of the
+simulation parameters on the three builds (`BOARDS` / `MOTORS` in `web/index.html`), each with a description of what
+was measured on a bench and what is estimated. The firmware side of the board is set at the start-up through `sim_init`
+keys of the simulated board: `fw_vsup`, `pwm`, `dz`, `shunt`, `csgain`, `csn`, and since 2026-12-10 `fw_align`
+(ALIGN_VOLTAGE), `fw_cbw` (CURRENT_BANDWIDTH), `fw_csdrv` (offset calibration with the driver on) and `fw_R` (phase
+resistance given to the firmware, 0 = the model's R; the F103 bench motor preset: 0.1664 as config.h). The F103 preset
+on `simfw_sim-hall_dev` reproduces the former dedicated build `simfw_f103-dev_dev` bit for bit (docs/test-log.md); a
+link `#f103` opens that board and motor on the hall build. A board (motor) change resets the changes of its tabs.
+The Sensor select in the Control card, below Board and Motor,
+above the control loop mode (Hall, Encoder, Sensorless; `#encoder` in the URL), picks the firmware build; the header holds
 the sim time / real-time status and Restart, and every hardware value is a parameter. Added to the Studio layout: the motor cross-section / vector views as tabs beside the
 real-time monitor, a Device configuration tab (limits, motion downsample, dead-time compensation and threshold), the
 bench commands as default custom commands (kept in the browser when edited; several commands in one

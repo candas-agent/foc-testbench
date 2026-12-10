@@ -66,7 +66,7 @@ async function main() {
   let p, r;
 
   // 1. every sensor starts, page safety cuts off at the start-up, closed loop velocity reaches the target
-  for (const s of ['hall', 'hallraw', 'f103', 'encoder', 'sensorless']) {
+  for (const s of ['hall', 'hallraw', 'encoder', 'sensorless', 'hall&board=f103&motor=wheelf103', 'hall&board=esc1', 'encoder&board=esc1', 'sensorless&board=esc1']) {
     p = await open(s);
     check(/Ready/.test(await logText(p)), `${s}: firmware started`);
     if (s === 'hall') {
@@ -75,7 +75,9 @@ async function main() {
       check(f === '0,0', 'hall: overspeed and overcurrent cuts off at the start-up (XS0 XI0)', f);
     }
     await cmd(p, 'M5'); r = await vel(p, 3000);
-    check(r.en && !r.ban && near(r.v, 5, 0.5), `${s}: M5 -> true velocity 5 rad/s`, r.v.toFixed(2));
+    // ESC1 sensorless: does not start from standstill in the model (low noise, see the board description)
+    if (s === 'sensorless&board=esc1') check(r.en && !r.ban && Math.abs(r.v) < 1, `${s}: M5 -> no start (as described)`, r.v.toFixed(2));
+    else check(r.en && !r.ban && near(r.v, 5, 0.5), `${s}: M5 -> true velocity 5 rad/s`, r.v.toFixed(2));
     if (s === 'hallraw') { await cmd(p, 'S'); await p.waitForTimeout(300); check(/hall mode: 5/.test(await logText(p)), 'hallraw: HallSensor alone (ST5)'); }
     await p.context().close();
   }
@@ -111,12 +113,19 @@ async function main() {
   check(/^0\.0/.test(off) && r.en && near(r.v, 5, 0.5), 'supply OFF -> 0 V, ON -> running at the same target', `${off}, ${r.v.toFixed(2)}`);
   await p.context().close();
 
-  // 6. F103 profile: pole pairs compiled in, a pp in the link is not applied (firmware and model agree)
-  p = await open('f103&pp=1');
-  await p.click('#ctabs button[data-c="motor"]'); await p.waitForTimeout(300);
-  check(!(await p.$('#m_pp')), 'f103: no pole pairs slider');
+  // 6. boards and motors: a link of the former F103 sensor opens that board and motor on the hall build; a board
+  // change applies its preset (ESC1: firmware supply 12 V, 25 kHz) and keeps the sensor
+  p = await open('f103');
+  let bm = await p.evaluate(() => [document.getElementById('sboard').value, document.getElementById('smotor').value, document.getElementById('ssens').value, location.hash].join(' '));
+  check(/^f103 wheelf103 hall #hall&board=f103&motor=wheelf103/.test(bm), 'link #f103 -> board f103, motor wheelf103, hall', bm);
   await cmd(p, 'M5'); r = await vel(p, 3000);
-  check(near(r.v, 5, 0.6) && near(parseFloat(r.west), r.v, 0.6), 'f103&pp=1: firmware and true velocity agree at 5 rad/s', `fw ${r.west} true ${r.v.toFixed(2)}`);
+  check(near(r.v, 5, 0.6) && near(parseFloat(r.west), r.v, 0.6), 'f103: firmware and true velocity agree at 5 rad/s', `fw ${r.west} true ${r.v.toFixed(2)}`);
+  await p.selectOption('#sboard', 'esc1'); await p.waitForTimeout(5000);
+  bm = await p.evaluate(() => location.hash);
+  const lg6 = await logText(p);
+  check(/board=esc1/.test(bm) && /Vbus measured \[V\]: 1[12]\./.test(lg6), 'board change -> ESC1 preset (12 V), in the link', bm);
+  await cmd(p, 'M5'); r = await vel(p, 3000);
+  check(r.sens === 'hall' && near(r.v, 5, 0.6), 'ESC1 + hall: M5 -> 5 rad/s', r.v.toFixed(2));
   await p.context().close();
 
   // 6b. a blocking command (SA: alignment, delay() inside) is replayed: the motor is seen to move
@@ -141,20 +150,11 @@ async function main() {
   check(r.mc === '1' && r.mt === '2' && r.en && near(r.v, 5, 0.5), 'Re-centre offsets: control restored (MC1 MT2 M5 enabled)', `MC${r.mc} MT${r.mt} ${r.v.toFixed(2)}`);
   await p.context().close();
 
-  // 6d. library: official SimpleFOC dev by default in XR1 (no dead-time fields); the bench library from the Device tab
+  // 6d. library: official SimpleFOC dev only, in XR1, no dead-time fields
   p = await open('hall');
   await p.click('#ctabs button[data-c="gen"]'); await p.waitForTimeout(300);
-  const libInfo = async () => p.evaluate(() => ({lib: document.getElementById('slib').value, dt: !document.querySelector('#cgen input[data-c="DT"]').hidden, hash: location.hash}));
-  let li = await libInfo();
-  check(li.lib === 'dev' && !li.dt && /plain SimpleFOC mode: 1/.test(await logText(p)), 'library: SimpleFOC dev by default, XR1, dead-time fields hidden', JSON.stringify(li));
-  await p.selectOption('#slib', 'bench'); await p.waitForTimeout(4000);
-  li = await libInfo();
-  check(li.lib === 'bench' && li.dt && /lib=bench/.test(li.hash), 'library: bench changes selected, dead-time fields shown, in the link', JSON.stringify(li));
-  await cmd(p, 'M5'); r = await vel(p, 3000);
-  check(r.en && near(r.v, 5, 0.5), 'library bench: M5 -> true velocity 5 rad/s', r.v.toFixed(2));
-  for (const x of await p.$$('#cc button[data-k]')) if ((await x.textContent()).startsWith('Re-centre')) { await x.click(); break; }
-  await p.waitForTimeout(5000); r = await vel(p, 2000);
-  check(/offset error removed/.test(await logText(p)) && r.mc === '1' && r.en && near(r.v, 5, 0.5), 'library bench: Re-centre offsets done, control restored', `MC${r.mc} ${r.v.toFixed(2)}`);
+  const li = await p.evaluate(() => ({slib: !!document.getElementById('slib'), dt: !document.querySelector('#cgen input[data-c="DT"]').hidden}));
+  check(!li.slib && !li.dt && /plain SimpleFOC mode: 1/.test(await logText(p)), 'library: SimpleFOC dev only, XR1, dead-time fields hidden', JSON.stringify(li));
   await p.context().close();
 
   // 7. phone layout: every pane and view without horizontal overflow

@@ -5,6 +5,7 @@
 # feat/deadtime-compensation, same generic code as test/gd32-deadtime, which only adds the GD32 driver;
 # candas-agent/Arduino-FOC-drivers fix/mxlemming-checks).
 set -e
+# EXTRA_DEFS="-DBENCH_NO_DEADTIME": plain SimpleFOC on a simulated board (as the web page's -dev builds)
 LIB=${1:?path to the Arduino-FOC checkout}
 DRV=${2:?path to the Arduino-FOC-drivers checkout}
 BOARD=${3:-gd32f130}
@@ -27,7 +28,7 @@ case "$BOARD" in
   sim-sensorless) DEFS="-DBOARD_SIM" ;;
   *) echo "board: gd32f130, esc1, f103, f103-dev, sim-hall, sim-encoder or sim-sensorless"; exit 2 ;;
 esac
-DEFS="$DEFS -DBENCH_FORCE_SERIAL -DBENCH_SIMULATOR"  # all boards on Serial (RTT not simulated); simulator-only bench settings (MLU)
+DEFS="$DEFS -DBENCH_FORCE_SERIAL -DBENCH_SIMULATOR $EXTRA_DEFS"  # all boards on Serial (RTT not simulated); simulator-only bench settings (MLU)
 INC="-I stub -I ../benchsim/stub -I ../benchsim -I $ROOT/include -I $T -I $S -I $D"
 OBJ=obj/$BOARD${OBJTAG:+-$OBJTAG}
 mkdir -p $OBJ

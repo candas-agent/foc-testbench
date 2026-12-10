@@ -6,7 +6,9 @@
 // ---------------------------------------------------------------------------
 #define BENCH_BOARD_NAME          "simulated board"
 
-extern float sim_supply_voltage, sim_dead_zone, sim_cs_shunt, sim_cs_gain, sim_encoder_ppr;
+extern float sim_supply_voltage, sim_dead_zone, sim_cs_shunt, sim_cs_gain, sim_encoder_ppr, sim_align_voltage,
+    sim_current_bandwidth;
+extern bool sim_cs_cal_driver;
 extern long sim_pwm_frequency;
 extern int sim_cs_pin_c, sim_pole_pairs;
 
@@ -24,14 +26,15 @@ extern int sim_cs_pin_c, sim_pole_pairs;
 #define CS_GAIN             sim_cs_gain
 #define CS_PINS             PB1, PB0, sim_cs_pin_c
 #define CS_CALIBRATE_DRIVER_ENABLED  // offsets measured with the driver enabled (needed for R_ds_on sensing)
+#define CS_CALIBRATE_DRIVER_ON sim_cs_cal_driver  // parameter fw_csdrv (ESC1 shunts: off)
 
 // Bus voltage read once at start-up
 #define VBUS_PIN            PA4
 #define VBUS_GAIN           31.0f
 #define VBUS_TOLERANCE      0.15f
 
-#define CURRENT_BANDWIDTH   100.0f  // [Hz]
-#define ALIGN_VOLTAGE       1.5f    // [V] (large dead time of the default power stage)
+#define CURRENT_BANDWIDTH   sim_current_bandwidth  // [Hz] (simulation parameter: board header value)
+#define ALIGN_VOLTAGE       sim_align_voltage  // [V] (simulation parameter: board header value)
 #define DRIVER_VOLTAGE_LIMIT_RATIO 0.95f
 // no TORQUE_TARGET_MAX: the torque target is limited by the current limit only (MLC), the model has no hardware to protect
 #define RECORD_SAMPLES      800

@@ -6,11 +6,11 @@
 #   gh run download <run id> -n virtual-bench-web -D test_native/benchfw/web
 # Library commits (pinned, same as test_native/benchfw/README.md):
 #   dt     candas-agent/arduino-foc feat/deadtime-compensation-dev d0f4aa38 (dev ae7b3add + dead-time compensation)
-#   combo  dt + fix/hall-velocity-decay b6910183 (cherry-picked: page "Hall F103 (table)", simfw_f103)
+#   combo  dt + fix/hall-velocity-decay b6910183 (cherry-picked: simfw_f103_combo, native)
 #   dev    simplefoc dev ae7b3add (plain SimpleFOC, simfw_f103-dev, BENCH_NO_DEADTIME)
 #   drv    candas-agent/Arduino-FOC-drivers fix/mxlemming-checks 624b9125 (the two compiled files: dev + the fix)
 #   focdev, drvdev  official simplefoc/Arduino-FOC dev ae7b3add and simplefoc/Arduino-FOC-drivers dev 1f67e02e:
-#          the page's default library (simfw_*-dev.js, BENCH_NO_DEADTIME, started in XR1: same defects as SimpleFOC)
+#          the page's library (simfw_sim-*-dev.js, BENCH_NO_DEADTIME, started in XR1: same defects as SimpleFOC)
 name: virtual-bench
 on:
   workflow_dispatch:
@@ -108,10 +108,9 @@ jobs:
         run: |
           set -e
           L=${{ runner.temp }}/libs
-          for b in sim-hall sim-encoder sim-sensorless; do ./build_web.sh $L/dt $L/drv $b; done
-          ./build_web.sh $L/combo $L/drv f103
-          # default library of the page: official SimpleFOC dev + drivers dev
-          for b in sim-hall sim-encoder sim-sensorless f103; do ./build_web.sh $L/focdev $L/drvdev $b dev; done
+          # the page runs official SimpleFOC dev + drivers dev only; boards and motors are parameter presets
+          rm -f web/simfw_*.js
+          for b in sim-hall sim-encoder sim-sensorless; do ./build_web.sh $L/focdev $L/drvdev $b dev; done
           ls -l web
       - uses: actions/setup-node@v4
         with:

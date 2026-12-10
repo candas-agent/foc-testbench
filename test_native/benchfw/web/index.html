@@ -169,6 +169,8 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
         <button id="pon" class="run" aria-pressed="true" aria-label="Supply output on / off">ON</button>
         <i id="dI">0 A</i><button data-ps="isrc" data-d="-1" aria-label="Lower the current limit">−</button><button data-ps="isrc" data-d="1" aria-label="Raise the current limit">+</button></div></div></div></fieldset>
     <fieldset class="card"><legend data-t="sCtl">Control</legend><div class="ctl">
+      <span data-t="sBoard">Board</span><select id="sboard" aria-label="Board"></select>
+      <span data-t="sMotor">Motor</span><select id="smotor" aria-label="Motor"></select>
       <span data-t="sSens">Sensor</span><select id="ssens" aria-label="Sensor"></select>
       <span data-t="sMc">Control loop</span><select id="smc" aria-label="Control loop"></select>
       <span data-t="sMt">Torque</span><select id="smt" aria-label="Torque"></select></div></fieldset>
@@ -248,6 +250,7 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
     <li>The real firmware of the test bench (SimpleFOC <code>BLDCMotor</code>, <code>LowsideCurrentSense</code>, <code>HallSensor</code> / <code>Encoder</code>, the SimpleFOC drivers <code>SmoothingSensor</code> and <code>MXLEMMINGObserverSensor</code>, <code>Commander</code>, and the bench code with its safety features: run timeout (30 s on the board, turned off in this page with XT0 at the start-up; XT30 turns it back on), overcurrent cut (4 A on the board, off in this page with XI0), overspeed cut (15 rad/s on the board, off in this page with XS0; both in the Device tab), wrong direction cut, heartbeat), compiled to WebAssembly. Same source as on a microcontroller; only the lowest hardware layer (6PWM driver, low-side ADC, pins, time) is replaced by the simulation.</li>
     <li>Library: the official SimpleFOC dev branch (simplefoc/Arduino-FOC ae7b3add, Arduino-FOC-drivers 1f67e02) with its defects, and the bench in its plain SimpleFOC mode (XR1). The page shows only what SimpleFOC dev offers.</li>
     <li>One firmware build per position sensor: hall sensors (interpolated by the SmoothingSensor, or raw with ST5: HallSensor alone, 60° steps; same build), A/B encoder (no index, aligned at start-up), or sensorless (MXLEMMING flux observer as the sensor, no open-loop start).</li>
+    <li>Boards and motors are presets of the simulation parameters (Control card): the GD32F130 split and Gen 1 (STM32F103) hoverboard boards and the B-G431B-ESC1, the hoverboard hub motor. Each description (Configuration tabs) says which values were measured on a real bench and which are estimates. The firmware side of a board (supply voltage, PWM, dead zone, current sense, align voltage, current bandwidth) is set at the start-up.</li>
     <li>Every control in the page is a Commander command, as on a real board, and every value shown is read back from the firmware. The command line accepts the same commands (<code>?</code> lists the bench commands).</li>
   </ul>
   <h3>What is simulated</h3>
@@ -275,14 +278,14 @@ const $ = id => document.getElementById(id);
 const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rst:'Restart', rearm:'Re-arm', pause:'Pause', resume:'Resume', win:'Window', spd:'Sim speed',
   vGraph:'Real-time monitor', vMech:'Cross-section', vVec:'Vectors', mot:'Motor (simulated)', lA:'Coil A', lB:'Coil B', lS:'Magnet S', lBr:'brighter = more current', lVt:'current: true value', lC:'Coil C', lN:'Magnet N', lI:'Current', lU:'Voltage', lF:'Firmware angle',
   sensor:'Sensor',
-  modn:'Defaults: a hoverboard power stage fitted to bench measurements: R_ds_on current sensing on 2 phases, 25.8 V, 16 kHz, dead time 0.83 µs + 0.75 µs switching delay, 219 µs loop.',
+  modn:'Defaults: the values of the selected board (Control card); its description above says which are measured on the bench and which are estimates.',
   noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The hall sensors are not used by this build (encoder or sensorless). Vectors view: angle seen by the firmware against the true angle.',
   noteVec:(e,h)=>`Electrical frame (1 turn = 1/${PPN} wheel turn). Firmware angle − true angle: ${e}°` + (h == null ? '' : ` · hall state ${h}`),
   cmd:'Command: ME1, MC1, M2, MVP0.3, D0.6, X…',
 
 
   fault:['', 'Cut by the run timeout (XT<s>, XT0 = off)', 'Cut by the overcurrent protection (> {I} A; Device: Overcurrent cut, 0 = off)', 'Cut: heartbeat lost', 'Cut by the overspeed protection (> {S} rad/s; Device: Overspeed cut, 0 = off)', 'Cut: running in the wrong direction (runaway)'], faultN:'Fault ',
-  tru:'true ', simt:'sim time ', sBus:'Bus', sPsu:'Supply', sBusN:'V, true', sCtl:'Control', sSens:'Sensor', rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
+  tru:'true ', simt:'sim time ', sBus:'Bus', sPsu:'Supply', sBusN:'V, true', sCtl:'Control', sSens:'Sensor', sBoard:'Board', sMotor:'Motor', rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
   sDro:'Lab supply', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop', sMt:'Torque',
   sStop:'Stop', sStart:'Start', sAll:'View all', sCfg:'Configuration', sSel:'Select PID',
   sP:'Proportional gain', sI:'Integral gain', sD:'Derivative gain', sR:'Output ramp', sL:'Output limit', sF:'Low pass filter', pidn:'Firmware values, sent with the Commander (MVP…, MQI…) and read back.',
@@ -296,7 +299,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
    bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
    custom:'Source resistance, current it can absorb and current limit (0: none).'},
   gsn:'Firmware values (MCD, MLC, MLV, MLU, XS, XI, D, DT), sent with the Commander and read back. Overspeed and overcurrent cuts: 0 = off (both off in this page at the start-up). Library: official SimpleFOC dev, with its defects (XR1: plain SimpleFOC behaviour of the bench).', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', board:'Power stage', pwm:'PWM', cs:'Current sense', sensor:'Sensor'}, mcopy:'Copy to the firmware', mreset:'Defaults', mall:'Reset all', mlink:'Copy link', linkOk:'Link copied', linkNo:'Copy the address bar', helpOn:'Show help', helpOff:'Hide help', nmod0:'All parameters at their defaults', nmod:k=>k + (k > 1 ? ' parameters changed' : ' parameter changed'),
-  mtn:{motor:'The simulated motor. The firmware starts with these values (R, Ld, Lq, KV; current PI tuned from them). A change here only changes the motor: the firmware keeps its data (wrong motor data) until “Copy to the firmware” (MR, MID, MIQ, MK; PI gains and observer flux not re-tuned) or the next start-up. Pole pairs ↻: motor and firmware together, new start-up.',
+  mtn:{motor:'The simulated motor. The firmware starts with these values (Ld, Lq, KV, and R unless Firmware R is set; current PI tuned from them). A change here only changes the motor: the firmware keeps its data (wrong motor data) until “Copy to the firmware” (MR, MID, MIQ, MK; PI gains and observer flux not re-tuned) or the next start-up. Pole pairs ↻: motor and firmware together, new start-up.',
    mech:'Wheel and load, unknown to SimpleFOC. Inertia and friction are estimates until measured on the bench.',
    board:'Power source, bus and MOSFETs. Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
    pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Loop time: one loop() of the firmware on the MCU.',
@@ -306,22 +309,42 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
 const SENSORS = {
  hall: {file:'simfw_sim-hall.js', name:'Hall (smoothing)', halls:true, closed:true, init:['XT0','XS0','XI0','MT2','MC1','M2','ME1']},
  hallraw: {file:'simfw_sim-hall.js', name:'Hall (raw)', halls:true, closed:true, init:['XT0','XS0','XI0','ST5','MT2','MC1','M2','ME1']},
- f103: {file:'simfw_f103.js', name:'Hall F103', halls:true, closed:true,
-   init:['XT0','XS0','XI0','MVP0.2','MVI0.3','MT2','MC1','M1','ME1']},
  encoder: {file:'simfw_sim-encoder.js', name:'Encoder', halls:false, closed:true, init:['XT0','XS0','XI0','MT2','MC1','M2','ME1']},
  sensorless: {file:'simfw_sim-sensorless.js', name:'Sensorless', halls:false, closed:true, init:['XT0','XS0','XI0','MT2','MC1','M2','ME1']}};
+// Boards and motors: presets of the simulation parameters (the same firmware builds, one per sensor; the firmware side
+// of the board is set at the start-up: supply voltage, PWM, dead zone, current sense, ALIGN_VOLTAGE, CURRENT_BANDWIDTH).
+// m: measured on the bench (tool, date), e: estimate. Checked: the F103 preset on the hall build gives the same run,
+// bit for bit, as the former dedicated F103 build (2026-12-10, docs/test-log.md).
+const BOARDS = {
+ gd32: {name:'GD32F130 split (hoverboard)', p:{},
+   src:'GD32F130 split hoverboard board, 26 V, 16 kHz, R_ds_on current sensing on 2 phases. Measured on the bench: loop time 219 µs (286 with the observer, 2026-11-18), effective dead time 1.75 × the programmed 0.83 µs (calibration 0.605 V), sense noise (open-loop residual, noise_check.py), ~0.2 V ADC shift with the MOSFETs off, ADC sampling window (2026-11-22). Estimates: node capacitance 5 nF, bus capacitance 1000 µF.'},
+ f103: {name:'Hoverboard Gen 1 (STM32F103)', p:{vbus:26, fw_vsup:26, dz:0.01, tsw:0.5e-6, noise:0.18, loop_us:431, loop_obs_us:500, offa:-0.03, offb:-0.03, fw_align:0.8},
+   init:['MVP0.2', 'MVI0.3', 'M1'],
+   src:'Gen 1 hoverboard mainboard (STM32F103RC, 64 MHz, no FPU), 26 V, 16 kHz, dead zone 1 %, R_ds_on sensing on 2 phases. Measured: loop time 431 µs (perf_dev_f103, 2026-11-20), effective dead time 1.45 × the programmed one (calibration 0.39 V), sample noise ~0.18 A, offsets of -0.03 A left after the start-up calibration (low speed campaigns, 2026-11-20). Starts at 1 rad/s with the soft velocity PI used on that bench (P 0.2, I 0.3). Estimates: node and bus capacitance. Measured with the motor “Hoverboard wheel (F103 bench)”.'},
+ esc1: {name:'B-G431B-ESC1', p:{vbus:12, fw_vsup:12, pwm:25000, dz:0.02, shunt:0.003, csgain:64 / 7, csn:3, tsw:-0.43e-6, coss:2e-9, noise:0.04, adc_off_shift:0, cbus:100e-6, loop_us:60, loop_obs_us:80, fw_align:0.5, fw_cbw:300, fw_csdrv:0},
+   src:'ST B-G431B-ESC1 (STM32G431, 170 MHz), 12 V, 25 kHz, dead zone 2 %, 3 shunts with op-amps. Measured: effective dead time 0.47 × the programmed 0.8 µs (fast MOSFETs, calibration 0.113 V, 2026-11-18), open-loop currents. Estimates: loop time 60 µs (80 with the observer; not measured), sense noise 0.04 A, node capacitance 2 nF, bus capacitance 100 µF. On the bench it ran in open loop and with the observer in parallel only: hall, encoder and sensorless here are not tested on that board. Sensorless (observer as the sensor) does not start from standstill in the model: with this low sense noise the observer angle wanders at zero speed (the GD32 noise lets it lock).'}};
+const MOTORS = {
+ wheel: {name:'Hoverboard wheel', p:{},
+   src:'Hoverboard hub motor (15 pole pairs). Fitted on the bench: R 0.48 Ω (wiring included), L 0.369 mH, KV 17; the firmware is given these values. Estimates: inertia 0.01 kg·m², friction; ideal halls.'},
+ wheelf103: {name:'Hoverboard wheel (F103 bench)', p:{fw_R:0.1664, J:0.004, tc:0.12, B:0.003, hoff:-2, hea:-1.1, heb:-1.7, hec:2.3, hda:1.9, hdb:6.5, hdc:-7.4},
+   src:'The hub motor of the F103 bench: same electrical data (R 0.48 Ω, L 0.369 mH, KV 17). The firmware is given R 0.1664 Ω as in the bench firmware (config.h, value of the MXLEMMING example, ~3 × too low): the sensorless observer then does not hold at low speed, as on that bench. Measured: hall edges (hall_calib.py, 2026-11-20), inertia 0.004 kg·m² and dry friction 0.12 N·m fitted on the low speed campaigns (viscous friction not fitted).'}};
 // SimpleFOC library compiled in: the official dev branch (the tool has SimpleFOC's defects)
 const LIBS = {
   dev: {suffix:'-dev', init:['XR1', 'MLU4']}};  // XR1: plain SimpleFOC (the bench neither resets the voltage limit every loop nor forces MT2)
 // the page stays standard: SimpleFOC dev only (experiments with the bench library changes run natively, ../README.md)
-let sensor = 'hall', lib = 'dev';
+let sensor = 'hall', lib = 'dev', board = 'gd32', motor = 'wheel';
 let help = false;
 try { const q = location.hash.slice(1).split('&')[0], b = localStorage.getItem('benchsim.sensor'); sensor = SENSORS[q] ? q : SENSORS[b] ? b : sensor; help = localStorage.getItem('benchsim.help') === '1';
-  const hl = /[#&]lib=(\w+)/.exec(location.hash), sl = localStorage.getItem('benchsim.lib'); lib = hl && LIBS[hl[1]] ? hl[1] : LIBS[sl] ? sl : lib; } catch (e) {}
+  const hl = /[#&]lib=(\w+)/.exec(location.hash), sl = localStorage.getItem('benchsim.lib'); lib = hl && LIBS[hl[1]] ? hl[1] : LIBS[sl] ? sl : lib;
+  const hb = /[#&]board=(\w+)/.exec(location.hash), sb = localStorage.getItem('benchsim.board'); board = hb && BOARDS[hb[1]] ? hb[1] : BOARDS[sb] ? sb : board;
+  const hm = /[#&]motor=(\w+)/.exec(location.hash), sm = localStorage.getItem('benchsim.motor'); motor = hm && MOTORS[hm[1]] ? hm[1] : MOTORS[sm] ? sm : motor;
+  // links of the former "Hall F103" sensor (a build of its own until 2026-12-10): that board and its motor, halls
+  if (/^#f103(&|$)/.test(location.hash)) { sensor = 'hall'; board = 'f103'; motor = 'wheelf103'; } } catch (e) {}
+const base = () => Object.assign({}, BOARDS[board].p, MOTORS[motor].p);  // preset values (over: changes on top)
 const B = () => SENSORS[sensor];
 const fileOf = b => SENSORS[b].file.replace('.js', LIBS[lib].suffix + '.js');
 // start-up commands of the build: the library's first; plain SimpleFOC has no dead-time compensation (D... dropped)
-const initCmds = () => LIBS[lib].init.concat(B().init.filter(c => lib !== 'dev' || !/^D/.test(c)));
+const initCmds = () => LIBS[lib].init.concat(B().init.filter(c => lib !== 'dev' || !/^D/.test(c)), BOARDS[board].init || []);
 let LL = null;
 const L = () => LL || (LL = Object.assign({}, TXT));
 
@@ -335,6 +358,7 @@ const MT = {
   {k:'Ld', n:'Inductance Ld', min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3, h:'d-axis inductance (along the magnets).'},
   {k:'Lq', n:'Inductance Lq', min:0.05, max:1.5, step:0.01, sc:1e3, u:'mH', d:3, h:'q-axis inductance. Ld ≠ Lq adds reluctance torque.'},
   {k:'kv', n:'KV', min:5, max:60, step:0.5, sc:1, u:'rpm/V', d:1, h:'Speed per volt (SimpleFOC convention). Sets the back-EMF and the torque per amp.'},
+  {k:'fw_R', n:'Firmware R', min:0, max:1.5, step:0.001, sc:1, u:'Ω', d:3, fw:1, h:'Phase resistance given to the firmware at the start-up (motor.phase_resistance; 0: the motor’s R above). The bench firmware has 0.1664 Ω (config.h).'},
   {k:'pp', n:'Pole pairs', min:1, max:30, step:1, sc:1, u:'', d:0, fw:1, h:'Magnet pairs. Motor and firmware change together (new start-up).'},
   {k:'lsat', n:'Saturation', min:0, max:60, step:1, sc:100, u:'%', d:0, h:'Inductance drop at the saturation current (iron saturation). The firmware keeps the nominal L: its current PI is mistuned at high current.'},
   {k:'isat', n:'Saturation current', min:1, max:20, step:0.5, sc:1, u:'A', d:1, h:'Current at which the inductance has dropped by the saturation value (smooth, keeps falling above).'},
@@ -354,6 +378,8 @@ const MT = {
   {k:'isink', n:'Source can absorb', min:0, max:50, step:0.5, sc:1, u:'A', d:1, src:1, h:'Current the source accepts back when braking (lab supply: 0, battery: a lot).'},
   {k:'isrc', n:'Source current limit', min:0, max:20, step:0.1, sc:1, u:'A', d:1, h:'Current limit of the supply (0: none): the bus sags above it.'},
   {k:'rds', n:'R_ds_on', min:1, max:20, step:0.5, sc:1e3, u:'mΩ', d:1, h:'MOSFET on resistance: conduction losses and voltage drop.'},
+  {k:'fw_align', n:'Firmware align voltage', min:0.2, max:3, step:0.1, sc:1, u:'V', d:1, fw:1, h:'ALIGN_VOLTAGE of the board file: voltage of the sensor alignment at the start-up (encoder).'},
+  {k:'fw_cbw', n:'Firmware current bandwidth', min:20, max:1000, step:10, sc:1, u:'Hz', d:0, fw:1, h:'CURRENT_BANDWIDTH of the board file: the current PI is tuned from it, R and L at the start-up (tuneCurrentController).'},
   {k:'vf', n:'Diode drop', min:0.3, max:1.2, step:0.05, sc:1, u:'V', d:2, h:'Body diode forward voltage, conducting during the dead time.'}],
  pwm: [
   {k:'pwm', n:'PWM frequency', min:4, max:50, step:0.5, sc:1e-3, u:'kHz', d:1, fw:1, h:'Switching frequency (centre-aligned). The current is sampled once per period.'},
@@ -366,6 +392,7 @@ const MT = {
   {k:'shunt', n:'Sense resistance', min:0.5, max:20, step:0.5, sc:1e3, u:'mΩ', d:1, fw:1, h:'Shunt (or R_ds_on) the firmware assumes, with the gain: amps per ADC volt.'},
   {k:'csgain', n:'Amplifier gain', min:1, max:100, step:0.5, sc:1, u:'×', d:1, fw:1, h:'Gain of the current amplifier (inverting).'},
   {k:'csn', n:'Measured phases', min:2, max:3, step:1, sc:1, u:'', d:0, fw:1, h:'2: the third phase is computed; 3: all measured.'},
+  {k:'fw_csdrv', n:'Offsets, driver on', min:0, max:1, step:1, sc:1, u:'', d:0, fw:1, h:'1: the start-up offset calibration runs with the driver enabled (needed for R_ds_on sensing); 0: driver off (shunt boards).'},
   {k:'tset', n:'Settling time', min:0, max:10, step:0.1, sc:1e6, u:'µs', d:1, h:'Time constant of the reading after the low side turns on. Sampled in the middle of the low-side window: at high duty the window is short and the current reads low. 0: ideal.'},
   {k:'adc_off_shift', n:'Reading, MOSFETs off', min:0, max:0.5, step:0.01, sc:1, u:'V', d:2, h:'ADC shift of a phase whose MOSFETs are off (R_ds_on sensing reads high).'},
   {k:'noise', n:'Sense noise', min:0, max:0.5, step:0.01, sc:1, u:'A', d:2, h:'Random noise of each reading (standard deviation).'},
@@ -379,6 +406,9 @@ const MT = {
   {k:'hea', n:'Error A', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Placement error of hall A: uneven sectors.'},
   {k:'heb', n:'Error B', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Placement error of hall B.'},
   {k:'hec', n:'Error C', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Placement error of hall C.'},
+  {k:'hda', n:'Duty error A', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Hall A high for 180° + this value (falling edge moved).'},
+  {k:'hdb', n:'Duty error B', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Hall B high for 180° + this value.'},
+  {k:'hdc', n:'Duty error C', min:-15, max:15, step:0.5, sc:1, u:'°', d:1, h:'Hall C high for 180° + this value.'},
   {k:'hhyst', n:'Hysteresis', min:0, max:10, step:0.5, sc:1, u:'°', d:1, h:'Hall switching hysteresis: edges late in the direction of travel.'}]};
 const MKEYS = Object.values(MT).flat().map(p => p.k);
 // firmware read-back (sim_params): index of each field
@@ -406,7 +436,7 @@ let src = 'lab';
 // load), so the configuration it holds is loaded by reloading (replaceState in saveHash does not fire this event)
 addEventListener('hashchange', () => location.reload());
 function saveHash() {
-  const h = '#' + sensor + (lib !== 'dev' ? '&lib=' + lib : '') + Object.keys(over).filter(k => MKEYS.includes(k)).map(k => '&' + k + '=' + +(+over[k]).toPrecision(6)).join('');
+  const h = '#' + sensor + '&board=' + board + '&motor=' + motor + (lib !== 'dev' ? '&lib=' + lib : '') + Object.keys(over).filter(k => MKEYS.includes(k)).map(k => '&' + k + '=' + +(+over[k]).toPrecision(6)).join('');
   try { history.replaceState(null, '', h); } catch (e) {}
 }
 let ctab = 'pid', defs = {}, over = {}, pidSel = 'V', sFreeze = false, sAllView = false, sWin = 4, sSnap = null, cc = null;
@@ -488,7 +518,8 @@ async function boot() {
   const m = await (await factory(sensor))();
   defs = {};
   for (const t in MT) for (const p of MT[t]) defs[p.k] = m.ccall('sim_get', 'number', ['string'], [p.k]);  // build defaults, before the start-up
-  m.ccall('sim_init', 'number', ['string'], [Object.entries(over).filter(([k]) => !fixedFw(k)).map(([k, v]) => k + '=' + v).join(' ')]);
+  Object.assign(defs, base());  // the board and motor presets are the defaults of the page
+  m.ccall('sim_init', 'number', ['string'], [Object.entries(Object.assign(base(), over)).filter(([k]) => !fixedFw(k)).map(([k, v]) => k + '=' + v).join(' ')]);
   M = m; readOut();
   $('load').hidden = true; $('app').hidden = false;
   buildConfig(); buildMech();
@@ -786,7 +817,8 @@ function buildConfig() {
   $('spid').innerHTML = ['V', 'A', 'Q', 'D'].map((k, i) => `<option value="${k}"${k === pidSel ? ' selected' : ''}>${l.pid[i]}</option>`).join('');
   $('mhelp').hidden = ctab === 'pid' || ctab === 'gen'; $('mhelp').textContent = help ? l.helpOff : l.helpOn;
   if (ctab === 'pid' || ctab === 'gen') return;
-  $('mtn').textContent = ctab === 'sensor' ? l.mtn.sensor[sensor] : l.mtn[ctab];
+  const pre = TABS_OF.board.includes(ctab) ? BOARDS[board] : MOTORS[motor];
+  $('mtn').textContent = (ctab === 'sensor' ? l.mtn.sensor[sensor] : l.mtn[ctab]) + ' — ' + pre.name + ': ' + pre.src;
   $('mcopy').hidden = ctab !== 'motor'; $('modn').hidden = !['board', 'pwm', 'cs'].includes(ctab);
   const srcRow = ctab !== 'board' ? '' : `<label class="sl"><span>${l.src}</span><select id="msrc" style="grid-column:2/4">${
     ['lab', 'bat', 'custom'].map(k => `<option value="${k}"${k === src ? ' selected' : ''}>${l.srcs[k]}</option>`).join('')}</select></label>
@@ -932,6 +964,20 @@ $('cca').onclick = () => { const c = $('ccv').value.trim(); if (!c) return; save
 
 // ---------------------------------------------------------------- position sensor (firmware build), texts
 $('ssens').innerHTML = Object.keys(SENSORS).map(k => `<option value="${k}">${SENSORS[k].name}</option>`).join('');
+$('sboard').innerHTML = Object.keys(BOARDS).map(k => `<option value="${k}">${BOARDS[k].name}</option>`).join('');
+$('smotor').innerHTML = Object.keys(MOTORS).map(k => `<option value="${k}">${MOTORS[k].name}</option>`).join('');
+$('sboard').value = board; $('smotor').value = motor;
+// a new board (motor): its preset replaces the changes made in its tabs; the other tabs keep theirs
+const TABS_OF = {board:['board', 'pwm', 'cs'], motor:['motor', 'mech', 'sensor']};
+function setPreset(kind, v) {
+  if (kind === 'board') board = v; else motor = v;
+  for (const t of TABS_OF[kind]) for (const p of MT[t]) delete over[p.k];
+  if (kind === 'board') src = 'lab';
+  try { localStorage.setItem('benchsim.' + kind, v); } catch (e) {}
+  saveHash(); restart();
+}
+$('sboard').onchange = e => setPreset('board', e.target.value);
+$('smotor').onchange = e => setPreset('motor', e.target.value);
 function setSensor(b) {  // the parameters are kept: only the firmware build changes
   sensor = b; LL = null;
   try { localStorage.setItem('benchsim.sensor', b); } catch (e) {}

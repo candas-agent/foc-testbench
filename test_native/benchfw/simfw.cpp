@@ -135,6 +135,12 @@ static Cfg cfg = {
     // firmware assumes, PWM frequency, dead zone (fraction of the period), sense resistor, amplifier gain
     // (inverting), measured phases (2 or 3), encoder lines
     {"fw_vsup", 26}, {"pwm", 16000}, {"dz", 0.01335}, {"shunt", 0.008}, {"csgain", 2.5}, {"csn", 2}, {"ppr", 1024},
+    // board header constants: ALIGN_VOLTAGE [V], CURRENT_BANDWIDTH [Hz] (GD32F130 1.5 / 100, F103 0.8 / 100, ESC1 0.5 / 300)
+    {"fw_align", 1.5}, {"fw_cbw", 100},
+    // phase resistance the firmware is given at the start-up [Ohm], 0: the model's R (the bench boards: config.h 0.1664)
+    {"fw_R", 0},
+    // current sense offsets measured with the driver enabled (R_ds_on boards: 1, ESC1 shunts: 0)
+    {"fw_csdrv", 1},
 #endif
     // ADC: mid-scale voltage, low side off shift (R_ds_on sense reads ~0.2 V high with the MOSFETs off), 12 bit
     {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_bits", 12},
@@ -147,6 +153,8 @@ static Plant* g_plant = nullptr;
 #ifdef BOARD_SIM
 int sim_pole_pairs = 15;
 float sim_supply_voltage = 26, sim_dead_zone = 0.01335f, sim_cs_shunt = 0.008f, sim_cs_gain = -2.5f, sim_encoder_ppr = 1024;
+float sim_align_voltage = 1.5f, sim_current_bandwidth = 100.0f;
+bool sim_cs_cal_driver = true;
 long sim_pwm_frequency = 16000;
 int sim_cs_pin_c = _NC;
 extern LowsideCurrentSense currentSense;
@@ -383,10 +391,12 @@ static void startFirmware() {
   sim_supply_voltage = (float)cfg["fw_vsup"]; sim_pwm_frequency = (long)cfg["pwm"]; sim_dead_zone = (float)cfg["dz"];
   sim_cs_shunt = (float)cfg["shunt"]; sim_cs_gain = -(float)cfg["csgain"]; sim_cs_pin_c = cfg["csn"] >= 3 ? PA5 : _NC;
   sim_encoder_ppr = (float)cfg["ppr"];
+  sim_align_voltage = (float)cfg["fw_align"]; sim_current_bandwidth = (float)cfg["fw_cbw"];
+  sim_cs_cal_driver = cfg["fw_csdrv"] != 0;
   currentSense = LowsideCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);  // constructed before these values were known
   // the firmware knows the motor: R, Ld, Lq, KV of the model at the start-up (changed later in the page: model only,
   // a wrong motor data set for the firmware, until "Copy to the firmware" or the next start-up)
-  motor.phase_resistance = (float)cfg["R"];
+  motor.phase_resistance = (float)(cfg["fw_R"] > 0 ? cfg["fw_R"] : cfg["R"]);
   motor.axis_inductance = {(float)cfg["Ld"], (float)cfg["Lq"]};
   motor.phase_inductance = (float)cfg["Lq"];
   motor.KV_rating = (float)cfg["kv"];

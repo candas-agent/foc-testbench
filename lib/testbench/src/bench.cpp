@@ -990,12 +990,15 @@ void bench_setup() {
   // current sense: the phases are wired to known pins, no alignment needed
   currentSense.linkDriver(&driver);
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
+#ifndef CS_CALIBRATE_DRIVER_ON
+#define CS_CALIBRATE_DRIVER_ON true  // simulated board: a parameter (include/board_sim.h)
+#endif
   // offsets measured with the low side MOSFETs switching (current sense init sets all phases to 50 %: 0 V)
-  driver.enable();
+  if (CS_CALIBRATE_DRIVER_ON) driver.enable();
 #endif
   currentSense.init();
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
-  driver.disable();
+  if (CS_CALIBRATE_DRIVER_ON) driver.disable();
 #endif
   currentSense.skip_align = true;
   motor.linkCurrentSense(&currentSense);
