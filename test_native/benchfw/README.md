@@ -219,6 +219,10 @@ test as tools/sampling_sweep.py (open loop 0.5 rad/s, fundamental / residual / m
 window fitted on the bench sweep of 2026-11-22 (adc_tsamp 1.25 us, adc_tconv 0.31 us); the sampling point is set after
 the start-up, as on the bench.
 
+`./adc_runaway.py [case ...]`: what the drive does when the ADC window ends past the compare edge at high duty
+(velocity loop up to 45 rad/s, simulator-only limits lifted): ideal ADC, window with S&H tau, cut off, rail sign
+flipped (`adc_rail` < 0).
+
 `XD<wc>,<wo>,<b0>` (simulator builds only): linear ADRC velocity control (ESO on the shaft angle, b0 = Kt / J),
 `XD0` off, `XD` prints the estimates. `./adrc_compare.py [--profile f103|gd32f130]` compares it with the PI and the
 friction feed-forward on a load step, a start from rest and a reversal (results: docs/test-log.md, 2026-12-09).

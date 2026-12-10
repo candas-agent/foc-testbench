@@ -123,6 +123,8 @@ static Cfg cfg = {
     // ADC sampling (plant.h): sampling point (fraction of the period, 1 = top of the carrier), sampling window [s],
     // delay between conversions [s], sample-and-hold time constant [s], switching transient [A] and its decay [s]
     {"adc_sp", 1}, {"adc_tsamp", 0}, {"adc_tconv", 0}, {"adc_tau", 0}, {"adc_ring", 0}, {"adc_ring_t", 1e-6},
+    // amplifier rail read by a window past the compare edge [A]: 0 = from adc_mid, CS_SHUNT, CS_GAIN; < 0 flips the sign
+    {"adc_rail", 0},
     {"J", sim_mech[0]}, {"B", sim_mech[2]}, {"tc", sim_mech[1]}, {"ts", 0}, {"vs", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", 0}, {"ncog", 270}, {"cogph", 0},
     {"hoff", sim_hall_err[0]}, {"hea", sim_hall_err[1]}, {"heb", sim_hall_err[2]}, {"hec", sim_hall_err[3]},
     {"hda", sim_hall_err[4]}, {"hdb", sim_hall_err[5]}, {"hdc", sim_hall_err[6]}, {"hhyst", 0}, {"th0", 20},
@@ -340,7 +342,7 @@ static double* plantParam(const std::string& k) {
       {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hda", &P.hda}, {"hdb", &P.hdb}, {"hdc", &P.hdc}, {"hhyst", &P.hhyst}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
       {"isink", &P.isink}, {"isrc", &P.isrc}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"h5", &P.h5}, {"h7", &P.h7},
       {"tset", &P.tset}, {"adc_sp", &P.adc_sp}, {"adc_tsamp", &P.adc_tsamp}, {"adc_tconv", &P.adc_tconv},
-      {"adc_tau", &P.adc_tau}, {"adc_ring", &P.adc_ring}, {"adc_ring_t", &P.adc_ring_t}};
+      {"adc_tau", &P.adc_tau}, {"adc_ring", &P.adc_ring}, {"adc_ring_t", &P.adc_ring_t}, {"adc_rail", &P.adc_rail}};
   auto it = m.find(k);
   return it == m.end() ? nullptr : it->second;
 }
@@ -397,7 +399,7 @@ static void startFirmware() {
   pp.ppr = ENCODER_PPR;
 #endif
   { const int cs[3] = {CS_PINS}; pp.adc3 = _isset(cs[2]); }  // 3 measured phases (shunt boards)
-  pp.adc_rail = cfg["adc_mid"] / std::fabs((double)CS_SHUNT * (double)CS_GAIN);  // amplifier at its rail
+  pp.adc_rail = cfg["adc_rail"] != 0 ? cfg["adc_rail"] : cfg["adc_mid"] / std::fabs((double)CS_SHUNT * (double)CS_GAIN);
   g_plant = new Plant(pp);
   g_plant->onHall = hallEdge;
   g_plant->onEnc = encEdge;

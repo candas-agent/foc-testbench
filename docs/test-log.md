@@ -2788,3 +2788,26 @@ seconds only); a window that ends after it reads the amplifier rail (1.65 V / (C
 - XO with any valid sp: offsets within +-10 mA of the model's zero (noise), no sampling effect in the model unless
   adc_ring is set (amplitude and decay unknown: to measure on the board, offsets / mean current vs sampling point and
   duty).
+
+## 2026-12-10 — Runaway when the ADC cannot read the current? (model only, test_native/benchfw/adc_runaway.py)
+gd32f130 profile, sampling point 0.98, GD32 window (tsamp 1.25 us, tconv 0.31 us), velocity loop foc_current, targets
+10 -> 45 rad/s, simulator-only limits lifted (MLU14, XS0). **On the bench the case cannot happen with the current
+limits**: FOC_VOLTAGE_LIMIT 4 V and the 15 rad/s overspeed cut keep the peak duty <= ~0.61 (limit 0.93).
+
+| case (forward / reverse alike) | speed at target 42-45 | true \|i\| mean / peak | measured iq | cut |
+|---|---|---|---|---|
+| ideal ADC | 40.3 rad/s (voltage limit) | 0.3 / 0.5-1.4 A | 0.25 A | - |
+| window, tau 0 (rail reads 82.5 A) | 37.5 | 0.9-1.2 / 5.5-6.6 A | 2.0 A (= current limit) | **none** |
+| window, tau 0.3 / 1 us (partial reads 25-50 A) | 39.8 / 40.7 | 0.5 / 2.5-3.3 A | 1.5-1.8 A | none |
+| rail sign flipped, tau 0 or 1 us | falls, cut | spike 11-15 A | -57 / +22 A | overcurrent ~2 ms after |
+| rail sign flipped, cut off (XI0) | 29.5 / -33, oscillating | 3.3-3.9 / 43-46 A | 1.1 A | - |
+
+- With the sign of the model (high side on: node at the bus, the inverting reading gives -rail), the wrong reads look
+  like a large current along the motion: the current PI lowers the voltage, the speed stalls ~3 rad/s below the
+  voltage limit. **No runaway**, but true peaks of 5.5-6.6 A go unseen: the bad reads only cover part of each electrical
+  period, the cut needs 10 loops in a row above 4 A.
+- With the opposite sign (amplifier clamp or phase reversal with the node far above its input range: unknown) the
+  error turns the feedback positive: current spikes until the overcurrent cut (11-15 A), 43-46 A peaks without it.
+- To measure on the board, safely (open loop, low voltage, like the 2026-11-22 sweep): the sign and size of the reads
+  at an invalid sampling point (`ol_run.py --out` keeps the raw ia / ib), and whether they are rail reads or partial.
+- Possible firmware guard: discard or flag a phase whose duty leaves less than the window before the compare edge.
