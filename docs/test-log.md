@@ -3068,3 +3068,11 @@ iq mean [A]: 2/0: 0.11, 5/0: 0.12, 2/0.3: 0.73, 5/0.3: 0.74
 Conclusions unchanged: today floor 5 (8 loaded), ramp 2.6 i0 / XV / physical shape 1-2 rad/s, the floor moves by one
 step only where p95 sits at the 30 deg limit (R+comp-shape 1 rad/s: 27 -> 30 deg). Current quality within +-1 % THD
 and +-4 mA iq6; physical shape still best under load (1-3 mA), hard sign still 42-45 % THD unloaded.
+
+## 2026-12-10 - Web page: one motor (measured wheel)
+User decision: one hoverboard wheel in the simulation (other wheels may be measured later). Motor "Hoverboard wheel":
+R 0.48, L 0.369 mH, KV 17, 15 pp, hall edges and mechanics (J 0.004, tc 0.12, B 0.003) of the F103 bench wheel; the
+firmware is given the model R (fw_R 0, adjustable). Link #f103 -> board f103, motor wheel, hall.
+With the measured dry friction (0.12 instead of 0.05 N.m) the ESC1 sensorless velocity start from standstill is
+uncertain in the model (simfw_sim-sensorless_dev, loop_jit 0.01, 3 seeds): M10 3/3, M5 1/3, M2 0/3; torque 1 A starts.
+Written in the ESC1 description; page_test 44/44 (ESC1 sensorless velocity: no fault only; torque start checked).
