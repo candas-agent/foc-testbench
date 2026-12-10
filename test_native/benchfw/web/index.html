@@ -210,7 +210,6 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
         <span data-t="sF">Low pass filter</span><input data-f="F" inputmode="decimal" autocomplete="off"></div>
         <p class="note" data-t="pidn">Firmware values, sent with the Commander (MVP…, MQI…) and read back.</p></div>
       <div id="cgen" hidden><div class="kv">
-        <span data-t="sLib">SimpleFOC library</span><select id="slib" aria-label="SimpleFOC library"></select>
         <span data-t="sMd">Motion downsample</span><input data-g="28" data-c="MCD" inputmode="decimal" autocomplete="off">
         <span data-t="sCl">Current limit</span><input data-g="29" data-c="MLC" inputmode="decimal" autocomplete="off">
         <span data-t="sVl">Velocity limit</span><input data-g="30" data-c="MLV" inputmode="decimal" autocomplete="off">
@@ -219,7 +218,7 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
         <span data-t="sOc">Overcurrent cut [A]</span><input data-g="47" data-c="XI" inputmode="decimal" autocomplete="off">
         <span data-t="sDc">Dead-time comp. [V]</span><input data-g="41" data-c="D" inputmode="decimal" autocomplete="off">
         <span data-t="sDt">Comp. threshold</span><input data-g="42" data-c="DT" inputmode="decimal" autocomplete="off"></div>
-        <p class="note" data-t="gsn">Firmware values (MCD, MLC, MLV, MLU, XS, XI, D, DT), sent with the Commander and read back. Overspeed and overcurrent cuts: 0 = off (both off in this page at the start-up). Library: official SimpleFOC dev with its defects (XR1: plain SimpleFOC behaviour of the bench), or with the bench library changes (dead-time compensation, F103: hall velocity decay); a change restarts the firmware.</p></div>
+        <p class="note" data-t="gsn">Firmware values (MCD, MLC, MLV, MLU, XS, XI, D, DT), sent with the Commander and read back. Overspeed and overcurrent cuts: 0 = off (both off in this page at the start-up). Library: official SimpleFOC dev, with its defects (XR1: plain SimpleFOC behaviour of the bench).</p></div>
       <div id="cmodel" hidden>
         <p class="note" id="mtn" style="margin:0 0 8px"></p>
         <div class="sl-list" id="model"></div>
@@ -247,7 +246,7 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
   <h3>What runs</h3>
   <ul>
     <li>The real firmware of the test bench (SimpleFOC <code>BLDCMotor</code>, <code>LowsideCurrentSense</code>, <code>HallSensor</code> / <code>Encoder</code>, the SimpleFOC drivers <code>SmoothingSensor</code> and <code>MXLEMMINGObserverSensor</code>, <code>Commander</code>, and the bench code with its safety features: run timeout (30 s on the board, turned off in this page with XT0 at the start-up; XT30 turns it back on), overcurrent cut (4 A on the board, off in this page with XI0), overspeed cut (15 rad/s on the board, off in this page with XS0; both in the Device tab), wrong direction cut, heartbeat), compiled to WebAssembly. Same source as on a microcontroller; only the lowest hardware layer (6PWM driver, low-side ADC, pins, time) is replaced by the simulation.</li>
-    <li>Library: the official SimpleFOC dev branch (simplefoc/Arduino-FOC ae7b3add, Arduino-FOC-drivers 1f67e02) by default, with its defects, and the bench in its plain SimpleFOC mode (XR1); or, to compare, dev with the bench's library changes (dead-time compensation; F103 build: hall velocity decay) and the bench's own behaviour (Device tab: SimpleFOC library).</li>
+    <li>Library: the official SimpleFOC dev branch (simplefoc/Arduino-FOC ae7b3add, Arduino-FOC-drivers 1f67e02) with its defects, and the bench in its plain SimpleFOC mode (XR1). The page shows only what SimpleFOC dev offers.</li>
     <li>One firmware build per position sensor: hall sensors (interpolated by the SmoothingSensor, or raw with ST5: HallSensor alone, 60° steps; same build), A/B encoder (no index, aligned at start-up), or sensorless (MXLEMMING flux observer as the sensor, no open-loop start).</li>
     <li>Every control in the page is a Commander command, as on a real board, and every value shown is read back from the firmware. The command line accepts the same commands (<code>?</code> lists the bench commands).</li>
   </ul>
@@ -287,7 +286,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   sDro:'Lab supply', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop', sMt:'Torque',
   sStop:'Stop', sStart:'Start', sAll:'View all', sCfg:'Configuration', sSel:'Select PID',
   sP:'Proportional gain', sI:'Integral gain', sD:'Derivative gain', sR:'Output ramp', sL:'Output limit', sF:'Low pass filter', pidn:'Firmware values, sent with the Commander (MVP…, MQI…) and read back.',
-  sGc:'General controls', sZero:'Sensor zero', sZtg:'Zero target', sGs:'General device settings', sMd:'Motion downsample', sCl:'Current limit', sVl:'Velocity limit', sUl:'Voltage limit', sOs:'Overspeed cut [rad/s]', sOc:'Overcurrent cut [A]', sLib:'SimpleFOC library', libs:{dev:'SimpleFOC dev (official)', bench:'dev + bench changes (dead-time comp.)'},
+  sGc:'General controls', sZero:'Sensor zero', sZtg:'Zero target', sGs:'General device settings', sMd:'Motion downsample', sCl:'Current limit', sVl:'Velocity limit', sUl:'Voltage limit', sOs:'Overspeed cut [rad/s]', sOc:'Overcurrent cut [A]',
   sDc:'Dead-time comp. [V]', sDt:'Comp. threshold', sJog:'Target', sInc:'Step', sCli:'Command line interface', sSend:'Send', sClr:'Clear', sList:'List commands', sEn:'Enable device', sDis:'Disable device',
   sCc:'Custom commands', ccAdd:'Add', ccName:'Name', ccCmd:'Command', ccDel:'Remove',
   mc:['Torque','Velocity','Angle','Velocity open loop','Angle open loop'], mt:['Voltage','DC current','FOC current'], pid:['Velocity','Angle','Current q','Current d'],
@@ -296,7 +295,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   srcn:{lab:'Absorbs no current: braking energy charges the bus capacitor and the bus rises. 0.1 Ω leads.',
    bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
    custom:'Source resistance, current it can absorb and current limit (0: none).'},
-  gsn:'Firmware values (MCD, MLC, MLV, MLU, XS, XI, D, DT), sent with the Commander and read back. Overspeed and overcurrent cuts: 0 = off (both off in this page at the start-up). Library: official SimpleFOC dev with its defects (XR1: plain SimpleFOC behaviour of the bench), or with the bench library changes (dead-time compensation, F103: hall velocity decay); a change restarts the firmware.', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', board:'Power stage', pwm:'PWM', cs:'Current sense', sensor:'Sensor'}, mcopy:'Copy to the firmware', mreset:'Defaults', mall:'Reset all', mlink:'Copy link', linkOk:'Link copied', linkNo:'Copy the address bar', helpOn:'Show help', helpOff:'Hide help', nmod0:'All parameters at their defaults', nmod:k=>k + (k > 1 ? ' parameters changed' : ' parameter changed'),
+  gsn:'Firmware values (MCD, MLC, MLV, MLU, XS, XI, D, DT), sent with the Commander and read back. Overspeed and overcurrent cuts: 0 = off (both off in this page at the start-up). Library: official SimpleFOC dev, with its defects (XR1: plain SimpleFOC behaviour of the bench).', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', board:'Power stage', pwm:'PWM', cs:'Current sense', sensor:'Sensor'}, mcopy:'Copy to the firmware', mreset:'Defaults', mall:'Reset all', mlink:'Copy link', linkOk:'Link copied', linkNo:'Copy the address bar', helpOn:'Show help', helpOff:'Hide help', nmod0:'All parameters at their defaults', nmod:k=>k + (k > 1 ? ' parameters changed' : ' parameter changed'),
   mtn:{motor:'The simulated motor. The firmware starts with these values (R, Ld, Lq, KV; current PI tuned from them). A change here only changes the motor: the firmware keeps its data (wrong motor data) until “Copy to the firmware” (MR, MID, MIQ, MK; PI gains and observer flux not re-tuned) or the next start-up. Pole pairs ↻: motor and firmware together, new start-up.',
    mech:'Wheel and load, unknown to SimpleFOC. Inertia and friction are estimates until measured on the bench.',
    board:'Power source, bus and MOSFETs. Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
@@ -311,11 +310,10 @@ const SENSORS = {
    init:['XT0','XS0','XI0','ST1','SV5','D0.38','DM0','DT0.2','MVP0.2','MVI0.3','MT2','MC1','M1','ME1']},
  encoder: {file:'simfw_sim-encoder.js', name:'Encoder', halls:false, closed:true, init:['XT0','XS0','XI0','MT2','MC1','M2','ME1']},
  sensorless: {file:'simfw_sim-sensorless.js', name:'Sensorless', halls:false, closed:true, init:['XT0','XS0','XI0','MT2','MC1','M2','ME1']}};
-// SimpleFOC library compiled in: the official dev branch by default (the tool has SimpleFOC's defects), or dev + the
-// bench's library changes (dead-time compensation; F103 build: hall velocity decay), to compare
+// SimpleFOC library compiled in: the official dev branch (the tool has SimpleFOC's defects)
 const LIBS = {
-  dev: {suffix:'-dev', init:['XR1', 'MLU4']},  // XR1: plain SimpleFOC (the bench neither resets the voltage limit every loop nor forces MT2)
-  bench: {suffix:'', init:[]}};
+  dev: {suffix:'-dev', init:['XR1', 'MLU4']}};  // XR1: plain SimpleFOC (the bench neither resets the voltage limit every loop nor forces MT2)
+// the page stays standard: SimpleFOC dev only (experiments with the bench library changes run natively, ../README.md)
 let sensor = 'hall', lib = 'dev';
 let help = false;
 try { const q = location.hash.slice(1).split('&')[0], b = localStorage.getItem('benchsim.sensor'); sensor = SENSORS[q] ? q : SENSORS[b] ? b : sensor; help = localStorage.getItem('benchsim.help') === '1';
@@ -941,13 +939,12 @@ function setSensor(b) {  // the parameters are kept: only the firmware build cha
   $('ssens').value = b;
   applyText();
 }
-$('slib').onchange = e => { lib = e.target.value; try { localStorage.setItem('benchsim.lib', lib); } catch (x) {} saveHash(); restart(); };
+
 $('ssens').onchange = e => { if (e.target.value === sensor) return; setSensor(e.target.value); restart(); };
 function applyText() {
   LL = null;
   document.querySelectorAll('[data-t]').forEach(el => { const v = L()[el.dataset.t]; if (typeof v === 'string') el.textContent = v; });
   $('cmd').placeholder = L().cmd; 
-  $('slib').innerHTML = Object.keys(LIBS).map(k => `<option value="${k}"${k === lib ? ' selected' : ''}>${L().libs[k]}</option>`).join('');
   if (view === 'mech') $('mnote').textContent = B().halls ? L().noteMech : L().noteMechNH;
   buildConfig(); buildGraphCtl(); buildCc(); viewLabels();
 }

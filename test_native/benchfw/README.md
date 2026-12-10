@@ -145,12 +145,11 @@ scripts of this folder (much faster); they are not added to the page.
 first) compiles the same sources to `web/simfw_<build>.js` (wasm embedded, ~160 KB each); `dev` adds
 `BENCH_NO_DEADTIME` and writes `web/simfw_<build>-dev.js`.
 
-Library (Device tab, "SimpleFOC library", `&lib=bench` in the link, remembered by the browser): by default the page
-runs the `-dev` builds, official SimpleFOC dev and SimpleFOC-drivers dev, started in `XR1` (plain SimpleFOC: the
-bench no longer sets the voltage limit each loop nor forces foc_current in closed loop; `MLU` is the open loop
-voltage, as in SimpleFOC) with `MLU4`, so the tool has SimpleFOC's defects. "dev + bench changes" runs the bench
-library (dead-time compensation, hall velocity decay on F103) in `XR0`, to compare. The bench additions (safety
-cuts, X / S / D commands, F103 profile) are in both; the dead-time fields are hidden with SimpleFOC dev. `web/index.html`: one view
+Library: the page runs only the `-dev` builds, official SimpleFOC dev and SimpleFOC-drivers dev, started in `XR1`
+(plain SimpleFOC: the bench no longer sets the voltage limit each loop nor forces foc_current in closed loop; `MLU` is
+the open loop voltage, as in SimpleFOC) with `MLU4`, so the tool has SimpleFOC's defects (the "dev + bench changes"
+choice was removed on 2026-12-10; the non-dev builds stay for native use). The bench additions (safety
+cuts, X / S / D commands, F103 profile) are in the builds; the dead-time fields are hidden with SimpleFOC dev. `web/index.html`: one view
 laid out like SimpleFOC Studio's form view (lab supply in place of the digital read out, control loop / torque mode and target with the jog
 buttons on the top row, real time graph with signal checkboxes, PID configuration, general controls and settings,
 command line, custom commands), every change sent as a Commander command and read back from the firmware each frame
