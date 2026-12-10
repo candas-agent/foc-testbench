@@ -75,8 +75,8 @@ async function main() {
       check(f === '0,0', 'hall: overspeed and overcurrent cuts off at the start-up (XS0 XI0)', f);
     }
     await cmd(p, 'M5'); r = await vel(p, 3000);
-    // ESC1 sensorless: does not start from standstill in the model (low noise, see the board description)
-    if (s === 'sensorless&board=esc1') check(r.en && !r.ban && Math.abs(r.v) < 1, `${s}: M5 -> no start (as described)`, r.v.toFixed(2));
+    // ESC1 sensorless: start from standstill marginal in the model (estimated loop time, see the board description)
+    if (s === 'sensorless&board=esc1') check(r.en && !r.ban, `${s}: M5 -> runs without fault (start not checked)`, r.v.toFixed(2));
     else check(r.en && !r.ban && near(r.v, 5, 0.5), `${s}: M5 -> true velocity 5 rad/s`, r.v.toFixed(2));
     if (s === 'hallraw') { await cmd(p, 'S'); await p.waitForTimeout(300); check(/hall mode: 5/.test(await logText(p)), 'hallraw: HallSensor alone (ST5)'); }
     await p.context().close();

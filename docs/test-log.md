@@ -2993,3 +2993,10 @@ bench.cpp: CS_CALIBRATE_DRIVER_ON, true on the real boards), fw_R (phase resista
 - Default motor: the firmware gets the model R (0.48); the F103 bench motor keeps 0.1664 as on that bench (with it the
   GD32 sensorless start at M5 fails: 0.28 rad/s).
 - page_test.js: 43/43 (boards x sensors start-ups, #f103 link, board change to ESC1). GD32 smoke: calibration 0.576 V.
+
+## 2026-12-10 - ESC1 sensorless start in the model: marginal, not "no start" (model, no board)
+User report: the observer worked on the real ESC1 (conditions not logged). Model (simfw_sim-sensorless_dev, ESC1
+preset, XR1 MLU4 MT2 MC1 M5 from standstill): default (loop with observer 80 us estimated, noise 0.04) 0 starts in 10
+seeds; loop_obs_us 90 / 100 start (2 seeds at 100), 120 no start, 150 4.69 rad/s or no start by seed, 175 3.42;
+noise 0.15 / 0.2 start. The start depends on unmeasured estimates: page description corrected (no claim that it
+does not start), page_test no longer checks the ESC1 sensorless speed. To settle: XP loop time on the ESC1.
