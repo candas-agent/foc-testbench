@@ -2811,3 +2811,33 @@ limits**: FOC_VOLTAGE_LIMIT 4 V and the 15 rad/s overspeed cut keep the peak dut
 - To measure on the board, safely (open loop, low voltage, like the 2026-11-22 sweep): the sign and size of the reads
   at an invalid sampling point (`ol_run.py --out` keeps the raw ia / ib), and whether they are rail reads or partial.
 - Possible firmware guard: discard or flag a phase whose duty leaves less than the window before the compare edge.
+
+## 2026-12-10 — Low speed limit of the MXLEMMING observer on the model (test_native/benchfw/obs_floor.py, no board)
+gd32f130 profile (lib d0f4aa38), velocity loop on the halls with the soft PI (MVP0.2 MVI0.3), observer in parallel
+(DO1, passive), its angle against the true rotor angle. Floor = lowest speed from which the p95 of |error| stays
+< 30 deg el. Cells in the script output: bias / sd / p95 [deg el.].
+
+| case | floor, no load | floor, 0.3 Nm load (~0.6 A) | p95 at 1 rad/s (no load / load) |
+|---|---|---|---|
+| ideal (no noise, no dead time) | <= 0.25 | - | 2 |
+| no dead time, noise 0.2 A, R right | <= 0.25 | 1 (the hall drive stalls below) | 6 / 6 |
+| **today**: firmware R 0.1664, no compensation | **5** | **8** | 58 / 75 |
+| R 0.48 (MR0.48), no compensation | 5 | - | 57 |
+| R + library compensation D0.72 DT0.09 (charac_run values) | 5, **worse below 2** (bias +-158 deg) | - | 172 |
+| R + compensation, threshold 0.2 A | 1 | - | 27 |
+| **R + XV0.72,0.09** (observer voltage with the loss) | **1** | **1** | 27 / 11 |
+| XV with R 0.1664 / R +10 % | 1 / 1 | 2 / 1 | 27 / 35 (load) |
+| XV with Ud -15 % / +15 %, i0 x 2 | 2 / 2 / 2 | - | 30 / 48 / 42 |
+| XV with offsets 0.03 / -0.02 A | 3 | 1 | 130 / 24 |
+
+- **The dead time sets the floor**: noise and R alone allow 0.25 rad/s. Without any correction the observer is biased
+  +14..+60 deg and usable from ~5 rad/s (8 with load).
+- **The library compensation does not help the observer as tuned for the current**: its linear ramp gives the full D
+  from DT, the real loss is only Ud / 2 at i0 and grows slowly; at low speed the phase currents (~0.1 A, friction) sit
+  on that knee and the observer integrates ~0.3 V too much. A wider ramp (DT 0.2) or XV both reach ~1 rad/s.
+- XV (BENCH_SIMULATOR only, bench.cpp `observerUpdate`): Ualpha/Ubeta given to the observer = commanded + library
+  compensation - commutation loss, per phase from the current setpoint. Needs Ud and i0 within ~15 %
+  (tools/charac_run.py deadtime gives them) and the current offsets within ~0.01-0.02 A at no load (XA tracking).
+- The observer R matters little at these currents (R 0.1664 vs 0.48: floor 1 unloaded, 2 with 0.6 A); config.h
+  PHASE_RESISTANCE 0.1664 is ~3x below the model and the DC estimate (~0.5): to correct once measured on the board.
+- Passive observer only: with the observer driving the FOC (sensorless) the error feeds back; not tested yet.

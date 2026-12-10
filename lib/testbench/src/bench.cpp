@@ -787,6 +787,47 @@ static void trimOffsets() {
   bench_io.print(F(" b ")); bench_io.println(sb, 4);
 }
 
+#ifdef BENCH_SIMULATOR
+// Voltage given to the observer (virtual bench only, XV<Ud>,<i0>): the commanded Ualpha/Ubeta plus the dead-time
+// compensation the library added minus the commutation loss of the inverter (physical shape, as measured by
+// tools/charac_run.py: Ud (1 - i0 / (2|i|)) above i0, Ud |i| / (2 i0) below), per phase from the current setpoint.
+// The flux observer integrates u - R i: at low speed the back-EMF (0.324 V per rad/s) is smaller than the dead-time
+// error, which sets its speed floor. foc_current only, observer in parallel (not linked).
+static float obsv_ud = 0, obsv_i0 = 0.09f;
+static void observerUpdate() {
+  if (obsv_ud <= 0 || motor.torque_controller != TorqueControlType::foc_current) { observer.update(); return; }
+  float s, c;
+  _sincos(motor.electrical_angle, &s, &c);  // angle of the last setPhaseVoltage (loopFOC runs after)
+  // current setpoint of the last loopFOC (the library's deadtime_comp_current is only updated with the compensation on)
+  DQCurrent_s q; q.d = 0; q.q = motor.current_sp;
+  float i[3];
+  i[0] = c * q.d - s * q.q;
+  const float ib = s * q.d + c * q.q;
+  i[1] = -0.5f * i[0] + _SQRT3_2 * ib;
+  i[2] = -i[0] - i[1];
+  float dv[3];
+  for (int x = 0; x < 3; x++) {
+    const float a = fabsf(i[x]);
+    const float loss = obsv_ud * (a > obsv_i0 ? 1.0f - obsv_i0 / (2.0f * a) : a / (2.0f * obsv_i0));
+    dv[x] = i[x] >= 0 ? -loss : loss;
+#ifndef BENCH_NO_DEADTIME
+    if (motor.deadtime_compensation > 0 && motor.motor_status == FOCMotorStatus::motor_ready) {  // as setPhaseVoltage
+      const float th = motor.deadtime_comp_threshold > 0 ? motor.deadtime_comp_threshold : 1e-3f;
+      const float g = motor.deadtime_compensation / th;
+      dv[x] += _constrain(i[x] * g, -motor.deadtime_compensation, motor.deadtime_compensation);
+    }
+#endif
+  }
+  const float ua = motor.Ualpha, ub = motor.Ubeta;
+  motor.Ualpha = ua + (2 * dv[0] - dv[1] - dv[2]) / 3.0f;
+  motor.Ubeta = ub + (dv[1] - dv[2]) * _1_SQRT3;
+  observer.update();
+  motor.Ualpha = ua; motor.Ubeta = ub;
+}
+#else
+static inline void observerUpdate() { observer.update(); }
+#endif
+
 static void doSafety(char* cmd) {
   switch (cmd[0]) {
     case 'T': if (hasArg(cmd + 1)) run_timeout_s = (uint32_t)atol(cmd + 1); break;
@@ -827,6 +868,15 @@ static void doSafety(char* cmd) {
         adrc_run = false;
       }
       adrcPrint();
+      return;
+    case 'V':  // XV<Ud>,<i0>: observer voltage with the dead-time loss (virtual bench), XV0 off, XV print
+      if (hasArg(cmd + 1)) {
+        obsv_ud = (float)atof(cmd + 1);
+        const char* c2 = strchr(cmd + 1, ',');
+        if (c2) obsv_i0 = (float)atof(c2 + 1);
+      }
+      bench_io.print(F("observer dead-time loss Ud ")); bench_io.print(obsv_ud, 3);
+      bench_io.print(F(" V, i0 ")); bench_io.print(obsv_i0, 3); bench_io.println(F(" A"));
       return;
 #endif
     case 'K':  // XK0..XK3: voltage feed-forward mode (see ff_mode)
@@ -1040,7 +1090,7 @@ static void bench_step_impl(bool profiled) {
   updateVoltageLimit();
   // observer before loopFOC: it integrates the voltage applied during the last period (motor.Ualpha/Ubeta)
 #ifndef OBSERVER_LINKED  // linked: loopFOC updates it
-  if (observer_on) observer.update();
+  if (observer_on) observerUpdate();
 #endif
   LAP(P_OBS);
 #ifdef HALL_A_PIN

@@ -299,10 +299,10 @@ static double g_trace_dt = 0, g_trace_next = 0;
 static void traceRow() {
   double ia, ib, ic;
   g_plant->phaseCurrents(ia, ib, ic);
-  fprintf(g_trace, "%.5f,%d,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
+  fprintf(g_trace, "%.5f,%d,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
           g_plant->time(), (int)dbg.enabled, (int)dbg.fault, dbg.ia, dbg.ib, dbg.ic, dbg.iq, dbg.id, dbg.uq, dbg.ud,
           dbg.electrical_angle, dbg.velocity, dbg.sensor_angle, (unsigned)dbg.hall, ia, ib, g_plant->id, g_plant->iq,
-          g_plant->w, std::fmod(g_plant->th, 2 * M_PI));
+          g_plant->w, std::fmod(g_plant->th, 2 * M_PI), dbg.obs_angle);
 }
 
 // one firmware loop: loop() then the time it takes on the MCU
@@ -551,7 +551,7 @@ int main(int argc, char** argv) {
       if (sscanf(l.c_str(), "trace %255s %lf", f, &ms) >= 1 && strcmp(f, "off") != 0) {
         g_trace = fopen(f, "w");
         if (!g_trace) { perror(f); continue; }
-        fputs("t,enabled,fault,ia,ib,ic,iq,id,uq,ud,angle,velocity,sensor_angle,hall,true_ia,true_ib,true_id,true_iq,true_w,true_angle\n", g_trace);
+        fputs("t,enabled,fault,ia,ib,ic,iq,id,uq,ud,angle,velocity,sensor_angle,hall,true_ia,true_ib,true_id,true_iq,true_w,true_angle,obs_angle\n", g_trace);
         g_trace_dt = ms * 1e-3; g_trace_next = plant.time();
       }
       continue;
