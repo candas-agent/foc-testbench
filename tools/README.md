@@ -28,6 +28,9 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 ## Measurements ⚡
 - `perf_run.py` ⚡: loop cost of a change while running (XP profile, DWT cycles).
 - `loop_time.py` ⚡: loop time in open loop on the GD32 board.
+- `charac_run.py` ⚡: characterisation over RTT, no flashing (bench firmware): dead time + R (D, DT), flux / KV / zero
+  (MSE), friction (tc, B), inertia (J). Max 1.5 A (--imax, refused above 2 A), lowers MLC during the run, restores D, DT,
+  zero, MLC and the velocity PI at the end unless --apply. Try it first on `simfw serve=5555` with `BENCH_SIM=127.0.0.1:5555`.
 - `ol_run.py` ⚡: short open loop run with live current monitoring and software cut.
 - `campaign.py` ⚡: open loop campaign over modes / speeds / compensation values.
 - `lowspeed_campaign.py` ⚡: low speed comparison (velocity estimates, position ramp, dead-time A/B).

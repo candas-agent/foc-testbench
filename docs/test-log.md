@@ -2745,3 +2745,24 @@ Transients (test_native/benchfw/adrc_compare.py, true velocity, mean of 3 noise 
 - b0 too high (J -30 %) is the bad side (F103 load recovery 1.06 s); b0 30 % low was even a bit better: take J a
   little high. Overshoot of the 0 -> 1 rad/s start 0.4-0.75 rad/s for every control on the F103 model.
 - Not on the board: porting XD to the board firmware needs the user's go-ahead.
+
+## 2026-12-10 — tools/charac_run.py: characterisation routines over RTT, checked on the simulator (serve mode, no board)
+Board tool for the routines of charac_new.py, driven through bench commands and dbg reads (no firmware change). Run
+`all` against `simfw serve=5555` (gd32f130 model) and `simfw_f103_combo serve=5556` (`--setup ST1,SV5`), imax 1.5 A.
+
+| | GD32 measured | true | F103 measured | true |
+|---|---|---|---|---|
+| R [Ohm] | 0.472 | 0.485 | 0.514 | 0.485 |
+| Ud (D) [V] / knee (DT) [A] | 0.722 / 0.090 | | 0.458 / 0.102 | |
+| KV / Kt [Nm/A] | 18.08 / 0.457 | 17 / 0.486 | 16.61 / 0.498 | 17 / 0.486 |
+| zero error [deg el.] | -0.4 | 0 | +0.3 | 0 |
+| tc [A] / B [Nm s/rad] | 0.101 / 0.00202 | 0.103 / 0.002 | 0.246 / 0.00304 | 0.247 / 0.003 |
+| J [kg m^2] | 0.01104 | 0.010 | 0.00450 | 0.004 |
+
+- Inertia: a torque step from a velocity-mode settle failed (`M<i>` before `MC0` is a speed target near 0, the PI
+  brakes: J -0.031 / 0.014). Final version: velocity target steps 4 -> 6.5 -> 4 rad/s with the soft PI, integral fit on
+  the measured iq; J +10 % / +12 % (velocity filter lag), current bias 2 / 29 mA.
+- Friction in torque mode ran away on GD32 (tc margin): steady speeds in velocity mode with the soft PI
+  (MVP0.2 MVI0.3), points with speed sd >= 25 % skipped. Breakaway from the torque ramp reads high (information only).
+- Safety: sampling stops on fault/disable, mean |i| > 1.2 imax + 0.3, one read > imax + 1.5, |vel| > vmax; ME0, M0 and
+  restore of MLC/MVP/MVI/D/DT/zero in `finally`; heartbeat XH1 kept alive with P.
