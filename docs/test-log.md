@@ -2898,3 +2898,46 @@ dt_shape.py THD / iq h6 at 2 and 5 rad/s, 0 Nm: 44 % / 7 mA, 42 % / 11 mA (none:
 0.3 Nm: 10 % / 9 mA, 10 % / 12 mA (physical shape: 1 % / 3 mA, 3 % / 3 mA; none 11 % / 53 mA, 14 % / 69 mA).
 obs_floor.py p95 at 0.5/1/2/3/5 rad/s: R+comp-hardsign 177/176/166/86/36 (no floor); loaded floor 2 (ramp DT0.24: 1 / 2).
 (R+comp-shape rows in that run used simfw, not simfw_shape: not valid; shape results are in the earlier entry.)
+
+## 2026-12-10 - Dead-time compensation methods on a "good board" profile (model)
+Profile: simfw (gd32f130 firmware), model tsw=-0.53e-6 (effective dead time 0.3 us instead of 1.58), coss=0.5e-9,
+noise=0.02 (shunt + amplifier instead of R_ds_on 0.20). Same motor, Vbus, 16 kHz, firmware loop. charac_run deadtime on
+this profile: R 0.489, Ud 0.135 V, i0 0.042 A (GD32 profile: 0.72 V, 0.09 A). Comp values D0.135, DT 0.042 / 0.11 / -0.042.
+dt_shape.py --board good:
+```
+case                 2 rad/s 0 Nm                  5 rad/s 0 Nm                  2 rad/s 0.3 Nm                5 rad/s 0.3 Nm              
+none                THD    6% iq6   4mA w sd 0.01  THD    9% iq6  10mA w sd 0.01  THD    5% iq6  11mA w sd 0.01  THD    6% iq6  16mA w sd 0.01
+ramp DT0.042        THD    7% iq6   7mA w sd 0.01  THD    6% iq6   6mA w sd 0.01  THD    1% iq6   1mA w sd 0.01  THD    1% iq6   2mA w sd 0.01
+ramp DT0.11         THD    6% iq6   5mA w sd 0.01  THD   12% iq6  16mA w sd 0.01  THD    1% iq6   1mA w sd 0.01  THD    1% iq6   1mA w sd 0.01
+physical i0 0.042   THD    5% iq6   1mA w sd 0.01  THD    7% iq6   5mA w sd 0.01  THD    0% iq6   1mA w sd 0.01  THD    1% iq6   1mA w sd 0.01
+hard sign (MESC)    THD   20% iq6   5mA w sd 0.01  THD   16% iq6   4mA w sd 0.00  THD    2% iq6   1mA w sd 0.01  THD    2% iq6   2mA w sd 0.01
+iq mean [A]: 2/0: 0.11, 5/0: 0.12, 2/0.3: 0.73, 5/0.3: 0.74
+```
+obs_floor.py (G: = good board unloaded, GL: = 0.3 Nm; ~ = hall drive stalls, not an observer result):
+```
+# simfw, frame offset +4.9 deg el. (G:none at 5.0 rad/s)
+case                         0.25              0.5                1                2                3                5   floor
+G:none             +42/ 26/ 94     +24/  8/ 39     +14/  4/ 20      +6/  2/ 10      +3/  2/  5      -0/  1/  2    1.0
+G:ramp-i0          -38/ 72/148      -7/ 53/ 78      -3/ 11/ 17      -4/  4/ 10      -5/  2/  8      -6/  1/  7    1.0
+G:ramp-2.6i0        +7/ 12/ 30      -2/ 10/ 16      -4/  2/  7      -5/  1/  6      -5/  1/  6      -6/  0/  6    0.25
+G:hardsign         -79/ 90/168     -11/ 66/100      -4/ 12/ 19      -5/  4/ 10      -5/  2/  8      -6/  1/  7    1.0
+G:XV                +3/ 11/ 22      -3/  6/  9      -3/  2/  6      -4/  1/  5      -4/  1/  5      -5/  0/  5    0.25
+G:XV-hardsign      -54/ 88/170      -8/ 57/ 88      -4/ 12/ 19      -5/  5/ 11      -5/  3/  9      -6/  1/  7    1.0
+GL:none           +110/  1/110~    +69/ 40/110~    +17/  5/ 25      +8/  3/ 12      +5/  2/  7      +1/  1/  2    1.0
+GL:ramp-i0        -160/  2/161~   +157/ 71/164~     -4/  1/  6      -5/  0/  6      -5/  0/  6      -6/  0/  6    1.0
+GL:ramp-2.6i0     -160/  2/161~   +157/ 71/164~     -4/  1/  6      -5/  0/  5      -5/  0/  5      -5/  0/  6    1.0
+GL:hardsign        -70/  1/ 70~    -90/ 68/173~     -4/  1/  6      -5/  0/  6      -5/  0/  6      -6/  0/  6    1.0
+GL:XV             +152/ 10/161~    +76/ 56/134~     -4/  1/  6      -5/  0/  5      -5/  0/  5      -5/  0/  6    1.0
+GL:XV-hardsign     -70/  1/ 70~    -90/ 68/173~     -5/  1/  7      -5/  1/  6      -5/  0/  6      -6/  0/  6    1.0
+cells: bias / sd / p95 of |error| [deg el.], ! = motor disabled during the run, ~ = true speed < 80 % of the target (the hall drive stalls: not an observer result)
+# simfw_shape, frame offset +4.9 deg el. (G:none at 5.0 rad/s)
+case                         0.25              0.5                1                2                3                5   floor
+G:none             +42/ 26/ 94     +24/  8/ 39     +14/  4/ 20      +6/  2/ 10      +3/  2/  5      -0/  1/  2    1.0
+G:shape             +3/ 13/ 24      -2/  5/  9      -3/  2/  6      -4/  1/  5      -4/  1/  5      -5/  0/  5    0.25
+GL:none           +110/  1/110~    +69/ 40/110~    +17/  5/ 25      +8/  3/ 12      +5/  2/  7      +1/  1/  2    1.0
+GL:shape          +144/  9/152~    +73/ 52/127~     -3/  1/  5      -4/  0/  5      -5/  0/  5      -5/  0/  5    1.0
+cells: bias / sd / p95 of |error| [deg el.], ! = motor disabled during the run, ~ = true speed < 80 % of the target (the hall drive stalls: not an observer result)
+```
+Summary: the defect is ~5x smaller; with load every method removes the 6th harmonic (iq6 1-2 mA, THD 0-2 %), and all
+observer floors are 1 rad/s (lower speeds stall on the halls). Unloaded, the hard sign still adds THD (16-20 % vs 6-9 %
+none) and the observer floor goes from 0.25 (ramp 2.6 i0, XV, shape) to 1 rad/s with ramp DT = i0 / hard sign / XV hard sign.

@@ -20,6 +20,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IDEAL_INV = ["tsw=-0.834e-6", "coss=0"]  # gd32f130: no commutation loss (DEAD_ZONE 0.834 us cancelled)
+GOOD = ["tsw=-0.53e-6", "coss=0.5e-9", "noise=0.02"]
 COMP = ["D0.72", "DT0.09"]                # values found by tools/charac_run.py on this model (2026-12-10)
 CASES = {
     # name: (model parameters, firmware commands)
@@ -55,6 +56,16 @@ CASES = {
     # VESC style (update_valpha_vbeta, foc_dt_us): observer voltage only, hard sign of the currents, no knee
     "R+XV-hardsign": ([], ["MR0.48", "XV0.72,0.001"]),
     "L:R+XV-hardsign": (["tl=0.3"], ["MR0.48", "XV0.72,0.001"]),
+    # "good board" (see dt_shape.py GOOD: dead time 0.3 us, 0.5 nF, noise 0.02 A; Ud 0.135 V, i0 0.042 A)
+    **{p + k: (l + GOOD, c) for p, l in (("G:", []), ("GL:", ["tl=0.3"])) for k, c in {
+        "none": ["MR0.48", "D0"],
+        "ramp-i0": ["MR0.48", "D0.135", "DT0.042"],
+        "ramp-2.6i0": ["MR0.48", "D0.135", "DT0.11"],
+        "shape": ["MR0.48", "D0.135", "DT-0.042"],          # only with simfw_shape
+        "hardsign": ["MR0.48", "D0.135", "DT0.001"],
+        "XV": ["MR0.48", "XV0.135,0.042"],
+        "XV-hardsign": ["MR0.48", "XV0.135,0.001"],
+    }.items()},
     # with a load torque of 0.3 Nm (~0.6 A, brake): the resistive term R i grows
     "L:today": (["tl=0.3"], []),
     "L:R+XV": (["tl=0.3"], ["MR0.48", "XV0.72,0.09"]),

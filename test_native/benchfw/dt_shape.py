@@ -22,6 +22,17 @@ CASES = {  # name: (binary, firmware commands)
     "physical i0 0.09": ("simfw_shape", ["D0.72", "DT-0.09"]),
     "hard sign (MESC)": ("simfw", ["D0.72", "DT0.001"]),  # MESC: fixed duty step by current sign (setpoints here)
 }
+# "good board": effective dead time 0.3 us (tsw -0.53 us), phase node 0.5 nF, shunt + amplifier noise 0.02 A.
+# tools/charac_run.py deadtime on this profile (2026-12-10): Ud 0.135 V, i0 0.042 A.
+GOOD = ["tsw=-0.53e-6", "coss=0.5e-9", "noise=0.02"]
+CASES_GOOD = {
+    "none": ("simfw", ["D0"]),
+    "ramp DT0.042": ("simfw", ["D0.135", "DT0.042"]),
+    "ramp DT0.11": ("simfw", ["D0.135", "DT0.11"]),
+    "physical i0 0.042": ("simfw_shape", ["D0.135", "DT-0.042"]),
+    "hard sign (MESC)": ("simfw", ["D0.135", "DT0.001"]),
+}
+MODEL = []
 POINTS = [(2, 0), (5, 0), (2, 0.3), (5, 0.3)]  # speed [rad/s], load [Nm]
 
 
@@ -37,7 +48,7 @@ def run(case, w, tl):
         tr = os.path.join(d, "t.csv")
         sc = ["ME0", "XH0", "MT2", "MC1", "MVP0.2", "MVI0.3", "MR0.48", *cmds, f"M{w}", "ME1", "@4",
               f"trace {tr} 0.23", "@3", "trace off", "ME0", "quit"]
-        subprocess.run([os.path.join(HERE, b), "stamp=0", "echo=0", f"tl={tl}"], input="\n".join(sc) + "\n",
+        subprocess.run([os.path.join(HERE, b), "stamp=0", "echo=0", f"tl={tl}", *MODEL], input="\n".join(sc) + "\n",
                        capture_output=True, text=True, timeout=600)
         x = np.genfromtxt(tr, delimiter=",", names=True)
     ha = harm(x["true_angle"], x["true_ia"])
@@ -47,6 +58,10 @@ def run(case, w, tl):
 
 
 def main():
+    global CASES, MODEL
+    import sys
+    if "--board" in sys.argv and sys.argv[sys.argv.index("--board") + 1] == "good":
+        CASES, MODEL = CASES_GOOD, GOOD
     jobs = [(c, w, tl) for c in CASES for (w, tl) in POINTS]
     with ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
         res = dict(zip(jobs, ex.map(lambda j: run(*j), jobs)))
