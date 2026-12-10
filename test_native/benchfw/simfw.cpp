@@ -120,6 +120,9 @@ static Cfg cfg = {
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
     {"lsat", 0}, {"isat", 10}, {"h5", 0}, {"h7", 0}, {"tset", 0},
+    // ADC sampling (plant.h): sampling point (fraction of the period, 1 = top of the carrier), sampling window [s],
+    // delay between conversions [s], sample-and-hold time constant [s], switching transient [A] and its decay [s]
+    {"adc_sp", 1}, {"adc_tsamp", 0}, {"adc_tconv", 0}, {"adc_tau", 0}, {"adc_ring", 0}, {"adc_ring_t", 1e-6},
     {"J", sim_mech[0]}, {"B", sim_mech[2]}, {"tc", sim_mech[1]}, {"ts", 0}, {"vs", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", 0}, {"ncog", 270}, {"cogph", 0},
     {"hoff", sim_hall_err[0]}, {"hea", sim_hall_err[1]}, {"heb", sim_hall_err[2]}, {"hec", sim_hall_err[3]},
     {"hda", sim_hall_err[4]}, {"hdb", sim_hall_err[5]}, {"hdc", sim_hall_err[6]}, {"hhyst", 0}, {"th0", 20},
@@ -272,7 +275,7 @@ void* _configureADCLowSide(const void*, const int pinA, const int pinB, const in
 }
 void* _driverSyncLowSide(void*, void* cs_params) { return cs_params; }
 void _startADC3PinConversionLowSide() {}
-// ADC voltage of the last sample (start of the PWM period, low sides on): mid-scale + current * CS_SHUNT * gain,
+// ADC voltage of the last sample (top of the carrier, or the adc_* window of the plant): mid-scale + current * CS_SHUNT * gain,
 // +adc_off_shift on a phase whose MOSFETs are off (driver disabled), quantised
 float _readADCVoltageLowSide(const int pin, const void*) {
   double i = 0;
@@ -336,7 +339,8 @@ static double* plantParam(const std::string& k) {
       {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
       {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hda", &P.hda}, {"hdb", &P.hdb}, {"hdc", &P.hdc}, {"hhyst", &P.hhyst}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
       {"isink", &P.isink}, {"isrc", &P.isrc}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"h5", &P.h5}, {"h7", &P.h7},
-      {"tset", &P.tset}};
+      {"tset", &P.tset}, {"adc_sp", &P.adc_sp}, {"adc_tsamp", &P.adc_tsamp}, {"adc_tconv", &P.adc_tconv},
+      {"adc_tau", &P.adc_tau}, {"adc_ring", &P.adc_ring}, {"adc_ring_t", &P.adc_ring_t}};
   auto it = m.find(k);
   return it == m.end() ? nullptr : it->second;
 }
@@ -365,6 +369,8 @@ static void startFirmware() {
   pp.R = cfg["R"]; pp.Ld = cfg["Ld"]; pp.Lq = cfg["Lq"]; pp.kv = cfg["kv"]; pp.rds = cfg["rds"]; pp.tsw = cfg["tsw"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
   pp.cbus = cfg["cbus"]; pp.rsup = cfg["rsup"]; pp.isink = cfg["isink"]; pp.isrc = cfg["isrc"];
   pp.lsat = cfg["lsat"]; pp.isat = cfg["isat"]; pp.h5 = cfg["h5"]; pp.h7 = cfg["h7"]; pp.tset = cfg["tset"];
+  pp.adc_sp = cfg["adc_sp"]; pp.adc_tsamp = cfg["adc_tsamp"]; pp.adc_tconv = cfg["adc_tconv"]; pp.adc_tau = cfg["adc_tau"];
+  pp.adc_ring = cfg["adc_ring"]; pp.adc_ring_t = cfg["adc_ring_t"];
   pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"]; pp.ts = cfg["ts"]; pp.vs = cfg["vs"];
   pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
   pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"];
@@ -391,6 +397,7 @@ static void startFirmware() {
   pp.ppr = ENCODER_PPR;
 #endif
   { const int cs[3] = {CS_PINS}; pp.adc3 = _isset(cs[2]); }  // 3 measured phases (shunt boards)
+  pp.adc_rail = cfg["adc_mid"] / std::fabs((double)CS_SHUNT * (double)CS_GAIN);  // amplifier at its rail
   g_plant = new Plant(pp);
   g_plant->onHall = hallEdge;
   g_plant->onEnc = encEdge;

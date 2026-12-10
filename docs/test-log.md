@@ -2766,3 +2766,25 @@ Board tool for the routines of charac_new.py, driven through bench commands and 
   (MVP0.2 MVI0.3), points with speed sd >= 25 % skipped. Breakaway from the torque ramp reads high (information only).
 - Safety: sampling stops on fault/disable, mean |i| > 1.2 imax + 0.3, one read > imax + 1.5, |vel| > vmax; ME0, M0 and
   restore of MLC/MVP/MVI/D/DT/zero in `finally`; heartbeat XH1 kept alive with P.
+
+## 2026-12-10 — ADC sampling window in the model, GD32 sampling point sweep on the model (no board)
+plant.h/.cpp: optional ADC window (`adc_sp`, `adc_tsamp`, `adc_tconv`, `adc_tau`, `adc_ring`, `adc_ring_t`); defaults
+give the old sample: simfw, simfw_f103_combo and `benchsim compare` outputs identical (same source and libraries).
+The low side gate turns off at the compare edge (the switching segments centre the dead time, right for the volt-
+seconds only); a window that ends after it reads the amplifier rail (1.65 V / (CS_SHUNT |CS_GAIN|) = 82.5 A).
+
+- **Duty centre**: the bench firmware centres the PWM at driver.voltage_limit / 2 = 0.95 x 26 / 2, duty 0.475, not 0.5
+  (2026-11-22 entry). Peak duty 0.515 at 1.2 V, 0.525 at 1.5 V; with the bench limits (ia / ib first valid 0.555 /
+  0.565 at 1.2 V, 0.565 / 0.575 at 1.5 V) the windows end **1.25 us (ia) and 1.56 us (ib)** after the trigger, not
+  0.47 / 0.78 us. (DRIVER_VOLTAGE_LIMIT_RATIO 0.95 is in the first commit of this repository, 2026-11-24: very likely
+  the same firmware; to confirm on the board by reading the compare registers.)
+- `sampling_sim.py` with adc_tsamp 1.25 us, adc_tconv 0.31 us, gd32f130 profile: valid from sp 0.565 (1.2 V) and 0.575
+  (1.5 V) up to 0.995, below: rail reads, overcurrent cut (fault 2), as on the bench (fitted, not a validation). The
+  bench saw ia valid one step before ib without a cut: partial reads near the limit, i.e. adc_tau > 0 (not fitted:
+  the CSV of 2026-11-22 is not in the repository).
+- **Consequence (to check on the board)**: with sampling_point 0.98 the ib window is valid only up to a duty of
+  0.98 - 1.56 / 31.25 = 0.93, below the driver limit 0.95: at phase amplitudes above ~13.7 V (high speed) ib would
+  read wrong. The 2026-11-22 entry concluded 0.98 was safe at full voltage with the 0.5 centre.
+- XO with any valid sp: offsets within +-10 mA of the model's zero (noise), no sampling effect in the model unless
+  adc_ring is set (amplitude and decay unknown: to measure on the board, offsets / mean current vs sampling point and
+  duty).

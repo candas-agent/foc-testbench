@@ -37,7 +37,12 @@ control algorithms in the library itself without the board; validate on the boar
 - **Cogging (optional, off by default)**: `cog` [Nm] * sin(`ncog` * mechanical angle + `cogph`), zero mean;
   `ncog` 270 = LCM(27 slots, 30 poles) per turn (slot count to be checked on the motor). With `cog` > 0 the rotor
   starts in the nearest detent. Amplitude not measured on this motor.
-- **Not modelled**: ADC sampling point (only the settling `tset`), loop
+- **ADC sampling window (optional, off by default)**: `adc_sp` (driver sampling point, 1 = top of the carrier),
+  `adc_tsamp` / `adc_tconv` (window of each conversion and delay between them), `adc_tau` (sample-and-hold), a
+  window that ends after the compare edge reads the amplifier rail; `adc_ring` / `adc_ring_t` (switching transient
+  after the low side turn-on: a duty-dependent offset). GD32 values from the 2026-11-22 sweep: tsamp 1.25 us, tconv
+  0.31 us (`benchfw/sampling_sim.py`). With the defaults the sample is the old one (identical results).
+- **Not modelled**: loop
   jitter, MCU time (219 us loopFOC on the GD32: check the cost of an algorithm with `tools/perf_run.py`), hall
   edge jitter and interrupt latency.
 

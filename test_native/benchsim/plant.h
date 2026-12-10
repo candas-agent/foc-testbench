@@ -43,6 +43,18 @@ struct PlantParams {
   // time constant [s]; sampled in the middle of the low side window, so a short window (high duty) reads low
   // (0: ideal sense)
   double tset = 0;
+  // ADC sampling instant and window (all 0 / sp 1: one ideal sample at the top of the carrier, the old model).
+  // sp: trigger as the driver's sampling_point (fraction of the period, timer counting down: (1 - sp) Ts / 2 after
+  // the top); conversion k (a, b, c) samples during [trigger + k tconv, + tsamp] and holds the value at its end.
+  // Effective values (sampling time + delays of the gate and the amplifier), GD32 sweep of 2026-11-22: tsamp 1.25 us,
+  // tconv 0.31 us (benchfw/sampling_sim.py); valid while the window ends before the compare (duty) edge, where the
+  // low side gate turns off.
+  // A window that reaches past the low side turn-off reads the node (dead time: diode, then high side on): the
+  // amplifier rail, +-rail [A]. tau: sample-and-hold input time constant (0: follows the input; > 0: the cap starts
+  // from the previous conversion of the ADC, i.e. cross-talk between channels with a short tsamp). ring [A], ring_t
+  // [s]: additive error after the low side turn-on decaying exp(-t / ring_t) (switching transient, recovery of the
+  // amplifier from its rail): an offset that depends on the duty, not seen by a calibration at 50 %.
+  double adc_sp = 1, adc_tsamp = 0, adc_tconv = 0, adc_tau = 0, adc_rail = 80, adc_ring = 0, adc_ring_t = 1e-6;
   bool adc3 = false;         // 3rd phase current measured too (adc_c)
   uint32_t seed = 12345;
   // hall sensors (GD32 bench alignment: zero_electric_angle 2.09, CCW, sequence 2-6-4-5-1-3 forward)
@@ -91,6 +103,10 @@ class Plant {
 
  private:
   void newPeriod();
+  bool adcWindow() const { return P.adc_sp < 1 || P.adc_tsamp > 0 || P.adc_tconv > 0 || P.adc_tau > 0 || P.adc_ring != 0; }
+  void adcSample(int k);
+  double ev_t[3] = {0, 0, 0}, d_prev[3] = {.5, .5, .5}, adc_hold = 0;
+  int ev_n = 0, ev_i = 0;
   void sub(double h, const int* st);
   void busStep(double h, double ibus);
   void blockOff(const double* old, const int* st);

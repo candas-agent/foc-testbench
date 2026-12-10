@@ -93,22 +93,32 @@ void Plant::updateEnc() {
   }
 }
 
-// start of a PWM period: update event (new duties), ADC sample, switching segments of the period
+// start of a PWM period: update event (new duties), ADC sample (old model: at the top, here), switching segments
 void Plant::newPeriod() {
   double a, b, c;
-  phaseCurrents(a, b, c);
-  if (P.tset > 0) {  // the sample is taken (1 - D - tdf) Ts / 2 after the low side turned on (previous duties)
-    double* ph[3] = {&a, &b, &c};
-    for (int x = 0; x < 3; x++) {
-      const double ton = (1 - D[x] - tdf) * Ts / 2;
-      *ph[x] *= ton > 0 ? 1 - std::exp(-ton / P.tset) : 0;
+  const bool win = adcWindow();
+  if (!win) {
+    phaseCurrents(a, b, c);
+    if (P.tset > 0) {  // the sample is taken (1 - D - tdf) Ts / 2 after the low side turned on (previous duties)
+      double* ph[3] = {&a, &b, &c};
+      for (int x = 0; x < 3; x++) {
+        const double ton = (1 - D[x] - tdf) * Ts / 2;
+        *ph[x] *= ton > 0 ? 1 - std::exp(-ton / P.tset) : 0;
+      }
     }
   }
-  for (int x = 0; x < 3; x++) D[x] = std::min(1.0, std::max(0.0, Dp[x]));
+  for (int x = 0; x < 3; x++) { d_prev[x] = D[x]; D[x] = std::min(1.0, std::max(0.0, Dp[x])); }
   en = pend_en;
-  adc_a = (1 + P.gaina) * a + P.offa + P.noise * gauss();
-  adc_b = (1 + P.gainb) * b + P.offb + P.noise * gauss();
-  if (P.adc3) adc_c = c + P.noise * gauss();  // only drawn when used: same random sequence for 2 phases
+  if (!win) {
+    ev_n = 0;
+    adc_a = (1 + P.gaina) * a + P.offa + P.noise * gauss();
+    adc_b = (1 + P.gainb) * b + P.offb + P.noise * gauss();
+    if (P.adc3) adc_c = c + P.noise * gauss();  // only drawn when used: same random sequence for 2 phases
+  } else {  // conversions at the end of their windows, during this period (advance() stops there)
+    const double sp = std::min(1.0, std::max(0.0, P.adc_sp));
+    ev_n = P.adc3 ? 3 : 2; ev_i = 0;
+    for (int k = 0; k < ev_n; k++) ev_t[k] = per_end + (1 - sp) * Ts / 2 + k * P.adc_tconv + P.adc_tsamp;
+  }
   double t0 = per_end;
   per_end = t0 + Ts;
   std::vector<double> pts = {0, Ts};
@@ -220,7 +230,49 @@ void Plant::advance(double dt) {
     bool dead = g.st[0] == 2 || g.st[1] == 2 || g.st[2] == 2;
     double hm = dead ? std::min(hmax, (g.b - g.a) / 6) : hmax;
     double h = std::min({hm, g.b - t, target - t});
+    if (ev_i < ev_n) h = std::min(h, std::max(0.0, ev_t[ev_i] - t));
+    if (h <= 1e-13 && ev_i < ev_n && ev_t[ev_i] - t <= 1e-12) { adcSample(ev_i++); continue; }
     if (h <= 0) { t = g.b; continue; }
     sub(h, g.st);
+    while (ev_i < ev_n && ev_t[ev_i] - t <= 1e-12) adcSample(ev_i++);
   }
+}
+
+// conversion k (phase a, b, c) ends now: value held by the sample-and-hold over [now - tsamp, now]
+void Plant::adcSample(int k) {
+  double ii[3];
+  phaseCurrents(ii[0], ii[1], ii[2]);
+  const double now = t, t0 = per_end - Ts;
+  double v;
+  if (!(en >> k & 1)) v = 0;  // phase off (driver disabled): no current (simfw adds the low side off shift)
+  else {
+    // edges as the timer makes them (the switching segments centre the dead time on the duty edge, right for the
+    // volt-seconds only): the low side gate turns off at the compare (duty) edge, the high side one dead time later;
+    // the low side turned on one dead time after the compare edge of the previous period
+    const double dead = tdf * Ts;
+    const double off0 = t0 + (1 - D[k]) * Ts / 2, hon = off0 + dead;
+    const double lon = t0 - (1 - d_prev[k]) * Ts / 2 + dead;
+    const double ws = now - P.adc_tsamp;
+    // valid input: the phase current with the settling and the switching transient since the low side turn-on
+    const double ton = std::max(0.0, std::min(now, off0) - lon);
+    const double gain = k == 0 ? 1 + P.gaina : k == 1 ? 1 + P.gainb : 1, ofs = k == 0 ? P.offa : k == 1 ? P.offb : 0;
+    double vv = ii[k] * gain * (P.tset > 0 ? 1 - std::exp(-ton / P.tset) : 1) + ofs;
+    if (P.adc_ring != 0) vv += P.adc_ring * std::exp(-ton / P.adc_ring_t);
+    // node after the low side turn-off: body diode of the low side while i > 0 in the dead time (node below ground,
+    // reads +rail), else the high side or its diode (node at the bus, reads -rail)
+    const bool lowon = D[k] < 1;
+    const double d_off = !lowon ? P.adc_tsamp : std::max(0.0, std::min(now - off0, now - ws));
+    const double d_on = std::max(0.0, P.adc_tsamp - d_off);
+    const double rail = (ii[k] > 0 && now < hon) ? P.adc_rail : -P.adc_rail;
+    const bool full_off = !lowon || (P.adc_tsamp <= 0 && now >= off0);
+    if (P.adc_tau > 0) {
+      double x = adc_hold;
+      x = vv + (x - vv) * std::exp(-d_on / P.adc_tau);
+      if (d_off > 0) x = rail + (x - rail) * std::exp(-d_off / P.adc_tau);
+      v = x;
+    } else v = (d_off > 0 || full_off) ? rail : vv;
+  }
+  adc_hold = v;
+  v += P.noise * gauss();
+  if (k == 0) adc_a = v; else if (k == 1) adc_b = v; else adc_c = v;
 }
