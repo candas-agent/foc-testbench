@@ -3000,3 +3000,15 @@ preset, XR1 MLU4 MT2 MC1 M5 from standstill): default (loop with observer 80 us 
 seeds; loop_obs_us 90 / 100 start (2 seeds at 100), 120 no start, 150 4.69 rad/s or no start by seed, 175 3.42;
 noise 0.15 / 0.2 start. The start depends on unmeasured estimates: page description corrected (no claim that it
 does not start), page_test no longer checks the ESC1 sensorless speed. To settle: XP loop time on the ESC1.
+
+## 2026-12-10 - Loop time jitter in the model: ESC1 sensorless torque start (model, no board)
+User: on the real ESC1 the observer as the sensor from standstill in torque mode worked. Model (ESC1 preset,
+simfw_sim-sensorless_dev, XR1 MLU4 MT2 MC0 M1): no start at the default estimates; scan of the loop time with the
+observer at noise 0.04: starts at 70 / 79 / 79.5 / 80.5 / 81 / 90 / 100 / 119 / 120 / 121 us, no start at 40, 60, 80 us
+= exact multiples of half / whole PWM periods (25 kHz: 40 us). An exactly periodic loop locked to the PWM samples the
+same point every loop: a model artefact. New key loop_jit (simfw.cpp, default 0: native results unchanged): each loop
+lasts loop_us x (1 + u), u uniform +-loop_jit. ESC1 at 80 us: loop_jit 0.002 no start (3 seeds), 0.01 and 0.03 start
+(3 / 3 seeds each, 11.7 rad/s at 1 A; velocity M5: 5.0 rad/s, 3 / 3). Page: loop_jit 0.01 on every board (estimate,
+"Loop jitter" slider in the PWM tab). page_test 44/44, new check: ESC1 sensorless torque 1 A from standstill starts.
+Seen on the way: after a sensor change from a running hall motor to sensorless (velocity 5 kept), switching to torque
+1 A left the ESC1 at 0 rad/s; from a fresh start it runs. Not investigated.

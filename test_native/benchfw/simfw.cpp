@@ -114,6 +114,9 @@ typedef std::map<std::string, double> Cfg;
 static Cfg cfg = {
     // firmware loop period [us] (board profile), duration of `@` steps
     {"loop_us", SIM_LOOP_US}, {"loop_obs_us", SIM_LOOP_OBS_US}, {"loop_comp_us", SIM_LOOP_COMP_US},
+    // loop time jitter: each loop lasts loop_us x (1 + u), u uniform in +-loop_jit (0: exactly periodic; a loop time
+    // that is a multiple of the PWM period then samples the same point of the period every loop, which no MCU does)
+    {"loop_jit", 0},
     // plant (same keys as benchsim)
     {"R", 0.48}, {"Ld", 0.36858e-3}, {"Lq", 0.36858e-3}, {"kv", 17}, {"pp", 15}, {"rds", 0.005}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
@@ -320,6 +323,10 @@ static void step() {
 #ifndef BENCH_NO_DEADTIME
   if (motor.deadtime_compensation > 0) us += cfg["loop_comp_us"];
 #endif
+  if (cfg["loop_jit"] > 0) {
+    static std::mt19937 jit_rng(7);
+    us *= 1 + cfg["loop_jit"] * std::uniform_real_distribution<double>(-1, 1)(jit_rng);
+  }
   g_plant->advance(us * 1e-6);
   if (g_trace && g_plant->time() >= g_trace_next) { traceRow(); g_trace_next += g_trace_dt; }
 }

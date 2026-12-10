@@ -75,9 +75,7 @@ async function main() {
       check(f === '0,0', 'hall: overspeed and overcurrent cuts off at the start-up (XS0 XI0)', f);
     }
     await cmd(p, 'M5'); r = await vel(p, 3000);
-    // ESC1 sensorless: start from standstill marginal in the model (estimated loop time, see the board description)
-    if (s === 'sensorless&board=esc1') check(r.en && !r.ban, `${s}: M5 -> runs without fault (start not checked)`, r.v.toFixed(2));
-    else check(r.en && !r.ban && near(r.v, 5, 0.5), `${s}: M5 -> true velocity 5 rad/s`, r.v.toFixed(2));
+    check(r.en && !r.ban && near(r.v, 5, 0.5), `${s}: M5 -> true velocity 5 rad/s`, r.v.toFixed(2));
     if (s === 'hallraw') { await cmd(p, 'S'); await p.waitForTimeout(300); check(/hall mode: 5/.test(await logText(p)), 'hallraw: HallSensor alone (ST5)'); }
     await p.context().close();
   }
@@ -126,6 +124,11 @@ async function main() {
   check(/board=esc1/.test(bm) && /Vbus measured \[V\]: 1[12]\./.test(lg6), 'board change -> ESC1 preset (12 V), in the link', bm);
   await cmd(p, 'M5'); r = await vel(p, 3000);
   check(r.sens === 'hall' && near(r.v, 5, 0.6), 'ESC1 + hall: M5 -> 5 rad/s', r.v.toFixed(2));
+  await p.context().close();
+  // ESC1 sensorless in torque mode from standstill (worked on the real board): starts with the loop jitter
+  p = await open('sensorless&board=esc1');
+  await p.selectOption('#smc', '0'); await cmd(p, 'M1'); r = await vel(p, 3000);
+  check(r.sens === 'sensorless' && r.mc === '0' && r.v > 3, 'ESC1 sensorless, torque 1 A from standstill: starts', r.v.toFixed(2));
   await p.context().close();
 
   // 6b. a blocking command (SA: alignment, delay() inside) is replayed: the motor is seen to move
