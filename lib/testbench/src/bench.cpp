@@ -878,6 +878,10 @@ static void doSafety(char* cmd) {
       bench_io.print(F("observer dead-time loss Ud ")); bench_io.print(obsv_ud, 3);
       bench_io.print(F(" V, i0 ")); bench_io.print(obsv_i0, 3); bench_io.println(F(" A"));
       return;
+    case 'L':  // XL<Tf>: current low pass filter time constant [s] (virtual bench, default CURRENT_LPF_TF), XL print
+      if (hasArg(cmd + 1)) motor.LPF_current_q.Tf = motor.LPF_current_d.Tf = (float)atof(cmd + 1);
+      bench_io.print(F("current LPF Tf ")); bench_io.println(motor.LPF_current_q.Tf, 5);
+      return;
 #endif
     case 'K':  // XK0..XK3: voltage feed-forward mode (see ff_mode)
       if (hasArg(cmd + 1)) ff_mode = atoi(cmd + 1);

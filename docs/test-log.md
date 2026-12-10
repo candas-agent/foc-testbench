@@ -2941,3 +2941,34 @@ cells: bias / sd / p95 of |error| [deg el.], ! = motor disabled during the run, 
 Summary: the defect is ~5x smaller; with load every method removes the 6th harmonic (iq6 1-2 mA, THD 0-2 %), and all
 observer floors are 1 rad/s (lower speeds stall on the halls). Unloaded, the hard sign still adds THD (16-20 % vs 6-9 %
 none) and the observer floor goes from 0.25 (ramp 2.6 i0, XV, shape) to 1 rad/s with ramp DT = i0 / hard sign / XV hard sign.
+
+## 2026-12-10 - Sign source of the dead-time compensation: setpoints vs measured currents (MESC buzz, model)
+MESC takes the sign from the raw measured phase currents. Model: simfw / simfw_shape rebuilt with the new XL<Tf>
+command (bench.cpp, BENCH_SIMULATOR: current LPF time constant; gd32f130 default 0.00032). `dt_shape.py --mesc`
+[--board good]: every case XL0 (unfiltered dq currents, also in the PI loop); measured = DM1 (deadtime_comp_use_measured).
+New column hf: rms of the true iq minus its harmonics 0-13 (broadband part up to the 2.2 kHz trace Nyquist rate).
+GD32 profile (Ud 0.72, i0 0.09, noise 0.20 A):
+```
+case                 2 rad/s 0 Nm                  5 rad/s 0 Nm                  2 rad/s 0.3 Nm                5 rad/s 0.3 Nm              
+none                THD   3% iq6   1mA hf  25mA   THD   6% iq6   3mA hf  44mA   THD  11% iq6  52mA hf  49mA   THD  13% iq6  65mA hf  59mA 
+hard, setpoints     THD  44% iq6   7mA hf  26mA   THD  42% iq6  11mA hf  43mA   THD  10% iq6   8mA hf  49mA   THD  10% iq6  11mA hf  60mA 
+hard, measured      THD  18% iq6   5mA hf 174mA   THD  16% iq6  11mA hf 161mA   THD   5% iq6  16mA hf  93mA   THD   5% iq6  15mA hf  93mA 
+phys, setpoints     THD   3% iq6   0mA hf  24mA   THD   7% iq6   5mA hf  43mA   THD   1% iq6   2mA hf  49mA   THD   3% iq6   3mA hf  60mA 
+phys, measured      THD   8% iq6   4mA hf 103mA   THD   8% iq6   6mA hf 108mA   THD  10% iq6  34mA hf  74mA   THD  14% iq6  48mA hf  76mA 
+iq mean [A]: 2/0: 0.11, 5/0: 0.12, 2/0.3: 0.73, 5/0.3: 0.74
+```
+Good board (Ud 0.135, i0 0.042, noise 0.02 A):
+```
+case                 2 rad/s 0 Nm                  5 rad/s 0 Nm                  2 rad/s 0.3 Nm                5 rad/s 0.3 Nm              
+none                THD   6% iq6   4mA hf  17mA   THD   9% iq6  10mA hf  37mA   THD   5% iq6  11mA hf  24mA   THD   6% iq6  15mA hf  43mA 
+hard, setpoints     THD  19% iq6   5mA hf  17mA   THD  15% iq6   4mA hf  37mA   THD   2% iq6   1mA hf  24mA   THD   2% iq6   1mA hf  43mA 
+hard, measured      THD  15% iq6   1mA hf  23mA   THD  22% iq6   2mA hf  39mA   THD   2% iq6   1mA hf  24mA   THD   2% iq6   0mA hf  43mA 
+phys, setpoints     THD   5% iq6   1mA hf  17mA   THD   7% iq6   5mA hf  37mA   THD   0% iq6   0mA hf  24mA   THD   1% iq6   2mA hf  43mA 
+phys, measured      THD   8% iq6   4mA hf  18mA   THD  13% iq6  11mA hf  37mA   THD   1% iq6   1mA hf  24mA   THD   1% iq6   1mA hf  43mA 
+iq mean [A]: 2/0: 0.11, 5/0: 0.12, 2/0.3: 0.73, 5/0.3: 0.74
+```
+GD32: the hard sign of the measured currents raises the broadband iq ripple from 25-44 to 161-174 mA unloaded (the
+buzz); the physical shape on measured currents still 103-108 mA (its slope Ud/(2 i0) = 4 Ohm > R 0.48: negative
+resistance on the noise, and it loses the 6th harmonic correction under load, 34-48 mA). From the setpoints both add no
+ripple; physical shape best. Good board: the noise is 10x smaller, the measured sign adds little ripple (23 vs 17 mA);
+the buzz MESC reports is not reproduced (MESC loop at the PWM rate, -30 mA threshold, real noise spectrum not modelled).
