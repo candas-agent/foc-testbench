@@ -137,6 +137,10 @@ republish the "SimpleFOC Virtual Bench" artifact. Change a pinned commit there a
 
 ## In the browser (web/)
 
+Scope (user decision, 2026-12-10): the web page is a demo and stays standard, with what SimpleFOC dev already offers.
+Experiments (new compensations, observer studies, ADC window, board profiles) run natively with simfw and the Python
+scripts of this folder (much faster); they are not added to the page.
+
 `build_web.sh <lib> <drivers> sim-hall|sim-encoder|sim-sensorless|f103 [dev]` (Emscripten, `source <emsdk>/emsdk_env.sh`
 first) compiles the same sources to `web/simfw_<build>.js` (wasm embedded, ~160 KB each); `dev` adds
 `BENCH_NO_DEADTIME` and writes `web/simfw_<build>-dev.js`.
