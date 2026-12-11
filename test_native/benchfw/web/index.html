@@ -17,7 +17,7 @@
    read-out, enable / target bar and graph fixed at the top, panes Control / Firmware / Hardware / Console from a bottom tab bar */
 :root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--panel:light-dark(#fff3ef,#261c18);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#6d5f5a,#b3a39c);--rule:light-dark(#e8c3b8,#43332d);--true:light-dark(#0d7680,#3fb8c2);--meas:light-dark(#990f3d,#ff7aa2);--warn:light-dark(#b3261e,#ff8a80);--ochre:light-dark(#a6741a,#e0b050);--steel:light-dark(#c9bcb7,#5d4f4a);--iron:light-dark(#8f817c,#3c312d);--rubber:light-dark(#2b2523,#0c0908)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-:root{--c-vq:light-dark(#1f5fbf,#6fa8ff);--c-vd:light-dark(#6a3fb5,#b48cff);--c-cq:light-dark(#a87400,#f2c94c);--c-cd:light-dark(#8d4b25,#d9925f);--c-vel:light-dark(#d9661f,#ffa45c);--c-ang:light-dark(#1f8a4c,#5fd394);--c-vb:light-dark(#b0233f,#ff7a93);--c-is:light-dark(#4b5563,#aab4c3)}
+:root{--c-vq:light-dark(#1f5fbf,#6fa8ff);--c-vd:light-dark(#6a3fb5,#b48cff);--c-cq:light-dark(#a87400,#f2c94c);--c-cd:light-dark(#8d4b25,#d9925f);--c-vel:light-dark(#d9661f,#ffa45c);--c-ang:light-dark(#1f8a4c,#5fd394);--c-vb:light-dark(#b0233f,#ff7a93);--c-is:light-dark(#4b5563,#aab4c3);--c-ia:light-dark(#0f7c86,#4fd1db)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 [hidden]{display:none!important}
@@ -324,7 +324,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   sDc:'Dead-time comp. [V]', sDt:'Comp. threshold', sJog:'Target', sInc:'Step', sCli:'Command line interface', sSend:'Send', sClr:'Clear', sList:'List commands', sEn:'Enable device', sDis:'Disable device',
   sCc:'Custom commands', ccAdd:'Add', ccName:'Name', ccCmd:'Command', ccDel:'Remove',
   mc:['Torque','Velocity','Angle','Velocity open loop','Angle open loop'], mt:['Voltage','DC current','FOC current'], pid:['Velocity','Angle','Current q','Current d'],
-  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',iq:'true Cq',w:'true Vel',dvb:'Vbus − supply',isa:'I supply'}, noSens:' (no sensor)', replay:' · replay (firmware busy)', notMeas:'Not measured in voltage torque mode (the firmware keeps an old value)',
+  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',mia:'Ia',iq:'true Cq',w:'true Vel',ia:'true Ia',dvb:'Vbus − supply',isa:'I supply'}, noSens:' (no sensor)', replay:' · replay (firmware busy)', notMeas:'Not measured in voltage torque mode (the firmware keeps an old value)',
   src:'Power source', srcs:{lab:'Lab power supply', bat:'Battery', custom:'Custom'},
   srcn:{lab:'Absorbs no current: braking energy charges the bus capacitor and the bus rises. 0.1 Ω leads.',
    bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
@@ -451,7 +451,7 @@ const MKEYS = Object.values(MT).flat().map(p => p.k);
 const PRM = {mc:0, mt:1, tg:2, en:3, pid:{V:4, A:10, Q:16, D:22}, ang:32, vel:33, cq:34, soff:35};
 const PIDF = ['P', 'I', 'D', 'R', 'L', 'F'];
 // graph signals: channel, colour, shown by default, true value of the model (drawn wide and pale)
-const SIG = [['tg','--ink',1,0],['uq','--c-vq',0,0],['ud','--c-vd',0,0],['miq','--c-cq',1,0],['mid','--c-cd',0,0],['west','--c-vel',1,0],['ang','--c-ang',0,0],['iq','--c-cq',0,1],['w','--c-vel',0,1],['dvb','--c-vb',0,1],['isa','--c-is',0,1]];
+const SIG = [['tg','--ink',1,0],['uq','--c-vq',0,0],['ud','--c-vd',0,0],['miq','--c-cq',1,0],['mid','--c-cd',0,0],['west','--c-vel',1,0],['ang','--c-ang',0,0],['mia','--c-ia',0,0],['iq','--c-cq',0,1],['w','--c-vel',0,1],['ia','--c-ia',0,1],['dvb','--c-vb',0,1],['isa','--c-is',0,1]];
 // custom commands (Studio's list): the bench commands; user changes kept in this browser
 const CC_DEF = [
   {n:'Calibrate dead time', c:'DC1.5'}, {n:'Dead-time settings', c:'D'},
@@ -1057,17 +1057,18 @@ $('ssig').onchange = e => { const c = e.target.closest('input'); if (c) { sOn[c.
 // legend values (8 per second): mean over the last 0.1 s (last sample for the target and the angle); velocity and Cq
 // also give the true value of the simulated motor ("true": the model, what a perfect instrument would read; the
 // other value is what the firmware computes from its sensors)
-const PAIR = {west:'w', miq:'iq'};
+const PAIR = {west:'w', miq:'iq', mia:'ia'}, AC = {ia:1, mia:1};  // phase currents (AC): RMS over 0.1 s
 function sigVals(i) {
-  const t1 = at(CH.t, i) - 0.1, mean = c => { let a = 0, k = 0; for (let j = i; j >= 0 && at(CH.t, j) > t1; j--) { a += at(c, j); k++; } return k ? a / k : at(c, i); };
+  const t1 = at(CH.t, i) - 0.1, mean = c => { let a = 0, k = 0; for (let j = i; j >= 0 && at(CH.t, j) > t1; j--) { a += at(c, j); k++; } return k ? a / k : at(c, i); },
+    rms = c => { let a = 0, k = 0; for (let j = i; j >= 0 && at(CH.t, j) > t1; j--) { a += at(c, j) ** 2; k++; } return k ? Math.sqrt(a / k) : Math.abs(at(c, i)); };
   for (const [k] of SIG) {
     const e = $('sv_' + k); if (!e) continue;
     const e2 = $('st_' + k);
     if (!sOn[k]) { e.textContent = ''; e2.textContent = ''; continue; }
-    const v = k === 'tg' || k === 'ang' ? at(CH[k], i) : mean(CH[k]);
+    const v = k === 'tg' || k === 'ang' ? at(CH[k], i) : AC[k] ? rms(CH[k]) : mean(CH[k]);
     // voltage torque mode: SimpleFOC does not measure the currents (Cq / Cd keep an old value)
     const nm = (k === 'miq' || k === 'mid') && prm && prm[PRM.mt] === 0;
-    e.textContent = nm ? '–' : fmt(v, 2); e.title = nm ? L().notMeas : ''; e2.textContent = PAIR[k] ? 'true ' + fmt(mean(CH[PAIR[k]]), 2) : '';
+    e.textContent = nm ? '–' : fmt(v, 2); e.title = nm ? L().notMeas : ''; e2.textContent = PAIR[k] ? 'true ' + fmt((AC[k] ? rms : mean)(CH[PAIR[k]]), 2) : '';
   }
 }
 $('swins').onclick = e => { const b = e.target.closest('button'); if (!b) return; sWin = +b.dataset.w; sAllView = false; buildGraphCtl(); };

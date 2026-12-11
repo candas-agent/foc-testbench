@@ -3159,3 +3159,9 @@ scroll); under 100 px free (short screens) it is hidden and the ">_" button come
 iPhone SE: shown; 360 x 560: hidden. Known: at 320 px wide (iPhone SE) the supply line, the target bar and the view row
 already overflowed before this change. page_test 57/57 (new: bottom console shown with text, page fits, tap opens
 the console).
+
+## 2026-12-11 · virtual bench: phase A current in the graph (page)
+- web/index.html: new graph signals "Ia" (measured, CH.mia) and "true Ia" (model, CH.ia); the list shows their RMS over 0.1 s (mean of a sine is 0). page_test 57/57.
+- Seen with it (hallraw build, gd32 + wheel presets, velocity 5 rad/s, load 0.3 N·m): HallSensor alone gives a stepped phase current with a spike at each hall edge; after ME0, ST0, ME1 (SmoothingSensor) no steps or spikes, not a perfect sine. Speed ripple ~±0.6 rad/s in both.
+- Note: ST (sensor switch) is refused while the motor is enabled ("Disable the motor first (ME0)").
+- Torque mode 0.3 A, no load: true Cq ~0.26 A (HallSensor) vs ~0.28-0.29 A (SmoothingSensor), speed ~3 vs ~8 rad/s (dry friction 0.12 N·m takes most of the torque). The mean cos over ±30 deg explains ~4.5 % only: rest not explained yet.
