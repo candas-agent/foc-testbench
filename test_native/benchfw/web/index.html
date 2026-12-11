@@ -285,7 +285,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
 
 
   fault:['', 'Cut by the run timeout (XT<s>, XT0 = off)', 'Cut by the overcurrent protection (> {I} A; Device: Overcurrent cut, 0 = off)', 'Cut: heartbeat lost', 'Cut by the overspeed protection (> {S} rad/s; Device: Overspeed cut, 0 = off)', 'Cut: running in the wrong direction (runaway)'], faultN:'Fault ',
-  tru:'true ', simt:'sim time ', sBus:'Bus', sPsu:'Supply', sBusN:'V, true', sCtl:'Control', sSens:'Sensor', sBoard:'Board', sMotor:'Motor', rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
+  tru:'true ', loopr:'loop ', sBus:'Bus', sPsu:'Supply', sBusN:'V, true', sCtl:'Control', sSens:'Sensor', sBoard:'Board', sMotor:'Motor', rt:'real time', rpm:'rpm', turn:'turn ', err:'The firmware could not start: ',
   sDro:'Lab supply', sAng:'Angle', sVel:'Velocity', sCur:'Current', sTgt:'Target', sMc:'Control loop', sMt:'Torque',
   sStop:'Stop', sStart:'Start', sAll:'View all', sCfg:'Configuration', sSel:'Select PID',
   sP:'Proportional gain', sI:'Integral gain', sD:'Derivative gain', sR:'Output ramp', sL:'Output limit', sF:'Low pass filter', pidn:'Firmware values, sent with the Commander (MVP…, MQI…) and read back.',
@@ -427,7 +427,7 @@ const CC_DEF = [
 // control loop, target, enable), to come back to it after a procedure
 
 let M = null, buf = Array.from({length:NCH}, () => new Float32Array(CAP)), n = 0, head = 0;
-let view = 'graph', turns = 0, lastThm = null, speed = 1, paused = false, last = null, st = null, prm = null, hist = [], hp = 0, lateness = 1;
+let view = 'graph', turns = 0, lastThm = null, speed = 1, paused = false, last = null, st = null, prm = null, hist = [], hp = 0, lateness = 1, loopHz = 0;
 // power source presets of the Power stage tab (Custom shows the three source sliders)
 const SOURCES = {lab:{rsup:0.1, isink:0}, bat:{rsup:0.2, isink:50}};  // current limit: supply front panel (isrc)
 let src = 'lab';
@@ -554,6 +554,7 @@ function frame(ts) {
         const t0 = performance.now(), kk = M.ccall('sim_run', 'number', ['number'], [dt * speed]);
         const cost = (performance.now() - t0) / 1000;
         lateness = 0.9 * lateness + 0.1 * Math.min(1, dt / Math.max(cost, 1e-6));
+        if (kk > 0) { const hz = kk / (dt * speed); loopHz = loopHz ? 0.9 * loopHz + 0.1 * hz : hz; }  // firmware loops per second of sim time
         const p = M.ccall('sim_samples', 'number', [], []) >> 2, H = M.HEAPF32;
         if (kk > 1 && H[p + (kk - 1) * NCH] - H[p] > 2 * dt * speed + 0.02) {
           replay = {d: H.slice(p, p + kk * NCH), k: kk, i: 0, t: H[p]}; k = 0;
@@ -792,9 +793,10 @@ function draw() {
   const i = n - 1, en = st[11] > 0, f = st[5] | 0;
     sigVals(i);
   psuShow(i);
-  const tsim = replay ? replay.t : st[8];  // replay of a blocking command: its time
-  $('stat').textContent = (phone ? fmt(tsim, 1) + ' s' + (lateness > 0.97 ? '' : ' ×' + fmt(lateness * speed, 2))  // phone: sim time only, speed when not real time
-    : L().simt + fmt(tsim, 1) + ' s · ' + (lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2))) + (replay ? L().replay : '');
+  // firmware loop rate (loopFOC + move per second of sim time, as XP measures on a board); speed when not real time
+  const lr = loopHz ? (loopHz >= 1000 ? fmt(loopHz / 1000, 2) + ' kHz' : fmt(loopHz, 0) + ' Hz') : '–';
+  $('stat').textContent = (phone ? lr + (lateness > 0.97 ? '' : ' ×' + fmt(lateness * speed, 2))
+    : L().loopr + lr + ' · ' + (lateness > 0.97 ? L().rt : '×' + fmt(lateness * speed, 2))) + (replay ? L().replay : '');
   $('ban').classList.toggle('show', f > 0 && !en); $('bant').textContent = (L().fault[f] || (L().faultN + f)).replace('{I}', prm ? +prm[47].toFixed(2) : '?').replace('{S}', prm ? +prm[46].toFixed(2) : '?');
 }
 

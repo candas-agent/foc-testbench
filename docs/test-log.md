@@ -3082,3 +3082,9 @@ The page opens on the Cross-section view (first button) and starts in torque mod
 (init `MT2 MC0 M0.3 ME1` for all sensors); velocity stays reachable through Control loop. F103 board init keeps only
 its velocity PI (`MVP0.2 MVI0.3`). With the wheel friction (0.12 N.m) 0.3 A turns the wheel at about 8 rad/s on GD32
 hall. page_test 45/45 (new start-up check: mech view shown, MC0 MT2, wheel turning). No web JS rebuild (index.html only).
+
+### 2026-12-11 - virtual bench: firmware loop rate instead of sim time (web page only)
+The status line shows the firmware loop rate (loops per second of sim time, filtered; what XP measures on a board)
+in place of the sim time, followed by "real time" or the slow-down factor. Page values: GD32 hall 4.60 kHz,
+sensorless 3.54 kHz, F103 hall 2.34 kHz, ESC1 hall 16.70 kHz, sensorless 12.52 kHz (model loop times, not measured
+on ESC1: docs/bench-todo.md). page_test 46/46 (new check: loop rate shown, GD32 hall ~4.6 kHz).

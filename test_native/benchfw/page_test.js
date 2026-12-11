@@ -78,6 +78,8 @@ async function main() {
       const v0 = await p.evaluate(() => document.querySelector('#views button.on').dataset.v + ' ' + document.querySelector('#views button').dataset.v);
       r = await vel(p, 2000);
       check(v0 === 'mech mech' && r.mc === '0' && r.mt === '2' && r.en && r.v > 1, 'start-up: motor view first and shown, torque mode MT2 MC0 0.3 A, wheel turning', `${v0} MC${r.mc} MT${r.mt} ${r.v.toFixed(2)}`);
+      const ls = await p.evaluate(() => document.getElementById('stat').textContent), lk = /loop ([0-9.]+) kHz/.exec(ls);
+      check(lk && near(+lk[1], 4.6, 0.3), 'status shows the firmware loop rate (GD32 hall ~4.6 kHz)', ls);
     }
     await cmd(p, 'MC1'); await cmd(p, 'M5'); r = await vel(p, 3000);
     // ESC1 sensorless velocity start from standstill: uncertain in the model (board description); torque start below
