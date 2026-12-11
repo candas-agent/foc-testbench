@@ -213,13 +213,19 @@ async function main() {
   const ov = () => p.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth) - screen.width);
   // a tap that cannot reach its button (covered, off screen) is a failure, not a crash
   const tap = async (sel, what) => { try { await p.tap(sel, {timeout: 5000}); return true; } catch (e) { check(false, `phone: ${what} can be tapped`); return false; } };
+  // read-only console in the free space under the motor view; the page fits the screen; a tap opens the console sheet
+  const mn = await p.evaluate(() => [document.getElementById('mini').hidden, document.getElementById('minilog').textContent.length, document.documentElement.scrollHeight - innerHeight]);
+  if (await tap('#minicmd', 'bottom console')) { await p.waitForTimeout(300); }
+  const mn2 = await p.evaluate(() => [document.getElementById('sheet').hidden, document.activeElement.id]);
+  await tap('#sheet .popx', 'console close'); await p.waitForTimeout(200);
+  check(!mn[0] && mn[1] > 100 && mn[2] <= 0 && !mn2[0] && mn2[1] === 'cmd', 'phone: firmware output under the motor view, page fits the screen, tap opens the console', `${mn} ${mn2}`);
   // no bottom bar: every setting is in a pop-up or a sheet; console in a sheet (>_), Sensor zero in the sensor sheet
   check(await p.evaluate(() => getComputedStyle(document.getElementById('pnav')).display === 'none' && document.getElementById('ppanes').offsetParent === null), 'phone: no panel bar, no panes');
-  for (const g of ['supply', 'board', 'motor', 'sensor', 'console']) { if (!await tap(`.gear[data-sheet=${g}]`, `${g} sheet`)) continue; await p.waitForTimeout(300);
+  for (const g of ['supply', 'board', 'motor', 'sensor']) { if (!await tap(`.gear[data-sheet=${g}]`, `${g} sheet`)) continue; await p.waitForTimeout(300);
     const o = await ov(), x = await p.evaluate(() => [!!document.querySelector('#sheet #szero'), !!document.querySelector('#sheet #cmd')]);
     check(o <= 1 && (g !== 'sensor' || x[0]) && (g !== 'console' || x[1]), `phone: ${g} sheet fits the width` + (g === 'sensor' ? ', has Sensor zero' : g === 'console' ? ', has the command line' : ''), `${o} ${x}`);
     await tap('#sheet .popx', `${g} close`); await p.waitForTimeout(200); }
-  if (await tap('.gear[data-sheet=console]', 'console')) { await p.fill('#cmd', '?'); await p.press('#cmd', 'Enter'); await p.waitForTimeout(400);
+  if (await tap('#minicmd', 'console')) { await p.fill('#cmd', '?'); await p.press('#cmd', 'Enter'); await p.waitForTimeout(400);
     const t = await p.evaluate(() => document.getElementById('log').textContent.length); await tap('#sheet .popx', 'console close');
     check(t > 200, 'phone: console sheet sends a command', t); }
   if (await tap('#slim', 'Limits')) { await p.waitForTimeout(300);

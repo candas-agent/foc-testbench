@@ -3151,3 +3151,11 @@ phone (second group) and the motion downsample when the velocity loop runs (comp
 the motor card row; the sound button is an icon on phones). About 60 px more height for the motor view.
 page_test 57/57 (new: no bar or panes, each sheet fits, Sensor zero and the command line in their sheets, a command
 sent from the console sheet, PID pop-up with 5 columns in two groups).
+
+### 2026-12-11 - virtual bench: firmware output under the motor view on phones (trial)
+The free space under the motor view shows the last lines of the firmware output (read only) and a "Command…" button
+that opens the console sheet with the keyboard on the command line. Its height fills the screen exactly (page without
+scroll); under 100 px free (short screens) it is hidden and the ">_" button comes back. iPhone 13: about 150 px,
+iPhone SE: shown; 360 x 560: hidden. Known: at 320 px wide (iPhone SE) the supply line, the target bar and the view row
+already overflowed before this change. page_test 57/57 (new: bottom console shown with text, page fits, tap opens
+the console).

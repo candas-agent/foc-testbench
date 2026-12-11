@@ -126,7 +126,9 @@ body.off .cv,body.off #vmot,body.off #ssig .sv{opacity:.35}
 /* phone (body.phone, set by the script under 700 px): read-out, target bar and graph stay at the top; the rest in
    panes chosen with the tab bar at the bottom, so a setting and its effect are on the same screen */
 #ptop,#ppanes,#pnav,#pbar,#pmore{display:none}
-body.phone{padding-bottom:12px}body.phone #ppanes{display:none!important}#scon{display:none}body.phone #scon{display:inline-block;width:auto;padding:0 8px}#sheet .cli{display:grid;gap:10px}#sheet #log{height:28vh}
+body.phone{padding-bottom:12px}#mini{display:none}body.phone #mini:not([hidden]){display:flex;flex-direction:column;gap:6px;margin-top:6px;overflow:hidden}
+#minilog{flex:1 1 auto;min-height:0;overflow:hidden;margin:0;padding:6px 8px;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;background:var(--panel);border:1px solid var(--rule);border-radius:6px;white-space:pre-wrap;word-break:break-word}
+#minicmd{flex:none;min-height:36px;text-align:left;color:var(--mute);display:flex;justify-content:space-between}body.phone.mini #scon{display:none}body.phone #ppanes{display:none!important}#scon{display:none}body.phone #scon{display:inline-block;width:auto;padding:0 8px}#sheet .cli{display:grid;gap:10px}#sheet #log{height:28vh}
 body.phone .top{padding:6px 8px 4px;gap:8px;flex-wrap:nowrap;align-items:center}body.phone .top>.row{flex-wrap:nowrap;gap:6px!important}body.phone h1{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.phone .top>.row:first-child{flex:1 1 auto;min-width:0}body.phone .top>.row:last-child{flex:none}
 @media(max-width:370px){body.phone .tgt label>span{display:none}body.phone #pbar #stg{width:3.8em}body.phone #pen{min-width:0}body.phone #pbar .jog button{min-width:34px;padding:4px 6px}}
 body.phone .info{width:24px;height:24px;min-height:24px;font-size:14px}body.phone #stat{font-size:12px;white-space:nowrap}body.phone #srst{min-height:32px;padding:2px 10px;font-size:14px}body.phone .s1,body.phone .s3,body.phone .s2{display:none}
@@ -173,6 +175,7 @@ body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed
 <div id="load" data-t="load">Loading the firmware…</div>
 <div class="band" id="app" hidden style="padding-top:0">
   <div id="ptop"><div id="pbar"><button id="pen">Enable</button></div></div>
+  <div id="mini" hidden><pre id="minilog" aria-label="Firmware output (last lines)"></pre><button id="minicmd">Command… <span>&gt;_</span></button></div>
   <div id="ppanes"><section data-p="ctl"></section><section data-p="cfg"></section><section data-p="con"></section></div>
   <div class="s1">
     <fieldset class="card"><legend data-t="sDro">Lab supply</legend><div class="dro">
@@ -489,7 +492,22 @@ const num = v => { if (v <= -12344 && v >= -12346) return '–';  // NOT_SET
 const parse = v => parseFloat(String(v).replace(',', '.'));  // a decimal comma is accepted
 
 // ---------------------------------------------------------------- firmware
-function logLine(t, cls) {
+// phone: the last lines of the firmware output in the free space under the motor view (read only; a tap opens the
+// console sheet, readable above the keyboard); below ~100 px of free space the ">_" button only
+let miniDirty = true;
+function miniFit() {
+  if (!phone) { document.body.classList.remove('mini'); return; }
+  $('mini').hidden = false; $('mini').style.height = '0px';
+  const top = $('mini').getBoundingClientRect().top + scrollY, pad = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+  const free = Math.floor(innerHeight - top - pad - 4), on = free >= 100;  // the page then fits the screen exactly
+  $('mini').hidden = !on; document.body.classList.toggle('mini', on);
+  if (on) { $('mini').style.height = free + 'px'; miniDirty = true; miniShow(); }
+}
+function miniShow() {
+  if (!miniDirty || $('mini').hidden) return; miniDirty = false;
+  const t = $('log').textContent, m = $('minilog'); m.textContent = t.slice(-3000); m.scrollTop = m.scrollHeight;
+}
+function logLine(t, cls) { miniDirty = true;
   const L = $('log'), atEnd = L.scrollTop + L.clientHeight >= L.scrollHeight - 8;
   const s = document.createElement('span'); if (cls) s.className = cls; s.textContent = t; L.appendChild(s);
   while (L.childNodes.length > 600) L.removeChild(L.firstChild);
@@ -825,6 +843,7 @@ function sync() {
 function draw() {
   const now = performance.now(); slow = now - lastTxt > 125; if (slow) lastTxt = now;
   if (view === 'graph') drawGraph(); else if (view === 'mech') drawMech(); else drawMotor(); sync();
+  if (slow) miniShow();
   if (!st || !n || !slow) return;
   const i = n - 1, en = st[11] > 0, f = st[5] | 0;
     sigVals(i);
@@ -1229,8 +1248,11 @@ function layout() {
     while (home.length) { const [el, p, nx] = home.pop(); p.insertBefore(el, nx); }
     buildConfig();
   }
-  viewLabels(); buildGraphCtl(); sndLabel();
+  viewLabels(); buildGraphCtl(); sndLabel(); miniFit();
 }
+addEventListener('resize', miniFit);
+if (window.ResizeObserver) new ResizeObserver(miniFit).observe($('ptop'));
+$('mini').onclick = () => { popShow('sheet', $('scon')); $('cmd').focus(); };
 mq.addEventListener('change', layout);
 $('pnav').onclick = e => { const b = e.target.closest('button'); if (b) showPane(b.dataset.p); };
 $('pmore').onclick = () => { const o = $('gctl').classList.toggle('open'); $('pmore').setAttribute('aria-expanded', o); };
