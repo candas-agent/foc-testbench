@@ -80,6 +80,11 @@ async function main() {
       check(v0 === 'mech mech' && r.mc === '0' && r.mt === '2' && r.en && r.v > 1, 'start-up: motor view first and shown, torque mode MT2 MC0 0.3 A, wheel turning', `${v0} MC${r.mc} MT${r.mt} ${r.v.toFixed(2)}`);
       const ls = await p.evaluate(() => document.getElementById('stat').textContent), lk = /loop ([0-9.]+) kHz/.exec(ls);
       check(lk && near(+lk[1], 4.6, 0.3), 'status shows the firmware loop rate (GD32 hall ~4.6 kHz)', ls);
+      // half-bridge view: one PWM period of the model, 3 rows, each high side on for about its duty
+      await p.click('#views button[data-v="hb"]'); await p.waitForTimeout(800);
+      const hb = await p.evaluate(() => { const s = document.getElementById('hb'); return {vis: s.getBoundingClientRect().height > 100, paths: s.querySelectorAll('path[fill="none"]').length, txt: s.textContent}; });
+      check(hb.vis && hb.paths >= 3 && /62\.5 µs/.test(hb.txt) && /dead time 1\.58 µs/.test(hb.txt), 'half-bridge view: one 62.5 µs period, 3 node voltages, dead time 1.58 µs (0.83 + 0.75)', `${hb.vis} ${hb.paths}`);
+      await p.click('#views button[data-v="mech"]');
       // Limits pop-up (Target card): same firmware values as the General tab, the limits of the mode marked
       await p.click('#slim'); await p.fill('#lim input[data-c=MLC]', '1.5'); await p.press('#lim input[data-c=MLC]', 'Enter'); await p.waitForTimeout(300);
       const l1 = await p.evaluate(() => [document.querySelector('#cgen input[data-c=MLC]').value, [...document.querySelectorAll('#lim span.act')].map(e => e.dataset.l).join('')]);
@@ -245,7 +250,7 @@ async function main() {
     const r = await p.evaluate(() => { const t = document.getElementById('tun'), b = t.getBoundingClientRect(); return [t.hidden, t.querySelectorAll('.pt b').length, b.left >= 0 && b.right <= innerWidth + 1]; });
     check(!r[0] && r[1] === 5 && r[2], 'phone: PID pop-up opens with P, I, Tf then D, Ramp and fits', r.join(' ')); await tap('#tun .popx', 'PID close'); }
 
-  for (const v of ['mech', 'vec', 'graph']) { if (!await tap(`#views button[data-v=${v}]`, `view ${v}`)) continue; await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: view ${v} fits the width`, o); }
+  for (const v of ['mech', 'vec', 'hb', 'graph']) { if (!await tap(`#views button[data-v=${v}]`, `view ${v}`)) continue; await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: view ${v} fits the width`, o); }
   await p.context().close();
 
   check(errors.length === 0, 'no page error', errors.slice(0, 3).join(' | '));

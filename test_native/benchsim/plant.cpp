@@ -95,6 +95,7 @@ void Plant::updateEnc() {
 
 // start of a PWM period: update event (new duties), ADC sample (old model: at the top, here), switching segments
 void Plant::newPeriod() {
+  if (scope_on) { scope_on = false; scope_ready = true; }
   double a, b, c;
   const bool win = adcWindow();
   if (!win) {
@@ -137,11 +138,25 @@ void Plant::newPeriod() {
     for (int x = 0; x < 3; x++) g.st[x] = !(en >> x & 1) ? 2 : cm < hh[x] ? 1 : cm > ll[x] ? 0 : 2;
     segs.push_back(g);
   }
+  if (scope_req) {
+    scope_req = false; scope_on = true; scope_ready = false; scope.clear();
+    for (int x = 0; x < 3; x++) scope_D[x] = D[x];
+    scope_Ts = Ts; scope_tdf = tdf; scope_vb = vb; scope_en = en;
+    if (!win) { scope_nadc = 1; scope_adc[0] = 0; }  // one sample of all phases at the period start
+    else { scope_nadc = ev_n; for (int k = 0; k < ev_n; k++) scope_adc[k] = ev_t[k] - t0; }
+  }
+}
+void Plant::scopePush(const double* ii, const int* st) {
+  ScopePt q;
+  q.t = (float)(t - (per_end - Ts));
+  for (int x = 0; x < 3; x++) { q.v[x] = (float)vn[x]; q.i[x] = (float)ii[x]; q.st[x] = (int8_t)st[x]; }
+  scope.push_back(q);
 }
 
 void Plant::sub(double h, const int* st) {
   double cs = std::cos(th), sn = std::sin(th), ii[3], vv[3];
   phaseCurrents(ii[0], ii[1], ii[2]);
+  if (scope_on && scope.empty()) scopePush(ii, st);
   if (P.cbus <= 0) vb = P.vbus;
   const double V = vb, Cn = P.coss;
   double ibus = 0;  // inverter input current: phases tied to the + rail (high side on or upper diode)
@@ -194,6 +209,7 @@ void Plant::sub(double h, const int* st) {
   iq_acc += iq * h; i2_acc += (id * id + iq * iq) * h;
   busStep(h, ibus);
   id += did * h; iq += diq * h; th += we * h; w += dw * h; t += h;
+  if (scope_on) scopePush(ii, st);
   if (en != 7 || (Cn <= 0 && (st[0] == 2 || st[1] == 2 || st[2] == 2))) blockOff(ii, st);
   updateHall();
   if (P.ppr > 0) updateEnc();

@@ -168,8 +168,9 @@ The F103 preset with fw_R=0.1664 reproduced the former dedicated build `simfw_f1
 (docs/test-log.md); a link `#f103` opens that board on the hall build. A board (motor) change resets the changes of its tabs.
 The Sensor select in the Control card, below Board and Motor,
 above the control loop mode (Hall, Encoder, Sensorless; `#encoder` in the URL), picks the firmware build; the header holds
-the sim time / real-time status and Restart, and every hardware value is a parameter. Added to the Studio layout: the motor cross-section / vector views as tabs beside the
-real-time monitor, a Device configuration tab (limits, motion downsample, dead-time compensation and threshold), the
+the sim time / real-time status and Restart, and every hardware value is a parameter. Added to the Studio layout: the motor cross-section / vector / half-bridge views as tabs beside the
+real-time monitor (the half-bridge view draws the latest PWM period of the model, recorded on request by
+benchsim Plant::scope_req / simfw sim_scope: gates, dead time, node voltages, ADC instant), a Device configuration tab (limits, motion downsample, dead-time compensation and threshold), the
 bench commands as default custom commands (kept in the browser when edited; several commands in one
 button separated by `;`, `@<ms>` waits that much sim time, `{ctl}` puts back the control as it was when pressed: open
 loop voltage, torque mode, loop, target, enable; defaults include "Align sensor" `ME0;SA` and "Re-centre current

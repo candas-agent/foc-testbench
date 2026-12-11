@@ -50,5 +50,5 @@ for f in "$S/BLDCMotor.cpp" "$S/common/base_classes/FOCMotor.cpp" "$S/common/bas
 done
 em++ -O2 -o web/simfw_$NAME.js $OBJS -sMODULARIZE=1 -sEXPORT_NAME=createSim -sSINGLE_FILE=1 -sALLOW_MEMORY_GROWTH=1 \
   -sENVIRONMENT=web -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,HEAPF32 \
-  -sEXPORTED_FUNCTIONS=_sim_init,_sim_cmd,_sim_run,_sim_samples,_sim_stride,_sim_output,_sim_status,_sim_set,_sim_get,_sim_params,_malloc,_free
+  -sEXPORTED_FUNCTIONS=_sim_init,_sim_cmd,_sim_run,_sim_samples,_sim_stride,_sim_output,_sim_status,_sim_set,_sim_get,_sim_params,_sim_scope_req,_sim_scope,_malloc,_free
 echo "built $(pwd)/web/simfw_$NAME.js"

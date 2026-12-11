@@ -690,6 +690,21 @@ EMSCRIPTEN_KEEPALIVE float* sim_status() {
   return g_status;
 }
 EMSCRIPTEN_KEEPALIVE int sim_set(const char* k, double v) { return setPlant(k, v) ? 1 : 0; }
+// half-bridge view: record the next whole PWM period, then read it: [n, Ts, dead time (programmed + switching delay)
+// / Ts, programmed / Ts, bus V, duty a b c, enable mask, ADC samples, their times a b c], then n x (t, node V a b c,
+// current a b c, state a b c: 1 high side on, 0 low side on, 2 both off); 0 until the period is complete
+EMSCRIPTEN_KEEPALIVE void sim_scope_req() { if (g_plant) { g_plant->scope_req = true; g_plant->scope_ready = false; } }
+EMSCRIPTEN_KEEPALIVE float* sim_scope() {
+  static std::vector<float> o;
+  if (!g_plant || !g_plant->scope_ready) return nullptr;
+  const Plant& p = *g_plant;
+  o.assign({(float)p.scope.size(), (float)p.scope_Ts, (float)p.scope_tdf, (float)(p.P.td / p.scope_Ts), (float)p.scope_vb,
+            (float)p.scope_D[0], (float)p.scope_D[1], (float)p.scope_D[2], (float)p.scope_en, (float)p.scope_nadc,
+            (float)p.scope_adc[0], (float)p.scope_adc[1], (float)p.scope_adc[2]});
+  for (const auto& q : p.scope) o.insert(o.end(), {q.t, q.v[0], q.v[1], q.v[2], q.i[0], q.i[1], q.i[2], (float)q.st[0], (float)q.st[1], (float)q.st[2]});
+  g_plant->scope_ready = false;
+  return o.data();
+}
 // firmware state and parameters, read from the motor object (the page's Studio view shows them as a device would
 // answer its commands): see the PARAMS list in web/index.html for the order
 static float g_params[64];

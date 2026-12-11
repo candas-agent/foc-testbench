@@ -100,9 +100,17 @@ class Plant {
   std::vector<Edge> edges;  // every hall code change (time, new code)
   std::vector<PlantSample> rec;
   PlantParams P;
+  // scope: one whole PWM period recorded on request (page view of the half-bridges); read only, no effect on the
+  // model. scope_req: record the next period; scope_ready once it is complete. Times from the period start [s].
+  struct ScopePt { float t, v[3], i[3]; int8_t st[3]; };  // node voltages, phase currents, 1 high / 0 low / 2 both off
+  bool scope_req = false, scope_on = false, scope_ready = false;
+  std::vector<ScopePt> scope;
+  double scope_D[3] = {0, 0, 0}, scope_Ts = 0, scope_tdf = 0, scope_vb = 0, scope_adc[3] = {0, 0, 0};
+  int scope_en = 0, scope_nadc = 0;
 
  private:
   void newPeriod();
+  void scopePush(const double* ii, const int* st);
   bool adcWindow() const { return P.adc_sp < 1 || P.adc_tsamp > 0 || P.adc_tconv > 0 || P.adc_tau > 0 || P.adc_ring != 0; }
   void adcSample(int k);
   double ev_t[3] = {0, 0, 0}, d_prev[3] = {.5, .5, .5}, adc_hold = 0;
