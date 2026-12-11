@@ -19,14 +19,14 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# true model values per profile (simfw.cpp defaults: SIM_MECH J, tc, B; SIM_TSW; SIM_VBUS; R 0.48, rds 0.005, L)
+# true model values per profile (simfw.cpp defaults: SIM_MECH J, tc, B; SIM_TSW; SIM_VBUS; R 0.48, rds = CS_SHUNT 0.008 on the R_ds_on boards, L)
 PROFILES = {
     'gd32f130': dict(fw='simfw', J=0.01, tc=0.05, B=0.002, tsw=0.75e-6, vbus=26.0, fpwm=16000, dz=0.01335),
     # F103: as the page's "Hall F103 (table)": measured hall table, SV5 observer, soft velocity PI
     'f103': dict(fw='simfw_f103_combo', J=0.004, tc=0.12, B=0.003, tsw=0.5e-6, vbus=26.0, fpwm=16000, dz=0.01335,
                  init=['ST1', 'SV5', 'MVP0.2', 'MVI0.3']),
 }
-R, RDS, L, KV, PP = 0.48, 0.005, 0.36858e-3, 17.0, 15
+R, RDS, L, KV, PP = 0.48, 0.008, 0.36858e-3, 17.0, 15  # RDS: R_ds_on boards, = CS_SHUNT (simfw rds_sense)
 PSI = 1 / (KV * math.sqrt(3) * 0.104719755) / PP   # rotor flux [Wb], as benchsim/plant.cpp
 KT = 1.5 * PP * PSI                                # torque constant [Nm/A]
 BASE = ['XT0', 'XS0', 'XI0']                        # page start-up: no run timeout / overspeed / overcurrent cut

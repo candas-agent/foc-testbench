@@ -3117,3 +3117,17 @@ firmware current bandwidth, diode drop). Phone: the Supply gear opens the Supply
 PWM and Current sense. A board change still resets the supply to the board's nominal voltage. No model change.
 Open point (not changed): on R_ds_on boards the model has two values for the same resistance (R_ds_on 5 mOhm for the
 conduction drop, sense resistance 8 mOhm for the current reading). page_test 53/53.
+
+## 2026-12-11 - Model: one R_ds_on on the R_ds_on boards (model, no board)
+On the GD32F130 and F103 boards the current is read across the low side MOSFETs, but the model had two values for
+that resistance: rds 5 mOhm (conduction drop, a default never measured) and the sense resistance 8 mOhm (CS_SHUNT of
+the board files, "R_ds_on of the low side MOSFETs"). New cfg key rds_sense (simfw.cpp, SIM_RDS_SENSE): 1 on the
+GD32F130 / simulated / F103 profiles, the model's rds = CS_SHUNT (8 mOhm); 0 on the ESC1 (shunts: rds is its own
+value). The page shows one slider "Sense resistance = R_ds_on" (Current sense) on those boards and hides R_ds_on in
+Power stage; ESC1 keeps both. charac_check.py truth R + rds 0.488 Ohm (was 0.485).
+Re-run with the same commands as 2026-12-10 (loop_jit 0.01), old binaries kept for a same-seed comparison:
+- obs_floor.py, simfw (51 cases) and simfw_shape (3 cases): observer floor unchanged on all 54 rows; angle errors move
+  by 0-1 deg el. above the floor, a few degrees at 0.5 rad/s (below the floor, where they are random).
+- dt_shape.py: one cell changes (physical i0 0.09, 2 rad/s 0.3 Nm: THD 1 % -> 2 %), all others identical.
+- CI smoke test (examples/smoke.txt): same three safety cuts. page_test 54/54 (new: R_ds_on display per board).
+Conclusions of the dead-time and observer studies unchanged.

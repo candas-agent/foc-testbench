@@ -166,7 +166,12 @@ async function main() {
   p = await open('sensorless&board=esc1');
   await p.selectOption('#smc', '0'); await cmd(p, 'M1'); r = await vel(p, 3000);
   check(r.sens === 'sensorless' && r.mc === '0' && r.v > 3, 'ESC1 sensorless, torque 1 A from standstill: starts', r.v.toFixed(2));
-  await p.context().close();
+  // R_ds_on: own value on the ESC1 (shunts), one value with the sense resistance on the R_ds_on boards
+  const rdsUi = async q => { await q.click('#ctabs button[data-c=board]'); const a = await q.evaluate(() => !!document.getElementById('m_rds'));
+    await q.click('#ctabs button[data-c=cs]'); const b = await q.evaluate(() => document.getElementById('m_shunt').previousElementSibling.textContent); return a + ' ' + b; };
+  const re1 = await rdsUi(p); await p.context().close();
+  p = await open('hall'); const re2 = await rdsUi(p); await p.context().close();
+  check(/^true Sense resistance ↻/.test(re1) && /^false Sense resistance = R_ds_on/.test(re2), 'R_ds_on: own slider on the ESC1, one value with the sense resistance on the GD32', `${re1} | ${re2}`);
 
   // 6b. a blocking command (SA: alignment, delay() inside) is replayed: the motor is seen to move
   p = await open('hall');

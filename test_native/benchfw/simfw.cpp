@@ -51,6 +51,7 @@ void loop();
 #define SIM_VBUS 25.8
 #define SIM_NOISE 0.20  // fitted: residual rms in open loop 1.8 V as on the bench (noise_check.py)
 #define SIM_ADC_OFF_SHIFT 0.2
+#define SIM_RDS_SENSE 1  // current sensed across the low side MOSFETs: R_ds_on = the sense resistance
 // bus capacitance: estimate (hoverboard boards: large electrolytics), not measured
 #define SIM_CBUS 1000e-6
 #elif defined(BOARD_STM32F103_SPLIT)
@@ -74,6 +75,7 @@ void loop();
 #define SIM_OFFS -0.03, -0.03
 #define SIM_NOISE 0.18
 #define SIM_ADC_OFF_SHIFT 0.2
+#define SIM_RDS_SENSE 1  // current sensed across the low side MOSFETs: R_ds_on = the sense resistance
 #define SIM_CBUS 1000e-6
 #else
 // B-G431B-ESC1 (12 V lab supply, 25 kHz, dead_zone 2 % = 0.8 us): 3 shunts + op-amps, quiet, 0 A with the
@@ -88,6 +90,7 @@ void loop();
 #define SIM_VBUS 12.0
 #define SIM_NOISE 0.04
 #define SIM_ADC_OFF_SHIFT 0
+#define SIM_RDS_SENSE 0  // shunts: R_ds_on is its own value (rds)
 // bus capacitance: estimate (small board, ceramics + a small electrolytic), not measured
 #define SIM_CBUS 100e-6
 #endif
@@ -117,6 +120,9 @@ static Cfg cfg = {
     // loop time jitter: each loop lasts loop_us x (1 + u), u uniform in +-loop_jit (0: exactly periodic; a loop time
     // that is a multiple of the PWM period then samples the same point of the period every loop, which no MCU does)
     {"loop_jit", 0},
+    // R_ds_on boards (current read across the low side MOSFETs): 1 = the MOSFET resistance is the sense resistance of
+    // the firmware (CS_SHUNT, or shunt on the simulated board), one value; 0 = rds (boards with shunts)
+    {"rds_sense", SIM_RDS_SENSE},
     // plant (same keys as benchsim)
     {"R", 0.48}, {"Ld", 0.36858e-3}, {"Lq", 0.36858e-3}, {"kv", 17}, {"pp", 15}, {"rds", 0.005}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
@@ -411,6 +417,7 @@ static void startFirmware() {
   motor.pole_pairs = sim_pole_pairs;
   observer.flux_linkage = 60 / (_SQRT3 * _PI * motor.KV_rating * motor.pole_pairs * 2);  // as its constructor
 #endif
+  if (cfg["rds_sense"] > 0) pp.rds = CS_SHUNT;  // R_ds_on boards: the same resistance as the current reading
 #ifdef ENCODER_A_PIN
   encoder.cpr = ENCODER_PPR;  // lines: init() multiplies by 4 (quadrature)
   pp.ppr = ENCODER_PPR;
