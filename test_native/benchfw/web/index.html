@@ -326,10 +326,11 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   srcn:{lab:'Absorbs no current: braking energy charges the bus capacitor and the bus rises. 0.1 Ω leads.',
    bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
    custom:'Source resistance, current it can absorb and current limit (0: none).'},
-  gsn:'Firmware values (MCD, MLC, MLV, MLU, XS, XI, D, DT), sent with the Commander and read back. Overspeed and overcurrent cuts: 0 = off (both off in this page at the start-up). Library: official SimpleFOC dev, with its defects (XR1: plain SimpleFOC behaviour of the bench).', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', board:'Power stage', pwm:'PWM', cs:'Current sense', sensor:'Sensor'}, mcopy:'Copy to the firmware', mreset:'Defaults', mall:'Reset all', mlink:'Copy link', linkOk:'Link copied', linkNo:'Copy the address bar', helpOn:'Show help', helpOff:'Hide help', nmod0:'All parameters at their defaults', nmod:k=>k + (k > 1 ? ' parameters changed' : ' parameter changed'),
+  gsn:'Firmware values (MCD, MLC, MLV, MLU, XS, XI, D, DT), sent with the Commander and read back. Overspeed and overcurrent cuts: 0 = off (both off in this page at the start-up). Library: official SimpleFOC dev, with its defects (XR1: plain SimpleFOC behaviour of the bench).', ctabs:{pid:'PID', gen:'Device', motor:'Real motor', mech:'Mechanics', supply:'Supply', board:'Power stage', pwm:'PWM', cs:'Current sense', sensor:'Sensor'}, mcopy:'Copy to the firmware', mreset:'Defaults', mall:'Reset all', mlink:'Copy link', linkOk:'Link copied', linkNo:'Copy the address bar', helpOn:'Show help', helpOff:'Hide help', nmod0:'All parameters at their defaults', nmod:k=>k + (k > 1 ? ' parameters changed' : ' parameter changed'),
   mtn:{motor:'The simulated motor. The firmware starts with these values (Ld, Lq, KV, and R unless Firmware R is set; current PI tuned from them). A change here only changes the motor: the firmware keeps its data (wrong motor data) until “Copy to the firmware” (MR, MID, MIQ, MK; PI gains and observer flux not re-tuned) or the next start-up. Pole pairs ↻: motor and firmware together, new start-up.',
    mech:'Wheel and load, unknown to SimpleFOC. Inertia and friction are estimates until measured on the bench.',
-   board:'Power source, bus and MOSFETs. Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
+   supply:'The bench power source (also on the Supply card: + / −): lab supply or battery, open-circuit voltage, internal resistance, current it can absorb when braking, current limit. Default voltage: the nominal voltage of the selected board.',
+   board:'Bus and MOSFETs of the board. Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
    pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Loop time: one loop() of the firmware on the MCU.',
    cs:'Low-side sensing: sense resistance (a shunt, or the R_ds_on of the low-side MOSFETs) and inverting amplifier gain, as given to LowsideCurrentSense; 2 phases (the 3rd from Kirchhoff) or 3. Reading with the MOSFETs off: R_ds_on sensing reads high while the driver is disabled. The offsets and gain errors appear after the start-up calibration (drift; phase C without error).',
    sensor:{hall:'Placement errors of the hall sensors, in electrical degrees. The angle is interpolated between the edges (SmoothingSensor).', hallraw:'Placement errors of the hall sensors, in electrical degrees. HallSensor alone (ST5): the angle moves in 60° electrical steps.', f103:'Model of the STM32F103 hoverboard board, fitted to the bench (current sense offsets of -0.03 A left after the start-up calibration). Hall sensors interpolated by the SmoothingSensor, as in the Hall (smoothing) option; it starts at 1 rad/s with a soft velocity PI (P 0.2, I 0.3).', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
@@ -396,13 +397,14 @@ const MT = {
   {k:'tc', n:'Dry friction', min:0, max:0.3, step:0.005, sc:1, u:'N·m', d:3, h:'Constant friction (bearings, tyre): the torque needed to start.'},
   {k:'B', n:'Viscous friction', min:0, max:0.02, step:0.0005, sc:1, u:'N·m·s', d:4, h:'Friction proportional to speed.'},
   {k:'cog', n:'Cogging', min:0, max:0.2, step:0.005, sc:1, u:'N·m', d:3, h:'Detent torque between magnets and stator teeth (LCM of slots and poles per turn): holds the rotor at rest, ripple at low speed.'}],
- board: [
+ supply: [
   {k:'vbus', n:'Source voltage', min:6, max:42, step:0.1, sc:1, u:'V', d:1, h:'Open-circuit voltage of the supply or battery.'},
-  {k:'fw_vsup', n:'Firmware supply voltage', min:6, max:48, step:0.5, sc:1, u:'V', d:1, fw:1, h:'Bus voltage the firmware assumes (driver.voltage_power_supply). A wrong value scales every applied voltage.'},
-  {k:'cbus', n:'Bus capacitance', min:0, max:3000, step:10, sc:1e6, u:'µF', d:0, h:'Bulk capacitors. Smaller: larger bus ripple and braking overvoltage. 0: ideal bus.'},
   {k:'rsup', n:'Source resistance', min:0.01, max:1, step:0.01, sc:1, u:'Ω', d:2, src:1, h:'Supply or battery internal resistance plus leads.'},
   {k:'isink', n:'Source can absorb', min:0, max:50, step:0.5, sc:1, u:'A', d:1, src:1, h:'Current the source accepts back when braking (lab supply: 0, battery: a lot).'},
-  {k:'isrc', n:'Source current limit', min:0, max:20, step:0.1, sc:1, u:'A', d:1, h:'Current limit of the supply (0: none): the bus sags above it.'},
+  {k:'isrc', n:'Source current limit', min:0, max:20, step:0.1, sc:1, u:'A', d:1, h:'Current limit of the supply (0: none): the bus sags above it.'},],
+ board: [
+  {k:'fw_vsup', n:'Firmware supply voltage', min:6, max:48, step:0.5, sc:1, u:'V', d:1, fw:1, h:'Bus voltage the firmware assumes (driver.voltage_power_supply). A wrong value scales every applied voltage.'},
+  {k:'cbus', n:'Bus capacitance', min:0, max:3000, step:10, sc:1e6, u:'µF', d:0, h:'Bulk capacitors. Smaller: larger bus ripple and braking overvoltage. 0: ideal bus.'},
   {k:'rds', n:'R_ds_on', min:1, max:20, step:0.5, sc:1e3, u:'mΩ', d:1, h:'MOSFET on resistance: conduction losses and voltage drop.'},
   {k:'fw_align', n:'Firmware align voltage', min:0.2, max:3, step:0.1, sc:1, u:'V', d:1, fw:1, h:'ALIGN_VOLTAGE of the board file: voltage of the sensor alignment at the start-up (encoder).'},
   {k:'fw_cbw', n:'Firmware current bandwidth', min:20, max:1000, step:10, sc:1, u:'Hz', d:0, fw:1, h:'CURRENT_BANDWIDTH of the board file: the current PI is tuned from it, R and L at the start-up (tuneCurrentController).'},
@@ -835,7 +837,7 @@ const pwmHz = () => pval('pwm') || 16000;
 function buildConfig() {
   const l = L();
   loadSync();
-  const tabs = sheetTabs || (!phone ? ['pid', 'gen', 'motor', 'mech', 'board', 'pwm', 'cs', 'sensor'] : pane === 'fw' ? ['pid', 'gen'] : ['motor', 'mech', 'board', 'pwm', 'cs', 'sensor']);
+  const tabs = sheetTabs || (!phone ? ['pid', 'gen', 'motor', 'mech', 'sensor', 'supply', 'board', 'pwm', 'cs'] : pane === 'fw' ? ['pid', 'gen'] : ['motor', 'mech', 'sensor', 'supply', 'board', 'pwm', 'cs']);
   if (!tabs.includes(ctab)) ctab = tabs[0];
   $('cfgL').textContent = !phone ? l.sCfg : pane === 'fw' ? 'Firmware (as on the board)' : 'Simulated hardware';
   $('ctabs').innerHTML = tabs
@@ -849,9 +851,9 @@ function buildConfig() {
   $('mhelp').hidden = ctab === 'pid' || ctab === 'gen'; $('mhelp').textContent = help ? l.helpOff : l.helpOn;
   if (ctab === 'pid' || ctab === 'gen') return;
   const pre = TABS_OF.board.includes(ctab) ? BOARDS[board] : MOTORS[motor];
-  $('mtn').textContent = (ctab === 'sensor' ? l.mtn.sensor[sensor] : l.mtn[ctab]) + ' — ' + pre.name + ': ' + pre.src;
+  $('mtn').textContent = (ctab === 'sensor' ? l.mtn.sensor[sensor] : l.mtn[ctab]) + (ctab === 'supply' ? ' (' + pre.name + ')' : ' — ' + pre.name + ': ' + pre.src);  // supply: not the board's
   $('mcopy').hidden = ctab !== 'motor'; $('modn').hidden = !['board', 'pwm', 'cs'].includes(ctab);
-  const srcRow = ctab !== 'board' ? '' : `<label class="sl"><span>${l.src}</span><select id="msrc" style="grid-column:2/4">${
+  const srcRow = ctab !== 'supply' ? '' : `<label class="sl"><span>${l.src}</span><select id="msrc" style="grid-column:2/4">${
     ['lab', 'bat', 'custom'].map(k => `<option value="${k}"${k === src ? ' selected' : ''}>${l.srcs[k]}</option>`).join('')}</select></label>
     <p class="note" style="margin:0">${l.srcn[src]}</p>`;
   // a parameter the build does not have (sim_get NaN: firmware side of the simulated board on a real board profile) is not shown
@@ -879,7 +881,7 @@ $('ctabs').onclick = e => { const b = e.target.closest('button'); if (b) { ctab 
 $('mreset').onclick = () => {
   let fw = false;
   for (const p of MT[ctab]) if (over[p.k] != null) { delete over[p.k]; if (p.fw) fw = true; else if (M) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, defs[p.k]]); }
-  if (ctab === 'board') src = 'lab';
+  if (ctab === 'supply') src = 'lab';
   saveHash();
   if (fw) restart(); else buildConfig();
 };
@@ -953,7 +955,7 @@ $('ldr').oninput = e => setLoad(+e.target.value);
 $('ld0').onclick = () => setLoad(0);
 // phone: the board, motor, sensor and supply settings in a sheet over the page (the Configuration card, moved), so that
 // the motor stays in view; on a computer the Configuration card below does that
-const SHEETS = {supply:['Supply and power stage', ['board']], board:['Board', ['board', 'pwm', 'cs']], motor:['Motor', ['motor', 'mech']], sensor:['Sensor', ['sensor']]};
+const SHEETS = {supply:['Supply', ['supply']], board:['Board', ['board', 'pwm', 'cs']], motor:['Motor', ['motor', 'mech']], sensor:['Sensor', ['sensor']]};
 let sheetTabs = null, sheetHome = null;
 function sheetStart(k) {
   sheetTabs = SHEETS[k][1]; ctab = sheetTabs[0]; $('sheetT').textContent = SHEETS[k][0];
@@ -1080,7 +1082,7 @@ $('sboard').innerHTML = Object.keys(BOARDS).map(k => `<option value="${k}">${BOA
 $('smotor').innerHTML = Object.keys(MOTORS).map(k => `<option value="${k}">${MOTORS[k].name}</option>`).join('');
 $('sboard').value = board; $('smotor').value = motor;
 // a new board (motor): its preset replaces the changes made in its tabs; the other tabs keep theirs
-const TABS_OF = {board:['board', 'pwm', 'cs'], motor:['motor', 'mech', 'sensor']};
+const TABS_OF = {board:['supply', 'board', 'pwm', 'cs'], motor:['motor', 'mech', 'sensor']};
 function setPreset(kind, v) {
   if (kind === 'board') board = v; else motor = v;
   for (const t of TABS_OF[kind]) for (const p of MT[t]) delete over[p.k];
@@ -1129,7 +1131,7 @@ function psuShow(i) {
 }
 function psuSet(k, v) {
   if (!isFinite(v)) return;
-  const p = MT.board.find(q => q.k === k); v = Math.min(p.max, Math.max(p.min, v));
+  const p = MT.supply.find(q => q.k === k); v = Math.min(p.max, Math.max(p.min, v));
   if (v === defs[k]) delete over[k]; else over[k] = v;
   if (M) M.ccall('sim_set', 'number', ['string', 'number'], [k, v]);
   saveHash(); buildConfig();

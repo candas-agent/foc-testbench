@@ -3108,3 +3108,12 @@ a sheet above the panel bar on a phone).
   (board: power stage, PWM, current sense; motor: real motor, mechanics; sensor; supply: power stage) in a sheet
   (the Configuration card, moved there while open; long description clamped to 2 lines, tap to expand).
 page_test 52/52 (new: Tuning rows per mode and MVP, Load sets tl and clears, phone Board sheet and PID pop-up fit).
+
+### 2026-12-11 - virtual bench: Supply tab separate from the board's Power stage (web page only)
+The Power stage tab mixed the bench supply and the board. Now: Supply tab = power source (lab supply / battery /
+custom), source voltage, source resistance, current it can absorb, current limit (the Supply card + / - set the same
+values); Power stage tab = the board only (firmware supply voltage, bus capacitance, R_ds_on, firmware align voltage,
+firmware current bandwidth, diode drop). Phone: the Supply gear opens the Supply tab only, the Board gear Power stage,
+PWM and Current sense. A board change still resets the supply to the board's nominal voltage. No model change.
+Open point (not changed): on R_ds_on boards the model has two values for the same resistance (R_ds_on 5 mOhm for the
+conduction drop, sense resistance 8 mOhm for the current reading). page_test 53/53.

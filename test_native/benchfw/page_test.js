@@ -213,6 +213,9 @@ async function main() {
       return [sh.hidden, [...document.querySelectorAll('#ctabs button')].map(x => x.dataset.c).join(','), sh.contains(document.getElementById('cfgC')), b.left >= 0 && b.right <= innerWidth + 1]; });
     await tap('#sheet .popx', 'sheet close'); await p.waitForTimeout(200);
     const back = await p.evaluate(() => !document.getElementById('sheet').contains(document.getElementById('cfgC')) && document.getElementById('sheet').hidden);
+    const su = await tap('#pset', 'Supply settings') && await p.evaluate(() => [...document.querySelectorAll('#ctabs button')].map(x => x.dataset.c).join(',') + ' ' + [...document.querySelectorAll('#model input[type=range]')].map(x => x.id.slice(2)).join(','));
+    if (su) await tap('#sheet .popx', 'Supply close');
+    check(su === 'supply vbus,isrc', 'phone: Supply ⚙ opens the supply tab only (no board parameter)', su);
     check(!r[0] && r[1] === 'board,pwm,cs' && r[2] && r[3] && back, 'phone: Board ⚙ opens the board tabs in a sheet that fits, closing puts the card back', `${r} back ${back}`); }
   if (await tap('#stun', 'PID')) { await p.waitForTimeout(300);
     const r = await p.evaluate(() => { const t = document.getElementById('tun'), b = t.getBoundingClientRect(); return [t.hidden, t.querySelectorAll('.pt b').length, b.left >= 0 && b.right <= innerWidth + 1]; });
