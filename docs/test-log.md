@@ -3076,3 +3076,9 @@ firmware is given the model R (fw_R 0, adjustable). Link #f103 -> board f103, mo
 With the measured dry friction (0.12 instead of 0.05 N.m) the ESC1 sensorless velocity start from standstill is
 uncertain in the model (simfw_sim-sensorless_dev, loop_jit 0.01, 3 seeds): M10 3/3, M5 1/3, M2 0/3; torque 1 A starts.
 Written in the ESC1 description; page_test 44/44 (ESC1 sensorless velocity: no fault only; torque start checked).
+
+### 2026-12-11 - virtual bench: motor view first, torque mode at start-up (web page only)
+The page opens on the Cross-section view (first button) and starts in torque mode, FOC current, target 0.3 A
+(init `MT2 MC0 M0.3 ME1` for all sensors); velocity stays reachable through Control loop. F103 board init keeps only
+its velocity PI (`MVP0.2 MVI0.3`). With the wheel friction (0.12 N.m) 0.3 A turns the wheel at about 8 rad/s on GD32
+hall. page_test 45/45 (new start-up check: mech view shown, MC0 MT2, wheel turning). No web JS rebuild (index.html only).

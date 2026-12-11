@@ -74,7 +74,12 @@ async function main() {
       const f = await p.evaluate(() => ['XS', 'XI'].map(c => document.querySelector(`#cgen input[data-c="${c}"]`).value).join(','));
       check(f === '0,0', 'hall: overspeed and overcurrent cuts off at the start-up (XS0 XI0)', f);
     }
-    await cmd(p, 'M5'); r = await vel(p, 3000);
+    if (s === 'hall') {  // start-up of the page: motor view first, torque mode 0.3 A, the wheel turns
+      const v0 = await p.evaluate(() => document.querySelector('#views button.on').dataset.v + ' ' + document.querySelector('#views button').dataset.v);
+      r = await vel(p, 2000);
+      check(v0 === 'mech mech' && r.mc === '0' && r.mt === '2' && r.en && r.v > 1, 'start-up: motor view first and shown, torque mode MT2 MC0 0.3 A, wheel turning', `${v0} MC${r.mc} MT${r.mt} ${r.v.toFixed(2)}`);
+    }
+    await cmd(p, 'MC1'); await cmd(p, 'M5'); r = await vel(p, 3000);
     // ESC1 sensorless velocity start from standstill: uncertain in the model (board description); torque start below
     if (s === 'sensorless&board=esc1') check(r.en && !r.ban, `${s}: M5 -> runs without fault (start not checked)`, r.v.toFixed(2));
     else check(r.en && !r.ban && near(r.v, 5, 0.5), `${s}: M5 -> true velocity 5 rad/s`, r.v.toFixed(2));
@@ -83,7 +88,7 @@ async function main() {
   }
 
   // 2. voltage / DC current torque control kept in closed loop (simulator); Cq not measured in voltage mode
-  p = await open('encoder');
+  p = await open('encoder'); await cmd(p, 'MC1');
   for (const mt of ['0', '1']) {
     await p.selectOption('#smt', mt); await p.waitForTimeout(500); await cmd(p, 'M5'); r = await vel(p, 2500);
     check(r.mt === mt && r.mc === '1' && near(r.v, 5, 0.5), `encoder: MT${mt} kept in closed loop velocity, 5 rad/s`, `MT${r.mt} MC${r.mc} ${r.v.toFixed(2)}`);
@@ -118,7 +123,7 @@ async function main() {
   p = await open('f103');
   let bm = await p.evaluate(() => [document.getElementById('sboard').value, document.getElementById('smotor').value, document.getElementById('ssens').value, location.hash].join(' '));
   check(/^f103 wheel hall #hall&board=f103&motor=wheel/.test(bm), 'link #f103 -> board f103, motor wheel, hall', bm);
-  await cmd(p, 'M5'); r = await vel(p, 3000);
+  await cmd(p, 'MC1'); await cmd(p, 'M5'); r = await vel(p, 3000);
   check(near(r.v, 5, 0.6) && near(parseFloat(r.west), r.v, 0.6), 'f103: firmware and true velocity agree at 5 rad/s', `fw ${r.west} true ${r.v.toFixed(2)}`);
   await p.selectOption('#sboard', 'esc1'); await p.waitForTimeout(5000);
   bm = await p.evaluate(() => location.hash);
@@ -147,7 +152,7 @@ async function main() {
 
   // 6c. custom command sequence: re-centre the current offsets (waits, XO at standstill), control restored
   p = await open('hall&offa=0.05&noise=0');
-  await cmd(p, 'M5'); await p.waitForTimeout(2000);
+  await cmd(p, 'MC1'); await cmd(p, 'M5'); await p.waitForTimeout(2000);
   for (const x of await p.$$('#cc button[data-k]')) if ((await x.textContent()).startsWith('Re-centre')) { await x.click(); break; }
   await p.waitForTimeout(5000); r = await vel(p, 2000);
   const xo = /offset error removed \[A\]: a (-?[0-9.]+) b (-?[0-9.]+)/.exec(await logText(p));
