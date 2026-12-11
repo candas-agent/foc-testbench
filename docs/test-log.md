@@ -3088,3 +3088,11 @@ The status line shows the firmware loop rate (loops per second of sim time, filt
 in place of the sim time, followed by "real time" or the slow-down factor. Page values: GD32 hall 4.60 kHz,
 sensorless 3.54 kHz, F103 hall 2.34 kHz, ESC1 hall 16.70 kHz, sensorless 12.52 kHz (model loop times, not measured
 on ESC1: docs/bench-todo.md). page_test 46/46 (new check: loop rate shown, GD32 hall ~4.6 kHz).
+
+### 2026-12-11 - virtual bench: Limits pop-up (web page only)
+A "Limits" button in the Target card (phone: free cell after the torque menu) opens a non-modal pop-up with the
+current, velocity and voltage limits and the overspeed / overcurrent cuts: the same firmware values as the General
+tab (MLC, MLV, MLU, XS, XI), read back, closed with x, Escape or a click outside. The limits that bound the current
+mode in SimpleFOC dev (FOCMotor::move / loopFOC, ae7b3add) are marked: voltage limit in voltage torque, current limit
+in the current modes (also the velocity PID output), plus the velocity limit in angle and angle open loop.
+page_test 48/48 (new: pop-up sends MLC and syncs the General tab, marks per mode, closes; phone: fits the screen).

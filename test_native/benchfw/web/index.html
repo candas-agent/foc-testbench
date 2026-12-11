@@ -44,6 +44,11 @@ select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radiu
 .s1{display:flex;flex-wrap:wrap;gap:12px}.s1>*{flex:1 1 auto;min-width:0}.s1>:last-child{flex:100 1 auto}
 .tgt{flex-wrap:nowrap;gap:8px}.tgt input{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);text-align:right;font-variant-numeric:tabular-nums}
 #stg{width:6.5em;font-size:16px;font-weight:600}#sinc{width:3.5em}.tgt label{font-size:13px;color:var(--mute);white-space:nowrap}.tgt input.dirty{border-color:var(--meas)}
+#lim{position:fixed;z-index:7;width:19em;max-width:calc(100vw - 16px);background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+#lim h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;align-items:center}#lim h3 button{min-height:28px;padding:0 8px}
+#lim .kv>span.act{font-weight:700}#lim .kv>span.act::before{content:'▸ ';color:var(--meas)}#lim .kv input.act{border-color:var(--ink)}
+#lim .note{margin:8px 0 0}#slim[aria-expanded=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+body.phone #slim{min-height:36px;font-size:14px}body.phone #lim{left:0!important;right:0;top:auto!important;bottom:calc(58px + env(safe-area-inset-bottom));width:auto;max-width:none;border-radius:8px 8px 0 0}
 .jog{display:inline-flex;gap:4px}.jog button{padding:4px 8px}
 .s2{margin-top:12px}
 .s3{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.2fr);gap:12px;margin-top:12px}
@@ -177,8 +182,17 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
     <fieldset class="card"><legend data-t="sJog">Target</legend><div class="row tgt">
       <input id="stg" data-g="2" data-c="M" inputmode="decimal" autocomplete="off" aria-label="Target">
       <span class="jog"><button data-j="-2" aria-label="Fast reverse">◀◀</button><button data-j="-1" aria-label="Reverse">◀</button><button data-j="0" aria-label="Stop">■</button><button data-j="1" aria-label="Forward">▶</button><button data-j="2" aria-label="Fast forward">▶▶</button></span>
-      <label><span data-t="sInc">Step</span> <input id="sinc" value="1" inputmode="decimal" autocomplete="off"></label></div></fieldset>
+      <label><span data-t="sInc">Step</span> <input id="sinc" value="1" inputmode="decimal" autocomplete="off"></label>
+      <button id="slim" aria-expanded="false" aria-controls="lim" title="Current, velocity and voltage limits, safety cuts">Limits</button></div></fieldset>
   </div>
+  <div id="lim" role="dialog" aria-labelledby="limT" hidden><h3><span id="limT">Limits</span><button id="limx" aria-label="Close the limits">✕</button></h3>
+    <div class="kv">
+      <span data-l="c">Current limit [A]</span><input data-g="29" data-c="MLC" data-l="c" inputmode="decimal" autocomplete="off" aria-label="Current limit">
+      <span data-l="v">Velocity limit [rad/s]</span><input data-g="30" data-c="MLV" data-l="v" inputmode="decimal" autocomplete="off" aria-label="Velocity limit">
+      <span data-l="u">Voltage limit [V]</span><input data-g="31" data-c="MLU" data-l="u" inputmode="decimal" autocomplete="off" aria-label="Voltage limit">
+      <span>Overspeed cut [rad/s]</span><input data-g="46" data-c="XS" inputmode="decimal" autocomplete="off" aria-label="Overspeed cut">
+      <span>Overcurrent cut [A]</span><input data-g="47" data-c="XI" inputmode="decimal" autocomplete="off" aria-label="Overcurrent cut"></div>
+    <p class="note" id="limn"></p></div>
   <div class="banner" id="ban" role="alert"><span id="bant"></span><button id="rearm" data-t="rearm">Re-arm</button></div>
   <div class="s2">
     <fieldset class="card" id="mfs"><legend data-t="mot">Motor (simulated)</legend>
@@ -784,6 +798,7 @@ function sync() {
     const no = Number.isNaN(prm[+i.dataset.g]);  // not in this build (plain SimpleFOC: no dead-time compensation)
     if (i.hidden !== no) { i.hidden = no; if (i.previousElementSibling) i.previousElementSibling.hidden = no; }
     if (!no && i !== act && !i.classList.contains('dirty')) i.value = num(prm[+i.dataset.g]); });
+  if (!$('lim').hidden) limAct();
   const en = prm[PRM.en] > 0; for (const b of [$('sen'), $('pen')]) { b.textContent = en ? (b.id === 'pen' ? 'Disable' : L().sDis) : (b.id === 'pen' ? 'Enable' : L().sEn); b.classList.toggle('run', en); }
 }
 function draw() {
@@ -879,6 +894,31 @@ document.querySelectorAll('#app .kv input, #stg').forEach(i => {
   i.onkeydown = e => { if (e.key === 'Enter') { commit(i); i.blur(); } else if (e.key === 'Escape') { i.classList.remove('dirty'); i.blur(); } };
   i.onblur = () => { if (i.classList.contains('dirty')) commit(i); };
 });
+// Limits pop-up (Target card): the same firmware values as the General tab, at hand; the limits that bound the current
+// mode in SimpleFOC dev are marked: torque output = voltage limit (voltage torque) or current limit (current modes,
+// also the velocity PID output); angle (and angle open loop) adds the velocity limit
+const LIMN = {c:'current', v:'velocity', u:'voltage'};
+function limAct() {
+  if (!prm) return;
+  const mc = prm[PRM.mc], tq = prm[PRM.mt] === 0 ? 'u' : 'c', on = (mc === 2 || mc === 4) ? ['v', tq] : [tq];
+  document.querySelectorAll('#lim [data-l]').forEach(e => e.classList.toggle('act', on.includes(e.dataset.l)));
+  $('limn').textContent = 'Marked: what bounds ' + L().mc[mc].toLowerCase() + ' control with ' + L().mt[prm[PRM.mt]] + ' torque (' + on.map(k => LIMN[k]).join(' and ') + ' limit)' + (tq === 'c' ? '; the voltage limit still caps the current PI output.' : '.') + ' Cuts: 0 = off.';
+}
+function limPlace() {
+  if (phone) return;
+  const b = $('slim').getBoundingClientRect(), w = $('lim').offsetWidth;
+  $('lim').style.left = Math.max(8, Math.min(innerWidth - w - 8, b.right - w)) + 'px'; $('lim').style.top = (b.bottom + 6) + 'px';
+}
+function limShow(o) {
+  $('lim').hidden = !o; $('slim').setAttribute('aria-expanded', o);
+  if (o) { limAct(); limPlace(); } else $('lim').querySelectorAll('input.dirty').forEach(i => commit(i));
+}
+$('slim').onclick = () => limShow($('lim').hidden);
+$('limx').onclick = () => { limShow(false); $('slim').focus(); };
+document.addEventListener('pointerdown', e => { if (!$('lim').hidden && !$('lim').contains(e.target) && !$('slim').contains(e.target)) limShow(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('lim').hidden && !(e.target.classList && e.target.classList.contains('dirty'))) { limShow(false); $('slim').focus(); } });
+addEventListener('scroll', () => { if (!$('lim').hidden) limPlace(); }, {passive:true});
+addEventListener('resize', () => { if (!$('lim').hidden) limPlace(); });
 $('smc').onchange = e => send('MC' + e.target.value);
 $('smt').onchange = e => send('MT' + e.target.value);
 $('spid').onchange = e => { pidSel = e.target.value; document.querySelectorAll('#cpid input').forEach(i => i.classList.remove('dirty')); };
@@ -1079,6 +1119,7 @@ function layout() {
     const pt = $('ptop'), sec = k => document.querySelector(`#ppanes>section[data-p="${k}"]`);
     moveTo(document.querySelector('.dro').parentNode, pt);
     moveTo(document.querySelector('.ctl'), pt);  // sensor, control loop, torque: one line above the target bar
+    moveTo($('slim'), document.querySelector('.ctl'));  // phone: the free cell after the torque menu
     moveTo($('stg').parentNode, $('pbar'));
     moveTo($('pbar'), pt);
     moveTo($('ban'), pt);

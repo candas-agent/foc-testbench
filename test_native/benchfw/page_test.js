@@ -80,6 +80,15 @@ async function main() {
       check(v0 === 'mech mech' && r.mc === '0' && r.mt === '2' && r.en && r.v > 1, 'start-up: motor view first and shown, torque mode MT2 MC0 0.3 A, wheel turning', `${v0} MC${r.mc} MT${r.mt} ${r.v.toFixed(2)}`);
       const ls = await p.evaluate(() => document.getElementById('stat').textContent), lk = /loop ([0-9.]+) kHz/.exec(ls);
       check(lk && near(+lk[1], 4.6, 0.3), 'status shows the firmware loop rate (GD32 hall ~4.6 kHz)', ls);
+      // Limits pop-up (Target card): same firmware values as the General tab, the limits of the mode marked
+      await p.click('#slim'); await p.fill('#lim input[data-c=MLC]', '1.5'); await p.press('#lim input[data-c=MLC]', 'Enter'); await p.waitForTimeout(300);
+      const l1 = await p.evaluate(() => [document.querySelector('#cgen input[data-c=MLC]').value, [...document.querySelectorAll('#lim span.act')].map(e => e.dataset.l).join('')]);
+      await p.selectOption('#smc', '2'); await p.waitForTimeout(300);
+      const l2 = await p.evaluate(() => [...document.querySelectorAll('#lim span.act')].map(e => e.dataset.l).join(''));
+      await cmd(p, 'MC0'); await p.fill('#lim input[data-c=MLC]', '2'); await p.press('#lim input[data-c=MLC]', 'Enter');
+      await p.mouse.click(5, 790); await p.waitForTimeout(200);
+      const l3 = await p.evaluate(() => [document.getElementById('lim').hidden, document.querySelector('#cgen input[data-c=MLC]').value]);
+      check(l1[0] === '1.5' && l1[1] === 'c' && l2 === 'cv' && l3[0] && l3[1] === '2', 'Limits pop-up: MLC sent and read back, torque marks current, angle marks velocity + current, closes outside', `${l1} ${l2} ${l3}`);
     }
     await cmd(p, 'MC1'); await cmd(p, 'M5'); r = await vel(p, 3000);
     // ESC1 sensorless velocity start from standstill: uncertain in the model (board description); torque start below
@@ -176,6 +185,10 @@ async function main() {
   // a tap that cannot reach its button (covered, off screen) is a failure, not a crash
   const tap = async (sel, what) => { try { await p.tap(sel, {timeout: 5000}); return true; } catch (e) { check(false, `phone: ${what} can be tapped`); return false; } };
   for (const pane of ['fw', 'hw', 'con', 'ctl']) { if (!await tap(`#pnav button[data-p="${pane}"]`, `tab ${pane}`)) continue; await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: pane ${pane} fits the width`, o); }
+  if (await tap('#slim', 'Limits')) { await p.waitForTimeout(300);
+    const r = await p.evaluate(() => { const b = document.getElementById('lim').getBoundingClientRect(); return [document.getElementById('lim').hidden, b.left, b.right, innerWidth, b.bottom <= innerHeight]; });
+    check(!r[0] && r[1] >= 0 && r[2] <= r[3] + 1 && r[4], 'phone: Limits pop-up opens and fits the screen', r.map(x => typeof x === 'number' ? x.toFixed(0) : x).join(' '));
+    await tap('#limx', 'Limits close'); }
   for (const v of ['mech', 'vec', 'graph']) { if (!await tap(`#views button[data-v=${v}]`, `view ${v}`)) continue; await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: view ${v} fits the width`, o); }
   await p.context().close();
 
