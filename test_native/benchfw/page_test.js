@@ -213,7 +213,15 @@ async function main() {
   const ov = () => p.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth) - screen.width);
   // a tap that cannot reach its button (covered, off screen) is a failure, not a crash
   const tap = async (sel, what) => { try { await p.tap(sel, {timeout: 5000}); return true; } catch (e) { check(false, `phone: ${what} can be tapped`); return false; } };
-  for (const pane of ['fw', 'hw', 'con', 'ctl']) { if (!await tap(`#pnav button[data-p="${pane}"]`, `tab ${pane}`)) continue; await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: pane ${pane} fits the width`, o); }
+  // no bottom bar: every setting is in a pop-up or a sheet; console in a sheet (>_), Sensor zero in the sensor sheet
+  check(await p.evaluate(() => getComputedStyle(document.getElementById('pnav')).display === 'none' && document.getElementById('ppanes').offsetParent === null), 'phone: no panel bar, no panes');
+  for (const g of ['supply', 'board', 'motor', 'sensor', 'console']) { if (!await tap(`.gear[data-sheet=${g}]`, `${g} sheet`)) continue; await p.waitForTimeout(300);
+    const o = await ov(), x = await p.evaluate(() => [!!document.querySelector('#sheet #szero'), !!document.querySelector('#sheet #cmd')]);
+    check(o <= 1 && (g !== 'sensor' || x[0]) && (g !== 'console' || x[1]), `phone: ${g} sheet fits the width` + (g === 'sensor' ? ', has Sensor zero' : g === 'console' ? ', has the command line' : ''), `${o} ${x}`);
+    await tap('#sheet .popx', `${g} close`); await p.waitForTimeout(200); }
+  if (await tap('.gear[data-sheet=console]', 'console')) { await p.fill('#cmd', '?'); await p.press('#cmd', 'Enter'); await p.waitForTimeout(400);
+    const t = await p.evaluate(() => document.getElementById('log').textContent.length); await tap('#sheet .popx', 'console close');
+    check(t > 200, 'phone: console sheet sends a command', t); }
   if (await tap('#slim', 'Limits')) { await p.waitForTimeout(300);
     const r = await p.evaluate(() => { const b = document.getElementById('lim').getBoundingClientRect(); return [document.getElementById('lim').hidden, b.left, b.right, innerWidth, b.bottom <= innerHeight]; });
     check(!r[0] && r[1] >= 0 && r[2] <= r[3] + 1 && r[4], 'phone: Limits pop-up opens and fits the screen', r.map(x => typeof x === 'number' ? x.toFixed(0) : x).join(' '));
@@ -229,7 +237,7 @@ async function main() {
     check(!r[0] && r[1] === 'board,pwm,cs' && r[2] && r[3] && back, 'phone: Board ⚙ opens the board tabs in a sheet that fits, closing puts the card back', `${r} back ${back}`); }
   if (await tap('#stun', 'PID')) { await p.waitForTimeout(300);
     const r = await p.evaluate(() => { const t = document.getElementById('tun'), b = t.getBoundingClientRect(); return [t.hidden, t.querySelectorAll('.pt b').length, b.left >= 0 && b.right <= innerWidth + 1]; });
-    check(!r[0] && r[1] === 3 && r[2], 'phone: PID pop-up opens with P, I, Tf and fits', r.join(' ')); await tap('#tun .popx', 'PID close'); }
+    check(!r[0] && r[1] === 5 && r[2], 'phone: PID pop-up opens with P, I, Tf then D, Ramp and fits', r.join(' ')); await tap('#tun .popx', 'PID close'); }
 
   for (const v of ['mech', 'vec', 'graph']) { if (!await tap(`#views button[data-v=${v}]`, `view ${v}`)) continue; await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: view ${v} fits the width`, o); }
   await p.context().close();

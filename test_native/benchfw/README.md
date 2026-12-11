@@ -109,10 +109,11 @@ the page turns it off at start-up (XS0, like XT0 for the run timeout; Device tab
 `sim_params()[46]`). Same for the overcurrent cut (4 A in the firmware, `XI<A>`): XI0 at start-up, Device tab
 "Overcurrent cut", `sim_params()[47]`. XI0 means off in the BENCH_SIMULATOR builds only (on the board 0 A cuts at once).
 
-Phone (window under 700 px): the lab supply (one line), the sensor / control loop / torque selects on one line, an Enable /
-target / jog bar and the graph stay at the top of the screen; the other cards are in four panes chosen from a tab bar
-at the bottom: Control (general controls), Firmware (PID and Device tabs), Hardware (the simulated hardware tabs), Console (command line, custom
-commands); the graph controls are behind "⋯". Firmware settings changed in the page or typed (limits, XS, XT, XI, PID,
+Phone (window under 700 px): the lab supply (one line), the board / motor / sensor and control loop / torque selects,
+an Enable / target / jog bar and the motor view fill the screen; no panel bar: Limits and PID (active loops, motion
+downsample) are pop-ups, the gears after the supply and the board / motor / sensor menus open their hardware tabs in a
+sheet (Sensor zero in the sensor sheet), ">_" opens the command line and custom commands in a sheet; the graph
+controls are behind "⋯". On a computer: Limits, Tuning and Load pop-ups, the Configuration card below for everything. Firmware settings changed in the page or typed (limits, XS, XT, XI, PID,
 D, DT) are sent again after a restart (↻ setting, Restart, sensor change), and so is the control (control loop,
 torque mode, target, and the last Enable / Disable of the user: a safety cut is cleared by a restart); Reset all
 forgets them.

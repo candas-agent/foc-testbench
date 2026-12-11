@@ -3142,3 +3142,12 @@ presets): the current is read across the low side MOSFETs, the firmware's sense 
 stage tab (8 mOhm, SIM_RDS), no shunt slider. Unchecked (ESC1 preset, R_ds_on 5 mOhm): the shunt slider. Simulated
 board: sim_cs_shunt = rds when checked. Board-file builds (Python studies) unchanged: rds = CS_SHUNT. "Offsets, driver
 on" is a checkbox too. page_test 54/54 (ESC1 / GD32 states, unchecking shows the shunt).
+
+### 2026-12-11 - virtual bench: phone without the panel bar
+The Control / Firmware / Hardware / Console bar is gone on phones: Hardware was fully covered by the gears (Supply,
+Board, Motor, Sensor sheets); Firmware by Limits (Device) and the PID pop-up, which now also shows D and Ramp on a
+phone (second group) and the motion downsample when the velocity loop runs (computer too); Control held Sensor zero
+(now in the sensor sheet) and Zero target (= the stop button outside angle mode). The console opens in a sheet (">_" in
+the motor card row; the sound button is an icon on phones). About 60 px more height for the motor view.
+page_test 57/57 (new: no bar or panes, each sheet fits, Sensor zero and the command line in their sheets, a command
+sent from the console sheet, PID pop-up with 5 columns in two groups).

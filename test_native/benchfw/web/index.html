@@ -55,7 +55,7 @@ select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radiu
 #sheet{overflow:auto}#sheet #mtn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;cursor:pointer}#sheet #mtn.open{display:block}#sheet #cfgC{border:0;padding:0;margin:0;box-shadow:none;background:none}#sheet #cfgL{display:none}
 body.phone .gear{display:block;flex:none;min-height:36px;width:28px;padding:0}
 body.phone #slt{display:grid;flex-wrap:nowrap;grid-template-columns:1fr 1fr;gap:4px}body.phone #slt button{min-height:36px;font-size:14px;padding:2px 4px}
-body.phone .pop{left:0!important;right:0;top:auto!important;bottom:calc(58px + env(safe-area-inset-bottom));width:auto;max-width:none;max-height:46vh;overflow:auto;border-radius:8px 8px 0 0}body.phone #tun,body.phone #pload{width:auto}body.phone .pt{gap:4px}body.phone .pt input{padding:2px 3px}
+body.phone .pop{left:0!important;right:0;top:auto!important;bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom));width:auto;max-width:none;max-height:50vh;overflow:auto;border-radius:8px 8px 0 0}body.phone #tun,body.phone #pload{width:auto}body.phone .pt{gap:4px}body.phone .pt input{padding:2px 3px}
 .jog{display:inline-flex;gap:4px}.jog button{padding:4px 8px}
 .s2{margin-top:12px}
 .s3{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.2fr);gap:12px;margin-top:12px}
@@ -126,7 +126,7 @@ body.off .cv,body.off #vmot,body.off #ssig .sv{opacity:.35}
 /* phone (body.phone, set by the script under 700 px): read-out, target bar and graph stay at the top; the rest in
    panes chosen with the tab bar at the bottom, so a setting and its effect are on the same screen */
 #ptop,#ppanes,#pnav,#pbar,#pmore{display:none}
-body.phone{padding-bottom:64px}
+body.phone{padding-bottom:12px}body.phone #ppanes{display:none!important}#scon{display:none}body.phone #scon{display:inline-block;width:auto;padding:0 8px}#sheet .cli{display:grid;gap:10px}#sheet #log{height:28vh}
 body.phone .top{padding:6px 8px 4px;gap:8px;flex-wrap:nowrap;align-items:center}body.phone .top>.row{flex-wrap:nowrap;gap:6px!important}body.phone h1{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.phone .top>.row:first-child{flex:1 1 auto;min-width:0}body.phone .top>.row:last-child{flex:none}
 @media(max-width:370px){body.phone .tgt label>span{display:none}body.phone #pbar #stg{width:3.8em}body.phone #pen{min-width:0}body.phone #pbar .jog button{min-width:34px;padding:4px 6px}}
 body.phone .info{width:24px;height:24px;min-height:24px;font-size:14px}body.phone #stat{font-size:12px;white-space:nowrap}body.phone #srst{min-height:32px;padding:2px 10px;font-size:14px}body.phone .s1,body.phone .s3,body.phone .s2{display:none}
@@ -159,7 +159,7 @@ body.phone #gctl{display:none}body.phone #gctl.open{display:flex}
 body.phone #vmot .note{display:none}
 body.phone #ppanes{display:block;padding-top:8px}body.phone #ppanes>section{display:grid;gap:10px}
 body.phone #log{height:180px}
-body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--panel);border-top:1px solid var(--rule);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--panel);border-top:1px solid var(--rule);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
 #pnav button{border:0;background:none;min-height:50px;font-size:14px;font-weight:600;color:var(--mute);border-radius:6px}
 #pnav button.on{color:var(--ink);background:var(--bg)}
 </style>
@@ -211,7 +211,7 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
   <div class="s2">
     <fieldset class="card" id="mfs"><legend data-t="mot">Motor (simulated)</legend>
       <div class="row tabs"><span class="row" id="views"><button data-v="mech" data-t="vMech">Cross-section</button><button data-v="graph" class="on" data-t="vGraph">Real-time monitor</button><button data-v="vec" data-t="vVec">Vectors</button></span>
-        <span class="row" style="margin-left:auto"><button id="pmore" aria-label="Graph controls" aria-expanded="false">⋯</button><button id="sload" aria-expanded="false" aria-controls="pload" title="Load torque on the wheel">Load</button><button id="snd" aria-pressed="false">Sound off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.5" aria-label="Volume" style="width:80px"></span></div>
+        <span class="row" style="margin-left:auto"><button id="pmore" aria-label="Graph controls" aria-expanded="false">⋯</button><button id="sload" aria-expanded="false" aria-controls="pload" title="Load torque on the wheel">Load</button><button id="scon" class="gear" data-sheet="console" aria-expanded="false" aria-label="Console">&gt;_</button><button id="snd" aria-pressed="false">Sound off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.5" aria-label="Volume" style="width:80px"></span></div>
       <div id="vgraph">
       <div class="gwrap"><div class="cv"><canvas id="sg"></canvas></div><div class="sig" id="ssig"></div></div>
       <div class="row" id="gctl" style="margin-top:4px"><button id="sstop" data-t="sStop">Stop</button><button id="spause" data-t="pause">Pause</button><button id="sall" data-t="sAll">View all</button>
@@ -798,11 +798,12 @@ function sound(k, dt) {
   const src = actx.createBufferSource(); src.buffer = ab; src.connect(vol);
   const t0 = Math.max(now + 0.06, aNext); src.start(t0); aNext = t0 + nOut / sr;
 }
+function sndLabel() { $('snd').textContent = phone ? (sndOn ? '🔊' : '🔇') : sndOn ? 'Sound on' : 'Sound off'; }  // phone: room for the console button
 $('snd').onclick = async () => {
   if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; actx = new AC(); vol = actx.createGain(); vol.gain.value = +$('vol').value; vol.connect(actx.destination); }
   sndOn = !sndOn;
   if (sndOn) await actx.resume(); else { aNext = 0; aPrev = null; }
-  $('snd').textContent = sndOn ? 'Sound on' : 'Sound off'; $('snd').classList.toggle('on', sndOn); $('snd').setAttribute('aria-pressed', sndOn);
+  sndLabel(); $('snd').classList.toggle('on', sndOn); $('snd').setAttribute('aria-pressed', sndOn);
 };
 $('vol').oninput = e => { if (vol) vol.gain.value = +e.target.value; };
 
@@ -938,19 +939,22 @@ function tunRows() {
 }
 function tunBuild() {
   if (!prm) return;
-  const rows = tunRows(), l = L(), mc = prm[PRM.mc], F = phone ? ['P', 'I', 'F'] : ['P', 'I', 'D', 'R', 'F'];  // phone: D and ramp in the PID tab
+  const rows = tunRows(), l = L(), mc = prm[PRM.mc], G = phone ? [['P', 'I', 'F'], ['D', 'R']] : [['P', 'I', 'D', 'R', 'F']];  // phone: D and ramp below
   tunKey = prm[PRM.mc] + '/' + prm[PRM.mt];
-  $('tunb').innerHTML = !rows.length ? '' : `<div class="pt" style="grid-template-columns:auto repeat(${F.length - 1},minmax(0,1fr)) minmax(0,1.4fr)"><span></span>` + F.map(f => `<b>${{R:'Ramp', F:'Tf'}[f] || f}</b>`).join('') +
-    rows.map(k => `<span>${l.pid[['V', 'A', 'Q', 'D'].indexOf(k)]}</span>` + F.map(f => `<input data-pid="${k}" data-f="${f}" inputmode="decimal" autocomplete="off" aria-label="${l.pid[['V', 'A', 'Q', 'D'].indexOf(k)]} ${f}">`).join('')).join('') + '</div>';
-  $('tunb').querySelectorAll('input').forEach(bindIn);
-  $('tunn').textContent = rows.length ? 'Firmware values (MVP…, MQI…), read back. ' + (phone ? '' : 'Ramp: output ramp, ') + 'Tf: low pass filter time constant [s]. Output limits: Limits.' + (phone ? ' D and ramp: PID tab (Firmware).' : '')
+  const nm = k => l.pid[['V', 'A', 'Q', 'D'].indexOf(k)], n = G[0].length;
+  $('tunb').innerHTML = (!rows.length ? '' : `<div class="pt" style="grid-template-columns:auto repeat(${n - 1},minmax(0,1fr)) minmax(0,1.4fr)">` + G.map(F =>
+    '<span></span>' + F.map(f => `<b>${{R:'Ramp', F:'Tf'}[f] || f}</b>`).join('') + '<span></span>'.repeat(n - F.length) +
+    rows.map(k => `<span>${nm(k)}</span>` + F.map(f => `<input data-pid="${k}" data-f="${f}" inputmode="decimal" autocomplete="off" aria-label="${nm(k)} ${f}">`).join('') + '<span></span>'.repeat(n - F.length)).join('')).join('') + '</div>')
+    + (rows.includes('V') ? `<div class="kv" style="margin-top:8px"><span>Motion downsample</span><input data-g="28" data-c="MCD" inputmode="decimal" autocomplete="off" aria-label="Motion downsample"></div>` : '');
+  $('tunb').querySelectorAll('input').forEach(bindIn); const md = $('tunb').querySelector('[data-g]'); if (md) md.value = num(prm[28]);
+  $('tunn').textContent = rows.length ? 'Firmware values (MVP…, MQI…), read back. Ramp: output ramp, Tf: low pass filter time constant [s]. Output limits: Limits.' + (rows.includes('V') ? ' Motion downsample: velocity / angle loop run every n+1 loops (MCD).' : '')
     : mc >= 3 ? 'Open loop: no controller, the motor follows the target.' : 'Voltage torque: no controller, the target is the q voltage.';
   tunSync();
 }
 function tunSync() {
   if (prm[PRM.mc] + '/' + prm[PRM.mt] !== tunKey) return tunBuild();
   const act = document.activeElement;
-  $('tunb').querySelectorAll('input').forEach(i => { if (i !== act && !i.classList.contains('dirty')) i.value = num(prm[PRM.pid[i.dataset.pid] + PIDF.indexOf(i.dataset.f)]); });
+  $('tunb').querySelectorAll('input[data-pid]').forEach(i => { if (i !== act && !i.classList.contains('dirty')) i.value = num(prm[PRM.pid[i.dataset.pid] + PIDF.indexOf(i.dataset.f)]); });
 }
 // Load pop-up (motor card): the model load torque, as the Mechanics tab
 function loadSync() { const v = pval('tl'); if (v == null) return; $('ldr').value = v; $('ldo').textContent = fmt(v, 2) + ' N·m'; $('sload').textContent = v > 0 ? 'Load •' : 'Load'; }
@@ -963,13 +967,22 @@ $('ldr').oninput = e => setLoad(+e.target.value);
 $('ld0').onclick = () => setLoad(0);
 // phone: the board, motor, sensor and supply settings in a sheet over the page (the Configuration card, moved), so that
 // the motor stays in view; on a computer the Configuration card below does that
-const SHEETS = {supply:['Supply', ['supply']], board:['Board', ['board', 'pwm', 'cs']], motor:['Motor', ['motor', 'mech']], sensor:['Sensor', ['sensor']]};
+const SHEETS = {console:['Console', null], supply:['Supply', ['supply']], board:['Board', ['board', 'pwm', 'cs']], motor:['Motor', ['motor', 'mech']], sensor:['Sensor', ['sensor']]};
 let sheetTabs = null, sheetHome = null;
+// the console sheet holds the command line card; the sensor sheet also the Sensor zero button (no other place on a phone)
 function sheetStart(k) {
-  sheetTabs = SHEETS[k][1]; ctab = sheetTabs[0]; $('sheetT').textContent = SHEETS[k][0];
-  sheetHome = [$('cfgC').parentNode, $('cfgC').nextSibling]; $('sheetb').appendChild($('cfgC')); buildConfig();
+  $('sheetT').textContent = SHEETS[k][0]; sheetHome = [];
+  const put = el => { sheetHome.push([el, el.parentNode, el.nextSibling]); $('sheetb').appendChild(el); };
+  if (k === 'console') { put(document.querySelector('.col.cli')); $('log').scrollTop = $('log').scrollHeight; return; }
+  sheetTabs = SHEETS[k][1]; ctab = sheetTabs[0];
+  if (k === 'sensor') put($('szero'));
+  put($('cfgC')); buildConfig();
 }
-function sheetEnd() { sheetTabs = null; if (sheetHome) sheetHome[0].insertBefore($('cfgC'), sheetHome[1]); sheetHome = null; buildConfig(); }
+function sheetEnd() {
+  const cfg = sheetTabs; sheetTabs = null;
+  while (sheetHome && sheetHome.length) { const [el, p, nx] = sheetHome.pop(); p.insertBefore(el, nx); }
+  sheetHome = null; if (cfg) buildConfig();
+}
 // pop-ups: one open at a time, next to its button on a computer, a sheet above the panel bar on a phone; non-modal
 let popBtn = null;
 const popOpen = () => document.querySelector('.pop:not([hidden])');
@@ -993,7 +1006,7 @@ function popShow(id, btn) {
 $('slim').onclick = e => popShow('lim', e.currentTarget);
 $('stun').onclick = e => popShow('tun', e.currentTarget);
 $('sload').onclick = e => popShow('pload', e.currentTarget);
-document.querySelectorAll('.gear').forEach(b => b.onclick = () => popShow('sheet', b));
+document.querySelectorAll('.gear').forEach(b => b.onclick = () => popShow('sheet', b));  // incl. the console (>_)
 document.querySelectorAll('.popx').forEach(b => b.onclick = () => popClose(true));
 document.addEventListener('pointerdown', e => { const p = popOpen(); if (p && !p.contains(e.target) && !(popBtn && popBtn.contains(e.target))) popClose(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && popOpen() && !(e.target.classList && e.target.classList.contains('dirty'))) popClose(true); });
@@ -1205,16 +1218,18 @@ function layout() {
     moveTo($('pbar'), pt);
     moveTo($('ban'), pt);
     moveTo($('mfs'), pt);
+    // the former Control / Firmware / Hardware / Console panes: everything is in the pop-ups and sheets (Limits, PID,
+    // gears, >_); the cards stay here, hidden, and are moved into a sheet when opened
     moveTo($('sen').closest('fieldset'), sec('ctl'));
     moveTo($('cfgC'), sec('cfg'));
     moveTo(document.querySelector('.col.cli'), sec('con'));
-    showPane(pane);
+    buildConfig();
   } else {
     popClose(); $('stun').textContent = 'Tuning';
     while (home.length) { const [el, p, nx] = home.pop(); p.insertBefore(el, nx); }
     buildConfig();
   }
-  viewLabels(); buildGraphCtl();
+  viewLabels(); buildGraphCtl(); sndLabel();
 }
 mq.addEventListener('change', layout);
 $('pnav').onclick = e => { const b = e.target.closest('button'); if (b) showPane(b.dataset.p); };
