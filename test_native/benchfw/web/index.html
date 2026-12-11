@@ -762,8 +762,9 @@ function hbRead() {
 function hbState(cs, top, bot, ibus) {
   const X = [0, 1, 2], T = X.filter(top), Bt = X.filter(bot);
   let k = T.length === 3 || Bt.length === 3 ? 'zero vector: freewheeling' : T.length && Bt.length ? (ibus >= 0 ? 'active vector: from the bus' : 'active vector: back to the bus') : 'dead time';
-  X.forEach(x => { if (cs[x] === 'dH' || cs[x] === 'dL') k += ` · ${'ABC'[x]} ${cs[x] === 'dH' ? 'upper' : 'lower'} diode`; else if (cs[x] === 'sw') k += ` · ${'ABC'[x]} node swing`; });
-  return k;
+  const e = [];  // second line: the legs in dead time
+  X.forEach(x => { if (cs[x] === 'dH' || cs[x] === 'dL') e.push(`${'ABC'[x]} ${cs[x] === 'dH' ? 'upper' : 'lower'} diode`); else if (cs[x] === 'sw') e.push(`${'ABC'[x]} node swing`); });
+  return [k, e.join(' · ')];
 }
 function drawHB() {
   if (!M) return; hbRead();
@@ -827,7 +828,8 @@ function drawHB() {
   const sup = [[Xs, yB], [Xs, yS + 6], [Xs, yS - 6], [Xs, yT]];  // through the bus: up when the bridge draws current
   fl += flow(ibus > 0 ? sup : rev(sup), ibus);
   g += `<circle cx="${XS}" cy="${yS}" r="3" fill="${I}"/><text x="${XW}" y="${yS + 36}">motor</text>`;
-  g += `<text x="${Xs - 8}" y="${yB + 30}" class="mu">I bus ${f(ibus, 2)} A · ${hbState(cs, top, bot, ibus)}</text>`;
+  const [hk, he] = hbState(cs, top, bot, ibus);
+  g += `<text x="${Xs - 8}" y="${yB + 30}" class="mu">I bus ${f(ibus, 2)} A · ${hk}</text>` + (he ? `<text x="${Xs - 8}" y="${yB + 44}" class="mu">${he}</text>` : '');
   h += g + fl;
   // right: the period, one row per phase: gates H / L and the node voltage
   const GX = 290, GW = 380, row = 92, gy = 24, tx = t => GX + t / Ts * GW;

@@ -3178,3 +3178,4 @@ the console).
 - Local web build of sim-hall with foc-dt d0f4aa38 (not published; served in place of the dev build by the recording script). gd32 + wheel presets, SmoothingSensor (ST0), MT0 MC0 1 V, no load.
 - Without compensation 0.60 rad/s; DC1.5 calibration 0.48-0.56 V (3 runs: 0.4813, 0.5242, 0.5638; R est. ~0.62 Ohm); with it, same 1 V: 2.37-2.67 rad/s.
 - Current mode (MC1 5 rad/s, load 0.3 N·m) in the page: phase current RMS 0.68 vs 0.70 A, only the zero crossings slightly rounder (consistent with the earlier bench: current mode gain is a few % of THD; the PI output |u| dropped 1.51 -> 0.83 V on the GD32 bench with D0.605).
+- Half-bridge view: the legs in dead time (diode, node swing) on a second state line (overlapped the legend). page_test 60/60. Video take 2: 0.61 -> 2.62 rad/s at 1 V, calibration 0.550 V.
