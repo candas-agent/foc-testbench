@@ -82,10 +82,10 @@ async function main() {
       check(lk && near(+lk[1], 4.6, 0.3), 'status shows the firmware loop rate (GD32 hall ~4.6 kHz)', ls);
       // half-bridge view: one PWM period of the model, 3 rows, each high side on for about its duty
       await p.click('#views button[data-v="hb"]'); await p.waitForTimeout(800);
-      const hb = await p.evaluate(() => { const s = document.getElementById('hb'); return {vis: s.getBoundingClientRect().height > 100, paths: s.querySelectorAll('path[fill="none"]').length, txt: s.textContent}; });
-      check(hb.vis && hb.paths >= 3 && /62\.5 µs/.test(hb.txt) && /dead time 1\.58 µs/.test(hb.txt), 'half-bridge view: one 62.5 µs period, 3 node voltages, dead time 1.58 µs (0.83 + 0.75)', `${hb.vis} ${hb.paths}`);
+      const hb = await p.evaluate(() => { const s = document.getElementById('hb'); return {vis: s.getBoundingClientRect().height > 100, paths: s.querySelectorAll('path.nv').length, txt: s.textContent}; });
+      check(hb.vis && hb.paths >= 3 && /62\.5 µs/.test(hb.txt) && /dead time 1\.58 µs/.test(hb.txt) && /I bus -?[0-9.]+ A · (zero|active|dead)/.test(hb.txt), 'half-bridge view: one 62.5 µs period, 3 node voltages, dead time 1.58 µs (0.83 + 0.75), bus current and bridge state', `${hb.vis} ${hb.paths}`);
       // Freeze keeps the period while the simulation runs on; Live renews it (twice a second)
-      const nodeV = () => p.evaluate(() => [...document.querySelectorAll('#hb path[fill="none"]')].map(e => e.getAttribute('d')).join());
+      const nodeV = () => p.evaluate(() => [...document.querySelectorAll('#hb path.nv')].map(e => e.getAttribute('d')).join());
       await p.click('#hbfz'); const f0 = await nodeV(); await p.waitForTimeout(1500); const f1 = await nodeV();
       await p.click('#hbfz'); await p.waitForTimeout(1500); const f2 = await nodeV();
       check(f0 === f1 && f1 !== f2, 'half-bridge view: Freeze keeps the period, Live renews it');

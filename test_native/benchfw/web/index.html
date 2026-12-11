@@ -89,7 +89,7 @@ body.phone .pop{left:0!important;right:0;top:auto!important;bottom:0;padding-bot
 #vmot>.leg>span>i{width:16px;height:3px;margin:0;border-radius:2px}
 #vmot>.leg small{font-size:12px;line-height:1.25;color:var(--mute);margin-top:4px;max-width:11em;padding-left:19px}
 #vmot>#hbfz{grid-column:1/-1;grid-row:2;justify-self:end;margin-top:4px}
-#vmot>#hb{grid-column:1/-1;width:100%;max-width:900px;height:auto;aspect-ratio:640/330}
+#vmot>#hb{grid-column:1/-1;width:100%;max-width:900px;height:auto;aspect-ratio:680/340}
 #hb text{font:600 11px "Libre Franklin",sans-serif;fill:var(--ink)}#hb .mu{fill:var(--mute);font-weight:400}
 #motor text,#mech text{font:600 12px "Libre Franklin",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3px}
 .leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:6px}
@@ -227,7 +227,7 @@ body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed
       <div id="vmot" hidden>
       <svg id="mech" viewBox="0 0 300 300" role="img" aria-label="Hub motor cross-section"></svg>
       <svg id="motor" viewBox="0 0 300 300" role="img" aria-label="Motor in the electrical frame" hidden></svg>
-      <svg id="hb" viewBox="0 0 640 330" role="img" aria-label="The three half-bridges over one PWM period" hidden></svg>
+      <svg id="hb" viewBox="0 0 680 340" role="img" aria-label="The three half-bridges over one PWM period" hidden></svg>
       <button id="hbfz" aria-pressed="false" title="Keep this PWM period while the simulation runs on" hidden>❚❚ Freeze</button>
       <div class="leg" id="legm"><span><i style="background:var(--meas)"></i><span data-t="lA">Coil A</span></span><span><i style="background:var(--true)"></i><span data-t="lB">Coil B</span></span><span><i style="background:var(--ochre)"></i><span data-t="lC">Coil C</span></span><span><i style="background:var(--ink)"></i><span data-t="lN">Magnet N</span></span><span><i style="background:var(--steel)"></i><span data-t="lS">Magnet S</span></span><small data-t="lBr">brighter = more current</small></div>
       <div class="leg" id="legv" hidden><span><i style="background:var(--true)"></i><span data-t="lI">Current</span></span><span><i style="background:var(--ink)"></i><span data-t="lU">Voltage</span></span><span><i style="background:var(--meas)"></i><span data-t="lF">Firmware angle</span></span><small data-t="lVt">current: true value</small></div>
@@ -312,7 +312,7 @@ body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed
 {
 const $ = id => document.getElementById(id);
 const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rst:'Restart', rearm:'Re-arm', pause:'Pause', resume:'Resume', win:'Window', spd:'Sim speed',
-  vGraph:'Real-time monitor', vMech:'Cross-section', vVec:'Vectors', vHb:'Half-bridges', noteHb:'One PWM period, the latest, renewed twice a second like a triggered oscilloscope (Freeze keeps it); the cursor sweeps it slowly and the bridges on the left show that instant. Dead time: both MOSFETs off, a body diode carries the current (after the node swing when the current is low). ADC: instant at which the current is sampled. Phase current: arrow to the right = into the motor.', mot:'Motor (simulated)', lA:'Coil A', lB:'Coil B', lS:'Magnet S', lBr:'brighter = more current', lVt:'current: true value', lC:'Coil C', lN:'Magnet N', lI:'Current', lU:'Voltage', lF:'Firmware angle',
+  vGraph:'Real-time monitor', vMech:'Cross-section', vVec:'Vectors', vHb:'Half-bridges', noteHb:'One PWM period, the latest, renewed twice a second like a triggered oscilloscope (Freeze keeps it); the cursor sweeps it slowly and the bridges on the left show that instant, with the path of the current (moving dashes, width = current). Dead time: both MOSFETs off, a body diode carries the current (after the node swing when the current is low). ADC: instant at which the current is sampled. Phase current: arrow to the right = into the motor.', mot:'Motor (simulated)', lA:'Coil A', lB:'Coil B', lS:'Magnet S', lBr:'brighter = more current', lVt:'current: true value', lC:'Coil C', lN:'Magnet N', lI:'Current', lU:'Voltage', lF:'Firmware angle',
   sensor:'Sensor',
   modn:'Defaults: the values of the selected board (Control card); its description above says which are measured on the bench and which are estimates.',
   noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The hall sensors are not used by this build (encoder or sensorless). Vectors view: angle seen by the firmware against the true angle.',
@@ -758,11 +758,18 @@ function hbRead() {
   }
   if (!paused) M.ccall('sim_scope_req', null, [], []);
 }
+// state of the bridge at an instant: vector kind, then the legs in dead time (diode or node swing)
+function hbState(cs, top, bot, ibus) {
+  const X = [0, 1, 2], T = X.filter(top), Bt = X.filter(bot);
+  let k = T.length === 3 || Bt.length === 3 ? 'zero vector: freewheeling' : T.length && Bt.length ? (ibus >= 0 ? 'active vector: from the bus' : 'active vector: back to the bus') : 'dead time';
+  X.forEach(x => { if (cs[x] === 'dH' || cs[x] === 'dL') k += ` · ${'ABC'[x]} ${cs[x] === 'dH' ? 'upper' : 'lower'} diode`; else if (cs[x] === 'sw') k += ` · ${'ABC'[x]} node swing`; });
+  return k;
+}
 function drawHB() {
   if (!M) return; hbRead();
   const s = $('hb'), d = hbD; if (!d || !d.n) { s.innerHTML = ''; return; }
   const I = css('--ink'), R = css('--rule'), mu = css('--mute'), cH = css('--c-vq'), cL = css('--c-ang'), cDi = css('--c-vb'), cI = css('--c-ia');
-  const Ts = d.Ts, V = Math.max(1, d.vb), us = 1e6, f = (x, k = 2) => fmt(x, k);
+  const Ts = d.Ts, V = Math.max(1, d.vb), us = 1e6, f = (x, k = 2) => fmt(x, k), f2 = x => fmt(x, 1);
   const cur = (performance.now() / 6000 % 1) * Ts;  // cursor: one sweep of the period in 6 s
   let ic = d.n - 1; for (let j = 0; j < d.n; j++) if (d.r[j * 10] >= cur) { ic = j; break; }
   const pt = j => d.r.subarray(j * 10, j * 10 + 10);
@@ -771,30 +778,59 @@ function drawHB() {
     if (!(d.en >> x & 1)) return 'off'; if (stt === 1) return 'H'; if (stt === 0) return 'L';
     return v <= 0 ? 'dL' : v >= V ? 'dH' : 'sw'; };
   let h = '';
-  // left: the three legs at the cursor instant
-  const X0 = 20, dx = 52, yT = 34, yB = 296, yN = 165;
-  h += `<line x1="${X0 - 10}" y1="${yT}" x2="${X0 + 2 * dx + 30}" y2="${yT}" stroke="${I}" stroke-width="2"/><line x1="${X0 - 10}" y1="${yB}" x2="${X0 + 2 * dx + 30}" y2="${yB}" stroke="${I}" stroke-width="2"/>`;
-  h += `<text x="${X0 - 10}" y="${yT - 8}">+${f(V, 1)} V</text><text x="${X0 - 10}" y="${yB + 16}">0 V</text>`;
-  const p0 = pt(ic);
-  ['A', 'B', 'C'].forEach((nm, x) => {
-    const cx = X0 + 12 + x * dx, c = cond(ic, x), ia = p0[4 + x];
-    const sw = (y, on, col) => `<rect x="${cx - 9}" y="${y}" width="18" height="34" rx="3" fill="${on ? col : 'none'}" fill-opacity="${on ? .85 : 0}" stroke="${on ? col : mu}" stroke-width="1.5"/>`;
-    const di = (y, on) => `<path d="M${cx + 7} ${y + 24}h14l-7 -13z M${cx + 7} ${y + 10}h14" fill="${on ? cDi : 'none'}" stroke="${on ? cDi : mu}" stroke-width="1.5"/>`;
-    h += `<line x1="${cx}" y1="${yT}" x2="${cx}" y2="${yB}" stroke="${R}" stroke-width="2"/>`;
-    h += sw(70, c === 'H', cH) + di(70, c === 'dH') + sw(226, c === 'L', cL) + di(226, c === 'dL');
-    h += `<text x="${cx - 3}" y="${yT + 14}" class="mu">H</text><text x="${cx - 3}" y="${yB - 6}" class="mu">L</text>`;
-    // node and current to the motor (+: into the motor)
-    h += `<circle cx="${cx}" cy="${yN}" r="4" fill="${I}"/><text x="${cx - 4}" y="${yN - 30}">${nm}</text>`;
-    const L = Math.min(34, 6 + Math.abs(ia) * 14), dir = ia >= 0 ? 1 : -1;
-    h += `<line x1="${cx}" y1="${yN + 4}" x2="${cx}" y2="${yN + 4 + 18}" stroke="${I}" stroke-width="1"/>`;
-    h += `<path d="M${cx + 5} ${yN - 12}h${L * dir}" stroke="${cI}" stroke-width="3" marker-end="url(#hbar)"/>`;
-    h += `<text x="${cx - 14}" y="${yN + 40}" class="mu">${f(ia, 2)}</text>`;
-    h += `<text x="${cx - 14}" y="${yN + 54}" class="mu">${c === 'sw' ? 'swing' : c === 'dH' || c === 'dL' ? 'diode' : c === 'off' ? 'off' : ''}</text>`;
+  // left: supply, three legs and the star-connected motor at the cursor instant, with the path of the current
+  const p0 = pt(ic), Xs = 14, LX = [52, 100, 148], yT = 36, yB = 292, yHd = 62, yLd = 232, yNx = [146, 165, 184], XW = 196, XS = 246, yS = 165;
+  const ii = [p0[4], p0[5], p0[6]], cs = [0, 1, 2].map(x => cond(ic, x));
+  const top = x => cs[x] === 'H' || cs[x] === 'dH', bot = x => cs[x] === 'L' || cs[x] === 'dL';
+  const flowW = a => 1.5 + Math.min(5, Math.abs(a) * 4), MIN = 0.02, dash = (performance.now() / 30) % 12;
+  const line = pts => 'M' + pts.map(q => q.join(' ')).join('L');
+  // a conducting branch: points in the direction of the current, moving dashes
+  const flow = (pts, a) => Math.abs(a) < MIN ? '' : `<path d="${line(pts)}" fill="none" stroke="${cI}" stroke-width="${flowW(a)}" stroke-linejoin="round" stroke-dasharray="6 6" stroke-dashoffset="${-dash}"/>`;
+  const rev = pts => pts.slice().reverse();
+  let g = '', fl = '';
+  // wiring: rails, supply, legs, node taps, windings
+  g += `<path d="M${Xs} ${yT}H${LX[2]} M${Xs} ${yB}H${LX[2]}" stroke="${I}" stroke-width="2"/>`;
+  g += `<path d="M${Xs} ${yT}V${yS - 16} M${Xs} ${yS + 16}V${yB}" stroke="${R}" stroke-width="2"/><path d="M${Xs - 9} ${yS - 6}h18 M${Xs - 5} ${yS + 6}h10" stroke="${I}" stroke-width="2.5"/>`;
+  g += `<text x="${Xs - 8}" y="${yT - 8}">+${f2(V)} V</text><text x="${Xs - 8}" y="${yB + 15}">0 V</text><text x="${Xs + 8}" y="${yS + 26}" class="mu">bus</text>`;
+  const dev = (cx, y, on, col, dOn) => {
+    let h2 = `<path d="M${cx} ${y + 3}h14v7 M${cx + 14} ${y + 24}v7h-14" fill="none" stroke="${R}" stroke-width="1.5"/>`;
+    h2 += `<rect x="${cx - 8}" y="${y}" width="16" height="34" rx="3" fill="${on ? col : css('--panel')}" fill-opacity="${on ? .85 : 1}" stroke="${on ? col : mu}" stroke-width="1.5"/>`;
+    h2 += `<path d="M${cx + 7} ${y + 24}h14l-7 -13z M${cx + 7} ${y + 10}h14" fill="${dOn ? cDi : css('--panel')}" stroke="${dOn ? cDi : mu}" stroke-width="1.5"/>`;
+    return h2;
+  };
+  [0, 1, 2].forEach(x => {
+    const cx = LX[x], yn = yNx[x], a = ii[x], c = cs[x];
+    g += `<path d="M${cx} ${yT}V${yB}" stroke="${R}" stroke-width="2"/>`;
+    g += `<path d="M${cx} ${yn}H${XW}" stroke="${css('--panel')}" stroke-width="6"/><path d="M${cx} ${yn}H${XW} M${XW + 26} ${yn}L${XS} ${yS}" fill="none" stroke="${R}" stroke-width="2"/>`;
+    g += `<rect x="${XW}" y="${yn - 5}" width="26" height="10" rx="2" fill="${css('--panel')}" stroke="${mu}" stroke-width="1.5"/>`;
+    g += dev(cx, yHd, c === 'H', cH, c === 'dH') + dev(cx, yLd, c === 'L', cL, c === 'dL');
+    g += `<circle cx="${cx}" cy="${yn}" r="3.5" fill="${I}"/><text x="${cx - 16}" y="${yn + 4}">${'ABC'[x]}</text>`;
+    g += `<text x="${XW - 4}" y="${yS + 52 + 13 * x}" class="mu">I${'abc'[x]} ${f(a, 2)} A</text>`;
+    // the current through this leg: high branch (natural order: + rail down to the node, i > 0), low branch (node
+    // down to 0 V, i < 0); MOSFET straight, body diode through the side branch
+    const hi = c === 'H' ? [[cx, yT], [cx, yn]] : [[cx, yT], [cx, yHd + 3], [cx + 14, yHd + 3], [cx + 14, yHd + 31], [cx, yHd + 31], [cx, yn]];
+    const lo = c === 'L' ? [[cx, yn], [cx, yB]] : [[cx, yn], [cx, yLd + 3], [cx + 14, yLd + 3], [cx + 14, yLd + 31], [cx, yLd + 31], [cx, yB]];
+    if (top(x)) fl += flow(a > 0 ? hi : rev(hi), a);
+    else if (bot(x)) fl += flow(a < 0 ? lo : rev(lo), a);
+    const wd = [[cx, yn], [XW + 26, yn], [XS, yS]];
+    fl += flow(a > 0 ? wd : rev(wd), a);
   });
-  h = `<defs><marker id="hbar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${cI}"/></marker></defs>` + h;
-  h += `<text x="${X0 - 10}" y="${yN - 46}" class="mu">phase current (A)</text>`;
+  // rails: current along each segment, from the supply side to the legs (+: rightwards)
+  const pos = [Xs, ...LX];
+  let ibus = 0;
+  for (let k = 0; k < 3; k++) {
+    let ft = 0, fb = 0; for (let x = k; x < 3; x++) { if (top(x)) ft += ii[x]; if (bot(x)) fb += ii[x]; }
+    if (k === 0) ibus = ft;
+    const st = [[pos[k], yT], [pos[k + 1], yT]], sb = [[pos[k], yB], [pos[k + 1], yB]];
+    fl += flow(ft > 0 ? st : rev(st), ft) + flow(fb > 0 ? sb : rev(sb), fb);
+  }
+  const sup = [[Xs, yB], [Xs, yS + 6], [Xs, yS - 6], [Xs, yT]];  // through the bus: up when the bridge draws current
+  fl += flow(ibus > 0 ? sup : rev(sup), ibus);
+  g += `<circle cx="${XS}" cy="${yS}" r="3" fill="${I}"/><text x="${XW}" y="${yS + 36}">motor</text>`;
+  g += `<text x="${Xs - 8}" y="${yB + 30}" class="mu">I bus ${f(ibus, 2)} A · ${hbState(cs, top, bot, ibus)}</text>`;
+  h += g + fl;
   // right: the period, one row per phase: gates H / L and the node voltage
-  const GX = 200, GW = 425, row = 92, gy = 24, tx = t => GX + t / Ts * GW;
+  const GX = 290, GW = 380, row = 92, gy = 24, tx = t => GX + t / Ts * GW;
   for (let x = 0; x < 3; x++) {
     const y0 = gy + x * row, yv = v => y0 + 62 - Math.max(-0.1, Math.min(1.1, v / V)) * 44;
     h += `<text x="${GX - 6}" y="${y0 + 12}" text-anchor="end">${'ABC'[x]}</text><text x="${GX - 6}" y="${y0 + 26}" text-anchor="end" class="mu">${f(d.D[x] * 100, 0)} %</text>`;
@@ -812,7 +848,7 @@ function drawHB() {
     }
     // node voltage
     let pth = ''; for (let j = 0; j < d.n; j++) pth += (j ? 'L' : 'M') + tx(d.r[j * 10]).toFixed(1) + ' ' + yv(d.r[j * 10 + 1 + x]).toFixed(1);
-    h += `<path d="${pth}" fill="none" stroke="${I}" stroke-width="1.6"/>`;
+    h += `<path class="nv" d="${pth}" fill="none" stroke="${I}" stroke-width="1.6"/>`;
   }
   // ADC samples and cursor
   for (let k = 0; k < d.nadc; k++) { const xx = tx(d.adc[k]); h += `<line x1="${xx}" y1="${gy - 6}" x2="${xx}" y2="${gy + 3 * row - 8}" stroke="${cI}" stroke-dasharray="3 3"/>`; }
@@ -821,9 +857,9 @@ function drawHB() {
   h += `<text x="${GX}" y="${gy + 3 * row + 8}" class="mu">0</text><text x="${GX + GW}" y="${gy + 3 * row + 8}" text-anchor="end" class="mu">${f(Ts * us, 1)} µs</text>`;
   h += `<text x="${GX + GW / 2}" y="${gy + 3 * row + 8}" text-anchor="middle" class="mu">dead time ${f(d.dt * Ts * us, 2)} µs (set ${f(d.dz * Ts * us, 2)} + switching delay)</text>`;
   h += `<rect x="${GX}" y="${gy + 3 * row + 14}" width="10" height="4" fill="${cH}"/><text x="${GX + 14}" y="${gy + 3 * row + 20}" class="mu">high side on</text>`;
-  h += `<rect x="${GX + 100}" y="${gy + 3 * row + 14}" width="10" height="4" fill="${cL}"/><text x="${GX + 114}" y="${gy + 3 * row + 20}" class="mu">low side on</text>`;
-  h += `<rect x="${GX + 195}" y="${gy + 3 * row + 12}" width="10" height="8" fill="${cDi}" fill-opacity=".3"/><text x="${GX + 209}" y="${gy + 3 * row + 20}" class="mu">dead time: diode / node swing</text>`;
-  h += `<line x1="${GX + 370}" y1="${gy + 3 * row + 16}" x2="${GX + 384}" y2="${gy + 3 * row + 16}" stroke="${I}" stroke-width="1.6"/><text x="${GX + 388}" y="${gy + 3 * row + 20}" class="mu">node V</text>`;
+  h += `<rect x="${GX + 95}" y="${gy + 3 * row + 14}" width="10" height="4" fill="${cL}"/><text x="${GX + 109}" y="${gy + 3 * row + 20}" class="mu">low side on</text>`;
+  h += `<rect x="${GX + 190}" y="${gy + 3 * row + 12}" width="10" height="8" fill="${cDi}" fill-opacity=".3"/><text x="${GX + 204}" y="${gy + 3 * row + 20}" class="mu">dead time</text>`;
+  h += `<line x1="${GX + 270}" y1="${gy + 3 * row + 16}" x2="${GX + 284}" y2="${gy + 3 * row + 16}" stroke="${I}" stroke-width="1.6"/><text x="${GX + 288}" y="${gy + 3 * row + 20}" class="mu">node V</text>`;
   s.innerHTML = h;
 }
 
