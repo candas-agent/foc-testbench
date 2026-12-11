@@ -3173,3 +3173,8 @@ the console).
 - page_test: 59/59 (new: half-bridge view check, phone view hb fits; phone view buttons padding 6 px for the 4th view).
 - Half-bridge view, follow-up: the period is renewed twice a second (was every frame) and a Freeze / Live button keeps it while the simulation runs on. page_test 60/60 (new: Freeze keeps, Live renews).
 - Half-bridge view, current path: the left part is now a full schematic (bus, 3 legs with body diodes, star-connected motor) and the path of the current at the cursor instant (moving dashes, width ∝ current): legs, windings, rail segments, bus. State line: I bus and zero vector (freewheeling) / active vector (from or back to the bus) / dead time, with the legs on a diode or in a node swing. Derived from the scope states and phase currents (no new model data). Seen at 5 rad/s, 0.3 N·m: high sides and low sides freewheeling (phase A conducting backwards in its low MOSFET), active vector with 0.72 A from the bus, phase B near 0 A in a node swing. page_test 60/60.
+
+## 2026-12-11 · video take (page + local foc-dt web build): dead-time compensation in voltage mode
+- Local web build of sim-hall with foc-dt d0f4aa38 (not published; served in place of the dev build by the recording script). gd32 + wheel presets, SmoothingSensor (ST0), MT0 MC0 1 V, no load.
+- Without compensation 0.60 rad/s; DC1.5 calibration 0.48-0.56 V (3 runs: 0.4813, 0.5242, 0.5638; R est. ~0.62 Ohm); with it, same 1 V: 2.37-2.67 rad/s.
+- Current mode (MC1 5 rad/s, load 0.3 N·m) in the page: phase current RMS 0.68 vs 0.70 A, only the zero crossings slightly rounder (consistent with the earlier bench: current mode gain is a few % of THD; the PI output |u| dropped 1.51 -> 0.83 V on the GD32 bench with D0.605).
