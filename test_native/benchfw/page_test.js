@@ -84,6 +84,11 @@ async function main() {
       await p.click('#views button[data-v="hb"]'); await p.waitForTimeout(800);
       const hb = await p.evaluate(() => { const s = document.getElementById('hb'); return {vis: s.getBoundingClientRect().height > 100, paths: s.querySelectorAll('path[fill="none"]').length, txt: s.textContent}; });
       check(hb.vis && hb.paths >= 3 && /62\.5 µs/.test(hb.txt) && /dead time 1\.58 µs/.test(hb.txt), 'half-bridge view: one 62.5 µs period, 3 node voltages, dead time 1.58 µs (0.83 + 0.75)', `${hb.vis} ${hb.paths}`);
+      // Freeze keeps the period while the simulation runs on; Live renews it (twice a second)
+      const nodeV = () => p.evaluate(() => [...document.querySelectorAll('#hb path[fill="none"]')].map(e => e.getAttribute('d')).join());
+      await p.click('#hbfz'); const f0 = await nodeV(); await p.waitForTimeout(1500); const f1 = await nodeV();
+      await p.click('#hbfz'); await p.waitForTimeout(1500); const f2 = await nodeV();
+      check(f0 === f1 && f1 !== f2, 'half-bridge view: Freeze keeps the period, Live renews it');
       await p.click('#views button[data-v="mech"]');
       // Limits pop-up (Target card): same firmware values as the General tab, the limits of the mode marked
       await p.click('#slim'); await p.fill('#lim input[data-c=MLC]', '1.5'); await p.press('#lim input[data-c=MLC]', 'Enter'); await p.waitForTimeout(300);

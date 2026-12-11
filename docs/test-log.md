@@ -3171,3 +3171,4 @@ the console).
 - web/index.html: view "Half-bridges" (phone: "PWM"): the 3 legs at a cursor instant (MOSFET on, body diode, node swing, phase current) and the period (gates H / L, dead time shaded, node voltage, ADC instant); the cursor sweeps the period in 6 s; the latest period is redrawn each frame (triggered scope).
 - Seen (gd32 + wheel, velocity 5 rad/s, load 0.3 N·m): dead time 1.58 µs (0.83 set + 0.75 switching delay); phase at -0.78 A: node rises at the start of the dead time (upper diode) and stays high to the end of the next one; phase at +0.83 A: the opposite (lower diode); a phase near 0 A swings slowly (node capacitance).
 - page_test: 59/59 (new: half-bridge view check, phone view hb fits; phone view buttons padding 6 px for the 4th view).
+- Half-bridge view, follow-up: the period is renewed twice a second (was every frame) and a Freeze / Live button keeps it while the simulation runs on. page_test 60/60 (new: Freeze keeps, Live renews).

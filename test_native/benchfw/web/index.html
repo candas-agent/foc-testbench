@@ -88,6 +88,7 @@ body.phone .pop{left:0!important;right:0;top:auto!important;bottom:0;padding-bot
 #vmot>.leg>span{display:grid;grid-template-columns:16px auto;column-gap:6px;align-items:center;min-height:30px;white-space:nowrap;padding-left:19px}  /* 19 px: the checkbox column of the signal list */
 #vmot>.leg>span>i{width:16px;height:3px;margin:0;border-radius:2px}
 #vmot>.leg small{font-size:12px;line-height:1.25;color:var(--mute);margin-top:4px;max-width:11em;padding-left:19px}
+#vmot>#hbfz{grid-column:1/-1;grid-row:2;justify-self:end;margin-top:4px}
 #vmot>#hb{grid-column:1/-1;width:100%;max-width:900px;height:auto;aspect-ratio:640/330}
 #hb text{font:600 11px "Libre Franklin",sans-serif;fill:var(--ink)}#hb .mu{fill:var(--mute);font-weight:400}
 #motor text,#mech text{font:600 12px "Libre Franklin",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3px}
@@ -227,6 +228,7 @@ body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed
       <svg id="mech" viewBox="0 0 300 300" role="img" aria-label="Hub motor cross-section"></svg>
       <svg id="motor" viewBox="0 0 300 300" role="img" aria-label="Motor in the electrical frame" hidden></svg>
       <svg id="hb" viewBox="0 0 640 330" role="img" aria-label="The three half-bridges over one PWM period" hidden></svg>
+      <button id="hbfz" aria-pressed="false" title="Keep this PWM period while the simulation runs on" hidden>❚❚ Freeze</button>
       <div class="leg" id="legm"><span><i style="background:var(--meas)"></i><span data-t="lA">Coil A</span></span><span><i style="background:var(--true)"></i><span data-t="lB">Coil B</span></span><span><i style="background:var(--ochre)"></i><span data-t="lC">Coil C</span></span><span><i style="background:var(--ink)"></i><span data-t="lN">Magnet N</span></span><span><i style="background:var(--steel)"></i><span data-t="lS">Magnet S</span></span><small data-t="lBr">brighter = more current</small></div>
       <div class="leg" id="legv" hidden><span><i style="background:var(--true)"></i><span data-t="lI">Current</span></span><span><i style="background:var(--ink)"></i><span data-t="lU">Voltage</span></span><span><i style="background:var(--meas)"></i><span data-t="lF">Firmware angle</span></span><small data-t="lVt">current: true value</small></div>
       <p class="note" id="mnote"></p>
@@ -310,7 +312,7 @@ body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed
 {
 const $ = id => document.getElementById(id);
 const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rst:'Restart', rearm:'Re-arm', pause:'Pause', resume:'Resume', win:'Window', spd:'Sim speed',
-  vGraph:'Real-time monitor', vMech:'Cross-section', vVec:'Vectors', vHb:'Half-bridges', noteHb:'One PWM period, the latest, redrawn at each frame like a triggered oscilloscope; the cursor sweeps it slowly and the bridges on the left show that instant. Dead time: both MOSFETs off, a body diode carries the current (after the node swing when the current is low). ADC: instant at which the current is sampled. Phase current: arrow to the right = into the motor.', mot:'Motor (simulated)', lA:'Coil A', lB:'Coil B', lS:'Magnet S', lBr:'brighter = more current', lVt:'current: true value', lC:'Coil C', lN:'Magnet N', lI:'Current', lU:'Voltage', lF:'Firmware angle',
+  vGraph:'Real-time monitor', vMech:'Cross-section', vVec:'Vectors', vHb:'Half-bridges', noteHb:'One PWM period, the latest, renewed twice a second like a triggered oscilloscope (Freeze keeps it); the cursor sweeps it slowly and the bridges on the left show that instant. Dead time: both MOSFETs off, a body diode carries the current (after the node swing when the current is low). ADC: instant at which the current is sampled. Phase current: arrow to the right = into the motor.', mot:'Motor (simulated)', lA:'Coil A', lB:'Coil B', lS:'Magnet S', lBr:'brighter = more current', lVt:'current: true value', lC:'Coil C', lN:'Magnet N', lI:'Current', lU:'Voltage', lF:'Firmware angle',
   sensor:'Sensor',
   modn:'Defaults: the values of the selected board (Control card); its description above says which are measured on the bench and which are estimates.',
   noteMech:'Cross-section of the hub motor at the true mechanical angle. The dots in the air gap are the 3 hall sensors (lit = high level read by the firmware).', noteMechNH:'Cross-section of the hub motor at the true mechanical angle. The hall sensors are not used by this build (encoder or sensorless). Vectors view: angle seen by the firmware against the true angle.',
@@ -745,10 +747,12 @@ function drawMotor() {
 
 // ---------------------------------------------------------------- half-bridges: one PWM period (sim_scope)
 // the model records one whole period on request; each frame shows the latest one, like a triggered oscilloscope
-let hbD = null;
+let hbD = null, hbFrozen = false, hbLast = 0;  // shown period, kept while frozen; renewed twice a second
 function hbRead() {
+  const now = performance.now();
+  if (hbFrozen && hbD || now - hbLast < 500 && hbD) return;
   const q = M.ccall('sim_scope', 'number', [], []);
-  if (q) {
+  if (q) { hbLast = now;
     const H = M.HEAPF32, b = q >> 2, n = H[b] | 0, h = H.slice(b, b + 13), r = H.slice(b + 13, b + 13 + n * 10);
     hbD = {n, Ts: h[1], dt: h[2], dz: h[3], vb: h[4], D: [h[5], h[6], h[7]], en: h[8] | 0, nadc: h[9] | 0, adc: [h[10], h[11], h[12]], r};
   }
@@ -823,6 +827,7 @@ function drawHB() {
   s.innerHTML = h;
 }
 
+$('hbfz').onclick = () => { hbFrozen = !hbFrozen; hbLast = 0; $('hbfz').textContent = hbFrozen ? '▶ Live' : '❚❚ Freeze'; $('hbfz').setAttribute('aria-pressed', hbFrozen); $('hbfz').classList.toggle('on', hbFrozen); };
 // ---------------------------------------------------------------- motor cross-section (mechanical angle)
 // hub motor: outer rotor with 2 x pole pairs magnets, inner stator with concentrated windings (27 teeth for 15 pole
 // pairs, as 9 slots / 10 poles x3), each tooth coloured by the phase it carries; halls in the air gap 120 deg
@@ -1175,7 +1180,7 @@ $('cmd').onkeydown = e => {
 $('views').onclick = e => { const b = e.target.closest('button'); if (!b) return; view = b.dataset.v;
   document.querySelectorAll('#views button').forEach(x => x.classList.toggle('on', x === b));
   $('vgraph').hidden = view !== 'graph'; $('vmot').hidden = view === 'graph';
-  $('mech').toggleAttribute('hidden', view !== 'mech'); $('motor').toggleAttribute('hidden', view !== 'vec'); $('hb').toggleAttribute('hidden', view !== 'hb');  // SVG: no .hidden property
+  $('mech').toggleAttribute('hidden', view !== 'mech'); $('motor').toggleAttribute('hidden', view !== 'vec'); $('hb').toggleAttribute('hidden', view !== 'hb'); $('hbfz').hidden = view !== 'hb';  // SVG: no .hidden property
   $('legm').hidden = view !== 'mech'; $('legv').hidden = view !== 'vec';
   if (view === 'mech') $('mnote').textContent = B().halls ? L().noteMech : L().noteMechNH; else if (view === 'hb') $('mnote').textContent = L().noteHb; };
 $('views').querySelector('[data-v="mech"]').click();  // the motor view first, by default
