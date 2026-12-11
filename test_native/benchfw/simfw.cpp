@@ -52,6 +52,7 @@ void loop();
 #define SIM_NOISE 0.20  // fitted: residual rms in open loop 1.8 V as on the bench (noise_check.py)
 #define SIM_ADC_OFF_SHIFT 0.2
 #define SIM_RDS_SENSE 1  // current sensed across the low side MOSFETs: R_ds_on = the sense resistance
+#define SIM_RDS 0.008   // = CS_SHUNT of the board file
 // bus capacitance: estimate (hoverboard boards: large electrolytics), not measured
 #define SIM_CBUS 1000e-6
 #elif defined(BOARD_STM32F103_SPLIT)
@@ -76,6 +77,7 @@ void loop();
 #define SIM_NOISE 0.18
 #define SIM_ADC_OFF_SHIFT 0.2
 #define SIM_RDS_SENSE 1  // current sensed across the low side MOSFETs: R_ds_on = the sense resistance
+#define SIM_RDS 0.008   // = CS_SHUNT of the board file
 #define SIM_CBUS 1000e-6
 #else
 // B-G431B-ESC1 (12 V lab supply, 25 kHz, dead_zone 2 % = 0.8 us): 3 shunts + op-amps, quiet, 0 A with the
@@ -91,6 +93,7 @@ void loop();
 #define SIM_NOISE 0.04
 #define SIM_ADC_OFF_SHIFT 0
 #define SIM_RDS_SENSE 0  // shunts: R_ds_on is its own value (rds)
+#define SIM_RDS 0.005
 // bus capacitance: estimate (small board, ceramics + a small electrolytic), not measured
 #define SIM_CBUS 100e-6
 #endif
@@ -121,10 +124,10 @@ static Cfg cfg = {
     // that is a multiple of the PWM period then samples the same point of the period every loop, which no MCU does)
     {"loop_jit", 0},
     // R_ds_on boards (current read across the low side MOSFETs): 1 = the MOSFET resistance is the sense resistance of
-    // the firmware (CS_SHUNT, or shunt on the simulated board), one value; 0 = rds (boards with shunts)
+    // the firmware, one value (board files: rds = CS_SHUNT; simulated board: the firmware is given rds); 0 = a shunt
     {"rds_sense", SIM_RDS_SENSE},
     // plant (same keys as benchsim)
-    {"R", 0.48}, {"Ld", 0.36858e-3}, {"Lq", 0.36858e-3}, {"kv", 17}, {"pp", 15}, {"rds", 0.005}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
+    {"R", 0.48}, {"Ld", 0.36858e-3}, {"Lq", 0.36858e-3}, {"kv", 17}, {"pp", 15}, {"rds", SIM_RDS}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
@@ -402,7 +405,8 @@ static void startFirmware() {
   pp.pp = (int)cfg["pp"];
 #ifdef BOARD_SIM
   sim_supply_voltage = (float)cfg["fw_vsup"]; sim_pwm_frequency = (long)cfg["pwm"]; sim_dead_zone = (float)cfg["dz"];
-  sim_cs_shunt = (float)cfg["shunt"]; sim_cs_gain = -(float)cfg["csgain"]; sim_cs_pin_c = cfg["csn"] >= 3 ? PA5 : _NC;
+  sim_cs_shunt = (float)(cfg["rds_sense"] > 0 ? cfg["rds"] : cfg["shunt"]);  // across the MOSFETs: their R_ds_on
+  sim_cs_gain = -(float)cfg["csgain"]; sim_cs_pin_c = cfg["csn"] >= 3 ? PA5 : _NC;
   sim_encoder_ppr = (float)cfg["ppr"];
   sim_align_voltage = (float)cfg["fw_align"]; sim_current_bandwidth = (float)cfg["fw_cbw"];
   sim_cs_cal_driver = cfg["fw_csdrv"] != 0;

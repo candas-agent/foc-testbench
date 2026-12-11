@@ -169,11 +169,14 @@ async function main() {
   await p.selectOption('#smc', '0'); await cmd(p, 'M1'); r = await vel(p, 3000);
   check(r.sens === 'sensorless' && r.mc === '0' && r.v > 3, 'ESC1 sensorless, torque 1 A from standstill: starts', r.v.toFixed(2));
   // R_ds_on: own value on the ESC1 (shunts), one value with the sense resistance on the R_ds_on boards
+  // current read across the MOSFETs (checkbox, Current sense): checked = R_ds_on is the sense resistance (no shunt slider)
   const rdsUi = async q => { await q.click('#ctabs button[data-c=board]'); const a = await q.evaluate(() => !!document.getElementById('m_rds'));
-    await q.click('#ctabs button[data-c=cs]'); const b = await q.evaluate(() => document.getElementById('m_shunt').previousElementSibling.textContent); return a + ' ' + b; };
+    await q.click('#ctabs button[data-c=cs]'); const b = await q.evaluate(() => [document.getElementById('m_rds_sense').checked, !!document.getElementById('m_shunt')]); return [a, ...b].join(' '); };
   const re1 = await rdsUi(p); await p.context().close();
-  p = await open('hall'); const re2 = await rdsUi(p); await p.context().close();
-  check(/^true Sense resistance ↻/.test(re1) && /^false Sense resistance = R_ds_on/.test(re2), 'R_ds_on: own slider on the ESC1, one value with the sense resistance on the GD32', `${re1} | ${re2}`);
+  p = await open('hall'); const re2 = await rdsUi(p);
+  await p.click('#m_rds_sense'); await p.waitForTimeout(1500); const re3 = await p.evaluate(() => [!!document.getElementById('m_shunt'), /rds_sense=0/.test(location.hash)].join(' '));
+  await p.context().close();
+  check(re1 === 'true false true' && re2 === 'true true false' && re3 === 'true true', 'Current sense: ESC1 shunt, GD32 read across the MOSFETs (R_ds_on), unchecking shows the shunt', `${re1} | ${re2} | ${re3}`);
 
   // 6b. a blocking command (SA: alignment, delay() inside) is replayed: the motor is seen to move
   p = await open('hall');

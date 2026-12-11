@@ -330,7 +330,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   mtn:{motor:'The simulated motor. The firmware starts with these values (Ld, Lq, KV, and R unless Firmware R is set; current PI tuned from them). A change here only changes the motor: the firmware keeps its data (wrong motor data) until “Copy to the firmware” (MR, MID, MIQ, MK; PI gains and observer flux not re-tuned) or the next start-up. Pole pairs ↻: motor and firmware together, new start-up.',
    mech:'Wheel and load, unknown to SimpleFOC. Inertia and friction are estimates until measured on the bench.',
    supply:'The bench power source (also on the Supply card: + / −): lab supply or battery, open-circuit voltage, internal resistance, current it can absorb when braking, current limit. Default voltage: the nominal voltage of the selected board.',
-   board:'Bus and MOSFETs of the board (R_ds_on: in Current sense on the boards that read the current across the MOSFETs). Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
+   board:'Bus and MOSFETs of the board (R_ds_on: also the sense resistance when Current sense reads across the MOSFETs). Firmware supply voltage: what the firmware assumes (SUPPLY_VOLTAGE); another real bus voltage is a supply error (the firmware reads Vbus at start-up only). Bus capacitance: estimate, not measured; 0: ideal bus.',
    pwm:'PWM frequency and dead zone (fraction of the period) are firmware settings (driver.pwm_frequency, driver.dead_zone). The effective dead time adds the switching delay (turn-on minus turn-off delay, negative for fast MOSFETs); the node capacitance sets how fast the phase swings during the dead time. Loop time: one loop() of the firmware on the MCU.',
    cs:'Low-side sensing: sense resistance (a shunt, or the R_ds_on of the low-side MOSFETs) and inverting amplifier gain, as given to LowsideCurrentSense; 2 phases (the 3rd from Kirchhoff) or 3. Reading with the MOSFETs off: R_ds_on sensing reads high while the driver is disabled. The offsets and gain errors appear after the start-up calibration (drift; phase C without error).',
    sensor:{hall:'Placement errors of the hall sensors, in electrical degrees. The angle is interpolated between the edges (SmoothingSensor).', hallraw:'Placement errors of the hall sensors, in electrical degrees. HallSensor alone (ST5): the angle moves in 60° electrical steps.', f103:'Model of the STM32F103 hoverboard board, fitted to the bench (current sense offsets of -0.03 A left after the start-up calibration). Hall sensors interpolated by the SmoothingSensor, as in the Hall (smoothing) option; it starts at 1 rad/s with a soft velocity PI (P 0.2, I 0.3).', encoder:'Incremental A/B encoder without index: it counts from the power-up position, so the start-up aligns it (initFOC moves the motor).', sensorless:'MXLEMMING flux observer linked as the motor sensor from the start (no open loop, no alignment). It integrates the commanded voltage minus R·i with the firmware values of R, L and KV (the true ones at start-up; change Real motor to give it wrong data). At standstill there is no back-EMF to track, and the dead time (uncompensated, see Device) distorts the applied voltage: with the defaults velocity 2 rad/s does not start, torque 1 A does (higher current: the dead-time error weighs less).'}}};
@@ -350,7 +350,7 @@ const BOARDS = {
  f103: {name:'Hoverboard Gen 1 (STM32F103)', p:{rds_sense:1, vbus:26, fw_vsup:26, dz:0.01, loop_jit:0.01, tsw:0.5e-6, noise:0.18, loop_us:431, loop_obs_us:500, offa:-0.03, offb:-0.03, fw_align:0.8},
    init:['MVP0.2', 'MVI0.3'],
    src:'Gen 1 hoverboard mainboard (STM32F103RC, 64 MHz, no FPU), 26 V, 16 kHz, dead zone 1 %, R_ds_on sensing on 2 phases. Measured: loop time 431 µs (perf_dev_f103, 2026-11-20), effective dead time 1.45 × the programmed one (calibration 0.39 V), sample noise ~0.18 A, offsets of -0.03 A left after the start-up calibration (low speed campaigns, 2026-11-20). Velocity PI as used on that bench (P 0.2, I 0.3). Estimates: node and bus capacitance, loop jitter ±1 %..'},
- esc1: {name:'B-G431B-ESC1', p:{rds_sense:0, vbus:12, fw_vsup:12, pwm:25000, loop_jit:0.01, dz:0.02, shunt:0.003, csgain:64 / 7, csn:3, tsw:-0.43e-6, coss:2e-9, noise:0.04, adc_off_shift:0, cbus:100e-6, loop_us:60, loop_obs_us:80, fw_align:0.5, fw_cbw:300, fw_csdrv:0},
+ esc1: {name:'B-G431B-ESC1', p:{rds_sense:0, rds:0.005, vbus:12, fw_vsup:12, pwm:25000, loop_jit:0.01, dz:0.02, shunt:0.003, csgain:64 / 7, csn:3, tsw:-0.43e-6, coss:2e-9, noise:0.04, adc_off_shift:0, cbus:100e-6, loop_us:60, loop_obs_us:80, fw_align:0.5, fw_cbw:300, fw_csdrv:0},
    src:'ST B-G431B-ESC1 (STM32G431, 170 MHz), 12 V, 25 kHz, dead zone 2 %, 3 shunts with op-amps. Measured: effective dead time 0.47 × the programmed 0.8 µs (fast MOSFETs, calibration 0.113 V, 2026-11-18), open-loop currents. Estimates: loop time 60 µs (80 with the observer; not measured), loop jitter ±1 %, sense noise 0.04 A, node capacitance 2 nF, bus capacitance 100 µF. On the bench it ran in open loop and with the observer in parallel only: hall and encoder here are not tested on that board. Sensorless: the observer as the sensor from standstill in torque mode worked on the real ESC1 (user report); the model starts too with the loop jitter (±1 %, estimate; an exactly periodic 80 µs loop, 2 PWM periods, did not start). In velocity mode from standstill the model start is uncertain with the measured wheel friction (10 rad/s starts, 5 rad/s 1 time in 3, 2 rad/s no): not tested on the board.'}};
 const MOTORS = {
  wheel: {name:'Hoverboard wheel', p:{J:0.004, tc:0.12, B:0.003, hoff:-2, hea:-1.1, heb:-1.7, hec:2.3, hda:1.9, hdb:6.5, hdc:-7.4},
@@ -369,8 +369,7 @@ try { const q = location.hash.slice(1).split('&')[0], b = localStorage.getItem('
   if (/^#f103(&|$)/.test(location.hash)) { sensor = 'hall'; board = 'f103'; motor = 'wheel'; } } catch (e) {}
 // boards that read the current across the low side MOSFETs (GD32F130, F103): their R_ds_on is the sense resistance, one
 // value set in Current sense (the model's rds follows it, rds_sense); boards with shunts (ESC1) have both
-const rdsSense = () => (base().rds_sense ?? 1) > 0;
-const RDS_H = 'R_ds_on of the low side MOSFETs, across which the current is read: the value the firmware converts with (amps per ADC volt) and the conduction drop of the model. A firmware value off the real one: Gain error A / B.';
+const rdsSense = () => pval('rds_sense') > 0;
 const base = () => Object.assign({}, BOARDS[board].p, MOTORS[motor].p);  // preset values (over: changes on top)
 const B = () => SENSORS[sensor];
 const fileOf = b => SENSORS[b].file.replace('.js', LIBS[lib].suffix + '.js');
@@ -422,10 +421,11 @@ const MT = {
   {k:'loop_jit', n:'Loop jitter', min:0, max:5, step:0.1, sc:100, u:'%', d:1, h:'Each loop lasts the loop time ± this fraction (uniform). An exactly periodic loop whose time is a multiple of the PWM period samples the same point of the period every loop, which no MCU does. Estimate (not measured): ±1 % on every board.'},
   {k:'loop_obs_us', n:'Loop + observer', min:20, max:1200, step:1, sc:1, u:'µs', d:0, h:'Loop duration with the flux observer running.'}],
  cs: [
+  {k:'rds_sense', n:'Read across the MOSFETs', chk:1, min:0, max:1, step:1, sc:1, u:'', d:0, fw:1, h:'Checked: the current is read across the low side MOSFETs (hoverboard boards), the sense resistance is the R_ds_on of the Power stage tab. Unchecked: a shunt, its resistance below.'},
   {k:'shunt', n:'Sense resistance', min:0.5, max:20, step:0.5, sc:1e3, u:'mΩ', d:1, fw:1, h:'Shunt (or R_ds_on) the firmware assumes, with the gain: amps per ADC volt.'},
   {k:'csgain', n:'Amplifier gain', min:1, max:100, step:0.5, sc:1, u:'×', d:1, fw:1, h:'Gain of the current amplifier (inverting).'},
   {k:'csn', n:'Measured phases', min:2, max:3, step:1, sc:1, u:'', d:0, fw:1, h:'2: the third phase is computed; 3: all measured.'},
-  {k:'fw_csdrv', n:'Offsets, driver on', min:0, max:1, step:1, sc:1, u:'', d:0, fw:1, h:'1: the start-up offset calibration runs with the driver enabled (needed for R_ds_on sensing); 0: driver off (shunt boards).'},
+  {k:'fw_csdrv', n:'Offsets, driver on', chk:1, min:0, max:1, step:1, sc:1, u:'', d:0, fw:1, h:'1: the start-up offset calibration runs with the driver enabled (needed for R_ds_on sensing); 0: driver off (shunt boards).'},
   {k:'tset', n:'Settling time', min:0, max:10, step:0.1, sc:1e6, u:'µs', d:1, h:'Time constant of the reading after the low side turns on. Sampled in the middle of the low-side window: at high duty the window is short and the current reads low. 0: ideal.'},
   {k:'adc_off_shift', n:'Reading, MOSFETs off', min:0, max:0.5, step:0.01, sc:1, u:'V', d:2, h:'ADC shift of a phase whose MOSFETs are off (R_ds_on sensing reads high).'},
   {k:'noise', n:'Sense noise', min:0, max:0.5, step:0.01, sc:1, u:'A', d:2, h:'Random noise of each reading (standard deviation).'},
@@ -861,10 +861,13 @@ function buildConfig() {
     ['lab', 'bat', 'custom'].map(k => `<option value="${k}"${k === src ? ' selected' : ''}>${l.srcs[k]}</option>`).join('')}</select></label>
     <p class="note" style="margin:0">${l.srcn[src]}</p>`;
   // a parameter the build does not have (sim_get NaN: firmware side of the simulated board on a real board profile) is not shown
-  const shown = p => !Number.isNaN(defs[p.k]) && !(p.k === 'rds' && rdsSense()) && !fixedFw(p.k) && (!p.src || src === 'custom') && (ctab !== 'sensor' || (p.enc ? sensor === 'encoder' : B().halls));
+  const shown = p => !Number.isNaN(defs[p.k]) && !(p.k === 'shunt' && rdsSense()) && !fixedFw(p.k) && (!p.src || src === 'custom') && (ctab !== 'sensor' || (p.enc ? sensor === 'encoder' : B().halls));
   $('model').innerHTML = srcRow + MT[ctab].filter(shown).map(p => { const v = pval(p.k) * p.sc;
-    const rs = p.k === 'shunt' && rdsSense(), h = rs ? RDS_H : p.h;  // R_ds_on boards: one resistance
-    return `<label class="sl"><span title="${h || ''}">${rs ? 'Sense resistance = R_ds_on' : p.n}${p.fw ? ' ↻' : ''}${over[p.k] != null ? ' •' : ''}</span><input type="range" id="m_${p.k}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><output id="o_${p.k}">${fmt(v, p.d)} ${p.u}</output></label>` + (help && h ? `<p class="ph">${h}</p>` : ''); }).join('');
+    const rs = p.k === 'rds' && rdsSense(), fw = p.fw || rs;  // R_ds_on read across: also the firmware's sense resistance
+    const h = rs ? p.h + ' Also the sense resistance of the firmware (Current sense: read across the MOSFETs).' : p.h;
+    const inp = p.chk ? `<input type="checkbox" id="m_${p.k}"${v > 0 ? ' checked' : ''} style="justify-self:start;width:20px;height:20px"><output id="o_${p.k}"></output>`
+      : `<input type="range" id="m_${p.k}" min="${p.min}" max="${p.max}" step="${p.step}" value="${v}"><output id="o_${p.k}">${fmt(v, p.d)} ${p.u}</output>`;
+    return `<label class="sl"><span title="${h || ''}">${p.n}${fw ? ' ↻' : ''}${over[p.k] != null ? ' •' : ''}</span>${inp}</label>` + (help && h ? `<p class="ph">${h}</p>` : ''); }).join('');
   if ($('msrc')) $('msrc').onchange = e => {
     src = e.target.value;
     const ps = SOURCES[src];
@@ -872,14 +875,14 @@ function buildConfig() {
     saveHash(); buildConfig();
   };
   for (const p of MT[ctab]) if ($('m_' + p.k)) $('m_' + p.k).oninput = e => {
-    const d = +e.target.value, v = d / p.sc;
-    $('o_' + p.k).textContent = fmt(d, p.d) + ' ' + p.u;
+    const d = p.chk ? (e.target.checked ? 1 : 0) : +e.target.value, v = d / p.sc;
+    if (!p.chk) $('o_' + p.k).textContent = fmt(d, p.d) + ' ' + p.u;
     over[p.k] = v; if (M && !p.fw) M.ccall('sim_set', 'number', ['string', 'number'], [p.k, v]);
     const lab = e.target.previousElementSibling; if (!lab.textContent.endsWith(' •')) lab.textContent += ' •';
     saveHash(); modBar();
     const tb = document.querySelector(`#ctabs button[data-c="${ctab}"]`); if (tb && !tb.textContent.endsWith(' •')) tb.textContent += ' •';
   };
-  for (const p of MT[ctab]) if (p.fw && $('m_' + p.k)) $('m_' + p.k).onchange = () => restart();  // firmware setting: new start-up
+  for (const p of MT[ctab]) if ((p.fw || (p.k === 'rds' && rdsSense())) && $('m_' + p.k)) $('m_' + p.k).onchange = () => { restart(); if (p.k === 'rds_sense') buildConfig(); };  // firmware setting: new start-up
 }
 $('mtn').onclick = () => { if (sheetTabs) $('mtn').classList.toggle('open'); };
 $('ctabs').onclick = e => { const b = e.target.closest('button'); if (b) { ctab = b.dataset.c; buildConfig(); } };

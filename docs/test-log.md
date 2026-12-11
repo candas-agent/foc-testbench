@@ -3135,3 +3135,10 @@ CI page test failed once after this change (sensorless: M5 -> 4.46 rad/s), not c
 give 4.96-4.98 rad/s with either R_ds_on. Cause: since the torque start (2026-12-11), MC1 M5 switches from torque to
 velocity and the speed dips for ~1 s (page, sensorless GD32: 4.1-4.7 rad/s mean over that second, then 5.00); the
 check averaged from the command. page_test now waits 1 s before measuring; 3 local runs 54/54.
+
+### 2026-12-11 - virtual bench: "Read across the MOSFETs" checkbox in Current sense
+rds_sense is now a checkbox of the Current sense tab (firmware setting, new start-up). Checked (GD32F130, F103
+presets): the current is read across the low side MOSFETs, the firmware's sense resistance is the R_ds_on of the Power
+stage tab (8 mOhm, SIM_RDS), no shunt slider. Unchecked (ESC1 preset, R_ds_on 5 mOhm): the shunt slider. Simulated
+board: sim_cs_shunt = rds when checked. Board-file builds (Python studies) unchanged: rds = CS_SHUNT. "Offsets, driver
+on" is a checkbox too. page_test 54/54 (ESC1 / GD32 states, unchecking shows the shunt).
