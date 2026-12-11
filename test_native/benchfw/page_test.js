@@ -52,9 +52,9 @@ function sig(p) {
   });
 }
 // mean of the true velocity over ms
-async function vel(p, ms = 2000) {
+async function vel(p, ms = 2000, k = 10) {  // mean of k instantaneous true velocities over ms
   let a = 0, n = 0, last;
-  for (let i = 0; i < 10; i++) { await p.waitForTimeout(ms / 10); last = await sig(p); if (last.t_west === last.t_west) { a += last.t_west; n++; } }
+  for (let i = 0; i < k; i++) { await p.waitForTimeout(ms / k); last = await sig(p); if (last.t_west === last.t_west) { a += last.t_west; n++; } }
   if (last.bad) check(false, 'no NaN / undefined in the page', last.bad);
   return {...last, v: n ? a / n : NaN};
 }
@@ -109,7 +109,9 @@ async function main() {
       await p.keyboard.press('Escape'); await p.waitForTimeout(100);
       check(tn && near(+ld[0], 0.1, 1e-6) && ld[1] === 'Load •' && ld0 === 0 && await p.evaluate(() => document.getElementById('pload').hidden), 'Load pop-up: sets the load torque (one pop-up at a time, No load, Escape closes)', `${tn} ${ld} ${ld0}`);
     }
-    await cmd(p, 'MC1'); await cmd(p, 'M5'); r = await vel(p, 3000);
+    // from the torque start (0.3 A) to velocity: the speed dips for ~1 s while the velocity PI integral builds up
+    // (sensorless GD32: 4.1-4.7 rad/s mean over that second): steady state measured after it
+    await cmd(p, 'MC1'); await cmd(p, 'M5'); await p.waitForTimeout(1000); r = await vel(p, 3000);
     // ESC1 sensorless velocity start from standstill: uncertain in the model (board description); torque start below
     if (s === 'sensorless&board=esc1') check(r.en && !r.ban, `${s}: M5 -> runs without fault (start not checked)`, r.v.toFixed(2));
     else check(r.en && !r.ban && near(r.v, 5, 0.5), `${s}: M5 -> true velocity 5 rad/s`, r.v.toFixed(2));

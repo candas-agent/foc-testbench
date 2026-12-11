@@ -3131,3 +3131,7 @@ Re-run with the same commands as 2026-12-10 (loop_jit 0.01), old binaries kept f
 - dt_shape.py: one cell changes (physical i0 0.09, 2 rad/s 0.3 Nm: THD 1 % -> 2 %), all others identical.
 - CI smoke test (examples/smoke.txt): same three safety cuts. page_test 54/54 (new: R_ds_on display per board).
 Conclusions of the dead-time and observer studies unchanged.
+CI page test failed once after this change (sensorless: M5 -> 4.46 rad/s), not caused by it: native same-seed runs
+give 4.96-4.98 rad/s with either R_ds_on. Cause: since the torque start (2026-12-11), MC1 M5 switches from torque to
+velocity and the speed dips for ~1 s (page, sensorless GD32: 4.1-4.7 rad/s mean over that second, then 5.00); the
+check averaged from the command. page_test now waits 1 s before measuring; 3 local runs 54/54.
