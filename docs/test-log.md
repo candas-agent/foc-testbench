@@ -3096,3 +3096,15 @@ tab (MLC, MLV, MLU, XS, XI), read back, closed with x, Escape or a click outside
 mode in SimpleFOC dev (FOCMotor::move / loopFOC, ae7b3add) are marked: voltage limit in voltage torque, current limit
 in the current modes (also the velocity PID output), plus the velocity limit in angle and angle open loop.
 page_test 48/48 (new: pop-up sends MLC and syncs the General tab, marks per mode, closes; phone: fits the screen).
+
+### 2026-12-11 - virtual bench: Tuning and Load pop-ups, phone settings sheets (web page only)
+Pop-ups generalised (one open at a time, non-modal, x / Escape / click outside; next to the button on a computer,
+a sheet above the panel bar on a phone).
+- Tuning (Target card, "PID" on a phone): the PID of the loops the current mode runs (torque DC: q; FOC: q, d; velocity:
+  + velocity; angle: + angle; voltage torque and open loops: none, said so), sent as M<pid><field> and read back.
+  Phone: P, I, Tf only (D and ramp in the PID tab).
+- Load (motor card): the model load torque tl (0-0.4 N.m), as the Mechanics tab; the button shows "Load •" when loaded.
+- Phone only: a gear after the Board, Motor and Sensor menus and after the supply ON button opens the matching tabs
+  (board: power stage, PWM, current sense; motor: real motor, mechanics; sensor; supply: power stage) in a sheet
+  (the Configuration card, moved there while open; long description clamped to 2 lines, tap to expand).
+page_test 52/52 (new: Tuning rows per mode and MVP, Load sets tl and clears, phone Board sheet and PID pop-up fit).

@@ -89,6 +89,25 @@ async function main() {
       await p.mouse.click(5, 790); await p.waitForTimeout(200);
       const l3 = await p.evaluate(() => [document.getElementById('lim').hidden, document.querySelector('#cgen input[data-c=MLC]').value]);
       check(l1[0] === '1.5' && l1[1] === 'c' && l2 === 'cv' && l3[0] && l3[1] === '2', 'Limits pop-up: MLC sent and read back, torque marks current, angle marks velocity + current, closes outside', `${l1} ${l2} ${l3}`);
+      // Tuning pop-up: the PID of the active loops, sent with an explicit PID letter
+      await p.click('#stun'); await p.waitForTimeout(200);
+      const t0 = await p.evaluate(() => [...document.querySelectorAll('#tun .pt>span')].map(e => e.textContent).filter(Boolean).join(','));
+      await p.selectOption('#smc', '1'); await p.waitForTimeout(300);
+      const t1 = await p.evaluate(() => [...document.querySelectorAll('#tun .pt>span')].map(e => e.textContent).filter(Boolean).join(','));
+      const vp0 = await p.evaluate(() => document.querySelector('#tun input[data-pid=V][data-f=P]').value);
+      await p.fill('#tun input[data-pid=V][data-f=P]', '0.25'); await p.press('#tun input[data-pid=V][data-f=P]', 'Enter'); await p.waitForTimeout(300);
+      const vp1 = await p.evaluate(() => document.querySelector('#tun input[data-pid=V][data-f=P]').value);
+      await p.fill('#tun input[data-pid=V][data-f=P]', vp0); await p.press('#tun input[data-pid=V][data-f=P]', 'Enter'); await cmd(p, 'MC0');
+      check(t0 === 'Current q,Current d' && t1 === 'Velocity,Current q,Current d' && vp1 === '0.25', 'Tuning pop-up: rows of the active loops (torque FOC: q, d; velocity: + velocity), MVP sent and read back', `${t0} | ${t1} | ${vp1}`);
+      // Load pop-up: the model load torque
+      await p.click('#sload'); await p.waitForTimeout(200);
+      const tn = await p.evaluate(() => document.getElementById('tun').hidden);
+      await p.evaluate(() => { const r = document.getElementById('ldr'); r.value = 0.1; r.dispatchEvent(new Event('input')); });
+      const ld = await p.evaluate(() => [/[#&]tl=([0-9.]+)/.exec(location.hash)?.[1], document.getElementById('sload').textContent]);
+      await p.click('#ld0'); await p.waitForTimeout(100);
+      const ld0 = await p.evaluate(() => /[#&]tl=/.test(location.hash) ? 'set' : 0);
+      await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+      check(tn && near(+ld[0], 0.1, 1e-6) && ld[1] === 'Load •' && ld0 === 0 && await p.evaluate(() => document.getElementById('pload').hidden), 'Load pop-up: sets the load torque (one pop-up at a time, No load, Escape closes)', `${tn} ${ld} ${ld0}`);
     }
     await cmd(p, 'MC1'); await cmd(p, 'M5'); r = await vel(p, 3000);
     // ESC1 sensorless velocity start from standstill: uncertain in the model (board description); torque start below
@@ -188,7 +207,17 @@ async function main() {
   if (await tap('#slim', 'Limits')) { await p.waitForTimeout(300);
     const r = await p.evaluate(() => { const b = document.getElementById('lim').getBoundingClientRect(); return [document.getElementById('lim').hidden, b.left, b.right, innerWidth, b.bottom <= innerHeight]; });
     check(!r[0] && r[1] >= 0 && r[2] <= r[3] + 1 && r[4], 'phone: Limits pop-up opens and fits the screen', r.map(x => typeof x === 'number' ? x.toFixed(0) : x).join(' '));
-    await tap('#limx', 'Limits close'); }
+    await tap('#lim .popx', 'Limits close'); }
+  if (await tap('.ctl .gear[data-sheet=board]', 'Board settings')) { await p.waitForTimeout(300);
+    const r = await p.evaluate(() => { const sh = document.getElementById('sheet'), b = sh.getBoundingClientRect();
+      return [sh.hidden, [...document.querySelectorAll('#ctabs button')].map(x => x.dataset.c).join(','), sh.contains(document.getElementById('cfgC')), b.left >= 0 && b.right <= innerWidth + 1]; });
+    await tap('#sheet .popx', 'sheet close'); await p.waitForTimeout(200);
+    const back = await p.evaluate(() => !document.getElementById('sheet').contains(document.getElementById('cfgC')) && document.getElementById('sheet').hidden);
+    check(!r[0] && r[1] === 'board,pwm,cs' && r[2] && r[3] && back, 'phone: Board ⚙ opens the board tabs in a sheet that fits, closing puts the card back', `${r} back ${back}`); }
+  if (await tap('#stun', 'PID')) { await p.waitForTimeout(300);
+    const r = await p.evaluate(() => { const t = document.getElementById('tun'), b = t.getBoundingClientRect(); return [t.hidden, t.querySelectorAll('.pt b').length, b.left >= 0 && b.right <= innerWidth + 1]; });
+    check(!r[0] && r[1] === 3 && r[2], 'phone: PID pop-up opens with P, I, Tf and fits', r.join(' ')); await tap('#tun .popx', 'PID close'); }
+
   for (const v of ['mech', 'vec', 'graph']) { if (!await tap(`#views button[data-v=${v}]`, `view ${v}`)) continue; await p.waitForTimeout(300); const o = await ov(); check(o <= 1, `phone: view ${v} fits the width`, o); }
   await p.context().close();
 

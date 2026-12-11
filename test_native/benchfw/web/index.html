@@ -44,11 +44,18 @@ select{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radiu
 .s1{display:flex;flex-wrap:wrap;gap:12px}.s1>*{flex:1 1 auto;min-width:0}.s1>:last-child{flex:100 1 auto}
 .tgt{flex-wrap:nowrap;gap:8px}.tgt input{min-height:40px;padding:4px 8px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);text-align:right;font-variant-numeric:tabular-nums}
 #stg{width:6.5em;font-size:16px;font-weight:600}#sinc{width:3.5em}.tgt label{font-size:13px;color:var(--mute);white-space:nowrap}.tgt input.dirty{border-color:var(--meas)}
-#lim{position:fixed;z-index:7;width:19em;max-width:calc(100vw - 16px);background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
-#lim h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;align-items:center}#lim h3 button{min-height:28px;padding:0 8px}
+.pop{position:fixed;z-index:7;width:19em;max-width:calc(100vw - 16px);background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.pop h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;align-items:center}.pop h3 button{min-height:28px;padding:0 8px}
 #lim .kv>span.act{font-weight:700}#lim .kv>span.act::before{content:'▸ ';color:var(--meas)}#lim .kv input.act{border-color:var(--ink)}
-#lim .note{margin:8px 0 0}#slim[aria-expanded=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-body.phone #slim{min-height:36px;font-size:14px}body.phone #lim{left:0!important;right:0;top:auto!important;bottom:calc(58px + env(safe-area-inset-bottom));width:auto;max-width:none;border-radius:8px 8px 0 0}
+.pop .note{margin:8px 0 0}button[aria-expanded=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#tun{width:32em}.pt{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr)) minmax(0,1.4fr);gap:4px 6px;align-items:center;font-size:13px}.pt>b{font-weight:600;color:var(--mute);text-align:center}
+.pt input{min-height:34px;padding:2px 4px;font-size:13px;border:1px solid var(--rule);border-radius:5px;background:var(--bg);text-align:right;font-variant-numeric:tabular-nums;width:100%;min-width:0}.pt input.dirty{border-color:var(--meas)}
+#pload{width:24em}#pload label.sl{grid-template-columns:6em minmax(0,1fr) 5.4em}
+.selg{display:flex;gap:4px;min-width:0}.gear{display:none}
+#sheet{overflow:auto}#sheet #mtn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;cursor:pointer}#sheet #mtn.open{display:block}#sheet #cfgC{border:0;padding:0;margin:0;box-shadow:none;background:none}#sheet #cfgL{display:none}
+body.phone .gear{display:block;flex:none;min-height:36px;width:28px;padding:0}
+body.phone #slt{display:grid;flex-wrap:nowrap;grid-template-columns:1fr 1fr;gap:4px}body.phone #slt button{min-height:36px;font-size:14px;padding:2px 4px}
+body.phone .pop{left:0!important;right:0;top:auto!important;bottom:calc(58px + env(safe-area-inset-bottom));width:auto;max-width:none;max-height:46vh;overflow:auto;border-radius:8px 8px 0 0}body.phone #tun,body.phone #pload{width:auto}body.phone .pt{gap:4px}body.phone .pt input{padding:2px 3px}
 .jog{display:inline-flex;gap:4px}.jog button{padding:4px 8px}
 .s2{margin-top:12px}
 .s3{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.2fr);gap:12px;margin-top:12px}
@@ -129,7 +136,7 @@ body.phone #ptop .card{padding:6px 8px 8px}body.phone #ptop legend{display:none}
 body.phone .dro{flex-wrap:nowrap;justify-content:space-between;gap:4px}
 body.phone .dro b{font-size:18px;min-width:0}body.phone .psu{flex-direction:row;align-items:center;gap:6px}body.phone .dro .pgrid{grid-template-columns:auto 24px 24px auto 24px 24px auto;flex:1 1 auto;justify-content:space-between}
 body.phone .dro .pgrid>i{grid-column:4;grid-row:1;font-size:14px;margin-left:6px}body.phone .pgrid button[data-ps=isrc][data-d="-1"]{grid-column:5;grid-row:1}body.phone .pgrid button[data-ps=isrc][data-d="1"]{grid-column:6;grid-row:1}
-body.phone #pon{grid-column:7;grid-row:1;height:28px;margin-left:6px}body.phone .psu>span{display:flex;flex-direction:column;align-items:flex-start;font-size:12px;gap:1px}body.phone #dB{font-size:16px}body.phone #pon{padding:0 5px}body.phone .dro span{font-size:12px}body.phone .dro i{font-size:11px}
+body.phone #pon{grid-column:7;grid-row:1;height:28px;margin-left:6px}body.phone #pset{grid-column:8;grid-row:1;height:28px;min-height:28px;width:28px;margin-left:4px}body.phone .psu>span{display:flex;flex-direction:column;align-items:flex-start;font-size:12px;gap:1px}body.phone #dB{font-size:16px}body.phone #pon{padding:0 5px}body.phone .dro span{font-size:12px}body.phone .dro i{font-size:11px}
 body.phone #pbar{display:flex;gap:6px;align-items:center;margin:5px 0;flex-wrap:nowrap}body.phone #pbar button,body.phone #pbar input{min-height:36px}
 body.phone #pbar .tgt{gap:4px;flex:1 1 auto;justify-content:flex-end}body.phone #pbar #stg{width:4.8em}
 body.phone #pbar .jog button[data-j="-2"],body.phone #pbar .jog button[data-j="2"]{display:none}
@@ -171,21 +178,21 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
     <fieldset class="card"><legend data-t="sDro">Lab supply</legend><div class="dro">
       <div class="psu"><span><span data-t="sPsu">Supply</span> <em id="pcv">CV</em></span><div class="pgrid">
         <b id="dB" class="tru">0</b><button data-ps="vbus" data-d="-1" aria-label="Lower the voltage">−</button><button data-ps="vbus" data-d="1" aria-label="Raise the voltage">+</button>
-        <button id="pon" class="run" aria-pressed="true" aria-label="Supply output on / off">ON</button>
+        <button id="pon" class="run" aria-pressed="true" aria-label="Supply output on / off">ON</button><button id="pset" class="gear" data-sheet="supply" aria-expanded="false" aria-label="Supply settings">⚙</button>
         <i id="dI">0 A</i><button data-ps="isrc" data-d="-1" aria-label="Lower the current limit">−</button><button data-ps="isrc" data-d="1" aria-label="Raise the current limit">+</button></div></div></div></fieldset>
     <fieldset class="card"><legend data-t="sCtl">Control</legend><div class="ctl">
-      <span data-t="sBoard">Board</span><select id="sboard" aria-label="Board"></select>
-      <span data-t="sMotor">Motor</span><select id="smotor" aria-label="Motor"></select>
-      <span data-t="sSens">Sensor</span><select id="ssens" aria-label="Sensor"></select>
+      <span data-t="sBoard">Board</span><div class="selg"><select id="sboard" aria-label="Board"></select><button class="gear" data-sheet="board" aria-expanded="false" aria-label="Board settings">⚙</button></div>
+      <span data-t="sMotor">Motor</span><div class="selg"><select id="smotor" aria-label="Motor"></select><button class="gear" data-sheet="motor" aria-expanded="false" aria-label="Motor settings">⚙</button></div>
+      <span data-t="sSens">Sensor</span><div class="selg"><select id="ssens" aria-label="Sensor"></select><button class="gear" data-sheet="sensor" aria-expanded="false" aria-label="Sensor settings">⚙</button></div>
       <span data-t="sMc">Control loop</span><select id="smc" aria-label="Control loop"></select>
       <span data-t="sMt">Torque</span><select id="smt" aria-label="Torque"></select></div></fieldset>
     <fieldset class="card"><legend data-t="sJog">Target</legend><div class="row tgt">
       <input id="stg" data-g="2" data-c="M" inputmode="decimal" autocomplete="off" aria-label="Target">
       <span class="jog"><button data-j="-2" aria-label="Fast reverse">◀◀</button><button data-j="-1" aria-label="Reverse">◀</button><button data-j="0" aria-label="Stop">■</button><button data-j="1" aria-label="Forward">▶</button><button data-j="2" aria-label="Fast forward">▶▶</button></span>
       <label><span data-t="sInc">Step</span> <input id="sinc" value="1" inputmode="decimal" autocomplete="off"></label>
-      <button id="slim" aria-expanded="false" aria-controls="lim" title="Current, velocity and voltage limits, safety cuts">Limits</button></div></fieldset>
+      <div class="row" id="slt"><button id="slim" aria-expanded="false" aria-controls="lim" title="Current, velocity and voltage limits, safety cuts">Limits</button><button id="stun" aria-expanded="false" aria-controls="tun" title="PID of the active control loops">Tuning</button></div></div></fieldset>
   </div>
-  <div id="lim" role="dialog" aria-labelledby="limT" hidden><h3><span id="limT">Limits</span><button id="limx" aria-label="Close the limits">✕</button></h3>
+  <div id="lim" class="pop" role="dialog" aria-labelledby="limT" hidden><h3><span id="limT">Limits</span><button class="popx" aria-label="Close">✕</button></h3>
     <div class="kv">
       <span data-l="c">Current limit [A]</span><input data-g="29" data-c="MLC" data-l="c" inputmode="decimal" autocomplete="off" aria-label="Current limit">
       <span data-l="v">Velocity limit [rad/s]</span><input data-g="30" data-c="MLV" data-l="v" inputmode="decimal" autocomplete="off" aria-label="Velocity limit">
@@ -193,11 +200,18 @@ body.phone #pnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed
       <span>Overspeed cut [rad/s]</span><input data-g="46" data-c="XS" inputmode="decimal" autocomplete="off" aria-label="Overspeed cut">
       <span>Overcurrent cut [A]</span><input data-g="47" data-c="XI" inputmode="decimal" autocomplete="off" aria-label="Overcurrent cut"></div>
     <p class="note" id="limn"></p></div>
+  <div id="tun" class="pop" role="dialog" aria-labelledby="tunT" hidden><h3><span id="tunT">Tuning</span><button class="popx" aria-label="Close">✕</button></h3>
+    <div id="tunb"></div><p class="note" id="tunn"></p></div>
+  <div id="pload" class="pop" role="dialog" aria-labelledby="ldT" hidden><h3><span id="ldT">Load</span><button class="popx" aria-label="Close">✕</button></h3>
+    <label class="sl"><span>Load torque</span><input type="range" id="ldr" min="0" max="0.4" step="0.01" aria-label="Load torque"><output id="ldo"></output></label>
+    <div class="row" style="margin-top:8px"><button id="ld0">No load</button></div>
+    <p class="note">A brake opposing the motion, as a hand on the wheel. Friction, inertia and cogging: Mechanics tab.</p></div>
+  <div id="sheet" class="pop" role="dialog" aria-labelledby="sheetT" hidden><h3><span id="sheetT"></span><button class="popx" aria-label="Close">✕</button></h3><div id="sheetb"></div></div>
   <div class="banner" id="ban" role="alert"><span id="bant"></span><button id="rearm" data-t="rearm">Re-arm</button></div>
   <div class="s2">
     <fieldset class="card" id="mfs"><legend data-t="mot">Motor (simulated)</legend>
       <div class="row tabs"><span class="row" id="views"><button data-v="mech" data-t="vMech">Cross-section</button><button data-v="graph" class="on" data-t="vGraph">Real-time monitor</button><button data-v="vec" data-t="vVec">Vectors</button></span>
-        <span class="row" style="margin-left:auto"><button id="pmore" aria-label="Graph controls" aria-expanded="false">⋯</button><button id="snd" aria-pressed="false">Sound off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.5" aria-label="Volume" style="width:80px"></span></div>
+        <span class="row" style="margin-left:auto"><button id="pmore" aria-label="Graph controls" aria-expanded="false">⋯</button><button id="sload" aria-expanded="false" aria-controls="pload" title="Load torque on the wheel">Load</button><button id="snd" aria-pressed="false">Sound off</button><input type="range" id="vol" min="0" max="1" step="0.05" value="0.5" aria-label="Volume" style="width:80px"></span></div>
       <div id="vgraph">
       <div class="gwrap"><div class="cv"><canvas id="sg"></canvas></div><div class="sig" id="ssig"></div></div>
       <div class="row" id="gctl" style="margin-top:4px"><button id="sstop" data-t="sStop">Stop</button><button id="spause" data-t="pause">Pause</button><button id="sall" data-t="sAll">View all</button>
@@ -798,7 +812,7 @@ function sync() {
     const no = Number.isNaN(prm[+i.dataset.g]);  // not in this build (plain SimpleFOC: no dead-time compensation)
     if (i.hidden !== no) { i.hidden = no; if (i.previousElementSibling) i.previousElementSibling.hidden = no; }
     if (!no && i !== act && !i.classList.contains('dirty')) i.value = num(prm[+i.dataset.g]); });
-  if (!$('lim').hidden) limAct();
+  const po = popOpen(); if (po && po.id === 'lim') limAct(); else if (po && po.id === 'tun') tunSync();
   const en = prm[PRM.en] > 0; for (const b of [$('sen'), $('pen')]) { b.textContent = en ? (b.id === 'pen' ? 'Disable' : L().sDis) : (b.id === 'pen' ? 'Enable' : L().sEn); b.classList.toggle('run', en); }
 }
 function draw() {
@@ -820,7 +834,8 @@ const pval = k => over[k] != null && !fixedFw(k) ? over[k] : defs[k];
 const pwmHz = () => pval('pwm') || 16000;
 function buildConfig() {
   const l = L();
-  const tabs = !phone ? ['pid', 'gen', 'motor', 'mech', 'board', 'pwm', 'cs', 'sensor'] : pane === 'fw' ? ['pid', 'gen'] : ['motor', 'mech', 'board', 'pwm', 'cs', 'sensor'];
+  loadSync();
+  const tabs = sheetTabs || (!phone ? ['pid', 'gen', 'motor', 'mech', 'board', 'pwm', 'cs', 'sensor'] : pane === 'fw' ? ['pid', 'gen'] : ['motor', 'mech', 'board', 'pwm', 'cs', 'sensor']);
   if (!tabs.includes(ctab)) ctab = tabs[0];
   $('cfgL').textContent = !phone ? l.sCfg : pane === 'fw' ? 'Firmware (as on the board)' : 'Simulated hardware';
   $('ctabs').innerHTML = tabs
@@ -859,6 +874,7 @@ function buildConfig() {
   };
   for (const p of MT[ctab]) if (p.fw && $('m_' + p.k)) $('m_' + p.k).onchange = () => restart();  // firmware setting: new start-up
 }
+$('mtn').onclick = () => { if (sheetTabs) $('mtn').classList.toggle('open'); };
 $('ctabs').onclick = e => { const b = e.target.closest('button'); if (b) { ctab = b.dataset.c; buildConfig(); } };
 $('mreset').onclick = () => {
   let fw = false;
@@ -886,14 +902,14 @@ $('mcopy').onclick = () => sendAll(['MR' + +pval('R').toFixed(4), 'MID' + +pval(
 // ---------------------------------------------------------------- controls (Studio)
 function commit(i) {  // Enter / leaving a changed field: one Commander command, the value is then read back
   const v = parse(i.value); i.classList.remove('dirty');
-  if (isFinite(v)) send((i.dataset.f ? 'M' + pidSel + i.dataset.f : i.dataset.c) + v);
+  if (isFinite(v)) send((i.dataset.f ? 'M' + (i.dataset.pid || pidSel) + i.dataset.f : i.dataset.c) + v);
 }
-document.querySelectorAll('#app .kv input, #stg').forEach(i => {
-  if (i.id === 'sinc') return;
+function bindIn(i) {
   i.oninput = () => i.classList.add('dirty');
   i.onkeydown = e => { if (e.key === 'Enter') { commit(i); i.blur(); } else if (e.key === 'Escape') { i.classList.remove('dirty'); i.blur(); } };
   i.onblur = () => { if (i.classList.contains('dirty')) commit(i); };
-});
+}
+document.querySelectorAll('#app .kv input, #stg').forEach(i => { if (i.id !== 'sinc') bindIn(i); });
 // Limits pop-up (Target card): the same firmware values as the General tab, at hand; the limits that bound the current
 // mode in SimpleFOC dev are marked: torque output = voltage limit (voltage torque) or current limit (current modes,
 // also the velocity PID output); angle (and angle open loop) adds the velocity limit
@@ -904,21 +920,75 @@ function limAct() {
   document.querySelectorAll('#lim [data-l]').forEach(e => e.classList.toggle('act', on.includes(e.dataset.l)));
   $('limn').textContent = 'Marked: what bounds ' + L().mc[mc].toLowerCase() + ' control with ' + L().mt[prm[PRM.mt]] + ' torque (' + on.map(k => LIMN[k]).join(' and ') + ' limit)' + (tq === 'c' ? '; the voltage limit still caps the current PI output.' : '.') + ' Cuts: 0 = off.';
 }
-function limPlace() {
-  if (phone) return;
-  const b = $('slim').getBoundingClientRect(), w = $('lim').offsetWidth;
-  $('lim').style.left = Math.max(8, Math.min(innerWidth - w - 8, b.right - w)) + 'px'; $('lim').style.top = (b.bottom + 6) + 'px';
+// Tuning pop-up: the PID of the loops the current mode runs (the PID tab has all four)
+let tunKey = '';
+function tunRows() {
+  const mc = prm[PRM.mc], mt = prm[PRM.mt], cur = mt === 1 ? ['Q'] : mt === 2 ? ['Q', 'D'] : [];
+  return mc === 0 ? cur : mc === 1 ? ['V', ...cur] : mc === 2 ? ['A', 'V', ...cur] : [];
 }
-function limShow(o) {
-  $('lim').hidden = !o; $('slim').setAttribute('aria-expanded', o);
-  if (o) { limAct(); limPlace(); } else $('lim').querySelectorAll('input.dirty').forEach(i => commit(i));
+function tunBuild() {
+  if (!prm) return;
+  const rows = tunRows(), l = L(), mc = prm[PRM.mc], F = phone ? ['P', 'I', 'F'] : ['P', 'I', 'D', 'R', 'F'];  // phone: D and ramp in the PID tab
+  tunKey = prm[PRM.mc] + '/' + prm[PRM.mt];
+  $('tunb').innerHTML = !rows.length ? '' : `<div class="pt" style="grid-template-columns:auto repeat(${F.length - 1},minmax(0,1fr)) minmax(0,1.4fr)"><span></span>` + F.map(f => `<b>${{R:'Ramp', F:'Tf'}[f] || f}</b>`).join('') +
+    rows.map(k => `<span>${l.pid[['V', 'A', 'Q', 'D'].indexOf(k)]}</span>` + F.map(f => `<input data-pid="${k}" data-f="${f}" inputmode="decimal" autocomplete="off" aria-label="${l.pid[['V', 'A', 'Q', 'D'].indexOf(k)]} ${f}">`).join('')).join('') + '</div>';
+  $('tunb').querySelectorAll('input').forEach(bindIn);
+  $('tunn').textContent = rows.length ? 'Firmware values (MVP…, MQI…), read back. ' + (phone ? '' : 'Ramp: output ramp, ') + 'Tf: low pass filter time constant [s]. Output limits: Limits.' + (phone ? ' D and ramp: PID tab (Firmware).' : '')
+    : mc >= 3 ? 'Open loop: no controller, the motor follows the target.' : 'Voltage torque: no controller, the target is the q voltage.';
+  tunSync();
 }
-$('slim').onclick = () => limShow($('lim').hidden);
-$('limx').onclick = () => { limShow(false); $('slim').focus(); };
-document.addEventListener('pointerdown', e => { if (!$('lim').hidden && !$('lim').contains(e.target) && !$('slim').contains(e.target)) limShow(false); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('lim').hidden && !(e.target.classList && e.target.classList.contains('dirty'))) { limShow(false); $('slim').focus(); } });
-addEventListener('scroll', () => { if (!$('lim').hidden) limPlace(); }, {passive:true});
-addEventListener('resize', () => { if (!$('lim').hidden) limPlace(); });
+function tunSync() {
+  if (prm[PRM.mc] + '/' + prm[PRM.mt] !== tunKey) return tunBuild();
+  const act = document.activeElement;
+  $('tunb').querySelectorAll('input').forEach(i => { if (i !== act && !i.classList.contains('dirty')) i.value = num(prm[PRM.pid[i.dataset.pid] + PIDF.indexOf(i.dataset.f)]); });
+}
+// Load pop-up (motor card): the model load torque, as the Mechanics tab
+function loadSync() { const v = pval('tl'); if (v == null) return; $('ldr').value = v; $('ldo').textContent = fmt(v, 2) + ' N·m'; $('sload').textContent = v > 0 ? 'Load •' : 'Load'; }
+function setLoad(v) {
+  if (v === defs.tl) delete over.tl; else over.tl = v;
+  if (M) M.ccall('sim_set', 'number', ['string', 'number'], ['tl', v]);
+  saveHash(); loadSync(); if (ctab === 'mech') buildConfig();
+}
+$('ldr').oninput = e => setLoad(+e.target.value);
+$('ld0').onclick = () => setLoad(0);
+// phone: the board, motor, sensor and supply settings in a sheet over the page (the Configuration card, moved), so that
+// the motor stays in view; on a computer the Configuration card below does that
+const SHEETS = {supply:['Supply and power stage', ['board']], board:['Board', ['board', 'pwm', 'cs']], motor:['Motor', ['motor', 'mech']], sensor:['Sensor', ['sensor']]};
+let sheetTabs = null, sheetHome = null;
+function sheetStart(k) {
+  sheetTabs = SHEETS[k][1]; ctab = sheetTabs[0]; $('sheetT').textContent = SHEETS[k][0];
+  sheetHome = [$('cfgC').parentNode, $('cfgC').nextSibling]; $('sheetb').appendChild($('cfgC')); buildConfig();
+}
+function sheetEnd() { sheetTabs = null; if (sheetHome) sheetHome[0].insertBefore($('cfgC'), sheetHome[1]); sheetHome = null; buildConfig(); }
+// pop-ups: one open at a time, next to its button on a computer, a sheet above the panel bar on a phone; non-modal
+let popBtn = null;
+const popOpen = () => document.querySelector('.pop:not([hidden])');
+function popPlace() {
+  const p = popOpen(); if (phone || !p || !popBtn) return;
+  const b = popBtn.getBoundingClientRect(), w = p.offsetWidth;
+  p.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.right - w)) + 'px'; p.style.top = (b.bottom + 6) + 'px';
+}
+function popClose(focus) {
+  const p = popOpen(); if (!p) return;
+  p.querySelectorAll('input.dirty').forEach(i => commit(i));
+  p.hidden = true; if (p.id === 'sheet') sheetEnd();
+  if (popBtn) { popBtn.setAttribute('aria-expanded', false); if (focus) popBtn.focus(); } popBtn = null;
+}
+function popShow(id, btn) {
+  const same = popBtn === btn; popClose(); if (same) return;
+  popBtn = btn; btn.setAttribute('aria-expanded', true); $(id).hidden = false;
+  if (id === 'lim') limAct(); else if (id === 'tun') tunBuild(); else if (id === 'pload') loadSync(); else if (id === 'sheet') sheetStart(btn.dataset.sheet);
+  popPlace();
+}
+$('slim').onclick = e => popShow('lim', e.currentTarget);
+$('stun').onclick = e => popShow('tun', e.currentTarget);
+$('sload').onclick = e => popShow('pload', e.currentTarget);
+document.querySelectorAll('.gear').forEach(b => b.onclick = () => popShow('sheet', b));
+document.querySelectorAll('.popx').forEach(b => b.onclick = () => popClose(true));
+document.addEventListener('pointerdown', e => { const p = popOpen(); if (p && !p.contains(e.target) && !(popBtn && popBtn.contains(e.target))) popClose(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && popOpen() && !(e.target.classList && e.target.classList.contains('dirty'))) popClose(true); });
+addEventListener('scroll', popPlace, {passive:true});
+addEventListener('resize', popPlace);
 $('smc').onchange = e => send('MC' + e.target.value);
 $('smt').onchange = e => send('MT' + e.target.value);
 $('spid').onchange = e => { pidSel = e.target.value; document.querySelectorAll('#cpid input').forEach(i => i.classList.remove('dirty')); };
@@ -1119,7 +1189,8 @@ function layout() {
     const pt = $('ptop'), sec = k => document.querySelector(`#ppanes>section[data-p="${k}"]`);
     moveTo(document.querySelector('.dro').parentNode, pt);
     moveTo(document.querySelector('.ctl'), pt);  // sensor, control loop, torque: one line above the target bar
-    moveTo($('slim'), document.querySelector('.ctl'));  // phone: the free cell after the torque menu
+    popClose(); moveTo($('slt'), document.querySelector('.ctl'));  // phone: the free cell after the torque menu
+    $('stun').textContent = 'PID';
     moveTo($('stg').parentNode, $('pbar'));
     moveTo($('pbar'), pt);
     moveTo($('ban'), pt);
@@ -1129,6 +1200,7 @@ function layout() {
     moveTo(document.querySelector('.col.cli'), sec('con'));
     showPane(pane);
   } else {
+    popClose(); $('stun').textContent = 'Tuning';
     while (home.length) { const [el, p, nx] = home.pop(); p.insertBefore(el, nx); }
     buildConfig();
   }
