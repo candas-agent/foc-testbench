@@ -3217,3 +3217,22 @@ the console).
 - tools/adc_noise.py ⚡ (0 V): for each divider × sample time, the motor is enabled at 0 V in open loop (as offset_drift.py --mode zero), and the tool reads ia / ib from dbg for --avg s. It prints the mean (offset shift) and the noise (mean of the per-pass standard deviations). The order alternates between passes, and the initial XN is restored at the end. Default /2, /6 × 1.5, 7.5, 28.5, 71.5 cycles, 4 passes (~2.5 min). It prints the time of the 2 conversions: /6, 71.5 cycles = 15.8 µs.
 - tools/lowspeed_campaign.py: configurations `T2 table SV2` / `T5 table SV5` (ST1, measured table), selected with `--configs T2,T5` (not in the default list). `--dt` / `--pi` now build on the first `--configs` entry (default C0, names unchanged: "C0 dt 0 th 0.2").
 - Checked on the virtual bench (simfw_f103_combo, serve mode, 1 pass, ±1 rad/s 6 s): T2 true v 0.82 / 0.80, stalls 5 / 4, cv 102 / 104 %; T5 0.91 / 0.86, stalls 1 / 3, cv 41 / 63 %. T5 + dt 0.38: PI 0.2/0.3 cv 29 %, 0 stalls; PI 0.4/1 cv 69 %, 7 stalls (single short runs, protocol check only).
+
+## 2026-12-12: #56 _atan2 fixes and NaN angle on the F103 (nan56_f103, 3.3 V only)
+Board 6427 (STM32F103RC, ST-Link 5800...), bus off (PC2 1.8 V). Env `nan56_f103` (d04e5b1, cloud 48989447707),
+SimpleFOC dev ae7b3add. No peripheral: the 6PWM duty write is wrapped (copy of its computation, ARR + 1 = 2000).
+
+| `_atan2` (64 MHz, soft float, IRQ off) | min | mean | (0, 0) |
+|---|---|---|---|
+| dev | 929 | 1337 | 1041 (NaN) |
+| fix A: early return | 1016 (+87) | 1419 (+82) | 201 |
+| fix B: + FLT_MIN in the denominator | 965 (+36) | 1370 (+33) | 972 |
+
+- 200 000 inputs (normal, tiny, subnormal, zero, infinity): A identical to dev bit for bit everywhere dev is not
+  NaN; B differs on 6066 inputs, up to 0.74 rad, all with subnormal magnitudes (max + FLT_MIN changes the ratio).
+  (0, 0) and (-0, -0): dev NaN, A and B 0. dev gave NaN on 3190 inputs (the (+-0, +-0) cases), A and B none.
+- The cost of A is the two soft-float compares (no FPU on F1); on FPU targets it should be a few cycles.
+- NaN electrical angle on the target: `_sin(NaN)` = `_cos(NaN)` = 0 (the float -> unsigned conversion of NaN gives 0
+  in libgcc, also `(uint32_t)(NaN*2000)` = 0), `_normalizeAngle(NaN)` = NaN. setPhaseVoltage(Uq 1, NaN): Ua = Ub = Uc =
+  13 V (centre of 26 V) with SinePWM and SpaceVectorPWM, duty 0.5, 1000 / 2000 counts: zero vector, same as on the
+  PC. Reference angle 1.0: 935 / 1068 / 996.
