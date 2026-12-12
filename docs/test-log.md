@@ -3196,3 +3196,7 @@ the console).
 - SmoothingSensor: the extrapolation starts from the stamp, late by up to one loop when polled: mean angle -1.7 deg el at 20 rad/s (expected w_el * loop / 2 = 1.9 deg), max 8.9 -> 12.8 deg.
 - Speed ripple (true w sd 0.39 rad/s at 5 rad/s) the same in both modes: not from the edge timing. Effects scale with the loop time (F103 431 µs: x2) and the speed (max ~25 rad/s at 26 V).
 - Same comparison with the page's ESC1 preset (`hall_poll.py esc1`: 12 V, model loop 60 µs, not measured; hub motor with the same hall errors; 15 rad/s max tested at 12 V). No difference beyond noise: HallSensor raw velocity error 1.01 -> 1.02 rad/s rms at 15 rad/s; SmoothingSensor mean angle 1.6 -> 1.2 deg el (expected w_el x loop / 2 = 0.4 deg), max 9.8 -> 10.0 deg; true w sd identical. The polling cost scales with the loop time: ~4x smaller than on the GD32 (217 µs). Hall on the real ESC1 not tested (no halls wired in board_esc1.h).
+
+## 2026-12-12 · web page: Halls signal in the graph
+- New graph signal "Halls" (hall builds only): the code read by the firmware (dbg.hall) as 3 logic lanes A / B / C in a strip under the curves (own scale, not in the autoscale), value "5 (101)" in the list. Page check: the code is 1..6 and changes; encoder has no Halls signal. page_test 62/62.
+- Seen at 10 rad/s (GD32 + wheel, torque 0.6 A, HallSensor with smoothing): the speed dips line up with the hall edges (6 per electrical period).

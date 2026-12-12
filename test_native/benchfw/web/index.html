@@ -17,7 +17,7 @@
    read-out, enable / target bar and graph fixed at the top, panes Control / Firmware / Hardware / Console from a bottom tab bar */
 :root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--panel:light-dark(#fff3ef,#261c18);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#6d5f5a,#b3a39c);--rule:light-dark(#e8c3b8,#43332d);--true:light-dark(#0d7680,#3fb8c2);--meas:light-dark(#990f3d,#ff7aa2);--warn:light-dark(#b3261e,#ff8a80);--ochre:light-dark(#a6741a,#e0b050);--steel:light-dark(#c9bcb7,#5d4f4a);--iron:light-dark(#8f817c,#3c312d);--rubber:light-dark(#2b2523,#0c0908)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-:root{--c-vq:light-dark(#1f5fbf,#6fa8ff);--c-vd:light-dark(#6a3fb5,#b48cff);--c-cq:light-dark(#a87400,#f2c94c);--c-cd:light-dark(#8d4b25,#d9925f);--c-vel:light-dark(#d9661f,#ffa45c);--c-ang:light-dark(#1f8a4c,#5fd394);--c-vb:light-dark(#b0233f,#ff7a93);--c-is:light-dark(#4b5563,#aab4c3);--c-ia:light-dark(#0f7c86,#4fd1db)}
+:root{--c-vq:light-dark(#1f5fbf,#6fa8ff);--c-vd:light-dark(#6a3fb5,#b48cff);--c-cq:light-dark(#a87400,#f2c94c);--c-cd:light-dark(#8d4b25,#d9925f);--c-vel:light-dark(#d9661f,#ffa45c);--c-ang:light-dark(#1f8a4c,#5fd394);--c-vb:light-dark(#b0233f,#ff7a93);--c-is:light-dark(#4b5563,#aab4c3);--c-ia:light-dark(#0f7c86,#4fd1db);--c-hall:light-dark(#3d4fd6,#9aa6ff)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 [hidden]{display:none!important}
@@ -329,7 +329,7 @@ const TXT = {title:'SimpleFOC virtual bench', load:'Loading the firmware…', rs
   sDc:'Dead-time comp. [V]', sDt:'Comp. threshold', sJog:'Target', sInc:'Step', sCli:'Command line interface', sSend:'Send', sClr:'Clear', sList:'List commands', sEn:'Enable device', sDis:'Disable device',
   sCc:'Custom commands', ccAdd:'Add', ccName:'Name', ccCmd:'Command', ccDel:'Remove',
   mc:['Torque','Velocity','Angle','Velocity open loop','Angle open loop'], mt:['Voltage','DC current','FOC current'], pid:['Velocity','Angle','Current q','Current d'],
-  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',mia:'Ia',iq:'true Cq',w:'true Vel',ia:'true Ia',dvb:'Vbus − supply',isa:'I supply'}, noSens:' (no sensor)', replay:' · replay (firmware busy)', notMeas:'Not measured in voltage torque mode (the firmware keeps an old value)',
+  sig:{tg:'Target',uq:'Vq',ud:'Vd',miq:'Cq',mid:'Cd',west:'Vel',ang:'Angle',mia:'Ia',iq:'true Cq',w:'true Vel',ia:'true Ia',dvb:'Vbus − supply',isa:'I supply',hall:'Halls'}, noSens:' (no sensor)', replay:' · replay (firmware busy)', notMeas:'Not measured in voltage torque mode (the firmware keeps an old value)',
   src:'Power source', srcs:{lab:'Lab power supply', bat:'Battery', custom:'Custom'},
   srcn:{lab:'Absorbs no current: braking energy charges the bus capacitor and the bus rises. 0.1 Ω leads.',
    bat:'Absorbs the braking current: the bus stays near the battery voltage. 0.2 Ω internal resistance (pack estimate).',
@@ -456,7 +456,8 @@ const MKEYS = Object.values(MT).flat().map(p => p.k);
 const PRM = {mc:0, mt:1, tg:2, en:3, pid:{V:4, A:10, Q:16, D:22}, ang:32, vel:33, cq:34, soff:35};
 const PIDF = ['P', 'I', 'D', 'R', 'L', 'F'];
 // graph signals: channel, colour, shown by default, true value of the model (drawn wide and pale)
-const SIG = [['tg','--ink',1,0],['uq','--c-vq',0,0],['ud','--c-vd',0,0],['miq','--c-cq',1,0],['mid','--c-cd',0,0],['west','--c-vel',1,0],['ang','--c-ang',0,0],['mia','--c-ia',0,0],['iq','--c-cq',0,1],['w','--c-vel',0,1],['ia','--c-ia',0,1],['dvb','--c-vb',0,1],['isa','--c-is',0,1]];
+const SIG = [['tg','--ink',1,0],['uq','--c-vq',0,0],['ud','--c-vd',0,0],['miq','--c-cq',1,0],['mid','--c-cd',0,0],['west','--c-vel',1,0],['ang','--c-ang',0,0],['mia','--c-ia',0,0],['iq','--c-cq',0,1],['w','--c-vel',0,1],['ia','--c-ia',0,1],['dvb','--c-vb',0,1],['isa','--c-is',0,1],['hall','--c-hall',0,0]];
+// hall: the 3 hall levels read by the firmware (A, B, C), drawn as logic lanes in a strip under the curves (own scale)
 // custom commands (Studio's list): the bench commands; user changes kept in this browser
 const CC_DEF = [
   {n:'Calibrate dead time', c:'DC1.5'}, {n:'Dead-time settings', c:'D'},
@@ -644,7 +645,7 @@ function drawGraph() {
   if (!sFreeze || !sSnap) sSnap = {n, head};
   const N = sSnap.n, hd = sSnap.head, A = (c, i) => buf[c][(hd - N + i + CAP) % CAP];
   const tEnd = A(CH.t, N - 1), win = sAllView ? Math.max(0.01, tEnd - A(CH.t, 0)) : sWin, tStart = tEnd - win;
-  const Lm = 44, Rm = 8, top = 6, bot = 18, ph = H - top - bot, pw = W - Lm - Rm, dtc = win / pw;
+  const Lm = 44, Rm = 8, top = 6, LH = 14, bot = 18 + (sOn.hall && B().halls ? 3 * LH + 6 : 0), ph = H - top - bot, pw = W - Lm - Rm, dtc = win / pw;
   const b0 = Math.floor(tStart / dtc);
   let lo = 0, hi = N - 1;  // first sample of the first full column (time is monotonic)
   while (lo < hi) { const m = (lo + hi) >> 1; if (A(CH.t, m) < b0 * dtc) lo = m + 1; else hi = m; }
@@ -652,8 +653,18 @@ function drawGraph() {
   // per signal: columns of [bucket, min, max, first, last]
   const cols = {};
   let mn = Infinity, mx = -Infinity;
+  const hallOn = sOn.hall && B().halls, hl = [];  // hall lanes: per column [bucket, AND, OR, first, last] of the code
+  if (hallOn) {
+    let cb = null, an, or, f, l;
+    for (let i = i0; i < N; i++) {
+      const bk = Math.floor(A(CH.t, i) / dtc), v = A(CH.hall, i) | 0;
+      if (bk !== cb) { if (cb !== null) hl.push(cb, an, or, f, l); cb = bk; an = or = f = v; } else { an &= v; or |= v; }
+      l = v;
+    }
+    if (cb !== null) hl.push(cb, an, or, f, l);
+  }
   for (const [k] of SIG) {
-    if (!sOn[k]) continue;
+    if (!sOn[k] || k === 'hall') continue;
     const c = CH[k], out = []; let cb = null, a1, a2, f, l;
     for (let i = i0; i < N; i++) {
       const bk = Math.floor(A(CH.t, i) / dtc), v = A(c, i);
@@ -698,6 +709,21 @@ function drawGraph() {
     g.stroke();
   }
   g.restore(); g.globalAlpha = 1;
+  if (hallOn) {  // lanes A, B, C under the curves: high = 1 read by the firmware
+    const y0 = top + ph + 4;
+    g.textAlign = 'right'; g.fillStyle = css('--mute'); g.strokeStyle = css('--c-hall'); g.lineWidth = 1.5;
+    [[4, 'A'], [2, 'B'], [1, 'C']].forEach(([bit, nm], r) => {
+      const yl = y0 + r * LH, yv = b => yl + (b ? 1 : LH - 3);
+      g.fillText(nm, Lm - 4, yl + LH - 3); g.beginPath();
+      for (let j = 0; j < hl.length; j += 5) {
+        const px = x((hl[j] + 0.5) * dtc), f = hl[j + 3] & bit, a = hl[j + 1] & bit, o = hl[j + 2] & bit, l = hl[j + 4] & bit;
+        if (j === 0) g.moveTo(px, yv(f)); else g.lineTo(px, yv(f));
+        if (a !== o) { g.lineTo(px, yv(0)); g.lineTo(px, yv(1)); }
+        g.lineTo(px, yv(l));
+      }
+      g.stroke();
+    });
+  }
 }
 
 // ---------------------------------------------------------------- motor in the electrical frame
@@ -1172,7 +1198,7 @@ document.querySelectorAll('.jog button').forEach(b => b.onclick = () => {
 function buildGraphCtl() {
   const l = L();
   // column beside the graph; phone: only the checked signals, ＋ opens the full list
-  $('ssig').innerHTML = SIG.map(([k, col, , dash]) => `<label><input type="checkbox" data-s="${k}"${sOn[k] ? ' checked' : ''}><i class="${dash ? 'dash' : ''}" style="background:var(${col});color:var(${col})"></i><span>${l.sig[k]}</span><b class="sv" id="sv_${k}"></b><small class="st" id="st_${k}"></small></label>`).join('') + `<button id="spick" aria-expanded="${$('ssig').classList.contains('pick')}">${$('ssig').classList.contains('pick') ? '✓ Done' : '＋ Signals'}</button>`;
+  $('ssig').innerHTML = SIG.filter(([k]) => k !== 'hall' || B().halls).map(([k, col, , dash]) => `<label><input type="checkbox" data-s="${k}"${sOn[k] ? ' checked' : ''}><i class="${dash ? 'dash' : ''}" style="background:var(${col});color:var(${col})"></i><span>${l.sig[k]}</span><b class="sv" id="sv_${k}"></b><small class="st" id="st_${k}"></small></label>`).join('') + `<button id="spick" aria-expanded="${$('ssig').classList.contains('pick')}">${$('ssig').classList.contains('pick') ? '✓ Done' : '＋ Signals'}</button>`;
   $('swins').innerHTML = [1, 4, 10, 30].map(w => `<button data-w="${w}" class="${w === sWin && !sAllView ? 'on' : ''}">${w} s</button>`).join(' ');
   $('spds').innerHTML = [1, 0.25, 0.05].map(v => `<button data-s="${v}" class="${v === speed ? 'on' : ''}">×${fmt(v, v < 1 ? 2 : 0)}</button>`).join(' ');
   $('sstop').textContent = paused ? l.sStart : l.sStop; $('sstop').classList.toggle('on', paused);
@@ -1191,6 +1217,7 @@ function sigVals(i) {
     const e = $('sv_' + k); if (!e) continue;
     const e2 = $('st_' + k);
     if (!sOn[k]) { e.textContent = ''; e2.textContent = ''; continue; }
+    if (k === 'hall') { const h = at(CH.hall, i) | 0; e.textContent = h + ' (' + h.toString(2).padStart(3, '0') + ')'; e2.textContent = ''; continue; }
     const v = k === 'tg' || k === 'ang' ? at(CH[k], i) : AC[k] ? rms(CH[k]) : mean(CH[k]);
     // voltage torque mode: SimpleFOC does not measure the currents (Cq / Cd keep an old value)
     const nm = (k === 'miq' || k === 'mid') && prm && prm[PRM.mt] === 0;

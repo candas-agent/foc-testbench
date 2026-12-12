@@ -69,6 +69,7 @@ async function main() {
   for (const s of ['hall', 'hallraw', 'encoder', 'sensorless', 'hall&board=f103', 'hall&board=esc1', 'encoder&board=esc1', 'sensorless&board=esc1']) {
     p = await open(s);
     check(/Ready/.test(await logText(p)), `${s}: firmware started`);
+    if (s === 'encoder') check(!(await p.$('#ssig input[data-s="hall"]')), 'encoder: no Halls signal in the graph list');
     if (s === 'hall') {
       await p.click('#ctabs button[data-c="gen"]'); await p.waitForTimeout(300);
       const f = await p.evaluate(() => ['XS', 'XI'].map(c => document.querySelector(`#cgen input[data-c="${c}"]`).value).join(','));
@@ -80,6 +81,9 @@ async function main() {
       check(v0 === 'mech mech' && r.mc === '0' && r.mt === '2' && r.en && r.v > 1, 'start-up: motor view first and shown, torque mode MT2 MC0 0.3 A, wheel turning', `${v0} MC${r.mc} MT${r.mt} ${r.v.toFixed(2)}`);
       const ls = await p.evaluate(() => document.getElementById('stat').textContent), lk = /loop ([0-9.]+) kHz/.exec(ls);
       check(lk && near(+lk[1], 4.6, 0.3), 'status shows the firmware loop rate (GD32 hall ~4.6 kHz)', ls);
+      // Halls signal: the code read by the firmware (1..6), lanes A B C under the curves; not offered without halls
+      const hc = new Set(); for (let i = 0; i < 6; i++) { hc.add((await sig(p)).hall); await p.waitForTimeout(150); }
+      check([...hc].every(h => /^[1-6] \([01]{3}\)$/.test(h)) && hc.size > 1, 'graph: Halls signal shows the hall code and changes', [...hc].join(' | '));
       // half-bridge view: one PWM period of the model, 3 rows, each high side on for about its duty
       await p.click('#views button[data-v="hb"]'); await p.waitForTimeout(800);
       const hb = await p.evaluate(() => { const s = document.getElementById('hb'); return {vis: s.getBoundingClientRect().height > 100, paths: s.querySelectorAll('path.nv').length, txt: s.textContent}; });
