@@ -3200,3 +3200,14 @@ the console).
 ## 2026-12-12 · web page: Halls signal in the graph
 - New graph signal "Halls" (hall builds only): the code read by the firmware (dbg.hall) as 3 logic lanes A / B / C in a strip under the curves (own scale, not in the autoscale), value "5 (101)" in the list. Page check: the code is 1..6 and changes; encoder has no Halls signal. page_test 62/62.
 - Seen at 10 rad/s (GD32 + wheel, torque 0.6 A, HallSensor with smoothing): the speed dips line up with the hall edges (6 per electrical period).
+
+## 2026-12-12 · #56 `_atan2(0, 0)` = NaN: host reproduction in the motor loop (no board)
+- test_native/nan56 (nan_test.cpp): BLDCMotor + Sensor + filters + PID from simplefoc/Arduino-FOC dev ae7b3add, LinearHall and MXLEMMINGObserverSensor from simplefoc/Arduino-FOC-drivers dev 1f67e02; dummy driver (12 V) and current sense, 1 kHz, voltage limit 2 V, alignment skipped (direction and zero set).
+- `_atan2(±0, ±0)` = NaN (atan2f: 0 / π). 1e-30 and denormals are fine.
+- LinearHall, `init(cA, cB)` with centres = readings (a = b = 0): shaft angle and electrical angle NaN while the signals do not change.
+  - Velocity mode: recovers at the first change. `Sensor::getVelocity` hides the NaN (`fabsf(NaN) > 1e-8` is false → velocity 0), so the velocity PID only sees a wrong error of 2 rad/s.
+  - **Angle mode: stays NaN for good** (Uq, PID integral and phase voltages NaN after 1 s of valid signals). `LPF_angle` with Tf = 0 keeps the NaN (0 · NaN), and the PID integral too.
+- LinearHall `init(motor)` with a rotor that does not move: amplitude_ratio = 0/0 = NaN. **This is a separate bug, not fixed by `_atan2`**: velocity stays 0 and the angle is wrong for good (seen 2 s). Fix tested: give up when max = min (linearhall_init_guard.patch). Velocity is then right (1.00 rad/s).
+- MXLEMMING: `initFOC` calls `sensor->update()` with U = 0 (motor not driven yet). With I = 0.0f exactly, flux = 0 → angle_track NaN for good: the electrical angle stays NaN after 1 s of U and I ≠ 0, so no torque. With I ≠ 0 (0.01 A) no NaN. Side observation: velocity spike of 104 rad/s at the first loop (initial observer angle π).
+- Fix `if (abs_x == 0 && abs_y == 0) return 0` (atan2_fix.cpp, strong definition over the weak `_atan2`): all NaN cases gone except LinearHall init(motor). Angle mode follows, and MXLEMMING tracks the same angle as the I ≠ 0 case (angle_track 64.93 vs 64.92).
+- Not checked: the phase voltages with a NaN angle. On the PC, Ua = 6 V (centre) with Uq ≠ 0; on the MCU, `_sin(NaN)` converts NaN to unsigned (UB, x86 and ARM differ). Still to do with a board: the cost of the fix in cycles, and the output with a NaN angle.

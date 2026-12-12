@@ -19,3 +19,5 @@ test_native/benchfw/simfw_shape
 node_modules/
 test_native/benchfw/simfw_esc1_dev
 test_native/benchfw/video/out/
+test_native/nan56/nan_test
+test_native/nan56/nan_test_fix
