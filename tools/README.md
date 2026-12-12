@@ -62,3 +62,4 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 
 ## ADC settings (simplefoc-work #64, #67)
 - `adc_sweep_swd.py`: injected ADC noise vs ADC clock and sample time, over SWD only (registers restored).
+- `nan56_read.py`: #56, _atan2 fixes (cycles, vs dev) and NaN angle -> duty cycles on the F103, no peripheral (env nan56_f103).
