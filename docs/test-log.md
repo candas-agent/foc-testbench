@@ -3258,3 +3258,11 @@ clock_gd32f103.c in perf_gd32f103_108. Board 6427, bus off, perf_dev_f103 flashe
 - XP (motor disabled): loopFOC 42.6 us, TOTAL 103.1 us. Not compared with a BENCH_F103_ADC_RESET build of the same
   commit yet (the 28/11 firmwares are older code).
 Results measured with ADC at 32 MHz before this date: compare with -D BENCH_F103_ADC_RESET.
+
+## 2026-12-12: #64 loop time, ADC 10.7 MHz vs 32 MHz (3.3 V only)
+Same commit, cloud 48991224755: `perf_dev_f103` (ADC /6) and `perf_dev_f103_adc32` (`-D BENCH_F103_ADC_RESET`, /2),
+board 6427, bus off, motor disabled, XP, 2 passes each alternated:
+- Every part identical (observer 2.9, loopFOC 42.6, move 10.7, debug 38.9 us avg) and TOTAL avg 102.5-102.7 us.
+- **TOTAL max: 204 us at 10.7 MHz vs 148 us at 32 MHz**, repeatable; no profiled part shows it, so it is in the
+  unprofiled run time Vbus read (`readVbusRuntime`, `_readRegularADCVoltage` every 20 ms). That read costs
+  ~100 us instead of ~46 us: one longer loop every 20 ms. Sample time of that regular read not checked.
