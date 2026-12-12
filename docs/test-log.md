@@ -3247,3 +3247,14 @@ Board 6427, bus off (PC2 ~5.8 V artefact without bus). `core_before_f103` (cloud
   core. TIM1 DIER = 0 in both: no interrupt fires, no effect on this firmware.
 - Currents at rest (JDR2 2405 / 2404), Vbus 5.83 / 5.71 V (artefact), safety state identical.
 - Loop (XP, motor disabled, not representative of a running motor): TOTAL 143.6 / 142.8 us, loopFOC 39.9 / 39.8.
+
+## 2026-12-12: #64 ADC clock /6 in the F103 bench builds (3.3 V only)
+`lib/testbench/src/clock_f103_adc.c` (commit "F103 bench builds: ADC clock PCLK2/6"), cloud 48990417675: perf_dev_f103,
+dt_f103, perf_gd32f103_108, gd32f130, esc1 build. Map: SystemClock_Config from testbench in perf_dev_f103 and from
+clock_gd32f103.c in perf_gd32f103_108. Board 6427, bus off, perf_dev_f103 flashed:
+- RCC_CFGR 0x0038840A: 64 MHz, ADCPRE /6; `XN`: ADC clock 10.67 MHz, ch15 / ch14 1.5 cycles.
+- Regular conversions still work: `X` Vbus 2.12 V (3.3 V artefact), 287 reads, 0 errors.
+- JDR at rest (motor disabled, SWD, 4000 reads): 2402.9 / 2402.8, std 0.98 / 1.72 LSB.
+- XP (motor disabled): loopFOC 42.6 us, TOTAL 103.1 us. Not compared with a BENCH_F103_ADC_RESET build of the same
+  commit yet (the 28/11 firmwares are older code).
+Results measured with ADC at 32 MHz before this date: compare with -D BENCH_F103_ADC_RESET.
