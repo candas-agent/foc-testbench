@@ -838,6 +838,53 @@ static void observerUpdate() {
 static inline void observerUpdate() { observer.update(); }
 #endif
 
+#if defined(STM32F1xx)
+// XN<pre>,<smp>: ADC clock divider (2, 4, 6, 8 -> RCC ADCPRE) and sample time code (0..7: 1.5, 7.5, 13.5, 28.5, 41.5,
+// 55.5, 71.5, 239.5 cycles) of the injected channels (current sense) of ADC1 and ADC2; XN: print. Motor disabled only
+// (a change during a conversion may give one wrong sample). The offsets are not re-calibrated (XO). #67 step 4, #64.
+static void adcSettings(char* arg) {
+  static const char* const smp_txt[8] = {"1.5", "7.5", "13.5", "28.5", "41.5", "55.5", "71.5", "239.5"};
+  ADC_TypeDef* const adcs[2] = {ADC1, ADC2};
+  if (hasArg(arg)) {
+    if (motor.enabled) { bench_io.println(F("Disable the motor first (ME0)")); return; }
+    const int pre = atoi(arg);
+    const char* c2 = strchr(arg, ',');
+    const int smp = c2 ? atoi(c2 + 1) : -1;
+    if (pre != 2 && pre != 4 && pre != 6 && pre != 8) { bench_io.println(F("divider: 2, 4, 6 or 8")); return; }
+    if (c2 && (smp < 0 || smp > 7)) { bench_io.println(F("sample time code: 0..7")); return; }
+    RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_ADCPRE) | ((uint32_t)(pre / 2 - 1) << RCC_CFGR_ADCPRE_Pos);
+    if (smp >= 0) {
+      for (ADC_TypeDef* adc : adcs) {
+        const uint32_t jsqr = adc->JSQR;
+        const int jl = (jsqr >> 20) & 3;  // JL + 1 conversions, in JSQ4-JL .. JSQ4
+        for (int k = 3 - jl; k <= 3; k++) {
+          const int ch = (jsqr >> (5 * k)) & 0x1F;
+          if (ch >= 10) adc->SMPR1 = (adc->SMPR1 & ~(7u << (3 * (ch - 10)))) | ((uint32_t)smp << (3 * (ch - 10)));
+          else adc->SMPR2 = (adc->SMPR2 & ~(7u << (3 * ch))) | ((uint32_t)smp << (3 * ch));
+        }
+      }
+    }
+  }
+  const uint32_t pre_now = 2 * (((RCC->CFGR & RCC_CFGR_ADCPRE) >> RCC_CFGR_ADCPRE_Pos) + 1);
+  bench_io.print(F("ADC clock [MHz]: ")); bench_io.print(HAL_RCC_GetPCLK2Freq() / pre_now / 1e6f, 2);
+  bench_io.print(F(" (/")); bench_io.print(pre_now); bench_io.println(F(")"));
+  for (int a = 0; a < 2; a++) {
+    ADC_TypeDef* adc = adcs[a];
+    const uint32_t jsqr = adc->JSQR;
+    const int jl = (jsqr >> 20) & 3;
+    bench_io.print(F("ADC")); bench_io.print(a + 1); bench_io.print(F(" injected:"));
+    if (!(adc->CR2 & ADC_CR2_ADON)) { bench_io.println(F(" off")); continue; }
+    for (int k = 3 - jl; k <= 3; k++) {
+      const int ch = (jsqr >> (5 * k)) & 0x1F;
+      const uint32_t code = ch >= 10 ? (adc->SMPR1 >> (3 * (ch - 10))) & 7 : (adc->SMPR2 >> (3 * ch)) & 7;
+      bench_io.print(F(" ch")); bench_io.print(ch); bench_io.print(F(" ")); bench_io.print(smp_txt[code]);
+      bench_io.print(F(" cycles"));
+    }
+    bench_io.println();
+  }
+}
+#endif
+
 static void doSafety(char* cmd) {
   switch (cmd[0]) {
     case 'T': if (hasArg(cmd + 1)) run_timeout_s = (uint32_t)atol(cmd + 1); break;
@@ -942,6 +989,9 @@ static void doSafety(char* cmd) {
         trimOffsets();
       }
       return;
+#if defined(STM32F1xx)
+    case 'N': adcSettings(cmd + 1); return;  // XN<pre>,<smp>: ADC clock and injected sample time (F103), XN: print
+#endif
 #ifdef BENCH_PROFILE
     case 'P': prof_print(bench_io); return;   // XP: loop profile
 #ifdef BENCH_MICROBENCH
