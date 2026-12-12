@@ -3236,3 +3236,14 @@ SimpleFOC dev ae7b3add. No peripheral: the 6PWM duty write is wrapped (copy of i
   in libgcc, also `(uint32_t)(NaN*2000)` = 0), `_normalizeAngle(NaN)` = NaN. setPhaseVoltage(Uq 1, NaN): Ua = Ub = Uc =
   13 V (centre of 26 V) with SinePWM and SpaceVectorPWM, duty 0.5, 1000 / 2000 counts: zero vector, same as on the
   PC. Reference angle 1.0: 935 / 1068 / 996.
+
+## 2026-12-12: #42 stm32duino core before / after PR 3117 on the F103 (3.3 V only)
+Board 6427, bus off (PC2 ~5.8 V artefact without bus). `core_before_f103` (cloud 46156882257, core 77b4c91) then
+`core_pr3117_f103_u` (cloud 46157093440, core 0bac153 + `-Wl,-u,_write`). Motor disabled. regview snapshots
+`core42_*` (C:\Dev\regview\snapshots), command replies in data/2026-12-12/core42_*.txt.
+- Flash: 94 208 -> 90 112 bytes programmed (pages).
+- Registers: RCC, every GPIO, TIM1, ADC1/2/3 identical (ADCPRE still /2 with both cores, #64). Only difference:
+  NVIC TIM1_UP (25) and TIM1_CC (27) enabled with priority 0xE0 by the old core (HardwareTimer MSP), not by the PR
+  core. TIM1 DIER = 0 in both: no interrupt fires, no effect on this firmware.
+- Currents at rest (JDR2 2405 / 2404), Vbus 5.83 / 5.71 V (artefact), safety state identical.
+- Loop (XP, motor disabled, not representative of a running motor): TOTAL 143.6 / 142.8 us, loopFOC 39.9 / 39.8.
