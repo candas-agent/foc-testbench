@@ -2,7 +2,7 @@
 # Runs on every push that touches the firmware, the model or the page; the page is checked in headless Chromium
 # (test_native/benchfw/page_test.js) then kept (index.html + simfw_*.js)
 # as the artifact "virtual-bench-web" (download it, then republish the "SimpleFOC Virtual Bench" artifact).
-#   gh workflow run virtual-bench.yml --ref ccr-3219e7b3-wgstjk
+#   gh workflow run virtual-bench.yml --ref main
 #   gh run download <run id> -n virtual-bench-web -D test_native/benchfw/web
 # Library commits (pinned, same as test_native/benchfw/README.md):
 #   dt     candas-agent/arduino-foc feat/deadtime-compensation-dev d0f4aa38 (dev ae7b3add + dead-time compensation)
