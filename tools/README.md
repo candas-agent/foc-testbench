@@ -46,3 +46,6 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 
 ## Pin scan (unknown boards, simplefoc-work #39)
 - `pin_scan.py` (supply disconnected, 3.3 V only), `scope_pin.py` (Rigol frequency → MCU pin).
+
+## ADC settings (simplefoc-work #64, #67)
+- `adc_sweep_swd.py`: injected ADC noise vs ADC clock and sample time, over SWD only (registers restored).
