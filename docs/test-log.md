@@ -3179,3 +3179,19 @@ the console).
 - Without compensation 0.60 rad/s; DC1.5 calibration 0.48-0.56 V (3 runs: 0.4813, 0.5242, 0.5638; R est. ~0.62 Ohm); with it, same 1 V: 2.37-2.67 rad/s.
 - Current mode (MC1 5 rad/s, load 0.3 N·m) in the page: phase current RMS 0.68 vs 0.70 A, only the zero crossings slightly rounder (consistent with the earlier bench: current mode gain is a few % of THD; the PI output |u| dropped 1.51 -> 0.83 V on the GD32 bench with D0.605).
 - Half-bridge view: the legs in dead time (diode, node swing) on a second state line (overlapped the legend). page_test 60/60. Video take 2: 0.61 -> 2.62 rad/s at 1 V, calibration 0.550 V.
+
+## 2026-12-12 · native sim: hall interrupts vs polling (SP command)
+- bench.cpp: SP1 HallSensor polled (use_interrupt 0, the attached interrupts ignored), SP0 interrupts (default). Sim build simfw_sim-hall_dev (foc-dev ae7b3add, drv-dev 1f67e02), gd32 + wheel presets (hall errors), loop ~217 µs, velocity mode, load 0.1 N·m, 2 s traces. Tool: test_native/benchfw/hall_poll.py.
+
+| sensor | mode | w | angle err mean / rms / max [deg el] | vel err rms LPF / raw [rad/s] | true w sd |
+|---|---|---|---|---|---|
+| HallSensor | int / poll | 5 | 1.3 / 17.6 / 36.3 — 1.3 / 17.6 / 36.4 | 0.55 / 0.65 — 0.56 / 0.65 | 0.39 — 0.39 |
+| HallSensor | int / poll | 10 | 0.3 / 17.6 / 35.5 — 0.4 / 17.6 / 35.4 | 0.44 / 0.70 — 0.45 / 0.71 | 0.17 — 0.17 |
+| HallSensor | int / poll | 20 | -1.4 / 17.7 / 36.3 — -1.5 / 17.7 / 36.2 | 0.48 / 1.14 — 0.50 / 1.23 | 0.10 — 0.11 |
+| Smoothing | int / poll | 5 | 1.5 / 5.7 / 15.0 — 1.0 / 5.6 / 15.5 | 0.55 / 0.68 — 0.55 / 0.68 | 0.41 — 0.41 |
+| Smoothing | int / poll | 10 | 0.5 / 4.3 / 9.7 — -0.4 / 4.4 / 11.1 | 0.45 / 0.71 — 0.46 / 0.72 | 0.18 — 0.19 |
+| Smoothing | int / poll | 20 | -1.4 / 4.0 / 8.9 — -3.1 / 5.0 / 12.8 | 0.49 / 1.18 — 0.53 / 1.26 | 0.11 — 0.12 |
+
+- HallSensor alone: same angle in both modes (the FOC angle changes at the next loopFOC either way). Polling only moves the edge time stamps: raw velocity noise +0.46 rad/s rms at 20 rad/s (expected: loop / sqrt(6) = 89 µs on a 3.5 ms sector, 2.5 %), the velocity LPF hides most of it.
+- SmoothingSensor: the extrapolation starts from the stamp, late by up to one loop when polled: mean angle -1.7 deg el at 20 rad/s (expected w_el * loop / 2 = 1.9 deg), max 8.9 -> 12.8 deg.
+- Speed ripple (true w sd 0.39 rad/s at 5 rad/s) the same in both modes: not from the edge timing. Effects scale with the loop time (F103 431 µs: x2) and the speed (max ~25 rad/s at 26 V).

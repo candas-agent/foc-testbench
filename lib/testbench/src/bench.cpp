@@ -53,9 +53,12 @@ static void hallLog() {
 #else
 static inline void hallLog() {}
 #endif
-static void hallA() { hall.handleA(); hallLog(); }
-static void hallB() { hall.handleB(); hallLog(); }
-static void hallC() { hall.handleC(); hallLog(); }
+// SP1: HallSensor polled (use_interrupt 0: update() reads the pins once per loopFOC, edge times at the loop that sees
+// them), SP0: interrupts (default, edge times exact). The interrupts stay attached and are ignored while polled.
+static bool hall_poll = false;
+static void hallA() { if (!hall_poll) { hall.handleA(); hallLog(); } }
+static void hallB() { if (!hall_poll) { hall.handleB(); hallLog(); } }
+static void hallC() { if (!hall_poll) { hall.handleC(); hallLog(); } }
 #endif
 int sensor_aligned = 0;
 #ifdef ENCODER_A_PIN
@@ -496,6 +499,13 @@ static void printSensor() {
 
 // S: sensor state, SA: link the hall sensors and run the alignment (THE MOTOR MOVES, motor disabled after)
 static void doSensor(char* cmd) {
+#ifdef HALL_A_PIN
+  if (cmd[0] == 'P') {  // SP0 interrupts, SP1 polling (HallSensor; the SmoothingSensor wraps it)
+    if (hasArg(cmd + 1)) { hall_poll = atoi(cmd + 1) != 0; hall.use_interrupt = hall_poll ? 0 : 1; }
+    bench_io.print(F("hall polling: ")); bench_io.println(hall_poll);
+    return;
+  }
+#endif
   if (cmd[0] == 'A') {
     if (motor.enabled) { bench_io.println(F("Disable the motor first (ME0)")); return; }
     bench_io.println(F("Automatic sensor alignment, the motor moves..."));
