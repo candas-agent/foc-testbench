@@ -7,6 +7,10 @@ Configurations (STM32F103 bench firmware with lib/testbench/src/hall_table.*):
   C0  SmoothingSensor (HallSensor velocity)                       ST0, velocity mode
   V0..V4  HallTableSensor ideal grid, velocity estimate SV0..SV4   ST2 SVn, velocity mode
   R20 / R5  SmoothingSensor, velocity by position ramp, P_angle 20 / 5   ST0, V<target>
+  T2 / T5  HallTableSensor measured table (hall_table.cpp), SV2 / SV5 observer   ST1 SVn, velocity mode
+           (not in the default list: --configs T2,T5; #67 step 6, the offsets tracked by XA are kept)
+--dt and --pi apply on top of the first configuration selected with --configs (default C0), e.g.
+  --configs T5 --dt 0.38 --pi 0.2/0.3/0.01 --targets 1:15,-1:15
 Each configuration runs 2 rad/s (10 s), -2 rad/s (10 s), 5 rad/s (8 s), each a separate enable, twice
 (second pass in reverse order). Velocity PI P 0.4 I 1 Tf 0.01.
 
@@ -31,7 +35,11 @@ CONFIGS = [  # name, setup commands, ramp
     ("V2 last sector+decay", ["ST2", "SV2"], False),
     ("V4 V3 low / Hall high", ["ST2", "SV4"], False),
 ]
-ALL_CONFIGS = CONFIGS
+EXTRA_CONFIGS = [  # selectable with --configs only
+    ("T2 table SV2", ["ST1", "SV2"], False),
+    ("T5 table SV5", ["ST1", "SV5"], False),
+]
+ALL_CONFIGS = CONFIGS + EXTRA_CONFIGS
 TARGETS = [(2.0, 10.0), (-2.0, 10.0), (5.0, 8.0)]
 # hall state sequence when the rotor turns in the positive direction (hall calibration of 2026-11-20)
 FWD_SEQ = [2, 6, 4, 5, 1, 3]
@@ -59,7 +67,7 @@ def main():
     p.add_argument("--configs", default=None, help="comma separated name prefixes to run, e.g. C0,V1")
     p.add_argument("--dt", default=None,
                    help="dead-time A/B (dt_f103 firmware): comma separated compensations [V], e.g. 0,0.3; "
-                        "runs C0 once per value instead of the configurations")
+                        "runs the first --configs entry (default C0) once per value instead of the configurations")
     p.add_argument("--dt-threshold", type=float, default=None, help="deadtime_comp_threshold [A] (DT command)")
     p.add_argument("--pi", default=None,
                    help="velocity PI sweep, comma separated P/I/Tf entries, e.g. 0.4/1/0.01,0.2/0.3/0.01")
@@ -71,17 +79,22 @@ def main():
     if a.targets:
         TARGETS = [(float(t.split(":")[0]), float(t.split(":")[1])) for t in a.targets.split(",")]
     if a.configs:
-        CONFIGS = [c for c in CONFIGS if any(c[0].startswith(x) for x in a.configs.split(","))]
+        CONFIGS = [c for c in ALL_CONFIGS if any(c[0].startswith(x) for x in a.configs.split(","))]
+        if not CONFIGS:
+            sys.exit(f"no configuration matches {a.configs}: {', '.join(c[0] for c in ALL_CONFIGS)}")
+    # --dt / --pi build on the first selected configuration (C0 by default)
+    base_name, base_setup = (CONFIGS[0][0].split()[0], CONFIGS[0][1]) if a.configs else ("C0", ["ST0"])
     if a.dt:
         # entry "<volts>" or "<volts>@<threshold A>"; the threshold is set for every configuration (it persists)
         CONFIGS = []
         for e in a.dt.split(","):
             v, _, th = e.partition("@")
             th = th or str(a.dt_threshold if a.dt_threshold else 0.2)
-            CONFIGS.append((f"C0 dt {v} th {th}", ["ST0", "DM0", f"D{v}", f"DT{th}"], False))
+            CONFIGS.append((f"{base_name} dt {v} th {th}", base_setup + ["DM0", f"D{v}", f"DT{th}"], False))
     if a.pi:
         # velocity PI sweep "P/I/Tf,P/I/Tf": each entry on top of the first --dt entry (or no compensation change)
-        base_name, base_setup = (CONFIGS[0][0], CONFIGS[0][1]) if a.dt else ("C0", ["ST0"])
+        if a.dt:
+            base_name, base_setup = CONFIGS[0][0], CONFIGS[0][1]
         CONFIGS = []
         for e in a.pi.split(","):
             kp, ki, tf, *xf = e.split("/")          # optional 4th field: friction feed-forward [A] (XF)
