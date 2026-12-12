@@ -7,8 +7,10 @@ code, tools and measurements only; topics live in simplefoc-work issues. Traps o
 docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step procedure).
 
 ## Safety rules
-- Never flash the board or start/enable the motor without the user's explicit confirmation in the current session,
-  and only when the user says they are next to the bench.
+- Never start/enable the motor without the user's explicit confirmation in the current session, and only when the
+  user says they are next to the bench. Flashing follows the same rule, except with the main supply off (3.3 V only,
+  logic tests): then it is allowed in the user's absence. Before each such test, check that the bus voltage the
+  board reads is ~0 V (`X`, Vbus); otherwise stop. Never enable the motor or run a ⚡ tool in the user's absence.
 - Never raise ALIGN_VOLTAGE, OPENLOOP_VOLTAGE, FOC_VOLTAGE_LIMIT or CURRENT_LIMIT without asking: phase resistance
   ~0.17 Ohm, 1 V is ~6 A.
 - Keep the safety features (run timeout, overcurrent cut, heartbeat) enabled; never weaken them without asking.
