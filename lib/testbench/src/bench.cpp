@@ -29,8 +29,9 @@ static SmoothingSensor smooth = SmoothingSensor(hall, motor);
 static HallTableSensor hall_table = HallTableSensor(hall, motor, (int8_t)SENSOR_DIRECTION);
 static const float hall_table_lower[8] = BENCH_HALL_TABLE_LOWER, hall_table_width[8] = BENCH_HALL_TABLE_WIDTH;
 static const float hall_ideal_lower[8] = BENCH_HALL_IDEAL_LOWER, hall_ideal_width[8] = BENCH_HALL_IDEAL_WIDTH;
-static int hall_mode = 0;  // 0 SmoothingSensor, 1 measured table, 2 ideal grid (same class as 1)
 #endif
+// 0 SmoothingSensor, 1 measured table, 2 ideal grid (same class as 1), 5 HallSensor alone (60 deg steps)
+static int hall_mode = 0;
 // Hall edge log: every sector change timestamped in the interrupt (micros()), read by pyOCD (tools/board_mem.py
 // read_hall_edges). Exact edge times, independent of how fast the PC polls dbg (~370 reads/s through the ST-Link).
 // Ring buffer: entry k is in hall_edges[k % HALL_EDGE_N], hall_edge_n counts all edges since boot.
@@ -52,11 +53,20 @@ static void hallLog() {
 #else
 static inline void hallLog() {}
 #endif
-static void hallA() { hall.handleA(); hallLog(); }
-static void hallB() { hall.handleB(); hallLog(); }
-static void hallC() { hall.handleC(); hallLog(); }
+// SP1: HallSensor polled (use_interrupt 0: update() reads the pins once per loopFOC, edge times at the loop that sees
+// them), SP0: interrupts (default, edge times exact). The interrupts stay attached and are ignored while polled.
+static bool hall_poll = false;
+static void hallA() { if (!hall_poll) { hall.handleA(); hallLog(); } }
+static void hallB() { if (!hall_poll) { hall.handleB(); hallLog(); } }
+static void hallC() { if (!hall_poll) { hall.handleC(); hallLog(); } }
 #endif
 int sensor_aligned = 0;
+#ifdef ENCODER_A_PIN
+// incremental encoder (simulated board only): global so that the simulation can set its resolution before setup()
+Encoder encoder = Encoder(ENCODER_A_PIN, ENCODER_B_PIN, ENCODER_PPR);
+static void encA() { encoder.handleA(); }
+static void encB() { encoder.handleB(); }
+#endif
 #ifdef HALL_A_PIN
 // XG<state>[,<loops>]: invalid hall state injected for some loops (hall_glitch.cpp, see docs/equiv-tests.md)
 void hall_glitch_set(HallSensor& h, int state);
@@ -71,6 +81,7 @@ int observer_on = OBSERVER_DEFAULT_ON;
 
 uint32_t run_timeout_s = RUN_TIMEOUT_S;
 float overcurrent_a = OVERCURRENT_A;
+float overspeed_rad_s = OVERSPEED_RAD_S;
 int heartbeat_on = 0;
 volatile int fault = 0;
 
@@ -78,6 +89,8 @@ static uint32_t enable_ms = 0;
 static int8_t was_enabled = 0;
 static int overcurrent_cnt = 0;
 static uint32_t last_rx_ms = 0;
+static uint32_t overspeed_ms = 0, wrongdir_ms = 0;  // start of the current overspeed / wrong direction episode (0 = none)
+static float wrongdir_v = 0;                         // |shaft velocity| at the start of the wrong direction window
 
 // ---------------------------------------------------------------------------
 // Dead-time compensation
@@ -111,13 +124,22 @@ static bool isOpenLoop() {
 
 // In open loop (voltage mode) the voltage amplitude is the voltage limit: it is set from openloop_voltage,
 // optionally lowered to keep the same fundamental amplitude with and without compensation.
-// In the other modes the voltage limit is FOC_VOLTAGE_LIMIT.
+// In the other modes the voltage limit is foc_voltage_limit (FOC_VOLTAGE_LIMIT, settable with MLU in the simulator).
 // XR1: plain SimpleFOC behaviour for bug reproduction (docs/equiv-tests.md): the bench no longer sets the voltage
 // limit every loop nor forces foc_current in closed loop. XR0 (default) restores the bench behaviour.
 static int raw_simplefoc = 0;
 // XK<n>: voltage feed-forward in foc_current, computed before each loopFOC (feed_forward_voltage, SimpleFOC dev):
 // 0 off, 1 back-EMF (estimateBEMF, from KV), 2 + R * current setpoint, 3 + dq decoupling (L * electrical speed)
 static int ff_mode = 0;
+
+// Voltage limit of the current controllers in closed loop. On the board it is the constant FOC_VOLTAGE_LIMIT (never
+// raised without asking: ~0.17 Ohm). BENCH_SIMULATOR (virtual bench builds, test_native/benchfw): MLU sets it, so the
+// page can go past the speed where the back-EMF reaches 4 V (~10 rad/s with KV 17, 15 pole pairs).
+#ifdef BENCH_SIMULATOR
+static float foc_voltage_limit = FOC_VOLTAGE_LIMIT;
+#else
+static const float foc_voltage_limit = FOC_VOLTAGE_LIMIT;
+#endif
 
 static void updateVoltageLimit() {
   if (raw_simplefoc) return;
@@ -131,7 +153,7 @@ static void updateVoltageLimit() {
     // updateVoltageLimit() and not voltage_limit = : the current PI limits must follow. SimpleFOC copies
     // voltage_limit into them on every motion/torque mode change (MC/MT commands), so after a voltage mode
     // run they kept the small open loop voltage and capped the current controllers.
-    motor.updateVoltageLimit(FOC_VOLTAGE_LIMIT);
+    motor.updateVoltageLimit(foc_voltage_limit);
   }
 }
 
@@ -269,7 +291,7 @@ void bench_disable(const __FlashStringHelper* reason) {
 static void safety() {
   if (motor.enabled && !was_enabled) enable_ms = millis();
   was_enabled = motor.enabled;
-  if (!motor.enabled) { overcurrent_cnt = 0; return; }
+  if (!motor.enabled) { overcurrent_cnt = 0; overspeed_ms = wrongdir_ms = 0; return; }
 
   if (run_timeout_s && millis() - enable_ms > run_timeout_s * 1000UL) {
     fault = 1;
@@ -277,12 +299,50 @@ static void safety() {
     return;
   }
   float imax = max(fabsf(dbg.ia), max(fabsf(dbg.ib), fabsf(dbg.ic)));
+#ifdef BENCH_SIMULATOR
+  // virtual bench only: XI0 turns the cut off (on the board 0 A would cut at once)
+  overcurrent_cnt = (overcurrent_a > 0 && imax > overcurrent_a) ? overcurrent_cnt + 1 : 0;
+#else
   overcurrent_cnt = imax > overcurrent_a ? overcurrent_cnt + 1 : 0;
+#endif
   if (overcurrent_cnt > OVERCURRENT_SAMPLES) {
     fault = 2;
     bench_disable(F("overcurrent"));
     return;
   }
+  // Runaway: a sensor-to-rotor error beyond ~90 deg el. turns the feedback positive, the motor runs backwards at the
+  // speed where back-EMF meets the current limit while the current stays below the overcurrent threshold.
+  // Not in open loop (no feedback, shaft_velocity is the target there).
+  if (!isOpenLoop() && overspeed_rad_s > 0) {
+    float v = motor.shaft_velocity;
+    uint32_t now = millis() | 1;  // 0 means "no episode"
+    if (fabsf(v) > overspeed_rad_s || v != v) { if (!overspeed_ms) overspeed_ms = now; }
+    else overspeed_ms = 0;
+    // Wrong direction: moving against the velocity target or faster than it (velocity mode), or away from the angle
+    // target (angle mode), by more than WRONGDIR_RAD_S, without slowing down over a WRONGDIR_MS window. A normal
+    // reversal or overshoot decelerates, a runaway keeps its speed or accelerates.
+    float t = motor.target;
+    bool wrong = false;
+    if (motor.controller == MotionControlType::velocity)
+      wrong = (v * t < 0 && fabsf(v) > WRONGDIR_RAD_S) || fabsf(v) > fabsf(t) + WRONGDIR_RAD_S;
+    else if (motor.controller == MotionControlType::angle && fabsf(t - motor.shaft_angle) > 1.0f)
+      wrong = v * (t - motor.shaft_angle) < 0 && fabsf(v) > WRONGDIR_RAD_S;
+    if (!wrong) wrongdir_ms = 0;
+    else if (!wrongdir_ms) { wrongdir_ms = now; wrongdir_v = fabsf(v); }
+    else if (now - wrongdir_ms > WRONGDIR_MS) {
+      if (fabsf(v) > wrongdir_v - WRONGDIR_DECEL) {
+        fault = 5;
+        bench_disable(F("wrong direction"));
+        return;
+      }
+      wrongdir_ms = now; wrongdir_v = fabsf(v);  // slowing down: new window
+    }
+    if (overspeed_ms && now - overspeed_ms > OVERSPEED_MS) {
+      fault = 4;
+      bench_disable(F("overspeed"));
+      return;
+    }
+  } else overspeed_ms = wrongdir_ms = 0;
   if (heartbeat_on && millis() - last_rx_ms > HEARTBEAT_TIMEOUT_MS) {
     fault = 3;
     bench_disable(F("heartbeat lost"));
@@ -321,7 +381,11 @@ static void updateDebug() {
   dbg.hall_count = (int32_t)(hall.electric_rotations * 6 + hall.electric_sector);
 #else
   dbg.hall = 0;
+#if defined(ENCODER_A_PIN) || defined(OBSERVER_LINKED)
+  dbg.sensor_angle = sensor_aligned ? motor.electricalAngle() : 0;
+#else
   dbg.sensor_angle = 0;
+#endif
   dbg.hall_count = 0;
 #endif
 }
@@ -365,7 +429,9 @@ static void doDeadtime(char* cmd) {
       command.scalar(&openloop_voltage, cmd + 1);
       break;
     case 'O':  // MXLEMMING observer on/off (heavy on MCUs without FPU)
+#ifndef OBSERVER_LINKED  // linked: it is the motor's sensor, always on
       if (hasArg(cmd + 1)) observer_on = atoi(cmd + 1) ? 1 : 0;
+#endif
       bench_io.println(observer_on);
       break;
     case 'C':  // calibration
@@ -383,16 +449,37 @@ static void doDeadtime(char* cmd) {
 
 static void doMotor(char* cmd) {
   command.motor(&motor, cmd);
+#ifdef BENCH_SIMULATOR
+  if (cmd[0] == 'L' && cmd[1] == 'U' && hasArg(cmd + 2)) {  // MLU<V>: closed loop voltage limit (virtual bench only)
+    float u = motor.voltage_limit;
+    if (u < 0) u = 0;
+    if (u > driver.voltage_limit) u = driver.voltage_limit;
+    foc_voltage_limit = u;
+    updateVoltageLimit();
+  }
+#endif
   if (!isOpenLoop()) {
     if (!sensor_aligned) {
       // no aligned position sensor: only the open loop motion controls are possible
       motor.controller = MotionControlType::velocity_openloop;
       bench_io.println(F("No aligned sensor: only open loop allowed (MC3 velocity, MC4 angle), back to velocity open loop"));
-    } else if (!raw_simplefoc && motor.torque_controller != TorqueControlType::foc_current) {
-      // closed loop with current control only: in voltage mode the torque target is in volts (1 V ~ 2 A)
-      motor.torque_controller = TorqueControlType::foc_current;
+    }
+#ifdef BENCH_SIMULATOR
+    // virtual bench: voltage and DC current torque control allowed in closed loop (normal SimpleFOC modes); the
+    // limits follow the mode (velocity PI limit in volts in voltage mode: foc_voltage_limit, MLU)
+    else if (motor.torque_controller != TorqueControlType::foc_current) {
+      motor.updateTorqueControlType(motor.torque_controller);
+      updateVoltageLimit();
+    }
+#else
+    else if (!raw_simplefoc && motor.torque_controller != TorqueControlType::foc_current) {
+      // closed loop with current control only: in voltage mode the torque target is in volts (1 V ~ 2 A).
+      // updateTorqueControlType and not torque_controller = : the velocity PID limit must become the current limit
+      // (after the voltage open loop start it kept the open loop voltage, 0.3, read as 0.3 A)
+      motor.updateTorqueControlType(TorqueControlType::foc_current);
       bench_io.println(F("Closed loop: torque control forced to foc_current (MT2)"));
     }
+#endif
   }
 }
 
@@ -403,8 +490,8 @@ static void printSensor() {
   bench_io.print(F("aligned: "));         bench_io.println(sensor_aligned);
   bench_io.print(F("zero el. angle: "));  bench_io.println(motor.zero_electric_angle, 4);
   bench_io.print(F("direction: "));       bench_io.println((int)motor.sensor_direction);
-#ifdef BENCH_HALL_TABLE_LOWER
   bench_io.print(F("hall mode: "));       bench_io.println(hall_mode);
+#ifdef BENCH_HALL_TABLE_LOWER
   bench_io.print(F("velocity mode: "));   bench_io.println(hall_table.vel_mode);
   bench_io.print(F("el. angle [deg]: ")); bench_io.println(motor.electricalAngle() * 180.0f / _PI, 1);
 #endif
@@ -412,6 +499,13 @@ static void printSensor() {
 
 // S: sensor state, SA: link the hall sensors and run the alignment (THE MOTOR MOVES, motor disabled after)
 static void doSensor(char* cmd) {
+#ifdef HALL_A_PIN
+  if (cmd[0] == 'P') {  // SP0 interrupts, SP1 polling (HallSensor; the SmoothingSensor wraps it)
+    if (hasArg(cmd + 1)) { hall_poll = atoi(cmd + 1) != 0; hall.use_interrupt = hall_poll ? 0 : 1; }
+    bench_io.print(F("hall polling: ")); bench_io.println(hall_poll);
+    return;
+  }
+#endif
   if (cmd[0] == 'A') {
     if (motor.enabled) { bench_io.println(F("Disable the motor first (ME0)")); return; }
     bench_io.println(F("Automatic sensor alignment, the motor moves..."));
@@ -426,11 +520,49 @@ static void doSensor(char* cmd) {
     bench_io.println(ok ? F("Alignment done") : F("ALIGNMENT FAILED"));
   }
 #ifdef BENCH_HALL_TABLE_LOWER
-  // ST0 SmoothingSensor (known alignment), ST1 measured hall table, ST2 ideal 60 deg grid (rotor frame, CW, zero 0)
-  if (cmd[0] == 'V' && hasArg(cmd + 1)) hall_table.vel_mode = (uint8_t)atoi(cmd + 1);  // SV0..4 velocity estimate
+  // ST1 measured hall table, ST2 ideal 60 deg grid (rotor frame, CW, zero 0); ST0 / ST5 below
+  if (cmd[0] == 'V' && hasArg(cmd + 1)) hall_table.vel_mode = (uint8_t)atoi(cmd + 1);  // SV0..6 velocity estimate
+  // observer (SV5): SJ<J> inertia [kg m^2], SG<l1>,<l2>,<l3> edge gains, SU<s> longest border time scale;
+  // SK<deg>,<sa>,<sd> Kalman filter (SV6); SJ / SG / SU / SK alone print the settings and the estimates (commands are limited to 20 characters)
+  if (cmd[0] == 'J' || cmd[0] == 'G' || cmd[0] == 'U' || cmd[0] == 'K') {
+    if (hasArg(cmd + 1)) {
+      if (cmd[0] == 'K') {  // SK<edge error deg>,<accel noise>,<d walk>: Kalman filter (SV6)
+        const char* c = cmd;
+        hall_table.kf_sth = (float)atof(c + 1) * _PI / 180.0f; c = strchr(c + 1, ',');
+        if (c) { hall_table.kf_sa = (float)atof(c + 1); c = strchr(c + 1, ','); }
+        if (c) hall_table.kf_sd = (float)atof(c + 1);
+      }
+      if (cmd[0] == 'J') hall_table.obs_J = (float)atof(cmd + 1);
+      if (cmd[0] == 'U') hall_table.obs_tmax = (float)atof(cmd + 1);
+      if (cmd[0] == 'G') {
+        const char* c = cmd;
+        hall_table.obs_l1 = (float)atof(c + 1); c = strchr(c + 1, ',');
+        if (c) { hall_table.obs_l2 = (float)atof(c + 1); c = strchr(c + 1, ','); }
+        if (c) hall_table.obs_l3 = (float)atof(c + 1);
+      }
+    }
+    bench_io.print(F("observer J ")); bench_io.print(hall_table.obs_J, 4);
+    bench_io.print(F(" gains ")); bench_io.print(hall_table.obs_l1, 2); bench_io.print(' ');
+    bench_io.print(hall_table.obs_l2, 2); bench_io.print(' '); bench_io.print(hall_table.obs_l3, 3);
+    bench_io.print(F(" tmax ")); bench_io.print(hall_table.obs_tmax, 3);
+    bench_io.print(F(", w_el ")); bench_io.print(hall_table.obs_w, 3);
+    bench_io.print(F(" d [A] ")); bench_io.print(hall_table.obs_d, 4);
+    bench_io.print(F(" edges ")); bench_io.print(hall_table.obs_edges);
+    bench_io.print(F(" clamps ")); bench_io.println(hall_table.obs_clamps);
+    bench_io.print(F("kalman edge err [deg] ")); bench_io.print(hall_table.kf_sth * 180.0f / _PI, 2);
+    bench_io.print(F(" accel noise ")); bench_io.print(hall_table.kf_sa, 2);
+    bench_io.print(F(" d walk ")); bench_io.print(hall_table.kf_sd, 3);
+    bench_io.print(F(", last gains ")); bench_io.print(hall_table.kf_k1, 3); bench_io.print(' ');
+    bench_io.println(hall_table.kf_k2, 5);
+    return;
+  }
+#endif
+  // ST0 SmoothingSensor, ST5 HallSensor alone (angle in 60 deg electrical steps, plain SimpleFOC): both with the known
+  // alignment; ST1..ST4 hall table (boards with a measured table)
   if (cmd[0] == 'T' && hasArg(cmd + 1)) {
     if (motor.enabled) { bench_io.println(F("Disable the motor first (ME0)")); return; }
     int m = atoi(cmd + 1);
+#ifdef BENCH_HALL_TABLE_LOWER
     if (m >= 1 && m <= 4) {
       // 1 measured table, 2 ideal grid; 3 / 4 kept as aliases of 2 / 1 (velocity estimate chosen with SV)
       bool table = (m == 1 || m == 4);
@@ -440,6 +572,14 @@ static void doSensor(char* cmd) {
       motor.zero_electric_angle = 0;
       motor.sensor_direction = Direction::CW;
       hall_mode = m;
+    } else
+#endif
+    if (m == 5) {
+      hall.update();
+      motor.linkSensor(&hall);
+      motor.zero_electric_angle = SENSOR_ZERO_ANGLE;
+      motor.sensor_direction = SENSOR_DIRECTION;
+      hall_mode = 5;
     } else {
       smooth.update();
       motor.linkSensor(&smooth);
@@ -448,7 +588,6 @@ static void doSensor(char* cmd) {
       hall_mode = 0;
     }
   }
-#endif
   printSensor();
 }
 #endif
@@ -468,6 +607,45 @@ static uint32_t vbus_alt_bad = 0;
 #endif
 
 float friction_ff_a = 0;  // [A] friction feed-forward in velocity mode (XF command)
+
+#ifdef BENCH_SIMULATOR
+// XD<wc>,<wo>,<b0>: linear ADRC velocity control (virtual bench only, board firmware unchanged). Plant seen as
+// dw/dt = b0 iq + f, f the total disturbance (friction, load, model errors). Third order extended state observer
+// on the shaft angle (angle, velocity, f), bandwidth wo [rad/s]; control iq = (wc (target - w_est) - f_est) / b0,
+// within the current limit; b0 = Kt / J [rad/s^2/A]. Velocity mode with foc_current only: it replaces the velocity
+// PI output (PI integrator held at 0). XD0: off, XD: print.
+static float adrc_wc = 0, adrc_wo = 0, adrc_b0 = 0;
+static float adrc_z1 = 0, adrc_z2 = 0, adrc_z3 = 0, adrc_u = 0;
+static uint32_t adrc_us = 0;
+static bool adrc_run = false;
+static void adrcUpdate() {
+  bool on = adrc_wc > 0 && adrc_wo > 0 && adrc_b0 > 0 && motor.enabled && motor.controller == MotionControlType::velocity
+            && motor.torque_controller == TorqueControlType::foc_current;
+  uint32_t now = micros();
+  if (!on) { adrc_run = false; return; }
+  if (!adrc_run) {  // (re)start: observer on the present state, no disturbance estimate yet
+    adrc_z1 = motor.shaft_angle; adrc_z2 = motor.shaft_velocity; adrc_z3 = 0; adrc_u = 0;
+    adrc_us = now; adrc_run = true;
+  }
+  float dt = (now - adrc_us) * 1e-6f;
+  adrc_us = now;
+  if (dt > 0 && dt < 0.01f) {
+    float e = motor.shaft_angle - adrc_z1, wo = adrc_wo;
+    adrc_z1 += dt * (adrc_z2 + 3 * wo * e);
+    adrc_z2 += dt * (adrc_z3 + 3 * wo * wo * e + adrc_b0 * adrc_u);
+    adrc_z3 += dt * (wo * wo * wo * e);
+  }
+  float u = (adrc_wc * (motor.target - adrc_z2) - adrc_z3) / adrc_b0;
+  adrc_u = _constrain(u, -motor.current_limit, motor.current_limit);
+  motor.current_sp = adrc_u;  // used by the next loopFOC
+  motor.PID_velocity.reset();
+}
+static void adrcPrint() {
+  bench_io.print(F("ADRC wc ")); bench_io.print(adrc_wc, 2); bench_io.print(F(" wo ")); bench_io.print(adrc_wo, 2);
+  bench_io.print(F(" b0 ")); bench_io.print(adrc_b0, 2); bench_io.print(F(" | w_est ")); bench_io.print(adrc_z2, 3);
+  bench_io.print(F(" f_est ")); bench_io.print(adrc_z3, 3); bench_io.print(F(" iq* ")); bench_io.println(adrc_u, 3);
+}
+#endif
 // Velocity through a position ramp (V command): angle mode, target advanced by ramp_v * dt each loop, ramp_v also
 // given as velocity feed-forward. The angle loop catches up what is lost while the wheel sticks.
 static int8_t ramp_on = 0;
@@ -492,9 +670,11 @@ static void doRamp(char* cmd) {
 static void printSafety() {
   bench_io.print(F("timeout [s]: "));     bench_io.println(run_timeout_s);
   bench_io.print(F("overcurrent [A]: ")); bench_io.println(overcurrent_a, 2);
+  bench_io.print(F("overspeed [rad/s]: ")); bench_io.println(overspeed_rad_s, 2);
   bench_io.print(F("heartbeat: "));       bench_io.println(heartbeat_on);
   bench_io.print(F("last fault: "));      bench_io.println(fault);
-  bench_io.print(F("Vbus at start-up [V]: ")); bench_io.println(dbg.vbus, 2);
+  bench_io.print(F("Vbus at start-up [V]: "));
+  if (isnan(dbg.vbus)) bench_io.println(F("not read")); else bench_io.println(dbg.vbus, 2);
 #ifdef BENCH_VBUS_RUNTIME_PIN
   bench_io.print(F("Vbus run time [V]: ")); bench_io.print(vbus_rt, 2);
   bench_io.print(F(" reads ")); bench_io.print(vbus_rt_reads);
@@ -527,6 +707,75 @@ static void measureVbus() {
 #endif
 }
 
+// XA<s>: running offset tracking (test). A current sense offset (da, db) is a vector fixed in the stator: the
+// current loop puts it, opposite, into the real current, which makes a torque ripple at the electrical frequency
+// (the real iq ripples by the offset projected on the q axis). The velocity PI fights that ripple, so its current
+// setpoint correlates with sin / cos of the electrical angle. Hall angle errors only change the torque at second
+// order. A slow integrator moves the offsets until the correlation is zero. Closed loop velocity / angle only,
+// above 5 rad/s electrical (the filter spans several periods).
+static float offtrack_tau = 0;            // integrator time constant [s], 0 = off
+static int offtrack_src = 0;              // correlated signal: 0 velocity PI current setpoint, 1 SV5 observer disturbance
+static uint32_t offtrack_nsec = 0;
+static float offtrack_s = 0, offtrack_c = 0, offtrack_da = 0, offtrack_db = 0;  // correlations [A], total shift [A]
+static float offtrack_pa = 0, offtrack_pb = 0, offtrack_ua = 0, offtrack_ub = 0;  // + mean phase voltages [V]
+static uint32_t offtrack_us = 0;
+static const float OFFTRACK_FILTER_S = 2.0f;
+static const float OFFTRACK_MAX_A = 0.1f;  // [A] limit of the total shift
+#ifndef OFFTRACK_SIGN
+#define OFFTRACK_SIGN 1.0f
+#endif
+static void offsetTracking() {
+  uint32_t now = micros();
+  float dt = (now - offtrack_us) * 1e-6f;
+  offtrack_us = now;
+  if (!motor.enabled || isOpenLoop() || motor.controller == MotionControlType::torque || dt <= 0 || dt > 0.01f) return;
+  if (fabsf(motor.shaft_velocity * motor.pole_pairs) < 5.0f) return;
+  float sn, cs;
+  _sincos(motor.electrical_angle, &sn, &cs);
+  float k = dt / OFFTRACK_FILTER_S;
+#ifdef BENCH_HALL_TABLE_LOWER
+  if (offtrack_src == 1) {
+    // source 1: per-sector disturbance of the SV5 observer at the middle of each sector (independent of the
+    // velocity loop gains); needs the table sensor with SV5
+    if (hall_mode == 0 || hall_mode == 5 || hall_table.vel_mode < 5) return;
+    if (hall_table.obs_nsec != offtrack_nsec) {
+      offtrack_nsec = hall_table.obs_nsec;
+      float ss, cc, ks = _constrain(hall_table.obs_dsec_t / OFFTRACK_FILTER_S, 0.0f, 0.2f);
+      _sincos(hall_table.obs_dsec_el, &ss, &cc);
+      offtrack_s += (2.0f * hall_table.obs_dsec * ss - offtrack_s) * ks;
+      offtrack_c += (2.0f * hall_table.obs_dsec * cc - offtrack_c) * ks;
+    }
+  } else
+#endif
+  {
+    offtrack_s += (2.0f * motor.current_sp * sn - offtrack_s) * k;
+    offtrack_c += (2.0f * motor.current_sp * cs - offtrack_c) * k;
+  }
+  float cm = (motor.Ua + motor.Ub + motor.Uc) / 3.0f;
+  offtrack_ua += (motor.Ua - cm - offtrack_ua) * k;
+  offtrack_ub += (motor.Ub - cm - offtrack_ub) * k;
+  if (offtrack_tau <= 0) return;
+  // setpoint ripple = projection on the q axis (-sin, cos) of the stator vector to remove: alpha s, beta c ... signs
+  // checked on the virtual bench (test_native/benchfw), mapped to the measured phases a, b (c = -a - b)
+  // source 1 (true disturbance: deficit d = -sin(th) da_alpha + cos(th) da_beta, so da_alpha = -2<d sin>,
+  // da_beta = 2<d cos>) has the opposite sign of source 0: the soft velocity PI answers the ripple ~180 deg late
+  float sg = (offtrack_src == 1) ? -OFFTRACK_SIGN : OFFTRACK_SIGN;
+  float dal = sg * offtrack_s * dt / offtrack_tau, dbe = -sg * offtrack_c * dt / offtrack_tau;
+  offtrack_pa += dal; offtrack_pb += -0.5f * dal + _SQRT3_2 * dbe;  // measured - real [A], not applied yet
+  // the offsets are ADC volts (~1.65 V): per-loop steps are below the float resolution, apply them by 0.1 mA steps
+  // never more than OFFTRACK_MAX_A in total (a wrong correlation phase, e.g. other velocity gains, would drift away)
+  if (fabsf(offtrack_da - offtrack_pa) > OFFTRACK_MAX_A || fabsf(offtrack_db - offtrack_pb) > OFFTRACK_MAX_A) {
+    offtrack_pa = offtrack_pb = 0;
+    return;
+  }
+  if (fabsf(offtrack_pa) > 1e-4f || fabsf(offtrack_pb) > 1e-4f) {
+    currentSense.offset_ia += offtrack_pa / currentSense.gain_a;
+    currentSense.offset_ib += offtrack_pb / currentSense.gain_b;
+    offtrack_da -= offtrack_pa; offtrack_db -= offtrack_pb;
+    offtrack_pa = offtrack_pb = 0;
+  }
+}
+
 // XO: re-centre the current sense offsets while the motor is enabled in open loop at 0 V (DB0, MC4, MT0, ME1):
 // the real current is 0 there, so the mean measured current is the offset error (drift since start-up).
 static void trimOffsets() {
@@ -548,10 +797,99 @@ static void trimOffsets() {
   bench_io.print(F(" b ")); bench_io.println(sb, 4);
 }
 
+#ifdef BENCH_SIMULATOR
+// Voltage given to the observer (virtual bench only, XV<Ud>,<i0>): the commanded Ualpha/Ubeta plus the dead-time
+// compensation the library added minus the commutation loss of the inverter (physical shape, as measured by
+// tools/charac_run.py: Ud (1 - i0 / (2|i|)) above i0, Ud |i| / (2 i0) below), per phase from the current setpoint.
+// The flux observer integrates u - R i: at low speed the back-EMF (0.324 V per rad/s) is smaller than the dead-time
+// error, which sets its speed floor. foc_current only, observer in parallel (not linked).
+static float obsv_ud = 0, obsv_i0 = 0.09f;
+static void observerUpdate() {
+  if (obsv_ud <= 0 || motor.torque_controller != TorqueControlType::foc_current) { observer.update(); return; }
+  float s, c;
+  _sincos(motor.electrical_angle, &s, &c);  // angle of the last setPhaseVoltage (loopFOC runs after)
+  // current setpoint of the last loopFOC (the library's deadtime_comp_current is only updated with the compensation on)
+  DQCurrent_s q; q.d = 0; q.q = motor.current_sp;
+  float i[3];
+  i[0] = c * q.d - s * q.q;
+  const float ib = s * q.d + c * q.q;
+  i[1] = -0.5f * i[0] + _SQRT3_2 * ib;
+  i[2] = -i[0] - i[1];
+  float dv[3];
+  for (int x = 0; x < 3; x++) {
+    const float a = fabsf(i[x]);
+    const float loss = obsv_ud * (a > obsv_i0 ? 1.0f - obsv_i0 / (2.0f * a) : a / (2.0f * obsv_i0));
+    dv[x] = i[x] >= 0 ? -loss : loss;
+#ifndef BENCH_NO_DEADTIME
+    if (motor.deadtime_compensation > 0 && motor.motor_status == FOCMotorStatus::motor_ready) {  // as setPhaseVoltage
+      const float th = motor.deadtime_comp_threshold > 0 ? motor.deadtime_comp_threshold : 1e-3f;
+      const float g = motor.deadtime_compensation / th;
+      dv[x] += _constrain(i[x] * g, -motor.deadtime_compensation, motor.deadtime_compensation);
+    }
+#endif
+  }
+  const float ua = motor.Ualpha, ub = motor.Ubeta;
+  motor.Ualpha = ua + (2 * dv[0] - dv[1] - dv[2]) / 3.0f;
+  motor.Ubeta = ub + (dv[1] - dv[2]) * _1_SQRT3;
+  observer.update();
+  motor.Ualpha = ua; motor.Ubeta = ub;
+}
+#else
+static inline void observerUpdate() { observer.update(); }
+#endif
+
+#if defined(STM32F1xx)
+// XN<pre>,<smp>: ADC clock divider (2, 4, 6, 8 -> RCC ADCPRE) and sample time code (0..7: 1.5, 7.5, 13.5, 28.5, 41.5,
+// 55.5, 71.5, 239.5 cycles) of the injected channels (current sense) of ADC1 and ADC2; XN: print. Motor disabled only
+// (a change during a conversion may give one wrong sample). The offsets are not re-calibrated (XO). #67 step 4, #64.
+static void adcSettings(char* arg) {
+  static const char* const smp_txt[8] = {"1.5", "7.5", "13.5", "28.5", "41.5", "55.5", "71.5", "239.5"};
+  ADC_TypeDef* const adcs[2] = {ADC1, ADC2};
+  if (hasArg(arg)) {
+    if (motor.enabled) { bench_io.println(F("Disable the motor first (ME0)")); return; }
+    const int pre = atoi(arg);
+    const char* c2 = strchr(arg, ',');
+    const int smp = c2 ? atoi(c2 + 1) : -1;
+    if (pre != 2 && pre != 4 && pre != 6 && pre != 8) { bench_io.println(F("divider: 2, 4, 6 or 8")); return; }
+    if (c2 && (smp < 0 || smp > 7)) { bench_io.println(F("sample time code: 0..7")); return; }
+    RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_ADCPRE) | ((uint32_t)(pre / 2 - 1) << RCC_CFGR_ADCPRE_Pos);
+    if (smp >= 0) {
+      for (ADC_TypeDef* adc : adcs) {
+        const uint32_t jsqr = adc->JSQR;
+        const int jl = (jsqr >> 20) & 3;  // JL + 1 conversions, in JSQ4-JL .. JSQ4
+        for (int k = 3 - jl; k <= 3; k++) {
+          const int ch = (jsqr >> (5 * k)) & 0x1F;
+          if (ch >= 10) adc->SMPR1 = (adc->SMPR1 & ~(7u << (3 * (ch - 10)))) | ((uint32_t)smp << (3 * (ch - 10)));
+          else adc->SMPR2 = (adc->SMPR2 & ~(7u << (3 * ch))) | ((uint32_t)smp << (3 * ch));
+        }
+      }
+    }
+  }
+  const uint32_t pre_now = 2 * (((RCC->CFGR & RCC_CFGR_ADCPRE) >> RCC_CFGR_ADCPRE_Pos) + 1);
+  bench_io.print(F("ADC clock [MHz]: ")); bench_io.print(HAL_RCC_GetPCLK2Freq() / pre_now / 1e6f, 2);
+  bench_io.print(F(" (/")); bench_io.print(pre_now); bench_io.println(F(")"));
+  for (int a = 0; a < 2; a++) {
+    ADC_TypeDef* adc = adcs[a];
+    const uint32_t jsqr = adc->JSQR;
+    const int jl = (jsqr >> 20) & 3;
+    bench_io.print(F("ADC")); bench_io.print(a + 1); bench_io.print(F(" injected:"));
+    if (!(adc->CR2 & ADC_CR2_ADON)) { bench_io.println(F(" off")); continue; }
+    for (int k = 3 - jl; k <= 3; k++) {
+      const int ch = (jsqr >> (5 * k)) & 0x1F;
+      const uint32_t code = ch >= 10 ? (adc->SMPR1 >> (3 * (ch - 10))) & 7 : (adc->SMPR2 >> (3 * ch)) & 7;
+      bench_io.print(F(" ch")); bench_io.print(ch); bench_io.print(F(" ")); bench_io.print(smp_txt[code]);
+      bench_io.print(F(" cycles"));
+    }
+    bench_io.println();
+  }
+}
+#endif
+
 static void doSafety(char* cmd) {
   switch (cmd[0]) {
     case 'T': if (hasArg(cmd + 1)) run_timeout_s = (uint32_t)atol(cmd + 1); break;
     case 'I': if (hasArg(cmd + 1)) overcurrent_a = (float)atof(cmd + 1); break;
+    case 'S': if (hasArg(cmd + 1)) overspeed_rad_s = (float)atof(cmd + 1); break;  // XS8: overspeed cut [rad/s], 0 = off
     case 'H': if (hasArg(cmd + 1)) heartbeat_on = atoi(cmd + 1) ? 1 : 0; break;
     case 'C': fault = 0; break;
     case 'F': if (hasArg(cmd + 1)) friction_ff_a = (float)atof(cmd + 1); break;  // XF0.3: friction feed-forward [A]
@@ -578,6 +916,30 @@ static void doSafety(char* cmd) {
       bench_io.print(F(", Lq [mH] ")); bench_io.println(motor.axis_inductance.q * 1000.0f, 4);
       return;
     }
+#ifdef BENCH_SIMULATOR
+    case 'D':  // XD<wc>,<wo>,<b0>: ADRC velocity control (virtual bench), XD0 off, XD print
+      if (hasArg(cmd + 1)) {
+        adrc_wc = (float)atof(cmd + 1);
+        const char* c2 = strchr(cmd + 1, ',');
+        if (c2) { adrc_wo = (float)atof(c2 + 1); const char* c3 = strchr(c2 + 1, ','); if (c3) adrc_b0 = (float)atof(c3 + 1); }
+        adrc_run = false;
+      }
+      adrcPrint();
+      return;
+    case 'V':  // XV<Ud>,<i0>: observer voltage with the dead-time loss (virtual bench), XV0 off, XV print
+      if (hasArg(cmd + 1)) {
+        obsv_ud = (float)atof(cmd + 1);
+        const char* c2 = strchr(cmd + 1, ',');
+        if (c2) obsv_i0 = (float)atof(c2 + 1);
+      }
+      bench_io.print(F("observer dead-time loss Ud ")); bench_io.print(obsv_ud, 3);
+      bench_io.print(F(" V, i0 ")); bench_io.print(obsv_i0, 3); bench_io.println(F(" A"));
+      return;
+    case 'L':  // XL<Tf>: current low pass filter time constant [s] (virtual bench, default CURRENT_LPF_TF), XL print
+      if (hasArg(cmd + 1)) motor.LPF_current_q.Tf = motor.LPF_current_d.Tf = (float)atof(cmd + 1);
+      bench_io.print(F("current LPF Tf ")); bench_io.println(motor.LPF_current_q.Tf, 5);
+      return;
+#endif
     case 'K':  // XK0..XK3: voltage feed-forward mode (see ff_mode)
       if (hasArg(cmd + 1)) ff_mode = atoi(cmd + 1);
       if (ff_mode < 0 || ff_mode > 3) ff_mode = 0;
@@ -599,6 +961,21 @@ static void doSafety(char* cmd) {
       return;
     }
 #endif
+    case 'A':  // XA<s>[,<src>]: running offset tracking time constant (0 = off), source (0 PI setpoint, 1 SV5 observer); XA: print
+      if (hasArg(cmd + 1)) {
+        offtrack_tau = (float)atof(cmd + 1);
+        const char* c2 = strchr(cmd + 1, ',');
+        if (c2) { offtrack_src = atoi(c2 + 1) ? 1 : 0; offtrack_s = offtrack_c = 0; }
+      }
+      bench_io.print(F("offset tracking tau [s]: ")); bench_io.print(offtrack_tau, 1);
+      bench_io.print(F(", source ")); bench_io.print(offtrack_src);
+      bench_io.print(F(", measured currents shifted so far [A]: a ")); bench_io.print(offtrack_da, 4);
+      bench_io.print(F(" b ")); bench_io.print(offtrack_db, 4);
+      bench_io.print(F(", correlation [A]: sin ")); bench_io.print(offtrack_s, 4);
+      bench_io.print(F(" cos ")); bench_io.print(offtrack_c, 4);
+      bench_io.print(F(", mean voltage [V]: a ")); bench_io.print(offtrack_ua, 4);
+      bench_io.print(F(" b ")); bench_io.println(offtrack_ub, 4);
+      return;
     case 'O':  // XO: re-centre the offsets (open loop, 0 V, enabled); XO<da>,<db>: shift the measured ia, ib by da, db [A]
       if (hasArg(cmd + 1)) {
         float da = (float)atof(cmd + 1);
@@ -612,6 +989,9 @@ static void doSafety(char* cmd) {
         trimOffsets();
       }
       return;
+#if defined(STM32F1xx)
+    case 'N': adcSettings(cmd + 1); return;  // XN<pre>,<smp>: ADC clock and injected sample time (F103), XN: print
+#endif
 #ifdef BENCH_PROFILE
     case 'P': prof_print(bench_io); return;   // XP: loop profile
 #ifdef BENCH_MICROBENCH
@@ -640,6 +1020,9 @@ static void doRecord(char* cmd) {
 
 // ---------------------------------------------------------------------------
 void bench_setup() {
+#if defined(BOARD_SIM) && defined(HALL_A_PIN)
+  hall.cpr = POLE_PAIRS * 6;  // simulated board: pole pairs set by the simulation after the static construction
+#endif
 #ifdef SELF_HOLD_PIN
   // power latch first: the board switches itself off when the power button is released
   pinMode(SELF_HOLD_PIN, OUTPUT);
@@ -667,12 +1050,15 @@ void bench_setup() {
   // current sense: the phases are wired to known pins, no alignment needed
   currentSense.linkDriver(&driver);
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
+#ifndef CS_CALIBRATE_DRIVER_ON
+#define CS_CALIBRATE_DRIVER_ON true  // simulated board: a parameter (include/board_sim.h)
+#endif
   // offsets measured with the low side MOSFETs switching (current sense init sets all phases to 50 %: 0 V)
-  driver.enable();
+  if (CS_CALIBRATE_DRIVER_ON) driver.enable();
 #endif
   currentSense.init();
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
-  driver.disable();
+  if (CS_CALIBRATE_DRIVER_ON) driver.disable();
 #endif
   currentSense.skip_align = true;
   motor.linkCurrentSense(&currentSense);
@@ -712,6 +1098,20 @@ void bench_setup() {
   motor.zero_electric_angle = SENSOR_ZERO_ANGLE;
   motor.sensor_direction = SENSOR_DIRECTION;
 #endif
+#ifdef OBSERVER_LINKED
+  // sensorless (simulated board): the observer drives the FOC from the start, as in the MXLEMMING example
+  motor.linkSensor(&observer);
+  motor.sensor_direction = Direction::CW;
+  motor.zero_electric_angle = 0;
+#endif
+#ifdef ENCODER_A_PIN
+  // no index: initFOC aligns the encoder (THE MOTOR MOVES at ALIGN_VOLTAGE during the start-up)
+  encoder.quadrature = Quadrature::ON;
+  encoder.pullup = Pullup::USE_EXTERN;
+  encoder.init();
+  encoder.enableInterrupts(encA, encB);
+  motor.linkSensor(&encoder);
+#endif
 
   motor.useMonitoring(bench_io);
   motor.monitor_variables = 0;  // nothing streamed by default, read dbg with pyOCD
@@ -720,7 +1120,7 @@ void bench_setup() {
   motor.tuneCurrentController(CURRENT_BANDWIDTH);
   // current sense alignment skipped, sensor alignment known (hall board) or no sensor: the motor does not move here
   motor.initFOC();
-#ifdef HALL_A_PIN
+#if defined(HALL_A_PIN) || defined(ENCODER_A_PIN) || defined(OBSERVER_LINKED)
   sensor_aligned = motor.motor_status == FOCMotorStatus::motor_ready ? 1 : 0;
 #endif
 
@@ -756,7 +1156,9 @@ static void bench_step_impl(bool profiled) {
 #endif
   updateVoltageLimit();
   // observer before loopFOC: it integrates the voltage applied during the last period (motor.Ualpha/Ubeta)
-  if (observer_on) observer.update();
+#ifndef OBSERVER_LINKED  // linked: loopFOC updates it
+  if (observer_on) observerUpdate();
+#endif
   LAP(P_OBS);
 #ifdef HALL_A_PIN
   if (!sensor_aligned) hall.update();  // not linked to the motor yet: update it here for the S command and dbg
@@ -796,8 +1198,12 @@ static void bench_step_impl(bool profiled) {
   else if (glitch_left && --glitch_left == 0) hall_glitch_restore(hall);
 #endif
   motor.loopFOC();
+  offsetTracking();
   LAP(P_FOC);
   motor.move();
+#ifdef BENCH_SIMULATOR
+  adrcUpdate();
+#endif
   LAP(P_MOVE);
   updateDebug();
   LAP(P_DBG);

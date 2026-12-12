@@ -1,0 +1,16 @@
+diff --git a/src/encoders/linearhall/LinearHall.cpp b/src/encoders/linearhall/LinearHall.cpp
+index 919e93f..60df62c 100644
+--- a/src/encoders/linearhall/LinearHall.cpp
++++ b/src/encoders/linearhall/LinearHall.cpp
+@@ -127,6 +127,11 @@ void LinearHall::init(FOCMotor *motor) {
+   }
+   motor->setPhaseVoltage(0, 0, angle);
+ 
++  if (maxA == minA || maxB == minB) {  // the rotor did not move or a sensor is stuck: no centre or ratio
++    SIMPLEFOC_DEBUG("LinearHall::init failed. Sensor signal did not change.");
++    return;
++  }
++
+   amplitude_ratio = (float)(maxA - minA) / (float)(maxB - minB);
+ 
+   SIMPLEFOC_DEBUG("LinearHall centerA: ", centerA);

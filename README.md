@@ -60,7 +60,7 @@ the project builds on any machine. Only `lib/qfplib` (GPL, envs `*_qfp`) has to 
 - `ALIGN_VOLTAGE` 0.8 V (≈1.5 A on this board, see the test log); DC link voltage gain 29.3 (calibrated on one board, EFeru's default calibration gives 33).
 - Do not add `-D SIMPLEFOC_STM32_ADC_INTERRUPT` with SimpleFOC dev: the F1 HAL disables the injected interrupt and the currents freeze (fixed in [simplefoc/Arduino-FOC#594](https://github.com/simplefoc/Arduino-FOC/pull/594)).
 - Velocity PI that works on this slower loop (~400 µs): `MVP0.4`, `MVI1`, `MVF0.01`.
-- Extra commands: `ST0`/`ST1`/`ST2` sensor (SmoothingSensor / measured hall table / ideal grid), `SV0`..`SV4` velocity estimate of the table sensor, `XF<A>` friction feed-forward, `XG0` / `XG7[,loops]` invalid hall state 000 / 111 injected for 1 (or n) control loops (test of the dev hall glitch bug), `XR1` / `XR0` plain SimpleFOC behaviour (the bench no longer sets the voltage limit every loop nor forces foc_current) / bench behaviour, `XK0`..`XK3` voltage feed-forward (off, back-EMF, + R*i, + dq decoupling), `XM<V>[,<comp>]` `characteriseMotor(V)` with the dead-time compensation optionally forced along +d (the bench overcurrent cut does not run during it), `V<rad/s>` / `VO` velocity through a position ramp. Tools: `tools/hall_calib.py` (hall edge calibration, the motor turns slowly), `tools/lowspeed_campaign.py` (low speed comparison).
+- Extra commands: `ST0`/`ST1`/`ST2`/`ST5` sensor (SmoothingSensor / measured hall table / ideal grid / HallSensor alone, 60° steps; ST0 and ST5 on every hall board, ST1/ST2 with a measured table), `SV0`..`SV6` velocity estimate of the table sensor (`SV6`: Kalman filter updated at the edges, `SK<edge err deg>,<accel noise>,<d walk>`, not better than `SV5` on the virtual bench; `SV5`: observer, current setpoint and inertia between edges; `SJ<J>` inertia [kg m²], default 0.004, `SG<l1>,<l2>,<l3>` corrections angle integral / velocity / disturbance, default 0,1,0.6, `SU<s>`, `SJ` alone prints the estimates), `XF<A>` friction feed-forward, `XG0` / `XG7[,loops]` invalid hall state 000 / 111 injected for 1 (or n) control loops (test of the dev hall glitch bug), `XR1` / `XR0` plain SimpleFOC behaviour (the bench no longer sets the voltage limit every loop nor forces foc_current) / bench behaviour, `XK0`..`XK3` voltage feed-forward (off, back-EMF, + R*i, + dq decoupling), `XM<V>[,<comp>]` `characteriseMotor(V)` with the dead-time compensation optionally forced along +d (the bench overcurrent cut does not run during it), `V<rad/s>` / `VO` velocity through a position ramp. Tools: `tools/hall_calib.py` (hall edge calibration, the motor turns slowly), `tools/lowspeed_campaign.py` (low speed comparison).
 
 ### Safety
 
@@ -112,11 +112,15 @@ In open loop (voltage mode) the voltage limit is managed by the test bench (`DB`
 
 | Command | Action |
 |---|---|
-| `X` | print the safety settings and the last fault (1 timeout, 2 overcurrent, 3 heartbeat) |
+| `X` | print the safety settings and the last fault (1 timeout, 2 overcurrent, 3 heartbeat, 4 overspeed, 5 wrong direction) |
 | `XT30` | run timeout [s]: the motor is disabled after this time enabled (0 = none) |
 | `XI4` | overcurrent threshold [A] on any phase |
+| `XS15` | runaway cuts, closed loop only [rad/s] (0 = both off): overspeed above this for 100 ms; wrong direction: shaft velocity more than 2 rad/s against or above the velocity target, or away from the angle target (error > 1 rad), without slowing down by 0.5 rad/s within 500 ms (sensor offset > 90 deg el., frozen controller) |
 | `XH1` / `XH0` | heartbeat on/off: the motor is disabled if no command arrives for 2 s |
 | `XC` | clear the last fault |
+| `XO` / `XO<da>,<db>` | re-centre the current sense offsets (enabled in open loop at 0 V: DB0 MC4 MT0 ME1) / shift the measured ia, ib by da, db [A] |
+| `XA<s>[,<src>]` / `XA0` / `XA` | running offset tracking (test): integrator time constant [s], source / off / print the shift so far and the correlations. An offset error makes a torque ripple at the electrical frequency; the offsets are moved until its correlation with sin / cos of the electrical angle is zero. Closed loop, above 5 rad/s electrical, total shift limited to 0.1 A. Source 0 (default): velocity PI current setpoint, needs `ST1` `SV2` and the soft PI (MVP0.2 MVI0.3), diverges with P 0.4 I 1 or with `SV5`. **Source 1**: per-sector disturbance of the `SV5` observer (`ST1` `SV5`), independent of the PI gains: on the virtual bench within 0.005-0.01 A at 1 (soft PI), 2 and 5 rad/s |
+| `XN<pre>,<smp>` / `XN` | STM32F1 only, motor disabled: ADC clock divider (2/4/6/8) and sample time code of the injected (current sense) channels of ADC1/ADC2 (0..7 = 1.5, 7.5, 13.5, 28.5, 41.5, 55.5, 71.5, 239.5 cycles) / print. Not kept after a reset; offsets not re-calibrated. Tool: `tools/adc_noise.py` (#67) |
 | `XP` | loop profile: mean/max time of each part of the loop, CPU cycle counter (`-D BENCH_PROFILE`, env gd32f130) |
 | `XB` | micro benchmarks of the float primitives, motor disabled (`-D BENCH_MICROBENCH`, ~3 KB of flash, indicative only) |
 | `R838` | record 800 samples (phase A current, compensation, observer angle error) every 838 µs, then disable the motor and dump them as CSV |
@@ -172,7 +176,7 @@ pio test -e esc1 -f test_motor    # THE MOTOR MOVES
 | | `test_openloop_current` | same with current control (foc_current in the open loop frame) at 2 rad/s |
 | | `test_observer_ripple` | observer angle error ripple at 1, 2 and 4 rad/s, lower with the compensation at 1 rad/s |
 
-The run timeout and the overcurrent cut stay active during the tests.
+The run timeout, the overcurrent cut and the runaway cuts stay active during the tests.
 
 ## Measurement campaign
 

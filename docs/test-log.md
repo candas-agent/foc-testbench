@@ -1884,3 +1884,1336 @@ adcpwr_dev (Candas1 dev-gd32 66eb425, Vbus PA4 + PB1 read at every loop), 26 V (
 - With 4e8c63c: software break and PA6 low -> MOE=0, BIF=1, high 0 %, low 100 %, "motor disabled"; b with PA6 low
   refused; b after release -> MOE=1. Same 7 steps as TIM1.
 - TIM1 rerun on 4e8c63c (right motor pins): all 7 steps pass as before. End state: TIM1 build, software break (MOE=0).
+
+## 2026-12-08 — Virtual bench (test_native/benchsim), no board
+- Real SimpleFOC sources (candas-agent/Arduino-FOC test/gd32-deadtime dec72e1: BLDCMotor, FOCMotor, pid,
+  lowpass_filter, CurrentSense) built for the PC with the GD32 setup of bench.cpp, against a board/motor model fitted
+  to the 2026-11-18 GD32 log: R 0.48 Ohm, dead time 0.83 us + 0.75 us turn-on/turn-off delay, node 5 nF, diodes
+  0.8 V, R_ds_on 5 mOhm, Vbus 25.8 V, current noise 0.25 A. R, delay and node capacitance fitted together (not
+  unique). Not modelled: cogging, saturation, ADC quantisation, loop jitter, MCU time, halls.
+- `./benchsim compare` (4 s):
+
+  | Test | Quantity | Bench | Sim |
+  |---|---|---|---|
+  | Calibration DC1.5, 10 noise draws | compensation | 0.605 V | 0.542 +- 0.091 V |
+  | Calibration DC1.5, 10 noise draws | R estimate | 0.50 Ohm | 0.61 +- 0.14 Ohm |
+  | Static vector 1.2 V (phases B/C) | current | 0.72 A | 0.77 A |
+  | MT0 1.2 V 0.5 rad/s | fundamental | 0.70 A | 0.75 A |
+  | MT0 1.2 V + D0.605 DE1 | fundamental | 0.64 A | 0.71 A |
+  | MT0 1.8 V | fundamental / THD | 2.05 A / 10.0 % | 1.91 A / 9.2 % |
+  | MT0 1.8 V + D0.605 DE1 | fundamental / THD | 2.02 A / 2.7 % | 1.89 A / 4.4 % |
+  | MT2 1 A 2 rad/s, loop 796 us | abs(u) | 1.51 V | 1.53 V |
+  | MT2 1 A + D0.605 (DT 0.2) | abs(u) / THD | 0.83 V / 21.0 % | 0.92 V / 3.9 % |
+
+- Not reproduced: the 21 % THD of MT2 + D0.605 on the bench (zero crossing step): its cause is outside the model
+  (wheel jerks / cogging, R_ds_on sensing, ...). To investigate on the board.
+- Findings from the code and the model (no board):
+  - calibrateDeadtimeCompensation: the coarse ramp stops on a single current reading. With 0.25 A noise it stops
+    early on a noise peak (e.g. at 0.75 A instead of 1.5 A), the points then include the knee: spread 0.39-0.64 V and
+    R 0.46-0.82 Ohm over 12 draws; without noise 0.583 V / 0.58 Ohm. Averaging the ramp reading would fix it.
+  - PHASE_RESISTANCE 0.1664 in config.h vs ~0.5 Ohm measured (both calibrations, static vector). Used by
+    tuneCurrentController (Ki), the voltage mode compensation gain and the DM1 limit Udt/R.
+  - CURRENT_LPF_TF (2 ms) is overwritten by tuneCurrentController(100 Hz): effective Tf 0.32 ms.
+
+### Virtual bench: hall sensors (real HallSensor + SmoothingSensor), no board
+
+Libraries: candas-agent/Arduino-FOC test/gd32-deadtime dec72e1 (HallSensor), candas-agent/Arduino-FOC-drivers
+fix/mxlemming-checks 624b912 (SmoothingSensor). Bench setup of bench.cpp: zero 2.09, CCW, handlers called by the
+model at each hall edge. Velocity closed loop, foc_current (MT2), loop 250 us, 3 s, stats on the last 1.2 s, one run
+each. Bench reference: the table of 2026-11-19 (GD32F103RC mainboard, same motor model, no compensation, so only a
+qualitative comparison; no GD32F130 closed loop data yet).
+
+| P / I / Tf | 2 rad/s sim: true w sd / stopped | bench 2 rad/s: sd / stopped | 5 rad/s sim: sd | bench 5 rad/s: sd |
+|---|---|---|---|---|
+| 0.5 / 10 / 0.005 | 2.29 / 1 % | 0 to 4.3 | 0.51 | 4.7 to 5.3 |
+| 0.3 / 5 / 0.005 | 1.53 / 7 % | 1.35 / 15 % | 0.13 | 0.15 |
+| 0.6 / 5 / 0.005 | 1.25 / 0 % | 1.19 / 12 % | 0.07 | 0.16 |
+| 1.0 / 5 / 0.005 | 1.72 / 3 % | 1.06 / 11 % | 0.06 | 0.20 |
+| 0.6 / 5 / 0.02 | 1.73 / 3 % | 1.37 / 16 % | 0.13 | 0.07 |
+| 1.0 / 5 / 0.02 | 2.10 / 1 % | 1.11 / 3 % | 0.63 | 0.16 |
+
+- Same picture as the bench: 5 rad/s fine with the tuned sets, the library defaults oscillate, 2 rad/s stick-slip with
+  every set (sd 1.2-2.3 rad/s). Fewer stops than on the bench: no cogging in the model (dry friction only).
+- Angle error of `motor.electrical_angle` vs the true angle at 5 rad/s (P 0.6): mean 0.3 deg, sd 0.2 deg; at 2 rad/s
+  sd ~20 deg (the SmoothingSensor extrapolates with a speed estimate that varies a lot). -5 rad/s: same (0.3 / 0.1).
+  10 deg placement error on A + 4 deg hysteresis: speed estimate sd 0.07 -> 0.45 rad/s, angle error -4.1 / 6.8 deg.
+- With the halls iq ripples more than with the ideal encoder (sd 0.27 vs 0.05 A at 5 rad/s, default PI), so the mean
+  dead-time voltage seen by the current loop is lower (uq 1.78 vs 2.27 V).
+- Torque 0.8 A: 10.0 rad/s, uq at the 4 V limit (bench F103: 12.7 rad/s): back-EMF or friction slightly high in the
+  model at speed, not fitted (no GD32F130 data).
+- `./benchsim compare` unchanged (open loop and calibration only).
+
+### Virtual bench: cogging torque (optional), no board
+
+Model: `cog * sin(ncog * mech angle + cogph)` added to the motor torque, ncog 270 = LCM(27 slots, 30 poles) per turn
+(18 per electrical period; slot count assumed, to count on the motor), rotor starting in a detent. Amplitude not
+measured on this motor: off by default. Same libraries as above, P 0.6 I 5 Tf 0.005, MT2, 3 start angles each.
+
+| tc / cog [Nm] | torque 0.3 A (0.146 Nm) | torque 0.8 A: w / iq | 2 rad/s: sd / stopped | 5 rad/s: sd |
+|---|---|---|---|---|
+| 0.05 / 0 (default) | turns, 9.7 rad/s | 10.0 / 0.14 A | 1.07-1.25 / 0 % | 0.06-0.07 |
+| 0.05 / 0.10 | turns | 10.0 / 0.14 A | 1.04-1.19 / 0 % | 0.05-0.07 |
+| 0.05 / 0.15 | **does not move** | | | |
+| 0.10 / 0.05 | | 9.7 / 0.25 A | 0.99-1.08 / 0 % | 0.05-0.06 |
+| 0.15 / 0 | | 9.4 / 0.35 A | 0.45-0.88 / 0 % | 0.05-0.06 |
+| bench (F103 board, 2026-11-19) | does not move | 12.7 / 0.45 A | 1.06-1.35 / 11-15 % | 0.07-0.20 |
+
+- At 270 per turn the cogging is filtered by the wheel inertia (86 Hz at 2 rad/s): almost no effect in motion, it
+  only adds to the breakaway torque (tc + cog). It does not reproduce the bench stops (0 % in the sim).
+- Consistent with the stall map of 2026-11-20 (stalls at one electrical sector, 1x electrical, not per slot).
+- The bench data say tc + cog >= ~0.15 Nm (0.3 A does not move the wheel) and ~0.22 Nm at 12.7 rad/s (0.8 A run):
+  the default friction (0.05 Nm + 0.002 Nm.s) is too low at speed. Not changed: the open loop fit does not depend on
+  it, and the data come from another board. Needs a friction identification on the GD32 board (spin-up at a known
+  current then coast-down: J, tc, B).
+- `./benchsim compare` unchanged (cog 0). Open loop 1.8 V with cog 0.1: fundamental 1.915 A, THD 10.8 % (9.2 %
+  without).
+
+### Virtual bench: current sense offset errors, 1 rad/s stall maps replayed, no board
+
+New plant parameters `offa/offb` (offset error left after the start-up calibration) and `gaina/gainb`, `J`, `B`;
+benchsim mode 1 prints the hall edge metrics of lowspeed_campaign.py / stall_sectors.py (cv, stalls = interval > 3x
+nominal, mean time per hall state / nominal). Protocol of the 2026-11-20 stall maps: velocity +-1 rad/s, PI 0.2 / 0.3 /
+0.01, MT2, compensation on (0.605 V, GD32 plant; the bench used 0.38 V on the F103 board with the hall velocity decay,
+not in this library). Mean time per hall state / nominal in the order 1 5 4 6 2 3; sim 44 s per direction.
+
+| case | sim forward | sim backward | bench forward | bench backward |
+|---|---|---|---|---|
+| no offset, J 0.01 (default) | 1.00 everywhere, cv 6 %, 0 stalls | same | | |
+| -0.047 / -0.047 A, J 0.01 | slow 1 (1.75), cv 35 %, 0 stalls | slow 1 (1.76), 0 stalls | | |
+| -0.047 / -0.047 A, **J 0.003** | **5 / 4 (2.23 / 1.79)**, cv 83 %, 47 stalls | **2 / 3 (1.91 / 2.07)**, 42 stalls | 5 / 4 (1.21 / **2.27**), 56 stalls (boot offsets, warm) | 2 / 3 (1.37 / **1.75**), 48 stalls |
+| -0.047 / -0.047 A, J 0.002, tc 0.15 (88 s) | 4 (2.83), 81 stalls | 2 (2.88), 80 stalls | | |
+| -0.008 / -0.007 (XO), J 0.002, tc 0.15 (88 s) | flat (<= 1.18), 7 stalls | flat (<= 1.21), 15 | 2 / 3 (1.66 / 1.42), 21 | 5 (2.61), 71 |
+| -0.027 / -0.010 (XO + shift), same | 4 / 6 (1.41 / 1.30), 26 | 2 / 3 (1.49 / 1.30), 19 | 4 / 6 (1.46 / 1.54), 23 | 5 (2.17), 50 |
+| no offset, same | flat, cv 63 %, 12 stalls | flat, 13 | | |
+
+- A current sense offset of a few tens of mA gives the bench signature: a slow hall state once per electrical period,
+  opposite between the two directions, cv ~80 %, tens of stalls, and offsets of 0.02-0.04 A move it by 1-2 states.
+  The ideal encoder (sensor=0) gives the same: it is the current measurement, not the halls.
+- **Only with a lighter rotor**: with the default J 0.01 the 2.4 Hz torque ripple is filtered by the inertia (speed
+  ripple +-, same slow state in both directions, no stall). J 0.002-0.005 reproduces the bench; the slow state
+  location depends on J (5/4 vs 2/3 at 0.003, 5/3 at 0.005) and on the friction.
+- Conflict: with J 0.003 the 5 rad/s loop with P 0.6 I 5 oscillates in the sim (sd 1.5 rad/s, bench GD32F103: 0.16);
+  tc 0.15 breaks the compare check MT2 + D0.605 (|u| 1.00 vs 0.83 V). Defaults unchanged (J 0.01, tc 0.05):
+  J, tc and B need a measurement on the GD32 board (spin-up at known current, coast-down).
+- The XO cases match less well: the bench offsets while running are not the ones measured at 0 V (conclusion of
+  2026-11-20), the sim uses the 0 V values.
+
+## 2026-12-08 — Native firmware on the board model (test_native/benchfw), no board
+
+The bench firmware itself (src/main.cpp, lib/testbench, gd32f130 flags without BENCH_PROFILE) with SimpleFOC
+candas-agent test/gd32-deadtime dec72e1 and Arduino-FOC-drivers fix/mxlemming-checks 624b912, compiled for the PC.
+Only the SimpleFOC hardware_api (6PWM, low side ADC), the pins (halls, Vbus), RTT and the clock are simulated; the
+model is ../benchsim/plant.cpp. Loop period 219 us (286 us with the observer), from the 2026-11-18 measurements.
+
+- Start-up as on the board: Vbus 25.79 V, real `calibrateOffsets()` with the driver enabled, hall state 2, aligned.
+  Driver disabled: measured currents ~-10 A (R_ds_on sense with the MOSFETs off, as noted on the board).
+- examples/smoke.txt: DC1.5 -> 0.576 V (bench 0.605 V); closed loop 2 / 5 rad/s on the halls; overcurrent cut after
+  17 ms at a 3 V static vector; heartbeat cut 2.0 s after the last command; run timeout XT2 at 2.0 s.
+- Open loop 1.8 V 0.5 rad/s, D0 / D0.605 DE1: fundamental 1.905 / 1.881 A, THD 9.4 / 4.3 % (benchsim 1.915 / 1.892 A;
+  bench 2.05 / 2.02 A, 10.0 / 2.7 %).
+- Python tools through `./simfw serve=5555` + `BENCH_SIM=127.0.0.1:5555` (tools/board_mem.py sim backend):
+  bench_cmd.py X D S unchanged output; ol_run.py 1.8 V 0.5 rad/s D0.605 DE1: ia fundamental 1.883 A, sensor - open
+  loop angle 79.8 deg el., spread 0.0 (bench 2026-11-18 without compensation: 74.6 deg, spread 17 deg from the
+  wheel jerks, not modelled).
+
+## 2026-12-08 — Native firmware: B-G431B-ESC1 profile (test_native/benchfw, simfw_esc1), no board
+
+Same sources built with the esc1 flags (board_esc1.h: 12 V, 25 kHz, dead_zone 0.02, 3 shunts 3 mOhm x -64/7, Serial),
+same library checkouts (dec72e1 / 624b912: generic code identical to feat/deadtime-compensation 52c1205 of the esc1
+measurements, only the GD32 driver differs, replaced here). Model side (board profile in simfw.cpp): Vbus 12.0 V,
+3rd phase current measured, noise 0.04 A, no offset shift with the MOSFETs off, coss 2 nF; no halls (open loop and
+observer only, as on the bench).
+
+- Switching delay fitted on the 2026-11-18 calibration (DC1.5, 0.113 V, ratio 0.47: effective dead time shorter than
+  programmed): tsw -0.45 us -> 0.105 V, -0.30 us -> 0.155 V, **-0.43 us -> 0.111 V** (R est. 0.50 Ohm, bench 0.49).
+- Open loop MT0 0.5 rad/s, peak true phase current (bench: peak measured): DB0.3 D0 0.30 A / D0.113 0.33 A (bench
+  0.40 / 0.43 A, wheel only oscillated; sim mean speed 0.38 / 0.34 rad/s: slips too); DB0.6 D0 0.83 A / D0.113 0.85 A
+  (bench 0.70-1.0 / 0.79 A, wheel turns, sim 0.50 rad/s).
+- Loop time 60 / 80 us (observer) is an estimate for the STM32G431 at 170 MHz: **not measured** (`XP` on the ESC1
+  would give it). Native speed ~5x real time; the browser build runs in real time.
+- bench_cmd.py D through `simfw_esc1 serve` + BENCH_SIM (`--port rtt --env esc1`): expected Vbus x dead_zone 0.24 V,
+  observer on.
+- GD32 build unchanged: smoke.txt calibration 0.5756 V as before (3rd ADC noise only drawn on shunt boards).
+- Web page: board buttons (GD32F130 split / B-G431B-ESC1, `#esc1`), one wasm build per board; ESC1: open loop presets
+  only, no halls drawn. Fixed: the Vectors view never showed (SVG elements have no `.hidden` property).
+
+## 2026-12-08 — Native firmware: every board on Serial (no RTT in the simulation)
+
+Sim builds add `-DBENCH_FORCE_SERIAL` (include/config.h: undefines BENCH_USE_RTT, default BENCH_SERIAL_BAUD
+115200; no effect on the MCU envs). The RTTStream stub is gone; one SimSerial in simfw.cpp feeds the script, the
+server (W/O) and the page. Same libraries (dec72e1 / 624b912). Results unchanged: gd32f130 smoke.txt calibration
+0.5756 V, overcurrent / heartbeat / timeout cuts at the same times; esc1 DC1.5 0.1108 V; bench_cmd.py D through
+`simfw serve` + BENCH_SIM (`--port rtt`) OK; web page runs both boards.
+
+## 2026-12-08 — Web virtual bench: model tabs (Motor, Mechanics, Power stage, Halls), no board
+
+simfw: every model parameter readable / settable while running (`sim_get`, `sim_set`, also `set k=v` in scripts):
+R, Ld, Lq, KV, R_ds_on, switching delay (dead time recomputed at once), node capacitance, diode drop, Vbus, noise,
+J, B, dry friction, load, cogging, sensing offsets / gain errors, hall errors, loop times. Checks: gd32f130
+smoke.txt unchanged (0.5756 V, same cut times); esc1 `set tsw=0.3e-6` then DC1.5 -> 0.357 V (0.111 V by default).
+Page: real Vbus 20 V kept across Restart, the firmware start-up then warns "Vbus measured 19.98 V differs from
+SUPPLY_VOLTAGE 26"; "Copy to the firmware" -> MR0.48 MID0.0003686 MIQ0.0003686 MK17 accepted (Commander prints L
+with 3 decimals: 0.000). No console errors on either board, EN / FR.
+
+## 2026-12-08 — Web virtual bench: Studio view, no board
+
+Page view laid out like SimpleFOC Studio's form view (Studio: MIT, JorgeMaker/SimpleFOCStudio; layout taken from its
+README screenshots, no code copied). Read back each frame from the firmware (`sim_params`: modes, target, enable,
+the 4 PID + LPF, downsample, limits, shaft angle / velocity, Iq, sensor offset, motor parameters, dead-time
+settings); writes are Commander commands (MVP..., MC, MT, MLC/MLV/MLU, MCD, MSM, M<target>). New sample channel:
+motor.shaft_angle. Checked in Chromium, gd32f130: MVP0.5 then M5 -> velocity oscillates around 5 rad/s (default P
+0.3 steadier), jog +1 -> target 6, MC2 + M10 -> angle 10.1 rad; esc1: closed loop modes greyed out (no sensor),
+open loop values read back (voltage limit 0.6, Iq PI 0.69 / 313.7 from the 300 Hz tuning). No console errors, EN / FR.
+
+## 2026-12-08 — Web virtual bench: one Studio-like view, no board
+
+The separate bench view is gone (redundant with the Studio layout). One view: Studio rows (read out, modes, device;
+real time graph; PID / general settings / jogging / command line) plus the motor cross-section / vectors next to the
+graph, dead-time compensation and threshold in the general settings (D, DT, read back), the bench commands as custom
+commands (DC1.5, D, DE1, DB<board open loop U>, DO1/DO0, X, XC; user list kept in localStorage), and the hardware
+tabs (Real motor, Mechanics, Power stage, Halls) next to the PID tab. Checked in Chromium: custom command DC1.5 ->
+0.559 V (motor running in velocity mode during the calibration), comp. field 0.6 -> D0.6 read back 0.6, user custom
+command added, ESC1 open loop read back, EN / FR, 400 px wide layout. No console errors.
+
+## 2026-12-08 — Web virtual bench: English only
+
+French texts and the language button removed (one text table). Same checks as the previous entry, both boards, no
+console errors (the calibration while running varies with the moment it starts: 0.559 / 0.623 V).
+
+## 2026-12-08 — Web virtual bench: steady graph
+
+The graph shimmered: the vertical scale followed the noisy extremes each frame and the 1-in-N decimation picked
+different samples each frame. Now each pixel column covers a fixed slot of sim time (aligned on absolute time) drawn
+as min / max of its samples, the scale snaps to tick steps, grows at once and shrinks after 1.5 s only; true values
+drawn wide and pale under the firmware values (moving dashes flickered too); read-out and header numbers at 8 Hz.
+Headless Chromium (software rendering): 27-29 frames/s with 4 s and 30 s windows, sim still real time, no errors.
+
+## 2026-12-08 — Web virtual bench: motor sound
+
+Sound synthesised from the model (not recorded): loop averages of the true iq and of |i|^2 (new channels, plant
+integrals: no PWM ripple folded in; GD32 smoke.txt unchanged, 0.5756 V), high-passed at 25 Hz, plus a tone at the PWM
+frequency x sim speed, level from Vbus / (8 L f_pwm) and the modulation depth; Web Audio buffers scheduled each frame.
+Spectrum of 2 s captured in Chromium (44.1 kHz): GD32 velocity 2 rad/s, low lines 22-29 Hz; 5 rad/s, 68-75 Hz, i.e.
+6 x the electrical frequency (4.8 / 11.9 Hz: hall commutation ripple); 16 kHz PWM line on the GD32 (89-93 % of the
+energy before the gain change), none on the ESC1 (25 kHz, above the audio band). Final levels: rms 0.05 (GD32),
+0.02 (ESC1 open loop 0.5 rad/s), peak 0.23, volume slider on top.
+
+2026-12-08, benchfw web: the sound button and volume slider moved from the Device group to the motor view header
+(right of Cross-section / Vectors). Checked in Chromium: sound starts, view switching unchanged, no page errors.
+
+2026-12-08, benchfw web: real-time monitor, cross-section and vectors merged into one full-width "Motor (simulated)"
+panel with three tabs (monitor by default, sound button on the right). Only the visible tab is drawn; the
+recording and the sound go on in the background. Checked in Chromium on both boards: tabs switch, no page errors;
+page height 1787 px at 1440 px width.
+
+2026-12-08, benchfw web: "General device settings" moved into a "Device" tab of the Configuration group (after PID).
+Checked in Chromium: MLV7 sent from the tab and read back 7 (log "Limits| vel: 7.000"), tabs switch, no page errors.
+Page height unchanged (1787 px at 1440 px width): the custom commands column sets it now.
+
+2026-12-08, benchfw web: the "Jogging" group renamed "Target" (target field, increment, jog buttons), easier to find.
+
+2026-12-08, benchfw web: target on the top row (field, jog buttons ◀◀ ◀ ■ ▶ ▶▶, step) next to the control loop and
+torque modes; the Device group removed: Restart next to the board buttons, fault banner full width under the top row.
+Top row as a wrapping flex row. Checked in Chromium: M3 typed in the field read back 3.000, ◀ gives 2, Restart
+re-enables; no horizontal overflow at 1440 / 1280 / 1000 / 800 / 400 px; page height 1787 px at 1440 px.
+
+2026-12-08, benchsim / benchfw: bus model. Capacitor `cbus` fed from the supply `vbus` through `rsup`; the supply
+sources up to `isrc` (0: no limit) and absorbs at most `isink` (lab supply: 0). Inverter input current = phases tied
+to the + rail (high side on, or upper diode during the dead time). The firmware's VBUS ADC reads the capacitor.
+Board profile (simfw): GD32 1000 uF, ESC1 100 uF (estimates, not measured), rsup 0.1 Ohm, isink 0, isrc 0.
+benchsim default cbus=0 (ideal bus): output identical to the previous binary (mode 0, 1, 3). simfw cbus=0: smoke.txt
+identical to the previous build (apart from the new bus field of `?`); with the profile: calibration still 0.5756 V,
+closed loop values change slightly (bus ripple).
+GD32 velocity 10 rad/s -> 0 (MC1, lab supply): bus 25.8 -> 35.0 V peak, back to 27.6 V after 3 s (hunting near 0
+rad/s, present with the ideal bus too). With isink 20 A (battery-like): bus stays at 25.8 V. Page: header figure
+"bus [V]", graph signals "Vbus - supply" and "I supply", Power stage sliders (capacitance, supply resistance,
+absorb, limit).
+
+2026-12-08, benchfw web: "Power source" choice at the top of the Power stage tab: Lab power supply (rsup 0.1 Ohm,
+absorbs 0 A, no limit), Battery (0.2 Ohm pack estimate, absorbs 50 A), Custom (shows the three source sliders).
+Checked in Chromium, GD32 10 -> 0 rad/s: lab supply peak bus 35.1 V, battery 25.8 V; Defaults returns to the lab
+supply; no page errors.
+
+2026-12-08, benchfw web: Power stage tab split in three: Power stage (source preset, voltage, bus capacitance,
+R_ds_on, diode drop), PWM (switching delay, node capacitance, loop times), Current sense (noise, offsets, gain
+errors). Checked in Chromium on both boards: 4 / 4 / 5 sliders, a change survives a tab switch, no page errors.
+
+2026-12-08, benchfw: simulated board without board choice. `include/board_sim.h` (`BOARD_SIM`): SUPPLY_VOLTAGE, PWM
+frequency, dead zone, sense resistance, amplifier gain, 2/3 measured phases and encoder lines are variables set by the
+simulation before setup() (defaults = GD32F130 board); builds sim-hall, sim-encoder, sim-sensorless. Encoder:
+SimpleFOC `Encoder` added to bench.cpp under `ENCODER_A_PIN` (only board_sim.h defines it), A/B quadrature model in
+plant.cpp (counts from the power-up position, `ppr` lines), aligned by initFOC at start-up.
+Checks: gd32f130 and esc1 native builds give byte-identical outputs to before (smoke.txt, ESC1 open loop script).
+sim-hall smoke.txt: calibration 0.5756 V as the GD32 build, closed loop values within the float differences of
+BENCH_FAST_MATH (not in the sim build). sim-encoder: "PP check: OK", velocity 5 rad/s -> estimated 5.002, true 5.002;
+-3 rad/s -> -2.90 / -2.88. sim-sensorless: open loop 1.8 V, 0.5 rad/s. Page: three sensor buttons replace the board
+buttons; firmware settings (marked ↻) restart the firmware: dead zone 2 % -> `D` prints expected Vbus*dead_zone
+0.5200 V (26 x 0.02); no page errors. With the hall PID defaults the encoder velocity loop oscillates +-0.3 rad/s at
+2 rad/s.
+
+2026-12-08, benchfw sim-sensorless: MXLEMMING observer linked as the motor sensor (`OBSERVER_LINKED` in
+board_sim.h, bench.cpp: linkSensor(&observer), CW, zero 0, no manual update, DO0 ignored), no open loop start.
+Start from standstill, 0.5 A torque (MC0) 3 s then velocity 3 rad/s (MC1) 3 s, true w at the end of each step:
+- defaults (firmware R 0.1664 vs model 0.48, R_ds_on noise 0.25 A, dead time uncompensated): -0.01 / 0.16 / -0.13
+  rad/s, observer estimate 148 / 3.9 / 2.9 (does not start, the estimate drifts);
+- MR0.48: 0.59 / -0.05 / 5.46 (estimate 4.0: runs in velocity, wrong speed);
+- MR0.48 + noise 0.02: 5.52 at the end (estimate 5.77);
+- MR0.48 + ideal power stage (tsw 0, dz 0.001, coss 0): torque starts (11.9 rad/s), velocity 3.00 (est 3.07);
+- MR0.48 + D0.58 (calibrated compensation): 12.07 rad/s in torque, velocity 3.01 (est 2.87).
+The dead-time distortion and the resistance error stop the observer at low speed, the sensing noise matters less.
+Page: sensorless closed loop modes enabled, start-up MC1 M2 ME1; with Copy to the firmware + D0.58: true 2.09 rad/s.
+
+2026-12-08, benchfw sim-sensorless, start in torque mode (MC0, MLC4) from standstill, true w / observer estimate at
+0.5 s and 2 s (board_sim.h: TORQUE_TARGET_MAX removed, the target is limited by the current limit only):
+| firmware R / comp | 0.5 A | 1 A | 2 A | 3 A |
+|---|---|---|---|---|
+| 0.1664 (default) / 0 | 0.4 / 3.1, no | 0.0 / 63, no | 0.0 / 103, no | -0.1 / 143, no |
+| 0.48 (MR) / 0 | 0.5 / 2.6, no | -0.4 then 10.3 / 10.0 (late) | 10.3 / 9.8 at 0.5 s | 10.3 / 10.6 at 0.5 s |
+| 0.48 / D0.58 | 6.4 then 13.0 | 12.0 at 0.5 s | 12.3 at 0.5 s | 12.4 at 0.5 s |
+With the right resistance a high current starts it (the dead-time voltage error acts like an extra resistance
+~Vdt / I, smaller at high current); with the firmware R a third of the model's the estimate runs away whatever the
+current. Model R 0.48 (fitted to the bench calibration) vs firmware 0.1664 (MXLEMMING README value): to check which
+one the real setups have.
+
+2026-12-08, benchsim plant: phases with the MOSFETs off (driver disabled, not the dead time) only let the current
+decay through a body diode, then hold it at zero (`blockOff`). Before, with the driver off, the explicit step let the
+phase inductance ring with the node capacitance and the current grew (sim-hall, 3 s after ME0: |i| ~1 A, also
+with coss 0), heard in the page as a pure tone (705 Hz with the 219 us loop, 250 Hz sensorless: the ringing aliased
+by the loop averages). After: 0.000 A 10 ms after ME0; page sound after ME0: rms 0.0000 (was 0.003, 82 % in the
+705 Hz line). benchsim outputs identical (mode 0, 1, 3); simfw gd32f130 smoke.txt: calibration 0.5756 V unchanged,
+closed loop values move slightly (the start-up has disabled phases), overcurrent cut 16.2818 s (was 16.2834).
+Target 0 with the motor enabled still sounds (velocity loop hunting on the halls, 20-60 Hz rumble, as before).
+
+2026-12-08, benchfw sim board: the firmware starts with the model's motor data (simfw before setup(): R, Ld, Lq,
+KV from the model, observer flux linkage recomputed as its constructor does). A Real motor change in the page
+changes only the model (wrong data for the firmware) until "Copy to the firmware" or the next start-up. Real boards
+and the gd32f130 / esc1 native builds unchanged (config.h R 0.1664).
+Effect: current PI from R 0.48 (Pq 0.23, Iq 301.6, was 104.6). Velocity 2 then 5 rad/s (true w after 3 s / 2 s):
+sim-hall 2.31 / 4.96; sim-encoder 1.97 / 4.99 (no more +-0.3 rad/s oscillation at 2 rad/s); sim-sensorless velocity
+does not start (0.00 / 0.09), torque 1 A starts (10.3 rad/s at 2 s), 0.5 A does not. Page: model R set to 0.96,
+`MR` still answers 0.480.
+
+2026-12-08, benchfw web: description under the title and footer notes replaced by an (i) button next to the title
+opening a dialog "What this tool does, and does not do" (what runs, what is simulated, what is not). No board name
+in the page any more (defaults described as a hoverboard hub motor and power stage fitted to one test bench).
+Checked in Chromium: no "GD32" / "ESC1" in the visible text, the dialog opens and closes (Escape), page height
+1670 px at 1440 px width (was 1787), no page errors.
+
+2026-12-08, benchfw web: one read out. The header figures (true velocity, measured / true Iq, |U|, bus, sim time)
+were duplicates of the read out or the graph: true velocity and Iq now sit under the firmware Velocity and Current,
+a Bus item (true) was added, |U| dropped (Vq/Vd in the graph), sim time / rate is a small status next to Restart.
+Sensor buttons replaced by a Sensor select at the top of the Control card (above control loop and torque mode).
+Checked in Chromium: height 1663 px at 1440 px width (was 1670), 2279 at 1000, 2899 at 400, no horizontal
+overflow; selecting Encoder reboots (#encoder, "Align sensor" in the log); read out "1.958 | true 1.959 | 0.168 |
+true 0.116 | 25.8"; no page errors.
+
+2026-12-08, benchfw sim board: pole pairs as a parameter (`pp`, default 15). Model and firmware together at the
+start-up (board_sim.h: POLE_PAIRS = sim_pole_pairs, set before setup(); motor.pole_pairs, observer flux linkage,
+hall cpr = 6 pp in bench_setup() under BOARD_SIM only). Real boards unchanged (config.h POLE_PAIRS 15 under
+#ifndef; gd32f130 smoke.txt overcurrent cut 16.2818 s as before). Page: "Pole pairs ↻" in Real motor, cross-section
+drawn with 2 pp magnets and 3 round(1.8 pp / 3) teeth (27 for 15, same phase colouring), halls 120 deg el. apart.
+Velocity 2 then 5 rad/s, true w (native): sim-hall pp 15 / 7 / 4: 2.31 / 1.32 / 0.63 then 4.96 / 4.90 / 5.58
+(fewer hall edges: worse at low speed); sim-encoder 1.97 / 1.91 / 2.03 then 4.99 / 4.93 / 4.97 (PP check: OK at
+15 and 7, "fail - est. pp 4.57" at 4); sim-sensorless torque 1 A: 10.2 / 10.3 / 10.2 rad/s at 2 s. Page, hall
+pp 7, velocity 3: 3.51 firmware / 3.53 true, 14 magnets, 12 teeth, no errors.
+
+2026-12-08, benchsim plant (also benchfw / page): optional model effects, all off by default.
+- Magnetic saturation `lsat`, `isat`: Ld, Lq x 1 / (1 + x lsat / (1 - lsat)), x = (|i| / isat)^2 (apparent inductance
+  in the voltage equations; the firmware keeps the nominal L).
+- Back-EMF harmonics `h5`, `h7` (phase back-EMF sin + h5 sin 5 + h7 sin 7, transformed to d/q; torque from the same
+  back-EMF vector, 1.5 pp psi (gd id + gq iq); fundamental alone: gd 0, gq 1 exactly).
+- Current sense settling `tset`: reading x (1 - exp(-t_on / tset)), t_on = (1 - D - tdf) Ts / 2 with the duties of the
+  ending period (0 when the low side never turns on).
+With the defaults, outputs identical byte for byte: benchsim modes 0-3, simfw gd32f130 smoke.txt, simfw_sim-hall
+velocity 2 / 5 rad/s. Effects (sim-encoder): velocity 30 rad/s limited to 10 rad/s by the 4 V voltage limit: at that
+modulation the low-side window is ~13 us, tset 1 us changes nothing, 3 us changes the readings (dbg ia -0.80 vs
+-0.68 A, noise included). h5 5 % + h7 3 %, torque 2 A: 10.10 rad/s (10.05 without). lsat 40 % at 3 A: runs, iq true
+0.229 (0.264). Not measured on the bench: no values fitted for these effects yet (defaults 0).
+Page: the new parameters (Real motor: Saturation, Saturation current, Back-EMF H5 / H7; Current sense: Settling
+time), a help text for every parameter (tooltip, "Show help" toggles a line under each slider, kept in the browser),
+a bar under the configuration tabs with the changed parameters, Copy link and Reset all, a • on tabs with changes,
+the configuration in the address (#encoder&h5=0.05&pp=7&rsup=0.2&isink=50 loads with the battery preset). Checked in
+Chromium: link loads 4 changes, PP check OK at pp 7, Copy link puts the address in the clipboard, Reset all goes
+back to #encoder; height 1663 px at 1440 (1942 with help), 3192 at 400 (motor tab), no overflow, no page errors.
+
+2026-12-08, benchfw / benchsim: scenario sweep for bugs (no hardware).
+Native: 3 builds x 29 parameter sets (pp 1 / 30, pwm 4 / 50 kHz, dz 0, csn 3, cbus 0, source limit, battery,
+fw_vsup 12, vbus 12 / 42, saturation, harmonics, tset 5 us, noise 0, loop 20 / 1000 us, R 0.05 / 1.5, kv 60, ppr 16,
+hall errors, cogging 0.2, load 0.4, J 0.001, L x4, current sense errors) x 15 steps (velocity +-2/5/10, torque +-1 A
+in the 3 torque modes, angle, open loop velocity / angle, disable, re-enable while spinning). Checks: nan/inf, exit
+code, faults, |w| > 60, bus out of 5-45 V, firmware vs true velocity. Browser (Playwright): every control loop x
+torque mode x sensor, jog buttons, views, every slider to min and max on every tab (firmware restarts included),
+garbage address, restart storm + sensor change during the start-up, bad commands (ZZZ, MC9, M1e9), run timeout
+(XT1: banner), custom commands, sensor zero, zero target, copy to the firmware, PID selector, info dialog.
+Bugs found and fixed:
+1. Plant: bus voltage rising at standstill (lab supply, 0 V command: 25.8 -> 28.0 V in 10 s). Hard turn-on charged
+   the node capacitance for free (now drawn from the bus: Cn (V - vn) at the high side turn-on), and with coss 0 a
+   current crossing zero in the dead time switched the diode clamp rail to rail at each step (now held at zero).
+   After: 25.80 V, supply 4 mA (default), 25.81 V with coss 0. benchsim modes 0-3 identical (ideal bus); simfw with
+   a bus capacitor changes slightly (gd32f130 smoke: overcurrent cut 16.2821 s, was 16.2818).
+2. Page: a configuration link pasted in the tab already showing the bench (or back / forward) only changed the hash:
+   nothing loaded. Now reloads on hashchange (garbage hash -> defaults, own changes do not reload).
+3. Page: the start-up sends MT2 before MC1. Found (bench.cpp, real boards too): doMotor forces foc_current by
+   writing motor.torque_controller, not updateTorqueControlType(): after the voltage open loop start the velocity
+   PID limit stays at the open loop voltage, 0.3, read as 0.3 A (MVL: 0.300) instead of CURRENT_LIMIT 2 A. With
+   cogging 0.2 Nm the hall velocity loop never started; with MT2 first: limit 2 A, starts. The tools send MT2 before
+   MC1 (campaign, lowspeed_campaign, bug_repro...): bench measurements not affected. Firmware not changed (to decide).
+Not bugs (physics / known limits): PP check fail for pp <= 5 at kv 17 (alignment at 1 el. turn/s: back-EMF > align
+voltage at low pp), sensorless not starting or drifting with inconsistent data (pwm 50 kHz, wrong vbus, kv 60,
+noise 0), hall velocity loop hunting at target 0, unstable with J / 10, open loop overcurrent when switched in while
+spinning the other way, "Pause" freezes the graph only (as Studio). Dead-time calibration in the page while the motor
+ran: 0.65 / 0.49 / 0.52 V (hall / encoder / sensorless), at rest 0.576; after ME0 at other rotor positions 0.34-0.64
+V: the known simulated spread (0.542 +- 0.091 V, 10 noise draws) is much larger than the bench (0.382 / 0.375 V):
+the sense noise model is probably too strong or too white (fidelity item).
+
+2026-12-08, bench.cpp fix (user OK): doMotor forces foc_current in closed loop with
+motor.updateTorqueControlType(TorqueControlType::foc_current) instead of writing torque_controller, so the velocity
+PID limit becomes CURRENT_LIMIT (2 A) after the voltage open loop start (was 0.3, the open loop voltage, read as A).
+Native: MC1 then MVL -> 2.000 (gd32f130, sim-hall; esc1 sim: no aligned sensor, closed loop refused as before);
+hall cogging 0.2 Nm, velocity 2 rad/s: starts (1.91 rad/s true after 3 s, never moved before). smoke.txt
+(gd32f130) closed loop 2 rad/s now uses up to 1.3 A: true 3.93 rad/s at 3 s (overshoot, was 1.77), 5 rad/s 5.00,
+overcurrent cut 16.2676 s. Same behaviour as the tools that sent MT2 before MC1. Not tested on the bench yet.
+
+2026-12-08, current sense noise of the GD32 model fitted to the bench: 0.25 -> 0.20 A (simfw GD32 profile and sim
+board, benchsim, plant default). Correction of an earlier note: the repeatable calibration (0.382 / 0.375 V) was the
+F103 board (shunts); on the GD32 only one calibration exists (0.605 V), its repeatability was never measured.
+Fit: residual rms of the measured phase current around its fundamental, open loop 1.8 V 0.5 rad/s, as ol_run.py
+(new test_native/benchfw/noise_check.py on a simfw trace). Bench 0.24 A without / 0.20 A with D0.605 DE1.
+| noise [A] | 0.10 | 0.15 | 0.20 | 0.25 |
+|---|---|---|---|---|
+| residual without / with comp [A] | 0.163 / 0.119 | 0.199 / 0.165 | 0.241 / 0.212 | 0.285 / 0.261 |
+| DC1.5, 12 draws: mean / sd / range [V] | 0.576 / 0.017 / 0.541-0.603 | 0.581 / 0.032 / 0.515-0.618 | 0.570 / 0.049 / 0.447-0.629 | 0.523 / 0.058 / 0.450-0.635 |
+Without noise: 0.587 V. benchsim compare after: calibration 0.572 +- 0.050 V (was 0.542 +- 0.091), R 0.581 +- 0.071
+Ohm (was 0.609 +- 0.136), the other rows unchanged within 0.001 except MT2 + D0.605 THD 3.38 % (3.86): all ok.
+smoke.txt seed 12345: calibration 0.4952 V (one draw, was 0.5756), overcurrent cut 16.2843 s.
+Prediction to check on the bench (GD32, DC1.5 five times): spread sd ~0.05 V, range ~0.45-0.63 V. The spread comes
+from the library (coarse ramp stopped on one reading, see the 2026-12-08 virtual bench entry), not from the model.
+
+2026-12-08, library bug hunt on the virtual bench (no hardware), see docs/equiv-tests.md "Found with the virtual
+bench". Library candas-agent/Arduino-FOC test/gd32-deadtime dec72e1, drivers 624b912, simulated encoder / hall /
+sensorless builds, XR1. Tools: test_native/benchfw/fuzz/limits_fuzz.py (controller limits read back after random
+MT/MC/ML*/ME/M sequences: 60 sequences x 25 commands, no inconsistency), run_fuzz.py (random sequences with a 0.5 ms
+trace, true-state invariants: 40 seeds x 3 builds; only control dynamics: angle mode on halls overshoots the velocity
+limit, up to 3.5 rad/s for 2; sensorless angle_nocascade current peaks 3.4 A for 1 A with a wrong observer angle at
+the 3 V limit) and targeted command probes. Found (to confirm on the board, low values, then report upstream):
+non-finite Commander values poison the PIDs until ME0/ME1 (M1e39, +-inf, +-nan); MCD-1 freezes move() with the last
+torque kept (target 0 -> motor accelerates 5 -> 7 rad/s); MC6 without callback holds the last current setpoint;
+negative LPF Tf (MVF / MQF) diverges (MQF-0.01: -7 rad/s at the voltage limit for a +2 target). Design notes: Uq / Ud
+limited separately in foc_current (|U| 1.044 V for 1 V), estimated_current (MT3) at standstill gives 0.10 A for 1 A
+(dead-time loss larger than R I = 0.48 V, no compensation in XR1).
+
+2026-12-08, runaway search on the virtual bench (no hardware). Same library commits as above (dec72e1 / 624b912),
+simfw sim-encoder / sim-hall / sim-sensorless, XR0, MT2 (foc_current, 2 A limit). True speed after the given times.
+| case | target | true speed [rad/s] | cut |
+|---|---|---|---|
+| encoder zero_electric_angle + 0 / +1.0 rad el. (MSE at runtime) | vel 1 | ~1.0 / ~1.0 | - |
+| encoder zero + 1.57 rad el. | vel 1 | -0.25 -> -2.76 in 4 s (growing) | - |
+| encoder zero + 2.1 rad el. | vel 1 | -15.8 | - |
+| encoder zero + 2.1 rad el. | angle 3 rad | -15.8 | - |
+| encoder zero + 3.14 rad el. | vel 1 | -10.0 | - |
+| hall offset (model hoff) 0 / 30 / 60-110 deg el. | vel 1 | 4.6 overshoot / -1.3 / 0 (stalls) | - |
+| hall offset 120 / 150 / 180 deg el. | vel 1 | -15.4 / -11.6 / -10.0 | - |
+| hall offset 120 | angle 3 rad | -15.4 | - |
+| hall offset 120 | voltage 0.3 V | -4.6 after 2 s | - |
+| hall offset 120, 35 s | vel 1 | stopped at 30 s | run timeout (fault 1) |
+| encoder MSD-1 flip while running | vel 1 | 1.0 (no effect after init) | - |
+| ME0 at 5 rad/s, coast 0.2 s, ME1 | vel 5 | 3.8 -> 5.0, no transient | - |
+A sensor-to-rotor error beyond ~90 deg el. turns the feedback positive: the motor runs backwards at the speed where
+back-EMF meets the 2 A current limit, whatever the target, and the current stays below the 6 A overcurrent cut, so
+only the 30 s run timeout stops it (no overspeed / direction cut in bench.cpp safety()). With the library ones
+(MCD-1, MQF-0.01) these are the runaway cases found. Proposal (not done, safety change to agree first): an overspeed
+cut, |shaft_velocity| > limit or sign opposite to a velocity target for > N ms -> fault 4.
+
+2026-12-08, runaway cuts added to bench.cpp safety() (not yet on a board). Closed loop only, XS<rad/s> (0 = both
+off): overspeed |shaft_velocity| > 15 rad/s (1.5 x VELOCITY_LIMIT, angle mode on halls overshoots 10) for 100 ms ->
+fault 4; wrong direction: more than 2 rad/s against or above the velocity target, or away from the angle target (error
+> 1 rad), without slowing down by 0.5 rad/s within a 500 ms window -> fault 5. Same library commits (dec72e1 / 624b912).
+Virtual bench, XR0 MT2:
+- cut: hall offset 120 deg (fault 4), 150 / 180 deg (fault 5), 120 deg angle mode (4); encoder zero +2.1 rad el. vel
+  and angle (4), +3.14 (5); MCD-1 then target 0 (5, was 5 -> 10.6 rad/s); MQF-0.01 cut earlier by overcurrent.
+- not cut: encoder zero +1.57 rad el. (exactly 90 deg: -1.4 rad/s after 6 s, below the 2 rad/s threshold); hall offset
+  0-90 deg.
+- no false cut: reversals +-3 / +-7 / +-9 rad/s on the 3 builds, also at MLC0.4; step 9 -> 1; target 0 10 s; angle
+  0 -> 20 -> -20 rad; halls 0.5 / 1 / 1.5 / 2 / 3 rad/s 25 s x 3 seeds; run_fuzz.py 40 seeds x 3 builds (random
+  modes, limits, MCD, targets up to +-8 rad/s / 20 rad): only overcurrent cuts, as before. smoke.txt unchanged
+  (overcurrent cut 16.2843 s). Margin on halls at 0.5-1 rad/s: longest wrong-direction episode 113 ms for 500 ms.
+- side finding: velocity mode on the halls at 0.5-1 rad/s hunts (true speed -3.3 to +5.1 rad/s for a 1 rad/s target,
+  bench PID MVP0.4 MVI1 MVF0.01 defaults); to compare with the board.
+Cloud build run 48157700918 ok (perf_dev_f103, gd32f130, esc1). Page republished.
+To check on the board: no cut in the usual campaigns (lowspeed_campaign, perf_run, trace_run, hall_calib), XS0 if one
+trips, then a provoked case at low values (wrong zero electric angle with MSE, MLC0.5, target 1 rad/s).
+
+2026-12-09, virtual bench: STM32F103 board model fitted on the low speed campaigns of 2026-11-20 (no hardware).
+Builds: simfw f103 / f103-dev profile (test_native/benchfw/simfw.cpp) with SimpleFOC dev ae7b3ad, + hall velocity
+decay b691018, + compensation d0f4aa3 (candas-agent feat/deadtime-compensation-dev), both (d0f4aa3 + b691018
+cherry-picked, same content as the local 7074ac1); drivers dev 1f67e02. Board profile: loop 431 us (+31 us with the
+compensation active), tsw 0.5 us fitted on DC1.5 (0.392 V without noise, Est. R 0.56 / bench 0.38 V, R 0.57), noise
+0.18 A, hall edge errors from the hall_calib.py table. Model additions: static friction ts / Stribeck vs (no
+measurable effect in the end, left at 0), hall falling edge errors hda / hdb / hdc. Protocol and metrics of
+tools/lowspeed_campaign.py (test_native/benchfw/sim_lowspeed.py, PC reads every 2-6 ms), 3 passes = 3 noise seeds,
+17 bench rows (test_native/benchfw/lowspeed_compare.py).
+- With the old guesses (J 0.01, tc 0.05) the model ran smoothly everywhere (dev 2 rad/s: 0 stalls, cv 10 %).
+- The stalls are a limit cycle of the velocity loop on the hall estimate whose onset depends on the inertia: dev
+  2 rad/s 26 / 18 / 6 / 0 stalls for J 0.004 / 0.0035 / 0.0045 / 0.005 (tc 0.08); the compensation and the hall
+  decay move the system across that edge, as on the bench.
+- Grid J x tc (B 0.003 fixed), error score log stalls + iq sd / 0.05 A + speed / 2 %: best J 0.004, tc 0.12 Nm
+  (28.5; J 0.0035: 42-64, 0.0045: 63-111). Independent check: iq mean at +-3 rad/s 0.267 / -0.269 A (bench
+  0.275 / -0.267). Coast down 12.7 rad/s -> 0 in ~0.35 s (bench "~0.6 s", rough).
+- Current sense offsets left after the start-up calibration (bench measured -0.02 to -0.05 A): -0.03 A on both
+  phases brings the 1 rad/s rows with the soft PI and the P 0.2 I 1 row in (score 25.7), and reproduces the stall
+  map: forward slow state 5 (2.19 x nominal), backward states 2 / 3 (1.50 / 1.54); bench (boot offsets): forward
+  4 / 5 (2.27 / 1.21), backward 2 / 3 (1.37 / 1.75). Shifting the offsets by 0.02 A moves the slow sector, as on
+  the bench (XO): the 1x electrical torque dip found on the bench is consistent with offsets of a few tens of mA.
+Final profile J 0.004, tc 0.12, B 0.003, offsets -0.03 / -0.03 A (model / bench, stalls / cv / iq sd / true speed):
+
+| row | model | bench |
+|---|---|---|
+| dev +2 / -2 | 30.3 / 91 % / 0.39 / 1.80; 10.0 / 74 % / 0.35 / 1.84 | 24 / 89 % / 0.42 / 1.85; 22.5 / 89 % / 0.42 / 1.84 |
+| decay +2 / -2 | 3.0 / 66 % / 0.29 / 1.86; 0 / 33 % / 0.19 / 1.95 | 12 / 80 % / 0.30 / 1.84; 4.2 / 58 % / 0.26 / 1.89 |
+| comp 0.38 V +2 / -2 | 0 / 43 % / 0.21 / 1.86; 0 / 15 % / 0.15 / 1.97 | 1.0 / 46 % / 0.26 / 1.87; 2.0 / 47 % / 0.25 |
+| both +2 / -2 | 0 / 20 % / 0.15 / 1.98; 0 / 12 % / 0.14 / 1.99 | 0 / 24 % / 0.17 / 1.98 (both directions) |
+| both +1 / -1 | 16.7 / 90 % / 0.25 / 0.85; 12.0 / 83 % / 0.24 / 0.87 | 11 / 84 % / 0.27 / 0.85; 7.7 / 76 % / 0.24 / 0.86 |
+| both, PI 0.2 / 1, +1 | 21.7 / 103 % / 0.18 / 0.91 | 12 / 86 % / 0.19 / 0.93 |
+| both, PI 0.2 / 0.3, +1 / -1 | 5.3 / 62 % / 0.14 / 0.96; 0.3 / 41 % / 0.14 / 0.97 | 3.9 / 55 % / 0.16 / 0.96; 6.0 / 65 % / 0.17 / 0.95 |
+| both, PI 0.2 / 0.3, +2 | 0 / 10 % / 0.13 / 1.99 | 0 / 23 % / 0.15 / 1.99 |
+| dev 5 rad/s | 0 / 16 % / 0.15 / 4.99 | - / 36-44 % / 0.14 / 4.99 |
+
+Limits: the offsets make the model direction dependent (forward stalls more than backward), the bench much less;
+the bench offsets drift between sessions. The 5 rad/s interval cv of the bench (36-44 %) is not reproduced (16 %):
+it would need irregular PC reads (exponential intervals give 40 % but also skipped hall states the bench did not
+show); the raw edge logs (data/2026-11-20/*_edges.csv, not in the repository) would tell. The F103 static vector of
+2026-11-19 (0.5 / 0.7 / 0.9 V -> 0.42 / 0.89 / 1.54 A on phase B) does not fit (model 0.18 / 0.38 / 0.67 A) while
+the later calibration does: to measure again. Mechanics on the GD32F130 profile left at the old guesses (same
+motor type, not checked on that board).
+
+2026-12-09, virtual bench: 1 rad/s on the STM32F103 model (profile of the entry above), library both = d0f4aa3 +
+b691018, compensation 0.38 V (DM0, DT0.2), soft PI 0.2 / 0.3 / 0.01, sim_lowspeed.py, 3 passes, +-1 rad/s 15 s.
+| config | +1: stalls / cv / true speed | -1: stalls / cv / true speed |
+|---|---|---|
+| ST0 (bench setup), offsets -0.03 A | 5.3 / 62 % / 0.96 | 0.3 / 41 % / 0.97 |
+| measured table ST1 (SV0 / SV1 / SV2 / SV3) | 4.7 / 3.7 / 3.0 / 8.0 stalls | 1.0 / 2.0 / 3.7 / 8.7 stalls |
+| ideal grid ST2 SV2 | 5.0 / 62 % / 0.95 | 0 / 41 % / 0.97 |
+| offsets 0 (upper bound) | 0 / 23 % / 0.99 | 0 / 22 % / 0.99 |
+| ST1 SV2, no tracking | 4.0 / 65 % / 0.94 | 4.0 / 64 % / 0.93 |
+| ST1 SV2, XA20 for 45 s at 2 rad/s then XA0 | **0 / 19 % / 0.99** | **0 / 16 % / 1.00** |
+- In the model the velocity estimates change little; the current sense offsets decide 1 rad/s.
+- New bench command XA<tau> (lib/testbench/src/bench.cpp, off by default): running offset tracking from the
+  correlation of the velocity PI current setpoint with sin / cos of the electrical angle, total shift limited to
+  0.1 A. Tried first: the mean phase voltage over electrical periods (physics only, independent of the loop), biased
+  by ~0.1 V (~0.05 A) by the hall edge errors (they put a real DC into the phase currents): dropped. Per-loop steps
+  were below the float resolution of the ADC volt offsets (1.65 V): applied by 0.1 mA steps.
+- Convergence at +-2 rad/s, soft PI, ST1 SV2, tau 20 s, 60 s: offsets (-0.03, -0.03) -> shift (+0.022..0.028,
+  +0.025..0.040), (0.04, -0.02) -> (-0.041..-0.053, +0.013..0.025), i.e. within ~0.01 A, for J 0.003-0.006, tc
+  0.06-0.18, noise 0.18-0.3 A, another seed, hall table errors of ~2 deg. Biased with ST0 (a -0.021 for +0.03, -0.097
+  for -0.04): needs the measured table. Diverges to the 0.1 A limit with PI 0.4 / 1 (the correlation phase depends on
+  the velocity loop): soft PI only. Tracked offsets change nothing at +-2 and 5 rad/s (0 stalls, cv 10-16 %).
+- Runtime sensor switch ST1 -> ST0 while the SmoothingSensor was not updated gave a wrong angle (true id -0.4 A at
+  iq 0.6): test artefact, avoid switching sensors between the tracking and the test.
+To try on the board (F103, combo_f103 env, compensation 0.38 V, soft PI, low values): ST1 SV2, M2, XA20, ME1 45 s,
+XA, XA0, then lowspeed_campaign.py --targets 1:15,-1:15 without reflashing, and the stall map; compare with XA not run.
+
+## 2026-12-08 - offset drift tool (no board)
+
+Question: do the current sense offsets drift in the first minutes after power-on (MCU, amplifier, ADC warming)?
+Data so far: error at 0 V -0.021 / -0.025 A just after a reflash (board already warm, so not only warm-up), -0.047 /
+-0.047 A after ~1 h of tests; no time series after a cold start. The firmware calibrates ~1 s after reset, over 2 s
+(2000 x 1 ms, driver enabled at 50 %), after the F1 ADC self-calibration.
+New `tools/offset_drift.py`: mean measured currents every 20 s for 15 min from the first read after power-on, reads
+only (no XO). `--mode off` (default, motor never enabled): driver disabled, R_ds_on reading not 0 A (~-11 A), only its
+change counts (amplifier / ADC / reference drift; useless if saturated). `--mode zero` ⚡: 0 V open loop as
+offset_trim.py, ~5 s enabled per point (total drift, MOSFETs included). `both`: the two per point. Checked against
+simfw_f103_combo (serve): 0 V reading -0.022 / -0.029 A for the -0.03 A model offsets, +-5 mA between points.
+To run on the board: cold board (> 30 min off), start the tool, then power on; `--mode both` if the owner is there.
+
+## 2026-12-08 - virtual bench: velocity observer SV5, offset tracking from the observer (XA source 1), no board
+
+STM32F103 model (J 0.004, tc 0.12, offsets -0.03 / -0.03 A), combo library (d0f4aa3 + b691018), compensation 0.38 V
+(DM0 DT0.2), ST1 (measured hall table), sim_lowspeed.py, 5 passes, stalls / interval cv / true speed.
+New SV5 (lib/testbench/src/hall_table.cpp): between edges the velocity follows J dw/dt = kt (i_sp - d), bounded as
+V2 (sector width / time since the edge: a stopped rotor is seen); at each edge the mean of the prediction over the
+sector is compared with the measured mean: shift (SG l2 = 1) and disturbance d (l3 = 0.6, reduced in proportion
+below 70 ms sectors). SJ<J> (default 0.004), SG<l1>,<l2>,<l3>, SU (commands limited to 20 characters: pitfalls.md).
+Tried and dropped: Luenberger on the angle with a sector constraint (velocity bias +/-20 % depending on the gains),
+angle integral correction (l1: removes the 5 % bias but more stalls, interacts with the 1x ripple).
+
+| soft PI 0.2 / 0.3 / 0.01 | +1 | -1 | 2 / 5 rad/s |
+|---|---|---|---|
+| SV2 | 2.8 / 58 % / 0.95 | 2.8 / 59 % / 0.94 | 0 stalls, cv 10 / 15 % |
+| SV5 | 0.6 / 32 % / 0.96 | 1.0 / 34 % / 0.96 | same |
+| SV5, observer J 0.002 / 0.006 | 1.4 / 2.4 stalls | 0.2 / 0.4 stalls | same |
+| model J 0.003: SV2 / SV5 | 4.8 / 1.8 | 7.2 / 2.4 | |
+| model J 0.006: SV2 / SV5 | 0.6 / 0 | 1.2 / 0 | |
+| model tc 0.06: SV2 / SV5 | 2.6 / 0.2 | 3.2 / 0 | |
+| model tc 0.18: SV2 / SV5 | 5.6 / 0.6 | 7.0 / 1.0 | |
+| noise 0.3 A: SV2 / SV5 | 5.6 / 2.4 | 6.2 / 2.6 | |
+| offsets 0: SV2 / SV5 | 0 / 21 % : 0 / 14 % | 0 / 19 % : 0 / 12 % | |
+
+XA source 1 (`XA20,1`): correlation of the per-sector disturbance of SV5 (d that fits the sector alone, at the
+middle angle of the sector) instead of the PI setpoint; sign opposite to source 0 (the soft PI answers the ripple
+~180 deg late, which is also why source 0 depends on the PI gains). Learning at 2 rad/s, 3 x 22 s (the 30 s run
+timeout cut the 45 s single run of the earlier procedure: use several runs), shift found vs true error:
+- -0.03 / -0.03 A: +0.025 / +0.030 (PI soft) and +0.023 / +0.030 (PI 0.4 / 1); also at 5 rad/s (+0.025..0.027 /
+  +0.031..0.034, both PI) and at 1 rad/s soft PI (+0.023 / +0.030); diverges at 1 rad/s with PI 0.4 / 1 (stalls).
+- +0.04 / -0.02: -0.049 / +0.021 (soft), -0.048 / +0.020 (0.4 / 1); -0.05 / +0.02: +0.046 / -0.023, +0.044 / -0.021.
+- J 0.003 / 0.006, observer J 0.002 / 0.006, tc 0.06 / 0.18, noise 0.3, other seed: within 0.005-0.015 A.
+- offsets 0: -0.006..-0.007 / 0.000 (residual bias).
+With source 0, SV5 instead of SV2 breaks the convergence (J 0.003: 6.8 / 17.4 stalls after learning).
+
+After learning (source 1 with SV5 at 2 rad/s, XA0), then +-1 / +-2 / 5 rad/s:
+| | +1 | -1 | 2 / 5 rad/s |
+|---|---|---|---|
+| SV2 soft PI | 0 / 18 % / 0.99 | 0 / 18 % / 0.99 | 0, cv 10 / 16 % |
+| SV5 soft PI | 0 / 12 % / 0.99 | 0 / 16 % / 0.97 | 0, cv 10 / 15 % |
+| SV5 soft PI, model J 0.003 / offsets +0.04 -0.02 / noise 0.3 | 0 / 17, 11, 18 % | 1.4, 0, 0 stalls | 0 |
+| SV2 soft PI, model J 0.003 | 0 / 23 % | 0 / 25 % | 0 |
+| SV2 / SV5, PI 0.4 / 1 | 12.8 / 14.2 stalls | 14.4 / 35.6 stalls | 0 |
+- Learned offsets remove the 1 rad/s stalls with either estimate; the 1 rad/s limit with PI 0.4 / 1 is the PI.
+- To try on the board (F103, combo_f103, comp 0.38 V, ST1): SV5, soft PI, M2, XA20,1, 3 x ME1 22 s / ME0, XA (shift),
+  XA0, then lowspeed_campaign.py at +-1 rad/s with SV2 and SV5; also XA20,1 with PI 0.4 / 1 at 2 rad/s (should give
+  the same shift). Shift on the board can also be compared with offset_drift.py --mode zero.
+
+### Kalman filter SV6 (virtual bench, same model and protocol as above)
+
+SV6: Kalman filter on (velocity, disturbance), updated at the edges only (2x2 covariance, cheap without FPU),
+measurement = mean velocity over the sector (noise from the edge angle error, SK<deg>), process noise = white
+acceleration + random walk of d; between edges the open loop prediction bounded as V2. First version (prediction
+of the linear model, ignoring the bound): 3-4 stalls at +-1 rad/s, true speed 0.88. With the bounded output as the
+predicted end value and mean: +1 / -1 rad/s stalls 1.2-2.0 / 1.0-1.6, cv 41-44 %, true speed 0.89-0.93, for edge
+error 1-5 deg, acceleration noise 5-100, d walk 0.1-1 (almost insensitive); SV5 0.6 / 1.0, cv 32-34 %, 0.96. 2 and
+5 rad/s unchanged. XA source 1 with SV6 at 2 rad/s: shift +0.012 / +0.042 (soft PI), +0.024 / +0.032 (PI 0.4 / 1)
+for +0.03 / +0.03. Conclusion: no gain over SV5. The 1x offset ripple is a periodic disturbance, not a random walk;
+a Kalman filter would need sin / cos states for it, which is what XA source 1 removes at the source. Kept as SV6.
+
+### Web page: F103 profile with XA source 1 (virtual bench)
+
+New sensor option "Hall F103 (table)" in the web page (web/simfw_f103.js, build_web.sh f103, combo library
+d0f4aa3 + b691018). Checked in headless Chromium through the command line at real time: ME0 ST1 SV5 D0.38 MVP0.2
+MVI0.3 M2 XA20,1, 3 x (ME1 22 s, ME0), XA: shift +0.0260 / +0.0315 A for the -0.03 / -0.03 A model offsets, then
+XA0 M1 ME1: 1 rad/s running, no fault, no page error. Published (artifact version 1796771522-3a89).
+
+### Higher speeds (virtual bench, F103 model, soft PI, ST1)
+
+5 / 10 / -10 rad/s, 3 passes: SV2 and SV5 identical (0 stalls, true speed 5.00 / 9.99, cv 15 / 30 %: at 10 rad/s
+the 4 ms PC reads are close to the 7 ms sector, the cv is a sampling artefact); same after a 60 s XA20,1 learning
+at 2 rad/s (XT0 in the simulation), with SV5 or SV2. Learning at 5 / 10 rad/s: shift +0.022 / +0.036 and
++0.021 / +0.041 A for +0.03 / +0.03. 14 rad/s not reachable with the bench limits (VELOCITY_LIMIT 10, voltage
+limit 4 V, overspeed cut 15): 11.7 rad/s.
+
+### Smoothness after the offset learning: true rotor speed (virtual bench, F103 model, soft velocity PI, ST1)
+
+No stall after learning, but the true speed (model) at 1 rad/s still has sd 0.12 rad/s, min 0.60 (SV5). Causes,
+offsets 0 unless stated, 8 s at 1 rad/s: current sense noise 0 -> sd 0.06 (min 0.88); hall edge errors 0, friction
+low, compensation off: no change. The R_ds_on sense noise (0.18 A) goes through the current PI into the real
+current (true iq sd 0.04 A, white) and the inertia integrates it into a slow speed wander that the soft velocity
+loop corrects slowly. Current LPF Tf (MQF/MDF 1-10 ms): no gain, worse from 5 ms. Lower current PI bandwidth
+(MQP/MQI and MDP/MDI, auto-tuning gives 100 Hz: 0.23 / 105), learned offsets, sd / min of the true speed:
+| current PI | +1 rad/s (4 seeds) | R 0.12 / 0.25 | J 0.003 | noise 0.3 | -1 | 2 / 5 / 10 rad/s |
+|---|---|---|---|---|---|---|
+| 100 Hz | 0.11-0.13 / 0.53-0.66 | 0.12 / 0.13 | 0.14 / 0.40 | 0.19 / 0.43 | 0.10 / 0.64 | sd 0.09 / 0.08 / 0.06 |
+| 50 Hz (0.12 / 52) | 0.08-0.10 / 0.66-0.75 | 0.09 / 0.10 | 0.11 / 0.63 | 0.16 / 0.48 | 0.09 / 0.66 | sd 0.07 / 0.07 / - |
+| 25 Hz (0.06 / 26) | 0.07-0.16 (one seed oscillates) | 0.20 / 0.16 | | 0.12 | | sd 0.06 / 0.05 / 0.04 |
+Without learning, 50 Hz alone: sd 0.25, min 0.45 (100 Hz: 0.31 / 0.11). Velocity step 0 -> 3 rad/s: t90 0.61 s
+(100 Hz) vs 0.67 s (25 Hz). 25 Hz is fragile (estimate oscillation with another seed or R); 50 Hz is a consistent
+~25 % gain. estimated_current torque mode (XR1 MT3, no current sense in the loop) tried quickly: speed stuck at
+~0.65 rad/s (limits in that mode), not investigated further.
+
+## 2026-12-09 - Virtual bench: closed loop voltage limit settable (MLU), cloud workflow
+
+Libraries: d0f4aa38 (sim-*, gd32f130, esc1), combo d0f4aa38 + b6910183 (f103), drivers 624b9125; Emscripten 7.0.3.
+- Page: the sound changes from ~10-12 rad/s: the back-EMF (~0.32 V per rad/s) reaches FOC_VOLTAGE_LIMIT 4 V, uq
+  stays at 4.00 and the speed at ~10.0 (sim-hall) / ~10.4 rad/s (F103) whatever the target. The page "Voltage limit"
+  (MLU) had no effect: bench.cpp sets FOC_VOLTAGE_LIMIT again every loop.
+- `BENCH_SIMULATOR` (virtual bench builds only): MLU sets the closed loop limit (clamped to the driver limit 24.7 V).
+  MLU8: target 12 -> true 12.00 rad/s, uq 4.68 V (sim-hall), 12.08 rad/s, uq 4.53 V (F103); target 14 -> 13.99 /
+  13.91 rad/s. Board firmware unchanged (constant FOC_VOLTAGE_LIMIT). Smoke test unchanged (3 cuts). Page checked
+  in headless Chromium (no error, true 12.006 rad/s), artifact republished (1796803944-9f4b).
+- .github/workflows/virtual-bench.yml: native builds + smoke test + page on every push (run 48256301510 green).
+- Page: "Overspeed cut [rad/s]" field in the Device tab (XS, read back as sim_params()[46], 0 = off). MLU20 + XS0,
+  target 25: true 25.03 rad/s (Hall), 25.05 rad/s (F103), no page error; artifact 1796804233-a133.
+- Page: a restart keeps the scroll position; firmware settings changed by the user (MLU, MLC, MLV, MCD, XS, XT, XI,
+  D, DT, PID) sent again after a restart (checked: MLU8, PWM frequency change -> MLU 8 after the restart); phone
+  layout (< 700 px: sticky read-out + target bar + graph, bottom tabs Control / Firmware / Hardware / Console; checked
+  in iPhone 13 emulation, no horizontal overflow, no page error; laptop layout unchanged and restored on widening).
+- Page: lab supply front panel (voltage / current / CV-CC / ON-OFF, settings vbus and isrc). Checked: current limit
+  0.5 A + MLU20 XS0 M30 -> CC, bus 13.8-14.0 V during the acceleration (slower), then CV 25.8 V 0.12 A at 30 rad/s;
+  OFF -> board off (0 V, firmware stopped), ON -> new start-up with vbus 36 V and MLU6 kept; no page error (phone and
+  laptop).
+- Page: overspeed cut off by default (XS0 in the start-up commands, like XT0); the start-up commands are no longer
+  recorded as user settings (they overwrote a typed XS15, and the F103 profile's D0.38 / PID would have followed a
+  sensor change). Checked: XS 0 at start, MLU20 M20 -> 20.0 rad/s, no cut; XS15 + Restart -> XS 15 kept.
+- Page: overcurrent cut off by default (XI0 in the start-up commands, Device tab "Overcurrent cut [A]", read back as
+  sim_params()[47]). bench.cpp: under BENCH_SIMULATOR only, XI0 = no cut (the board keeps `imax > overcurrent_a`, so
+  0 A would cut at once). Checked: XI 0 at start; MLU6 ME1 M20 then M-20 -> Cq up to 1.9 A, no cut; same with XI1
+  -> "MOTOR DISABLED: overcurrent"; XI4 + Restart -> XI 4 kept; smoke test unchanged (overcurrent | heartbeat lost |
+  run timeout), no page error.
+- Page: a sensor change (or any restart) keeps the control: control loop, torque mode, target and the user's last
+  ME (a safety cut is still cleared by a restart); Reset all goes back to the start-up values. Checked: MC1 MT2 M5 on
+  Hall -> Encoder -> Sensorless -> F103, each 1 2 target 5, enabled, 4.87-5.00 rad/s; MC0 M0.5 ME0 -> Hall: 0 2,
+  target 0.5, disabled; no page error.
+- bench.cpp: `ST5` links the HallSensor alone (plain SimpleFOC, 60 deg electrical steps, known alignment), `ST0`
+  back to the SmoothingSensor; ST0 / ST5 on every board with hall sensors (ST1..ST4 still table boards only). Page:
+  "Hall (smoothing)" and "Hall (raw)" (same simfw_sim-hall.js, ST5 at the start-up). Checked in the page (true
+  values, 0.1 s means over 3 s): smoothing M5 5.00+-0.03 rad/s, Cq 0.12+-0.02 A; raw 5.00+-0.03, 0.12+-0.01; M10 both
+  10.0; M2 both oscillate (1.8 +- 1.4..1.7 rad/s, default velocity PI). "S" prints hall mode 5. Native builds
+  (gd32f130, f103, esc1, sim-*) OK, smoke test unchanged, no page error.
+- Page scenario sweep (Playwright, headless Chromium, scripts not kept): 5 sensors x 5 control loops x 3 torque
+  modes, supply OFF/ON while running, Restart while disabled, Reset all, reload with a hash, 6 sensor changes in
+  1 s, overcurrent / overspeed / run timeout cuts + Re-arm, 18 malformed commands, pause / speeds / views, phone
+  panes / picker / supply buttons, 14 extreme model settings, Device / PID fields kept over a restart, jog, custom
+  commands, F103 "Learn offsets" (done in 73 s). No page error, no NaN in the page. Fixed:
+  - cut banner said "> 4 A" / "30 s" whatever XI / XT: now the set threshold (XI, XS) or the command (XT);
+  - "Hall F103" showed the Pole pairs slider (and took pp from the link or another sensor) though that firmware
+    has 15 compiled in: motor 1 pole pair, firmware 15, velocity 12 rad/s for target 1. pp is now hidden and not
+    applied on a real board profile (kept for the other sensors);
+  - bench.cpp prints "Vbus at start-up [V]: not read" instead of nan (F103: run time reading only).
+  Seen, not bugs (as on the bench or by design): hall velocity loop hunting at target 0 with the default PI
+  (MVI10: +-2.8 rad/s, MVI2 or the F103 soft PI: still; same with the hall decay fix), sensorless from rest
+  below ~3 rad/s (firmware reads the target speed, rotor still: no open-loop start), closed loop forces MT2,
+  a lower supply voltage with the firmware still assuming 26 V (fw_vsup) gives a weaker motor.
+- bench.cpp, BENCH_SIMULATOR only: voltage (MT0) and DC current (MT1) torque control kept in closed loop (the board
+  still forces MT2); updateTorqueControlType + updateVoltageLimit so the velocity PI limit follows the mode.
+  smoke.txt sends MT2 before its closed loop step (cuts unchanged). Page: Cq / Cd shown as "–" in voltage mode
+  (not measured, SimpleFOC keeps an old value). Checked on the 5 sensors x MC0/1 x MT0/1/2: the select keeps the
+  mode, velocity 4.8-5.2 rad/s at M5 (F103 MT0: 3.4 after 2.5 s, its soft PI tuned in amps), MT0 MC0 M1.5 V ->
+  2.8 rad/s; mode kept over a Restart; no page error.
+- test_native/benchfw/page_test.js: 30 pass / fail checks of the page in headless Chromium (scenarios of the sweep
+  that found bugs), 78 s, 30/30 locally. Mutation check: the old "> 4 A" banner put back -> 29/30, exit 1. Added to
+  the web job of virtual-bench.yml (playwright 1.63.0), before the page artifact upload.
+
+2026-12-09, simulation (simfw_sim-hall, libraries d0f4aa3 / 624b912, BENCH_SIMULATOR): braking with a wrong hall
+zero. Common hall offset `hoff` (all 3 halls, electrical degrees) = sensor zero error; MLU10, MC1 MT2, 20 rad/s then
+M0 (velocity PI saturated in braking), lab supply (isink 0, 1000 uF): the braking energy charges the bus. Trace
+0.5 ms, bus from `?` every 5 ms; means over the braking (until true w < 0.5 rad/s). Figure docs/brake_zero_error.png.
+
+| hoff | MLC5: stop [ms] | bus peak [V] | true id mean | true iq mean | fw iq | MLC2: stop [ms] | bus peak | true id | true iq |
+|---|---|---|---|---|---|---|---|---|---|
+| -60 | 188 | 28.7 | +4.42 | -1.98 | -4.84 | 408 | 45.2 | +1.76 | -0.84 |
+| -45 | 134 | 37.1 | +3.81 | -2.84 | -4.76 | 293 | 51.6 | +1.48 | -1.23 |
+| -30 | 106 | 42.7 | +2.93 | -3.61 | -4.68 | 238 | 54.6 | +1.11 | -1.54 |
+| -15 | 90 | 45.7 | +1.76 | -4.28 | -4.62 | 210 | 56.2 | +0.63 | -1.76 |
+| 0 | 85 | 47.0 | +0.63 | -4.53 | -4.59 | 200 | 56.8 | +0.13 | -1.86 |
+| +15 | 85 | 46.5 | -0.76 | -4.55 | -4.61 | 203 | 56.5 | -0.34 | -1.82 |
+| +30 | 90 | 43.8 | -1.90 | -4.25 | -4.64 | 218 | 55.2 | -0.87 | -1.68 |
+| +45 | 107 | 39.0 | -3.10 | -3.56 | -4.73 | 258 | 52.5 | -1.30 | -1.40 |
+| +60 | 141 | 29.8 | -3.99 | -2.69 | -4.80 | 342 | 47.1 | -1.65 | -1.02 |
+
+- In braking a positive offset gives negative true id (field weakening), a negative one positive id (flux boost);
+  the firmware still reads its full iq (-4.6..-4.8 A): the current vector is turned by the error, true iq ~ I cos(err),
+  id ~ -I sin(err). Same |i| (5.1-5.3 A peak).
+- Braking torque down with |err| (stop 85 -> 107 / 141 ms at +45 / +60), less energy back to the bus (peak 47.0 ->
+  39.0 / 29.8 V): the id current only heats the windings. Field weakening brakes a little better than the same
+  flux boost (stop 107 vs 134 ms at 45 deg). With the zero right the velocity PI (MVI10) overshoots to -8 rad/s.
+- Same with the error in the firmware instead of the halls: MSE<zero_electric_angle> = 2.090 (start-up value) +
+  err, halls exact, MLC5: err -60 / -45 / 0 / +45 / +60 deg -> stop 196 / 133 / 85 / 107 / 141 ms, bus peak 28.0 /
+  37.0 / 47.0 / 39.2 / 29.8 V, true id +4.47 / +3.77 / +0.63 / -3.05 / -3.98 A: same as hoff with the same sign
+  (within 0.1 A, 8 ms): a zero angle too large by err = halls shifted by +err. Field weakening in braking for
+  zero_electric_angle too large.
+- Calibrations in the simulator (simfw_sim-hall). `SA` (SimpleFOC alignment) with the halls shifted by hoff: zero
+  2.0944 for hoff -15..+30, 3.1416 for -30..-60, 1.0472 for +45..+60: only multiples of 60 deg el. (pi/3), the
+  correct zero being 2.090 - hoff, so up to 30 deg left. Braking 20 -> 0 rad/s after SA (MLC5): hoff +30 / -30 ->
+  residual 30 deg, true id -2.03 A, iq -4.20 A, stop 91 ms (85 ms exact); hoff +45 -> -15 deg, id +1.84 A.
+  `XO` (DB0 MC4 MT0 ME1, noise 0): offa 0.05 -> measured ia at 0 A 0.044 -> 0.000 A ("offset error removed a 0.0440").
+- Page: a blocking command (SA, DC, XM) ran ~3 s of sim time inside one sim_run with no sample (the page saw only
+  the end: motor still). simfw.cpp: delay() / delayMicroseconds() inside sim_run advance the model by loop_us steps
+  and record a sample each (blockingAdvance); page: when a sim_run returns more than 2 x the asked time, its samples
+  are replayed at the sim speed, the firmware waiting. Checked: SA on Hall -> 3 s of replay, true velocity +1.1 ..
+  -0.5 rad/s in the cross-section, then "Alignment done"; page_test.js 32/32 (SA replay check added); native
+  builds unchanged (smoke test: 3 cuts).
+- bench.cpp `SA`: shaft_velocity set to 0 before the alignment. It is not updated while the motor is disabled (the
+  open loop target, or the last hall estimate), and the SmoothingSensor adds its 30 deg el. phase correction whenever
+  it is not 0: SA after an open loop run (MC3 M3, ME0, 10 s) or 1 s after a closed loop stop gave 2.6180 instead of
+  2.0944 (simfw_sim-hall, halls exact). Now 2.0944 for MC3 M3 / MC1 M5, 0.3, 1, 6 s after ME0. Board firmware too
+  (no limit or safety change). Same trap for plain SimpleFOC with a SmoothingSensor (initFOC after an open loop run).
+- Page custom commands: sequences (`;`, `@<ms>` sim time wait, `{ctl}` = DB / MT / MC / M / ME as when pressed; DB
+  read back as sim_params()[48]), defaults "Align sensor (halls, motor moves)" ME0;SA and "Re-centre current offsets"
+  ME0;@1500;DB0;MC4;MT0;ME1;@20;XO;ME0;{ctl}. Without the waits XO was refused (DB0 applied in the next loop) or,
+  with the rotor still coasting, removed real back-EMF current (b 0.0357 A for no offset). Checked (offa 0.05,
+  noise 0, from M5): removed a 0.0440 b 0.0037 A, back to MC1 MT2 M5 enabled at 5.00 rad/s, DB0.3 restored.
+- Phone: the long sequence in its button widened the page (layout 429 px for a 390 px screen: the browser zoomed out
+  and the bottom tab bar left the screen); the command text now wraps. page_test.js measured the overflow against
+  innerWidth, which grows with the page: now against screen.width (the bug put back -> 29/34), a tab that cannot be
+  tapped is a failure, not a crash; + checks SA zero after a run and the re-centre sequence: 34/34.
+- Reverted the SA velocity reset (the tool keeps SimpleFOC's defects): SA after an open loop run again gives 2.6180
+  (30 deg off) in simfw_sim-hall, the SimpleFOC behaviour; page_test.js checks SA at standstill (3 s after ME0,
+  2.0944), 34/34.
+- Page library choice (2026-12-09). Default: official simplefoc/Arduino-FOC dev ae7b3add + Arduino-FOC-drivers dev
+  1f67e02e (still the dev heads), `-dev` builds (BENCH_NO_DEADTIME), started with XR1 MLU4 (dead-time init commands
+  D* skipped); "dev + bench changes" = the earlier builds (d0f4aa3 / combo, drivers 624b912) in XR0. M5 true velocity:
+  hall 5.03 (dev) / 5.04 (bench), f103 5.06, encoder 5.01, sensorless 4.92 (dev). Re-centre sequence: under XR1 the
+  open loop voltage is voltage_limit, DB0 alone left it at 4 V and XO refused; the sequence now sends DB0;MLU0 with
+  SimpleFOC dev and {ctl} restores MLU (sim_params()[31]). page_test.js + library checks (default dev / XR1 / no
+  dead-time fields, bench selected -> fields shown, link, M5, re-centre): 38/38.
+- Torque mode at the friction threshold, is the motion jerky because of the dead time? (2026-12-09, native
+  simfw_sim-hall / simfw_sim-encoder, XR1 MLU4 D0 MT2 MC0, M0.2 2 s then M0.105, last 10 s of 30 s; model Kt 0.487
+  Nm/A, dry friction 0.05 Nm, 0.105 A = 0.051 Nm). True velocity, mean and 20 ms min..max:
+  hall: dead time, noise 0: 0.52 (0.47..0.58); no dead time (dz=0 tsw=0), noise 0: 0.76 (0.72..0.80); with the
+  current noise 0.2 A: 0.72 (0.42..0.97) / 0.70 (0.45..0.94), 1 s means wandering 0.53..0.89 in both.
+  encoder: noise 0: 0.35 (0.28..0.44) / 0.77 (0.72..0.83); noise 0.2: 0.51 (0.15..0.88) / 0.47 (0.00..0.89).
+  The slow up/down (seconds) comes from the current noise, with or without dead time; without noise the motion is
+  smooth with dead time too (fast ripple slightly larger). The dead time lowers the true torque by ~1 % at this
+  current (speed 0.52 vs 0.76 at the threshold): the PI regulates the current sampled mid-period, the ripple shape
+  changes with the dead time (at rest: measured iq 0.138 A, true 0.117 A). From rest, noise 0, M0.13 did not start
+  (true iq 0.117 A with the hall sector at 20 deg el. from the rotor).
+
+## 2026-12-09 — Characterisation routines checked against the model (test_native/benchfw/charac_check.py, no board)
+
+Native firmware on the board model (simfw = gd32f130 on dt d0f4aa3, simfw_f103_combo = f103 on combo, drivers
+624b912, rebuilt: the old f103 binary cut on overcurrent with XI0), one fresh start per measurement, results against
+the model's true values. Full tables: docs/charac-check-2026-12-09.md. GD32F130 / F103:
+- `XO` (offsets a +0.05 b -0.03 left after start-up): removed +0.055 / -0.033 and +0.052 / -0.026 A. Without noise
+  +0.044 / -0.037: the ADC step is 0.04 A (12 bit, 8 mOhm x 2.5), the current noise dithers it. Good.
+- `DC1.5`: compensation 0.565 / 0.295 V for a dead-time voltage Vbus (td + tsw) fpwm of 0.659 / 0.555 V (-14 / -47 %),
+  Est. R 0.59 / 0.69 for 0.485 Ohm (+22 / +42 %). Noise 0: 0.587 / 0.372 V; noise 0 and coss 0 (instant
+  commutation): 0.702 / 0.498 V, R 0.490 / 0.480. The bias is the current dependent commutation (the loss grows with
+  the current: the two-point line fit at low currents gives a steeper R and a smaller intercept), plus noise.
+  Offsets left (+0.05 / -0.03): 0.502 / 0.350 V, R 0.67 / 0.62. Note: the F103 tsw was fitted to make DC1.5 give the
+  bench value (noise 0): if the routine under-estimates on the board too, the real dead time is larger.
+- `XM` (characteriseMotor): not usable. (1) the library applies the dead-time compensation only in motor_ready and
+  characteriseMotor runs in motor_calibrating: the bench option `XM<V>,<comp>` has no effect (identical numbers),
+  so the 2026-11-22 board differences with / without were spread, not the compensation. (2) without dead time
+  (tsw = -td, coss 0) R 0.66 / 0.65 = 2R/1.5 (+33 %: the 2x of "Est. R" and correction factor 1.5, simplefoc#572).
+  (3) with the dead time R 1.6-4.9 (gd32), 1.05-2.0 (F103), L 0.05-1.2 mH for 0.369, Ld inf at noise 0.
+- `SA` with the halls (shifted 20 deg el.): the zero only moves in 60 deg steps: 20 deg error left (gd32), 17 deg
+  (F103 with the hall table). Angle error measured as atan2(true id, true iq) in closed loop (id* = 0).
+- KV (closed loop 3 / 6 / 9 rad/s, uq - R iq over the electrical speed): one point 15.5 / 16.2, slope 16.2 / 16.8
+  for 17. No compensation: one point 13.8 / 14.5, slope 12.3 / 16.7. Zero 20 deg off: 16.5-17.7 / 17.1-18.5.
+- Friction (torque mode, steady speeds ~2-8 rad/s, Kt from the true KV): tc 0.050 / 0.124 Nm, B 0.0020 / 0.0024 for
+  0.05 / 0.12, 0.002 / 0.003. F103 with offsets left: tc 0.137, B -0.013; zero 20 deg off: B 0.0024 / 0.0111.
+- Inertia (velocity 8 rad/s then MC0 M0, coast-down fit): the current PI lags the falling back-EMF, the true iq is
+  ~0.017 A during the coast (16 % of the friction on the GD32 model): measured iq now in the fit. J 0.0117 / 0.0054 for
+  0.010 / 0.004 with the firmware velocity, 0.0105 / 0.0043 with the true one: the velocity estimate lags in the
+  deceleration (+17 / +35 %). Zero 20 deg off: +20-75 %.
+Order confirmed: Vbus, offsets, dead time (DC), R from the DC fit (not XM), sensor zero (finer than SA with halls),
+KV from a slope over speeds, friction, inertia; offsets again when warm.
+- New routines checked on the model (test_native/benchfw/charac_new.py, same builds; tables in
+  docs/charac-check-2026-12-09.md), GD32F130 / F103:
+  - Dead time + R: static voltage vector (MC4 MT0, 6 angles x 2 directions x 6 amplitudes up to ~1.3-1.6 A phase),
+    fit of u_ab = R i_ab + Clarke(g(ia), g(ib), g(ic)) with the per phase loss of a finite commutation (node swing
+    in Coss Vbus / i: Ud (1 - i0 / 2|i|) above i0, linear below). R 0.490 / 0.502 for 0.485, Ud 0.700 / 0.475 for
+    the plateau 0.702 / 0.498 (library DC1.5: R 0.590 / 0.690, 0.565 / 0.295 V); offsets left: R 0.467 / 0.473.
+    Right for Coss 2.5-10 nF and tsw 0.3-1.2 us (R 0.479-0.492, Ud within 2 %); a tanh loss gives R +10-23 % though
+    its residual is smaller: kept the physical shape. Knee i0 0.08-0.11 A (a compensation threshold DT).
+  - Flux + sensor zero: closed loop at +-3, 6, 9 rad/s, slopes of ud and uq over the electrical speed:
+    psi = |slope|, angle error = atan2(-slope_d, slope_q). Halls shifted 20 deg el.: error measured 20.8 / 21.7 deg
+    (true 20.1 / 22.4), zero - error -> true error -0.8 / +0.5 deg (SA left 20 / 17). KV 16.6-17.9 for 17. Same sign
+    for sensor direction -1 (GD32F130) and +1 (F103 table, zero 0 after ST1).
+  - Inertia: torque mode at ~4 rad/s, steps +1 x / -0.6 x the friction current (0.6 s), fit w - w0 =
+    (1/J) int (Kt iq - tc - B w) dt - b t over the steps: J 0.0108 / 0.0049 for 0.010 / 0.004 (coast-down 0.0109 /
+    0.0056). The derivative form was biased by the velocity noise; without the bias term b a few mA of current
+    sense bias (dead-time sampling, measured 0.121 for 0.116 A true) made J wrong on small speed changes.
+
+## 2026-12-09 — ADRC velocity control on the model (XD, BENCH_SIMULATOR only, no board)
+
+bench.cpp: `XD<wc>,<wo>,<b0>` (virtual bench builds only, board firmware unchanged): linear ADRC, third order ESO on
+the shaft angle (angle, velocity, total disturbance f, dw/dt = b0 iq + f), iq = (wc (target - w_est) - f_est) / b0
+within the current limit, replaces the velocity PI output in velocity mode with foc_current (PI reset each loop).
+With XF set the bench friction feed-forward is added by loopFOC outside the ESO input, so the ESO only estimates
+what the feed-forward leaves. Builds: simfw_f103_combo (combo), simfw (gd32f130, dt d0f4aa3), drivers 624b912.
+At 2 rad/s (F103, XD5..10,40,121.5) f_est -28..-34 rad/s^2 for -(tc + B w) / J = -31.5.
+
+Steady speed, sim_lowspeed.py F103 (ST1 SV5 D0.38 DT0.2, PI 0.2 / 0.3 / 0.01 as on the bench, 3 passes), +-1 rad/s:
+PI 0.0-0.7 stalls, cv 33-37 %, true speed 0.95-0.97; ADRC 5,40 / 10,40: 0-0.3 stalls, cv 33-40 %, true 1.00-1.01;
+wo 80: iq sd x2 (0.27-0.31 A); wo 20: 1.0-3.3 stalls; J +-30 % in b0: 0-2 stalls. +-2, 5 rad/s: all alike.
+
+Transients (test_native/benchfw/adrc_compare.py, true velocity, mean of 3 noise seeds, b0 = Kt / J):
+| control | load step at 2 rad/s: dip [rad/s] / back within 10 % [s] | start 0 -> 1 rad/s: time to 0.9 [s] / overshoot | reversal +2 -> -2: time to -1.8 [s] |
+|---|---|---|---|
+| PI (soft, as on the bench) | 0.74 / 0.98 | 1.30 / +0.42 | 1.51 |
+| PI + friction ff XF0.25 | 0.63 / 1.37 | 0.06 / +0.44 | 0.16 |
+| ADRC 5,40 | 0.83 / 0.56 | 1.13 / +0.91 | 1.01 |
+| ADRC 10,40 | 0.62 / 0.28 | 0.64 / +0.75 | 0.59 |
+| ADRC 10,40 + friction ff XF0.25 | 0.59 / 0.31 | 0.37 / +0.55 | 0.38 |
+| ADRC 10,40, J +30 % | 0.41 / 0.22 | 0.49 / +0.57 | 0.50 |
+| ADRC 10,40, J -30 % | 0.87 / 1.06 | 0.78 / +0.76 | 0.65 |
+
+| control | load step at 2 rad/s: dip [rad/s] / back within 10 % [s] | start 0 -> 1 rad/s: time to 0.9 [s] / overshoot | reversal +2 -> -2: time to -1.8 [s] |
+|---|---|---|---|
+| PI (soft, as on the bench) | 0.21 / 0.12 | 0.25 / +0.09 | 0.20 |
+| PI + friction ff XF0.1 | 0.25 / 0.39 | 0.12 / +0.35 | 0.15 |
+| ADRC 5,40 | 0.12 / 0.00 | 0.56 / +0.07 | 0.72 |
+| ADRC 10,40 | 0.07 / 0.00 | 0.35 / +0.16 | 0.26 |
+| ADRC 10,40 + friction ff XF0.1 | 0.07 / 0.00 | 0.30 / +0.14 | 0.24 |
+| ADRC 10,40, J +30 % | 0.06 / 0.00 | 0.18 / +0.59 | 0.22 |
+| ADRC 10,40, J -30 % | 0.11 / 0.00 | 0.44 / +0.10 | 0.31 |
+
+- ADRC rejects an unknown load much better: F103 back within 10 % in 0.28 s (PI 0.98, PI + friction ff 1.37),
+  GD32F130 dip 0.07 rad/s (PI 0.21, PI + ff 0.25).
+- The known friction is best handled by the feed-forward: start 0.06 s and reversal 0.16 s on the F103 (PI 1.30 /
+  1.51, ADRC 0.64 / 0.59): the ESO has to learn the friction again at each sign change. ADRC + ff: 0.37 / 0.38 s with
+  the load rejection kept (0.31 s). On the GD32F130 model (more inertia, less friction) the PI is already fast at
+  start and reversal (0.25 / 0.20 s), ADRC 0.35 / 0.26.
+- b0 too high (J -30 %) is the bad side (F103 load recovery 1.06 s); b0 30 % low was even a bit better: take J a
+  little high. Overshoot of the 0 -> 1 rad/s start 0.4-0.75 rad/s for every control on the F103 model.
+- Not on the board: porting XD to the board firmware needs the user's go-ahead.
+
+## 2026-12-10 — tools/charac_run.py: characterisation routines over RTT, checked on the simulator (serve mode, no board)
+Board tool for the routines of charac_new.py, driven through bench commands and dbg reads (no firmware change). Run
+`all` against `simfw serve=5555` (gd32f130 model) and `simfw_f103_combo serve=5556` (`--setup ST1,SV5`), imax 1.5 A.
+
+| | GD32 measured | true | F103 measured | true |
+|---|---|---|---|---|
+| R [Ohm] | 0.472 | 0.485 | 0.514 | 0.485 |
+| Ud (D) [V] / knee (DT) [A] | 0.722 / 0.090 | | 0.458 / 0.102 | |
+| KV / Kt [Nm/A] | 18.08 / 0.457 | 17 / 0.486 | 16.61 / 0.498 | 17 / 0.486 |
+| zero error [deg el.] | -0.4 | 0 | +0.3 | 0 |
+| tc [A] / B [Nm s/rad] | 0.101 / 0.00202 | 0.103 / 0.002 | 0.246 / 0.00304 | 0.247 / 0.003 |
+| J [kg m^2] | 0.01104 | 0.010 | 0.00450 | 0.004 |
+
+- Inertia: a torque step from a velocity-mode settle failed (`M<i>` before `MC0` is a speed target near 0, the PI
+  brakes: J -0.031 / 0.014). Final version: velocity target steps 4 -> 6.5 -> 4 rad/s with the soft PI, integral fit on
+  the measured iq; J +10 % / +12 % (velocity filter lag), current bias 2 / 29 mA.
+- Friction in torque mode ran away on GD32 (tc margin): steady speeds in velocity mode with the soft PI
+  (MVP0.2 MVI0.3), points with speed sd >= 25 % skipped. Breakaway from the torque ramp reads high (information only).
+- Safety: sampling stops on fault/disable, mean |i| > 1.2 imax + 0.3, one read > imax + 1.5, |vel| > vmax; ME0, M0 and
+  restore of MLC/MVP/MVI/D/DT/zero in `finally`; heartbeat XH1 kept alive with P.
+
+## 2026-12-10 — ADC sampling window in the model, GD32 sampling point sweep on the model (no board)
+plant.h/.cpp: optional ADC window (`adc_sp`, `adc_tsamp`, `adc_tconv`, `adc_tau`, `adc_ring`, `adc_ring_t`); defaults
+give the old sample: simfw, simfw_f103_combo and `benchsim compare` outputs identical (same source and libraries).
+The low side gate turns off at the compare edge (the switching segments centre the dead time, right for the volt-
+seconds only); a window that ends after it reads the amplifier rail (1.65 V / (CS_SHUNT |CS_GAIN|) = 82.5 A).
+
+- **Duty centre**: the bench firmware centres the PWM at driver.voltage_limit / 2 = 0.95 x 26 / 2, duty 0.475, not 0.5
+  (2026-11-22 entry). Peak duty 0.515 at 1.2 V, 0.525 at 1.5 V; with the bench limits (ia / ib first valid 0.555 /
+  0.565 at 1.2 V, 0.565 / 0.575 at 1.5 V) the windows end **1.25 us (ia) and 1.56 us (ib)** after the trigger, not
+  0.47 / 0.78 us. (DRIVER_VOLTAGE_LIMIT_RATIO 0.95 is in the first commit of this repository, 2026-11-24: very likely
+  the same firmware; to confirm on the board by reading the compare registers.)
+- `sampling_sim.py` with adc_tsamp 1.25 us, adc_tconv 0.31 us, gd32f130 profile: valid from sp 0.565 (1.2 V) and 0.575
+  (1.5 V) up to 0.995, below: rail reads, overcurrent cut (fault 2), as on the bench (fitted, not a validation). The
+  bench saw ia valid one step before ib without a cut: partial reads near the limit, i.e. adc_tau > 0 (not fitted:
+  the CSV of 2026-11-22 is not in the repository).
+- **Consequence (to check on the board)**: with sampling_point 0.98 the ib window is valid only up to a duty of
+  0.98 - 1.56 / 31.25 = 0.93, below the driver limit 0.95: at phase amplitudes above ~13.7 V (high speed) ib would
+  read wrong. The 2026-11-22 entry concluded 0.98 was safe at full voltage with the 0.5 centre.
+- XO with any valid sp: offsets within +-10 mA of the model's zero (noise), no sampling effect in the model unless
+  adc_ring is set (amplitude and decay unknown: to measure on the board, offsets / mean current vs sampling point and
+  duty).
+
+## 2026-12-10 — Runaway when the ADC cannot read the current? (model only, test_native/benchfw/adc_runaway.py)
+gd32f130 profile, sampling point 0.98, GD32 window (tsamp 1.25 us, tconv 0.31 us), velocity loop foc_current, targets
+10 -> 45 rad/s, simulator-only limits lifted (MLU14, XS0). **On the bench the case cannot happen with the current
+limits**: FOC_VOLTAGE_LIMIT 4 V and the 15 rad/s overspeed cut keep the peak duty <= ~0.61 (limit 0.93).
+
+| case (forward / reverse alike) | speed at target 42-45 | true \|i\| mean / peak | measured iq | cut |
+|---|---|---|---|---|
+| ideal ADC | 40.3 rad/s (voltage limit) | 0.3 / 0.5-1.4 A | 0.25 A | - |
+| window, tau 0 (rail reads 82.5 A) | 37.5 | 0.9-1.2 / 5.5-6.6 A | 2.0 A (= current limit) | **none** |
+| window, tau 0.3 / 1 us (partial reads 25-50 A) | 39.8 / 40.7 | 0.5 / 2.5-3.3 A | 1.5-1.8 A | none |
+| rail sign flipped, tau 0 or 1 us | falls, cut | spike 11-15 A | -57 / +22 A | overcurrent ~2 ms after |
+| rail sign flipped, cut off (XI0) | 29.5 / -33, oscillating | 3.3-3.9 / 43-46 A | 1.1 A | - |
+
+- With the sign of the model (high side on: node at the bus, the inverting reading gives -rail), the wrong reads look
+  like a large current along the motion: the current PI lowers the voltage, the speed stalls ~3 rad/s below the
+  voltage limit. **No runaway**, but true peaks of 5.5-6.6 A go unseen: the bad reads only cover part of each electrical
+  period, the cut needs 10 loops in a row above 4 A.
+- With the opposite sign (amplifier clamp or phase reversal with the node far above its input range: unknown) the
+  error turns the feedback positive: current spikes until the overcurrent cut (11-15 A), 43-46 A peaks without it.
+- To measure on the board, safely (open loop, low voltage, like the 2026-11-22 sweep): the sign and size of the reads
+  at an invalid sampling point (`ol_run.py --out` keeps the raw ia / ib), and whether they are rail reads or partial.
+- Possible firmware guard: discard or flag a phase whose duty leaves less than the window before the compare edge.
+
+## 2026-12-10 — Low speed limit of the MXLEMMING observer on the model (test_native/benchfw/obs_floor.py, no board)
+gd32f130 profile (lib d0f4aa38), velocity loop on the halls with the soft PI (MVP0.2 MVI0.3), observer in parallel
+(DO1, passive), its angle against the true rotor angle. Floor = lowest speed from which the p95 of |error| stays
+< 30 deg el. Cells in the script output: bias / sd / p95 [deg el.].
+
+| case | floor, no load | floor, 0.3 Nm load (~0.6 A) | p95 at 1 rad/s (no load / load) |
+|---|---|---|---|
+| ideal (no noise, no dead time) | <= 0.25 | - | 2 |
+| no dead time, noise 0.2 A, R right | <= 0.25 | 1 (the hall drive stalls below) | 6 / 6 |
+| **today**: firmware R 0.1664, no compensation | **5** | **8** | 58 / 75 |
+| R 0.48 (MR0.48), no compensation | 5 | - | 57 |
+| R + library compensation D0.72 DT0.09 (charac_run values) | 5, **worse below 2** (bias +-158 deg) | - | 172 |
+| R + compensation, threshold 0.2 A | 1 | - | 27 |
+| **R + XV0.72,0.09** (observer voltage with the loss) | **1** | **1** | 27 / 11 |
+| XV with R 0.1664 / R +10 % | 1 / 1 | 2 / 1 | 27 / 35 (load) |
+| XV with Ud -15 % / +15 %, i0 x 2 | 2 / 2 / 2 | - | 30 / 48 / 42 |
+| XV with offsets 0.03 / -0.02 A | 3 | 1 | 130 / 24 |
+
+- **The dead time sets the floor**: noise and R alone allow 0.25 rad/s. Without any correction the observer is biased
+  +14..+60 deg and usable from ~5 rad/s (8 with load).
+- **The library compensation does not help the observer as tuned for the current**: its linear ramp gives the full D
+  from DT, the real loss is only Ud / 2 at i0 and grows slowly; at low speed the phase currents (~0.1 A, friction) sit
+  on that knee and the observer integrates ~0.3 V too much. A wider ramp (DT 0.2) or XV both reach ~1 rad/s.
+- XV (BENCH_SIMULATOR only, bench.cpp `observerUpdate`): Ualpha/Ubeta given to the observer = commanded + library
+  compensation - commutation loss, per phase from the current setpoint. Needs Ud and i0 within ~15 %
+  (tools/charac_run.py deadtime gives them) and the current offsets within ~0.01-0.02 A at no load (XA tracking).
+- The observer R matters little at these currents (R 0.1664 vs 0.48: floor 1 unloaded, 2 with 0.6 A); config.h
+  PHASE_RESISTANCE 0.1664 is ~3x below the model and the DC estimate (~0.5): to correct once measured on the board.
+- Passive observer only: with the observer driving the FOC (sensorless) the error feeds back; not tested yet.
+
+## 2026-12-10 — Dead-time compensation shape: observer floor and current quality (model only)
+Physical loss shape (Ud |i| / (2 i0) below the knee, Ud (1 - i0 / (2|i|)) above) as an experiment on the library
+(test_native/benchfw/patches/dt-physical-shape.patch on d0f4aa38: DT < 0 selects it, knee = -DT), against the library's
+linear ramp. gd32f130 model, D 0.72, i0 0.09 (charac_run values), MR0.48.
+
+Observer (obs_floor.py, p95 of the angle error [deg el.], passive observer on the halls):
+
+| compensation | floor no load | p95 at 1 rad/s no load / 0.3 Nm |
+|---|---|---|
+| none | 5 rad/s | 57 / 75 |
+| ramp DT 0.09 (= i0, what charac_run applied) | 5 (+-158 deg below 2) | 172 / - |
+| ramp DT 0.12 / 0.15 / 0.18 / 0.20 / 0.22 / 0.24 / 0.30 | - | 163 / 62 / 28 / 27 / 30 / 33 / 38 (load 25-33) |
+| physical shape (knee 0.09) | 1 rad/s | 27 / **9** |
+| none + XV (observer voltage corrected) | 1 rad/s | 27 / 11 |
+
+Current quality (dt_shape.py, true ia distortion h2-h13 / 6th harmonic of true iq):
+
+| compensation | 2 rad/s 0 Nm | 5 rad/s 0 Nm | 2 rad/s 0.3 Nm | 5 rad/s 0.3 Nm |
+|---|---|---|---|---|
+| none | 3 % / 1 mA | 6 % / 3 mA | 11 % / 53 mA | 14 % / 69 mA |
+| ramp DT 0.09 | 4 % / 5 mA | 10 % / 7 mA | 8 % / 11 mA | 8 % / 15 mA |
+| ramp DT 0.24 | 3 % / 1 mA | 6 % / 3 mA | 4 % / 17 mA | 6 % / 23 mA |
+| physical shape | 3 % / 0 mA | 7 % / 5 mA | **1 % / 3 mA** | **3 % / 3 mA** |
+
+- The place of the compensation (per phase in setPhaseVoltage, Ualpha/Ubeta without it) is right: with a compensation
+  equal to the loss, the observer needs no correction. The linear ramp at DT = knee over-compensates ~0.3 V at the
+  low speed currents (~0.1 A): the current PI absorbs it, the observer integrates it (back-EMF 0.16 V at 0.5 rad/s).
+- Best linear ramp for the observer: DT 2.0-2.2 x i0 (least squares on the shape: 2.6 x i0). tools/charac_run.py now
+  applies DT = 2.2 x i0 (checked on simfw serve: i0 0.087 -> DT 0.191).
+- The physical shape is best everywhere: same observer floor as XV, much lower torque ripple under load. Cost: one
+  division per phase (F103 without FPU: to measure). Candidate for a library change, after the board measurements.
+
+## 2026-12-10 - VESC-style dead-time compensation on the observer (model, GD32 profile)
+VESC (vedderb/bldc master, motor/mcpwm_foc.c `update_valpha_vbeta`, read verbatim): `foc_dt_us` compensates only the
+voltage given to the observer (comment "not used to control the switching times"); the PWM (`foc_svm(mod_alpha_raw,
+...)`) is not compensated. Shape: hard sign of the filtered measured currents (id_filter/iq_filter rotated to a, b, c),
+magnitude foc_dt_us * f_zv (modulation units), no knee; the modulation is then EMA-filtered (0.01 at 0 rpm). Optional
+measured phase voltages (phase filters) replace the magnitude below `foc_phase_filter_max_erpm`.
+Model: obs_floor.py, simfw, XV<Ud>,0.001 (hard sign of the current setpoints) vs XV0.72,0.09 (physical shape).
+p95 |error| deg el. at 0.5/1/2/3/5 rad/s: R 109/39/22/15/7 (floor 2); R+XV 66/29/21/19/16 (floor 1);
+R+XV-hardsign 167/176/163/70/35 (none); loaded 0.3 Nm: L:R+XV floor 1, L:R+XV-hardsign floor 3.
+The hard sign flips the 0.72 V term at each zero crossing of a small current: worse than no compensation unloaded.
+VESC softens this with filtered currents and the heavy modulation filter (not reproduced here).
+
+## 2026-12-10 - MESC-style dead-time compensation (model, GD32 profile)
+MESC (davidmolony/MESC_Firmware master, MESC_Common/Src/MESCpwm.c, `#ifdef DEADTIME_COMP`, read verbatim): after SVPWM,
+each CCR is moved by +/- `FOC.deadtime_comp` timer ticks by the hard sign of the measured phase current (threshold
+-30 mA, so a near-zero current gets +). The step is measured by `MESCmeasure_GetDeadtime` (TEST_TYPE_DEAD_TIME_IDENT):
+one phase on, the others at 0, the on-time is servoed to hold 1 A and averaged (phase U result used for all three).
+DEADTIME_COMP_V default 0. The flux observer (MESCfluxobs.c) reads FOC.Vab, computed from Vd/Vq before the CCR step:
+it sees the uncompensated command (like SimpleFOC). Source comment: "slight audible buzz", "ineffective" near zero.
+Model: library ramp with DT0.001 (hard sign of the current setpoints, D0.72).
+dt_shape.py THD / iq h6 at 2 and 5 rad/s, 0 Nm: 44 % / 7 mA, 42 % / 11 mA (none: 3 % / 1 mA, 6 % / 3 mA);
+0.3 Nm: 10 % / 9 mA, 10 % / 12 mA (physical shape: 1 % / 3 mA, 3 % / 3 mA; none 11 % / 53 mA, 14 % / 69 mA).
+obs_floor.py p95 at 0.5/1/2/3/5 rad/s: R+comp-hardsign 177/176/166/86/36 (no floor); loaded floor 2 (ramp DT0.24: 1 / 2).
+(R+comp-shape rows in that run used simfw, not simfw_shape: not valid; shape results are in the earlier entry.)
+
+## 2026-12-10 - Dead-time compensation methods on a "good board" profile (model)
+Profile: simfw (gd32f130 firmware), model tsw=-0.53e-6 (effective dead time 0.3 us instead of 1.58), coss=0.5e-9,
+noise=0.02 (shunt + amplifier instead of R_ds_on 0.20). Same motor, Vbus, 16 kHz, firmware loop. charac_run deadtime on
+this profile: R 0.489, Ud 0.135 V, i0 0.042 A (GD32 profile: 0.72 V, 0.09 A). Comp values D0.135, DT 0.042 / 0.11 / -0.042.
+dt_shape.py --board good:
+```
+case                 2 rad/s 0 Nm                  5 rad/s 0 Nm                  2 rad/s 0.3 Nm                5 rad/s 0.3 Nm              
+none                THD    6% iq6   4mA w sd 0.01  THD    9% iq6  10mA w sd 0.01  THD    5% iq6  11mA w sd 0.01  THD    6% iq6  16mA w sd 0.01
+ramp DT0.042        THD    7% iq6   7mA w sd 0.01  THD    6% iq6   6mA w sd 0.01  THD    1% iq6   1mA w sd 0.01  THD    1% iq6   2mA w sd 0.01
+ramp DT0.11         THD    6% iq6   5mA w sd 0.01  THD   12% iq6  16mA w sd 0.01  THD    1% iq6   1mA w sd 0.01  THD    1% iq6   1mA w sd 0.01
+physical i0 0.042   THD    5% iq6   1mA w sd 0.01  THD    7% iq6   5mA w sd 0.01  THD    0% iq6   1mA w sd 0.01  THD    1% iq6   1mA w sd 0.01
+hard sign (MESC)    THD   20% iq6   5mA w sd 0.01  THD   16% iq6   4mA w sd 0.00  THD    2% iq6   1mA w sd 0.01  THD    2% iq6   2mA w sd 0.01
+iq mean [A]: 2/0: 0.11, 5/0: 0.12, 2/0.3: 0.73, 5/0.3: 0.74
+```
+obs_floor.py (G: = good board unloaded, GL: = 0.3 Nm; ~ = hall drive stalls, not an observer result):
+```
+# simfw, frame offset +4.9 deg el. (G:none at 5.0 rad/s)
+case                         0.25              0.5                1                2                3                5   floor
+G:none             +42/ 26/ 94     +24/  8/ 39     +14/  4/ 20      +6/  2/ 10      +3/  2/  5      -0/  1/  2    1.0
+G:ramp-i0          -38/ 72/148      -7/ 53/ 78      -3/ 11/ 17      -4/  4/ 10      -5/  2/  8      -6/  1/  7    1.0
+G:ramp-2.6i0        +7/ 12/ 30      -2/ 10/ 16      -4/  2/  7      -5/  1/  6      -5/  1/  6      -6/  0/  6    0.25
+G:hardsign         -79/ 90/168     -11/ 66/100      -4/ 12/ 19      -5/  4/ 10      -5/  2/  8      -6/  1/  7    1.0
+G:XV                +3/ 11/ 22      -3/  6/  9      -3/  2/  6      -4/  1/  5      -4/  1/  5      -5/  0/  5    0.25
+G:XV-hardsign      -54/ 88/170      -8/ 57/ 88      -4/ 12/ 19      -5/  5/ 11      -5/  3/  9      -6/  1/  7    1.0
+GL:none           +110/  1/110~    +69/ 40/110~    +17/  5/ 25      +8/  3/ 12      +5/  2/  7      +1/  1/  2    1.0
+GL:ramp-i0        -160/  2/161~   +157/ 71/164~     -4/  1/  6      -5/  0/  6      -5/  0/  6      -6/  0/  6    1.0
+GL:ramp-2.6i0     -160/  2/161~   +157/ 71/164~     -4/  1/  6      -5/  0/  5      -5/  0/  5      -5/  0/  6    1.0
+GL:hardsign        -70/  1/ 70~    -90/ 68/173~     -4/  1/  6      -5/  0/  6      -5/  0/  6      -6/  0/  6    1.0
+GL:XV             +152/ 10/161~    +76/ 56/134~     -4/  1/  6      -5/  0/  5      -5/  0/  5      -5/  0/  6    1.0
+GL:XV-hardsign     -70/  1/ 70~    -90/ 68/173~     -5/  1/  7      -5/  1/  6      -5/  0/  6      -6/  0/  6    1.0
+cells: bias / sd / p95 of |error| [deg el.], ! = motor disabled during the run, ~ = true speed < 80 % of the target (the hall drive stalls: not an observer result)
+# simfw_shape, frame offset +4.9 deg el. (G:none at 5.0 rad/s)
+case                         0.25              0.5                1                2                3                5   floor
+G:none             +42/ 26/ 94     +24/  8/ 39     +14/  4/ 20      +6/  2/ 10      +3/  2/  5      -0/  1/  2    1.0
+G:shape             +3/ 13/ 24      -2/  5/  9      -3/  2/  6      -4/  1/  5      -4/  1/  5      -5/  0/  5    0.25
+GL:none           +110/  1/110~    +69/ 40/110~    +17/  5/ 25      +8/  3/ 12      +5/  2/  7      +1/  1/  2    1.0
+GL:shape          +144/  9/152~    +73/ 52/127~     -3/  1/  5      -4/  0/  5      -5/  0/  5      -5/  0/  5    1.0
+cells: bias / sd / p95 of |error| [deg el.], ! = motor disabled during the run, ~ = true speed < 80 % of the target (the hall drive stalls: not an observer result)
+```
+Summary: the defect is ~5x smaller; with load every method removes the 6th harmonic (iq6 1-2 mA, THD 0-2 %), and all
+observer floors are 1 rad/s (lower speeds stall on the halls). Unloaded, the hard sign still adds THD (16-20 % vs 6-9 %
+none) and the observer floor goes from 0.25 (ramp 2.6 i0, XV, shape) to 1 rad/s with ramp DT = i0 / hard sign / XV hard sign.
+
+## 2026-12-10 - Sign source of the dead-time compensation: setpoints vs measured currents (MESC buzz, model)
+MESC takes the sign from the raw measured phase currents. Model: simfw / simfw_shape rebuilt with the new XL<Tf>
+command (bench.cpp, BENCH_SIMULATOR: current LPF time constant; gd32f130 default 0.00032). `dt_shape.py --mesc`
+[--board good]: every case XL0 (unfiltered dq currents, also in the PI loop); measured = DM1 (deadtime_comp_use_measured).
+New column hf: rms of the true iq minus its harmonics 0-13 (broadband part up to the 2.2 kHz trace Nyquist rate).
+GD32 profile (Ud 0.72, i0 0.09, noise 0.20 A):
+```
+case                 2 rad/s 0 Nm                  5 rad/s 0 Nm                  2 rad/s 0.3 Nm                5 rad/s 0.3 Nm              
+none                THD   3% iq6   1mA hf  25mA   THD   6% iq6   3mA hf  44mA   THD  11% iq6  52mA hf  49mA   THD  13% iq6  65mA hf  59mA 
+hard, setpoints     THD  44% iq6   7mA hf  26mA   THD  42% iq6  11mA hf  43mA   THD  10% iq6   8mA hf  49mA   THD  10% iq6  11mA hf  60mA 
+hard, measured      THD  18% iq6   5mA hf 174mA   THD  16% iq6  11mA hf 161mA   THD   5% iq6  16mA hf  93mA   THD   5% iq6  15mA hf  93mA 
+phys, setpoints     THD   3% iq6   0mA hf  24mA   THD   7% iq6   5mA hf  43mA   THD   1% iq6   2mA hf  49mA   THD   3% iq6   3mA hf  60mA 
+phys, measured      THD   8% iq6   4mA hf 103mA   THD   8% iq6   6mA hf 108mA   THD  10% iq6  34mA hf  74mA   THD  14% iq6  48mA hf  76mA 
+iq mean [A]: 2/0: 0.11, 5/0: 0.12, 2/0.3: 0.73, 5/0.3: 0.74
+```
+Good board (Ud 0.135, i0 0.042, noise 0.02 A):
+```
+case                 2 rad/s 0 Nm                  5 rad/s 0 Nm                  2 rad/s 0.3 Nm                5 rad/s 0.3 Nm              
+none                THD   6% iq6   4mA hf  17mA   THD   9% iq6  10mA hf  37mA   THD   5% iq6  11mA hf  24mA   THD   6% iq6  15mA hf  43mA 
+hard, setpoints     THD  19% iq6   5mA hf  17mA   THD  15% iq6   4mA hf  37mA   THD   2% iq6   1mA hf  24mA   THD   2% iq6   1mA hf  43mA 
+hard, measured      THD  15% iq6   1mA hf  23mA   THD  22% iq6   2mA hf  39mA   THD   2% iq6   1mA hf  24mA   THD   2% iq6   0mA hf  43mA 
+phys, setpoints     THD   5% iq6   1mA hf  17mA   THD   7% iq6   5mA hf  37mA   THD   0% iq6   0mA hf  24mA   THD   1% iq6   2mA hf  43mA 
+phys, measured      THD   8% iq6   4mA hf  18mA   THD  13% iq6  11mA hf  37mA   THD   1% iq6   1mA hf  24mA   THD   1% iq6   1mA hf  43mA 
+iq mean [A]: 2/0: 0.11, 5/0: 0.12, 2/0.3: 0.73, 5/0.3: 0.74
+```
+GD32: the hard sign of the measured currents raises the broadband iq ripple from 25-44 to 161-174 mA unloaded (the
+buzz); the physical shape on measured currents still 103-108 mA (its slope Ud/(2 i0) = 4 Ohm > R 0.48: negative
+resistance on the noise, and it loses the 6th harmonic correction under load, 34-48 mA). From the setpoints both add no
+ripple; physical shape best. Good board: the noise is 10x smaller, the measured sign adds little ripple (23 vs 17 mA);
+the buzz MESC reports is not reproduced (MESC loop at the PWM rate, -30 mA threshold, real noise spectrum not modelled).
+
+## 2026-12-10 - Web page: boards and motors as presets (simulated board builds), no board
+Page: Board (GD32F130 split, Gen 1 F103, B-G431B-ESC1) x Motor (hoverboard wheel, hoverboard wheel of the F103 bench)
+x Sensor (hall smoothing / raw, encoder, sensorless), all on the three SimpleFOC dev builds (simfw_sim-*-dev.js,
+official Arduino-FOC ae7b3add, drivers 1f67e02). New start-up keys of the simulated board (include/board_sim.h,
+simfw.cpp): fw_align (ALIGN_VOLTAGE), fw_cbw (CURRENT_BANDWIDTH), fw_csdrv (offset calibration with the driver on;
+bench.cpp: CS_CALIBRATE_DRIVER_ON, true on the real boards), fw_R (phase resistance given to the firmware, 0 = model R).
+- F103 preset + F103 bench motor on simfw_sim-hall_dev vs the former simfw_f103-dev_dev (same commands as the page:
+  XR1 MLU4 MVP0.2 MVI0.3 MT2 MC1 M1/M3): identical traces bit for bit (max |dw| 0) at 1 and 3 rad/s, noise 0 and 0.18.
+  The difference found on the way: the dedicated build gives the firmware PHASE_RESISTANCE 0.1664 (config.h), the
+  simulated board the model R 0.48 (current PI I 104.6 vs 301.6): fw_R=0.1664 in the F103 bench motor preset.
+  Not modelled on the generic build: the F103 run-time Vbus reads (constant bus here: no effect) and TORQUE_TARGET_MAX.
+- ESC1 preset on simfw_sim-sensorless_dev vs simfw_esc1_dev (EXTRA_DEFS=-DBENCH_NO_DEADTIME), open loop 0.5 rad/s
+  MLU0.6: same statistics (w 0.5007 sd 0.052, peak ia 0.8275 A); traces not identical (the sensorless build links the
+  observer as the sensor: other start-up timing). With noise=0 the dev observer gives NaN angles (zero currents).
+- ESC1 sensorless (observer as the sensor) does not start from standstill in the model, M5 velocity or 1 A torque:
+  the observer angle wanders, uq/ud at the 4 V limit, |i| ~0.2 A; with noise=0.2 (GD32 level) it starts at 5 rad/s.
+  Written in the ESC1 description; not tested on the board.
+- Default motor: the firmware gets the model R (0.48); the F103 bench motor keeps 0.1664 as on that bench (with it the
+  GD32 sensorless start at M5 fails: 0.28 rad/s).
+- page_test.js: 43/43 (boards x sensors start-ups, #f103 link, board change to ESC1). GD32 smoke: calibration 0.576 V.
+
+## 2026-12-10 - ESC1 sensorless start in the model: marginal, not "no start" (model, no board)
+User report: the observer worked on the real ESC1 (conditions not logged). Model (simfw_sim-sensorless_dev, ESC1
+preset, XR1 MLU4 MT2 MC1 M5 from standstill): default (loop with observer 80 us estimated, noise 0.04) 0 starts in 10
+seeds; loop_obs_us 90 / 100 start (2 seeds at 100), 120 no start, 150 4.69 rad/s or no start by seed, 175 3.42;
+noise 0.15 / 0.2 start. The start depends on unmeasured estimates: page description corrected (no claim that it
+does not start), page_test no longer checks the ESC1 sensorless speed. To settle: XP loop time on the ESC1.
+
+## 2026-12-10 - Loop time jitter in the model: ESC1 sensorless torque start (model, no board)
+User: on the real ESC1 the observer as the sensor from standstill in torque mode worked. Model (ESC1 preset,
+simfw_sim-sensorless_dev, XR1 MLU4 MT2 MC0 M1): no start at the default estimates; scan of the loop time with the
+observer at noise 0.04: starts at 70 / 79 / 79.5 / 80.5 / 81 / 90 / 100 / 119 / 120 / 121 us, no start at 40, 60, 80 us
+= exact multiples of half / whole PWM periods (25 kHz: 40 us). An exactly periodic loop locked to the PWM samples the
+same point every loop: a model artefact. New key loop_jit (simfw.cpp, default 0: native results unchanged): each loop
+lasts loop_us x (1 + u), u uniform +-loop_jit. ESC1 at 80 us: loop_jit 0.002 no start (3 seeds), 0.01 and 0.03 start
+(3 / 3 seeds each, 11.7 rad/s at 1 A; velocity M5: 5.0 rad/s, 3 / 3). Page: loop_jit 0.01 on every board (estimate,
+"Loop jitter" slider in the PWM tab). page_test 44/44, new check: ESC1 sensorless torque 1 A from standstill starts.
+Seen on the way: after a sensor change from a running hall motor to sensorless (velocity 5 kept), switching to torque
+1 A left the ESC1 at 0 rad/s; from a fresh start it runs. Not investigated.
+
+## 2026-12-10 - Earlier dead-time / observer studies re-run with loop jitter (model, GD32 profile)
+simfw / simfw_shape rebuilt with loop_jit; obs_floor.py and dt_shape.py take `--extra k=v` (model parameters added to
+every case). GD32 loop 219 us = 7.008 half PWM periods: not locked (the sampling point drifts slowly). Same runs with
+loop_jit 0 and 0.01 (frame reference: ideal case at 8 rad/s, so the numbers differ from the earlier tables):
+```
+== loop_jit 0
+# simfw, frame offset -1.1 deg el. (ideal at 8.0 rad/s)
+case                          0.5                1                2                3                5                8   floor
+ideal               +1/  3/  6      +1/  1/  2      +1/  0/  1      +1/  0/  1      +1/  0/  1      +0/  0/  0    0.5
+today              +52/ 22/ 96     +40/ 11/ 58     +29/  7/ 41     +25/  6/ 34     +18/  4/ 25     +14/  3/ 18    5.0
+R                  +57/ 30/126     +39/ 11/ 57     +28/  7/ 40     +24/  6/ 33     +18/  4/ 24     +13/  3/ 18    5.0
+R+comp-th0.24      +28/ 14/ 49     +20/  8/ 33     +13/  5/ 21     +12/  4/ 18      +9/  3/ 13      +6/  2/  9    2.0
+R+XV                -3/ 31/ 65     +10/ 12/ 27      +6/  6/ 17      +7/  5/ 14      +5/  2/  9      +4/  2/  7    1.0
+L:today            +79/ 34/116~    +51/ 14/ 75     +40/ 11/ 58     +34/  8/ 47     +26/  6/ 34     +19/  4/ 25    8.0
+L:R+XV            +170/ 68/163~     -4/  4/ 11      +0/  3/  6      +1/  3/  5      +1/  2/  4      +1/  1/  2    1.0
+L:R+comp-th0.24   -170/ 58/178~     +1/ 17/ 29      +2/  7/ 12      +1/  4/  8      +0/  2/  4      -0/  1/  3    1.0
+# simfw_shape, frame offset -1.1 deg el. (ideal at 8.0 rad/s)
+case                          0.5                1                2                3                5                8   floor
+ideal               +1/  3/  6      +1/  1/  2      +1/  0/  1      +1/  0/  1      +1/  0/  1      +0/  0/  0    0.5
+R+comp-shape        +9/ 26/ 58      +9/ 12/ 27      +6/  6/ 16      +7/  5/ 14      +5/  2/  9      +4/  2/  7    1.0
+L:R+comp-shape    +167/ 66/164~     +2/  4/  9      +2/  2/  6      +2/  2/  5      +1/  1/  3      +1/  1/  2    1.0
+case                 2 rad/s 0 Nm                  5 rad/s 0 Nm                  2 rad/s 0.3 Nm                5 rad/s 0.3 Nm              
+none                THD   3% iq6   1mA hf  22mA   THD   6% iq6   3mA hf  42mA   THD  11% iq6  53mA hf  45mA   THD  14% iq6  69mA hf  56mA 
+ramp DT0.09         THD   4% iq6   5mA hf  22mA   THD  10% iq6   7mA hf  42mA   THD   8% iq6  11mA hf  45mA   THD   8% iq6  15mA hf  56mA 
+ramp DT0.24         THD   3% iq6   1mA hf  22mA   THD   6% iq6   3mA hf  41mA   THD   4% iq6  17mA hf  45mA   THD   6% iq6  23mA hf  57mA 
+physical i0 0.09    THD   3% iq6   0mA hf  22mA   THD   7% iq6   5mA hf  41mA   THD   1% iq6   3mA hf  45mA   THD   3% iq6   3mA hf  56mA 
+hard sign (MESC)    THD  44% iq6   7mA hf  23mA   THD  42% iq6  11mA hf  41mA   THD  10% iq6   9mA hf  45mA   THD  10% iq6  12mA hf  56mA 
+iq mean [A]: 2/0: 0.11, 5/0: 0.12, 2/0.3: 0.73, 5/0.3: 0.74
+== loop_jit 0.01
+# simfw, frame offset -1.1 deg el. (ideal at 8.0 rad/s)
+case                          0.5                1                2                3                5                8   floor
+ideal               +1/  3/  7      +1/  1/  2      +1/  0/  1      +1/  0/  1      +1/  0/  1      +0/  0/  0    0.5
+today              +63/ 28/125     +38/ 11/ 56     +29/  7/ 42     +25/  6/ 34     +19/  4/ 25     +14/  3/ 19    5.0
+R                  +69/ 43/153     +36/ 11/ 55     +28/  7/ 40     +24/  6/ 33     +18/  4/ 24     +13/  3/ 18    5.0
+R+comp-th0.24      +31/ 14/ 53     +15/  8/ 28     +13/  5/ 22     +12/  4/ 17      +9/  3/ 14      +6/  2/  9    1.0
+R+XV                -2/ 52/120      +4/ 14/ 29      +6/  7/ 19      +6/  4/ 12      +6/  3/ 10      +4/  2/  7    1.0
+L:today            +86/ 31/116~    +51/ 15/ 75     +40/ 11/ 58     +34/  8/ 47     +26/  6/ 34     +19/  4/ 24    8.0
+L:R+XV            -108/108/165~     -4/  5/ 11      +0/  4/  7      +1/  3/  6      +1/  2/  4      +1/  1/  2    1.0
+L:R+comp-th0.24   -138/ 97/163~     +1/ 22/ 38      +2/  8/ 16      +1/  5/ 10      +1/  2/  5      -0/  1/  3    2.0
+# simfw_shape, frame offset -1.1 deg el. (ideal at 8.0 rad/s)
+case                          0.5                1                2                3                5                8   floor
+ideal               +1/  3/  7      +1/  1/  2      +1/  0/  1      +1/  0/  1      +1/  0/  1      +0/  0/  0    0.5
+R+comp-shape       +17/ 39/105      +4/ 15/ 30      +6/  7/ 19      +6/  4/ 12      +6/  3/ 10      +4/  2/  7    2.0
+L:R+comp-shape    -169/130/177~     +2/  5/ 10      +2/  3/  7      +2/  2/  6      +1/  1/  3      +1/  1/  2    1.0
+case                 2 rad/s 0 Nm                  5 rad/s 0 Nm                  2 rad/s 0.3 Nm                5 rad/s 0.3 Nm              
+none                THD   4% iq6   1mA hf  22mA   THD   7% iq6   4mA hf  41mA   THD  11% iq6  52mA hf  45mA   THD  13% iq6  65mA hf  59mA 
+ramp DT0.09         THD   4% iq6   6mA hf  22mA   THD  11% iq6   9mA hf  42mA   THD   8% iq6  12mA hf  45mA   THD   8% iq6  19mA hf  59mA 
+ramp DT0.24         THD   4% iq6   1mA hf  22mA   THD   7% iq6   4mA hf  41mA   THD   4% iq6  18mA hf  46mA   THD   6% iq6  26mA hf  59mA 
+physical i0 0.09    THD   4% iq6   0mA hf  22mA   THD   8% iq6   7mA hf  41mA   THD   1% iq6   1mA hf  45mA   THD   3% iq6   2mA hf  59mA 
+hard sign (MESC)    THD  45% iq6   7mA hf  23mA   THD  43% iq6   9mA hf  41mA   THD  10% iq6  10mA hf  45mA   THD  10% iq6  16mA hf  59mA 
+iq mean [A]: 2/0: 0.11, 5/0: 0.12, 2/0.3: 0.73, 5/0.3: 0.74
+```
+Conclusions unchanged: today floor 5 (8 loaded), ramp 2.6 i0 / XV / physical shape 1-2 rad/s, the floor moves by one
+step only where p95 sits at the 30 deg limit (R+comp-shape 1 rad/s: 27 -> 30 deg). Current quality within +-1 % THD
+and +-4 mA iq6; physical shape still best under load (1-3 mA), hard sign still 42-45 % THD unloaded.
+
+## 2026-12-10 - Web page: one motor (measured wheel)
+User decision: one hoverboard wheel in the simulation (other wheels may be measured later). Motor "Hoverboard wheel":
+R 0.48, L 0.369 mH, KV 17, 15 pp, hall edges and mechanics (J 0.004, tc 0.12, B 0.003) of the F103 bench wheel; the
+firmware is given the model R (fw_R 0, adjustable). Link #f103 -> board f103, motor wheel, hall.
+With the measured dry friction (0.12 instead of 0.05 N.m) the ESC1 sensorless velocity start from standstill is
+uncertain in the model (simfw_sim-sensorless_dev, loop_jit 0.01, 3 seeds): M10 3/3, M5 1/3, M2 0/3; torque 1 A starts.
+Written in the ESC1 description; page_test 44/44 (ESC1 sensorless velocity: no fault only; torque start checked).
+
+### 2026-12-11 - virtual bench: motor view first, torque mode at start-up (web page only)
+The page opens on the Cross-section view (first button) and starts in torque mode, FOC current, target 0.3 A
+(init `MT2 MC0 M0.3 ME1` for all sensors); velocity stays reachable through Control loop. F103 board init keeps only
+its velocity PI (`MVP0.2 MVI0.3`). With the wheel friction (0.12 N.m) 0.3 A turns the wheel at about 8 rad/s on GD32
+hall. page_test 45/45 (new start-up check: mech view shown, MC0 MT2, wheel turning). No web JS rebuild (index.html only).
+
+### 2026-12-11 - virtual bench: firmware loop rate instead of sim time (web page only)
+The status line shows the firmware loop rate (loops per second of sim time, filtered; what XP measures on a board)
+in place of the sim time, followed by "real time" or the slow-down factor. Page values: GD32 hall 4.60 kHz,
+sensorless 3.54 kHz, F103 hall 2.34 kHz, ESC1 hall 16.70 kHz, sensorless 12.52 kHz (model loop times, not measured
+on ESC1: docs/bench-todo.md). page_test 46/46 (new check: loop rate shown, GD32 hall ~4.6 kHz).
+
+### 2026-12-11 - virtual bench: Limits pop-up (web page only)
+A "Limits" button in the Target card (phone: free cell after the torque menu) opens a non-modal pop-up with the
+current, velocity and voltage limits and the overspeed / overcurrent cuts: the same firmware values as the General
+tab (MLC, MLV, MLU, XS, XI), read back, closed with x, Escape or a click outside. The limits that bound the current
+mode in SimpleFOC dev (FOCMotor::move / loopFOC, ae7b3add) are marked: voltage limit in voltage torque, current limit
+in the current modes (also the velocity PID output), plus the velocity limit in angle and angle open loop.
+page_test 48/48 (new: pop-up sends MLC and syncs the General tab, marks per mode, closes; phone: fits the screen).
+
+### 2026-12-11 - virtual bench: Tuning and Load pop-ups, phone settings sheets (web page only)
+Pop-ups generalised (one open at a time, non-modal, x / Escape / click outside; next to the button on a computer,
+a sheet above the panel bar on a phone).
+- Tuning (Target card, "PID" on a phone): the PID of the loops the current mode runs (torque DC: q; FOC: q, d; velocity:
+  + velocity; angle: + angle; voltage torque and open loops: none, said so), sent as M<pid><field> and read back.
+  Phone: P, I, Tf only (D and ramp in the PID tab).
+- Load (motor card): the model load torque tl (0-0.4 N.m), as the Mechanics tab; the button shows "Load •" when loaded.
+- Phone only: a gear after the Board, Motor and Sensor menus and after the supply ON button opens the matching tabs
+  (board: power stage, PWM, current sense; motor: real motor, mechanics; sensor; supply: power stage) in a sheet
+  (the Configuration card, moved there while open; long description clamped to 2 lines, tap to expand).
+page_test 52/52 (new: Tuning rows per mode and MVP, Load sets tl and clears, phone Board sheet and PID pop-up fit).
+
+### 2026-12-11 - virtual bench: Supply tab separate from the board's Power stage (web page only)
+The Power stage tab mixed the bench supply and the board. Now: Supply tab = power source (lab supply / battery /
+custom), source voltage, source resistance, current it can absorb, current limit (the Supply card + / - set the same
+values); Power stage tab = the board only (firmware supply voltage, bus capacitance, R_ds_on, firmware align voltage,
+firmware current bandwidth, diode drop). Phone: the Supply gear opens the Supply tab only, the Board gear Power stage,
+PWM and Current sense. A board change still resets the supply to the board's nominal voltage. No model change.
+Open point (not changed): on R_ds_on boards the model has two values for the same resistance (R_ds_on 5 mOhm for the
+conduction drop, sense resistance 8 mOhm for the current reading). page_test 53/53.
+
+## 2026-12-11 - Model: one R_ds_on on the R_ds_on boards (model, no board)
+On the GD32F130 and F103 boards the current is read across the low side MOSFETs, but the model had two values for
+that resistance: rds 5 mOhm (conduction drop, a default never measured) and the sense resistance 8 mOhm (CS_SHUNT of
+the board files, "R_ds_on of the low side MOSFETs"). New cfg key rds_sense (simfw.cpp, SIM_RDS_SENSE): 1 on the
+GD32F130 / simulated / F103 profiles, the model's rds = CS_SHUNT (8 mOhm); 0 on the ESC1 (shunts: rds is its own
+value). The page shows one slider "Sense resistance = R_ds_on" (Current sense) on those boards and hides R_ds_on in
+Power stage; ESC1 keeps both. charac_check.py truth R + rds 0.488 Ohm (was 0.485).
+Re-run with the same commands as 2026-12-10 (loop_jit 0.01), old binaries kept for a same-seed comparison:
+- obs_floor.py, simfw (51 cases) and simfw_shape (3 cases): observer floor unchanged on all 54 rows; angle errors move
+  by 0-1 deg el. above the floor, a few degrees at 0.5 rad/s (below the floor, where they are random).
+- dt_shape.py: one cell changes (physical i0 0.09, 2 rad/s 0.3 Nm: THD 1 % -> 2 %), all others identical.
+- CI smoke test (examples/smoke.txt): same three safety cuts. page_test 54/54 (new: R_ds_on display per board).
+Conclusions of the dead-time and observer studies unchanged.
+CI page test failed once after this change (sensorless: M5 -> 4.46 rad/s), not caused by it: native same-seed runs
+give 4.96-4.98 rad/s with either R_ds_on. Cause: since the torque start (2026-12-11), MC1 M5 switches from torque to
+velocity and the speed dips for ~1 s (page, sensorless GD32: 4.1-4.7 rad/s mean over that second, then 5.00); the
+check averaged from the command. page_test now waits 1 s before measuring; 3 local runs 54/54.
+
+### 2026-12-11 - virtual bench: "Read across the MOSFETs" checkbox in Current sense
+rds_sense is now a checkbox of the Current sense tab (firmware setting, new start-up). Checked (GD32F130, F103
+presets): the current is read across the low side MOSFETs, the firmware's sense resistance is the R_ds_on of the Power
+stage tab (8 mOhm, SIM_RDS), no shunt slider. Unchecked (ESC1 preset, R_ds_on 5 mOhm): the shunt slider. Simulated
+board: sim_cs_shunt = rds when checked. Board-file builds (Python studies) unchanged: rds = CS_SHUNT. "Offsets, driver
+on" is a checkbox too. page_test 54/54 (ESC1 / GD32 states, unchecking shows the shunt).
+
+### 2026-12-11 - virtual bench: phone without the panel bar
+The Control / Firmware / Hardware / Console bar is gone on phones: Hardware was fully covered by the gears (Supply,
+Board, Motor, Sensor sheets); Firmware by Limits (Device) and the PID pop-up, which now also shows D and Ramp on a
+phone (second group) and the motion downsample when the velocity loop runs (computer too); Control held Sensor zero
+(now in the sensor sheet) and Zero target (= the stop button outside angle mode). The console opens in a sheet (">_" in
+the motor card row; the sound button is an icon on phones). About 60 px more height for the motor view.
+page_test 57/57 (new: no bar or panes, each sheet fits, Sensor zero and the command line in their sheets, a command
+sent from the console sheet, PID pop-up with 5 columns in two groups).
+
+### 2026-12-11 - virtual bench: firmware output under the motor view on phones (trial)
+The free space under the motor view shows the last lines of the firmware output (read only) and a "Command…" button
+that opens the console sheet with the keyboard on the command line. Its height fills the screen exactly (page without
+scroll); under 100 px free (short screens) it is hidden and the ">_" button comes back. iPhone 13: about 150 px,
+iPhone SE: shown; 360 x 560: hidden. Known: at 320 px wide (iPhone SE) the supply line, the target bar and the view row
+already overflowed before this change. page_test 57/57 (new: bottom console shown with text, page fits, tap opens
+the console).
+
+## 2026-12-11 · virtual bench: phase A current in the graph (page)
+- web/index.html: new graph signals "Ia" (measured, CH.mia) and "true Ia" (model, CH.ia); the list shows their RMS over 0.1 s (mean of a sine is 0). page_test 57/57.
+- Seen with it (hallraw build, gd32 + wheel presets, velocity 5 rad/s, load 0.3 N·m): HallSensor alone gives a stepped phase current with a spike at each hall edge; after ME0, ST0, ME1 (SmoothingSensor) no steps or spikes, not a perfect sine. Speed ripple ~±0.6 rad/s in both.
+- Note: ST (sensor switch) is refused while the motor is enabled ("Disable the motor first (ME0)").
+- Torque mode 0.3 A, no load: true Cq ~0.26 A (HallSensor) vs ~0.28-0.29 A (SmoothingSensor), speed ~3 vs ~8 rad/s (dry friction 0.12 N·m takes most of the torque). The mean cos over ±30 deg explains ~4.5 % only: rest not explained yet.
+
+## 2026-12-11 · virtual bench: half-bridge view (page + model)
+- benchsim/plant: scope capture of one whole PWM period on request (scope_req → scope_ready: per sub-step time, node voltages, phase currents, switch states; duties, dead time, bus voltage, ADC instants). Read only: no change of the model state or results. simfw: sim_scope_req / sim_scope (web API), build_web.sh exports them.
+- web/index.html: view "Half-bridges" (phone: "PWM"): the 3 legs at a cursor instant (MOSFET on, body diode, node swing, phase current) and the period (gates H / L, dead time shaded, node voltage, ADC instant); the cursor sweeps the period in 6 s; the latest period is redrawn each frame (triggered scope).
+- Seen (gd32 + wheel, velocity 5 rad/s, load 0.3 N·m): dead time 1.58 µs (0.83 set + 0.75 switching delay); phase at -0.78 A: node rises at the start of the dead time (upper diode) and stays high to the end of the next one; phase at +0.83 A: the opposite (lower diode); a phase near 0 A swings slowly (node capacitance).
+- page_test: 59/59 (new: half-bridge view check, phone view hb fits; phone view buttons padding 6 px for the 4th view).
+- Half-bridge view, follow-up: the period is renewed twice a second (was every frame) and a Freeze / Live button keeps it while the simulation runs on. page_test 60/60 (new: Freeze keeps, Live renews).
+- Half-bridge view, current path: the left part is now a full schematic (bus, 3 legs with body diodes, star-connected motor) and the path of the current at the cursor instant (moving dashes, width ∝ current): legs, windings, rail segments, bus. State line: I bus and zero vector (freewheeling) / active vector (from or back to the bus) / dead time, with the legs on a diode or in a node swing. Derived from the scope states and phase currents (no new model data). Seen at 5 rad/s, 0.3 N·m: high sides and low sides freewheeling (phase A conducting backwards in its low MOSFET), active vector with 0.72 A from the bus, phase B near 0 A in a node swing. page_test 60/60.
+
+## 2026-12-11 · video take (page + local foc-dt web build): dead-time compensation in voltage mode
+- Local web build of sim-hall with foc-dt d0f4aa38 (not published; served in place of the dev build by the recording script). gd32 + wheel presets, SmoothingSensor (ST0), MT0 MC0 1 V, no load.
+- Without compensation 0.60 rad/s; DC1.5 calibration 0.48-0.56 V (3 runs: 0.4813, 0.5242, 0.5638; R est. ~0.62 Ohm); with it, same 1 V: 2.37-2.67 rad/s.
+- Current mode (MC1 5 rad/s, load 0.3 N·m) in the page: phase current RMS 0.68 vs 0.70 A, only the zero crossings slightly rounder (consistent with the earlier bench: current mode gain is a few % of THD; the PI output |u| dropped 1.51 -> 0.83 V on the GD32 bench with D0.605).
+- Half-bridge view: the legs in dead time (diode, node swing) on a second state line (overlapped the legend). page_test 60/60. Video take 2: 0.61 -> 2.62 rad/s at 1 V, calibration 0.550 V.
+
+## 2026-12-12 · native sim: hall interrupts vs polling (SP command)
+- bench.cpp: SP1 HallSensor polled (use_interrupt 0, the attached interrupts ignored), SP0 interrupts (default). Sim build simfw_sim-hall_dev (foc-dev ae7b3add, drv-dev 1f67e02), gd32 + wheel presets (hall errors), loop ~217 µs, velocity mode, load 0.1 N·m, 2 s traces. Tool: test_native/benchfw/hall_poll.py.
+
+| sensor | mode | w | angle err mean / rms / max [deg el] | vel err rms LPF / raw [rad/s] | true w sd |
+|---|---|---|---|---|---|
+| HallSensor | int / poll | 5 | 1.3 / 17.6 / 36.3 — 1.3 / 17.6 / 36.4 | 0.55 / 0.65 — 0.56 / 0.65 | 0.39 — 0.39 |
+| HallSensor | int / poll | 10 | 0.3 / 17.6 / 35.5 — 0.4 / 17.6 / 35.4 | 0.44 / 0.70 — 0.45 / 0.71 | 0.17 — 0.17 |
+| HallSensor | int / poll | 20 | -1.4 / 17.7 / 36.3 — -1.5 / 17.7 / 36.2 | 0.48 / 1.14 — 0.50 / 1.23 | 0.10 — 0.11 |
+| Smoothing | int / poll | 5 | 1.5 / 5.7 / 15.0 — 1.0 / 5.6 / 15.5 | 0.55 / 0.68 — 0.55 / 0.68 | 0.41 — 0.41 |
+| Smoothing | int / poll | 10 | 0.5 / 4.3 / 9.7 — -0.4 / 4.4 / 11.1 | 0.45 / 0.71 — 0.46 / 0.72 | 0.18 — 0.19 |
+| Smoothing | int / poll | 20 | -1.4 / 4.0 / 8.9 — -3.1 / 5.0 / 12.8 | 0.49 / 1.18 — 0.53 / 1.26 | 0.11 — 0.12 |
+
+- HallSensor alone: same angle in both modes (the FOC angle changes at the next loopFOC either way). Polling only moves the edge time stamps: raw velocity noise +0.46 rad/s rms at 20 rad/s (expected: loop / sqrt(6) = 89 µs on a 3.5 ms sector, 2.5 %), the velocity LPF hides most of it.
+- SmoothingSensor: the extrapolation starts from the stamp, late by up to one loop when polled: mean angle -1.7 deg el at 20 rad/s (expected w_el * loop / 2 = 1.9 deg), max 8.9 -> 12.8 deg.
+- Speed ripple (true w sd 0.39 rad/s at 5 rad/s) the same in both modes: not from the edge timing. Effects scale with the loop time (F103 431 µs: x2) and the speed (max ~25 rad/s at 26 V).
+- Same comparison with the page's ESC1 preset (`hall_poll.py esc1`: 12 V, model loop 60 µs, not measured; hub motor with the same hall errors; 15 rad/s max tested at 12 V). No difference beyond noise: HallSensor raw velocity error 1.01 -> 1.02 rad/s rms at 15 rad/s; SmoothingSensor mean angle 1.6 -> 1.2 deg el (expected w_el x loop / 2 = 0.4 deg), max 9.8 -> 10.0 deg; true w sd identical. The polling cost scales with the loop time: ~4x smaller than on the GD32 (217 µs). Hall on the real ESC1 not tested (no halls wired in board_esc1.h).
+
+## 2026-12-12 · web page: Halls signal in the graph
+- New graph signal "Halls" (hall builds only): the code read by the firmware (dbg.hall) as 3 logic lanes A / B / C in a strip under the curves (own scale, not in the autoscale), value "5 (101)" in the list. Page check: the code is 1..6 and changes; encoder has no Halls signal. page_test 62/62.
+- Seen at 10 rad/s (GD32 + wheel, torque 0.6 A, HallSensor with smoothing): the speed dips line up with the hall edges (6 per electrical period).
+
+## 2026-12-12 · #56 `_atan2(0, 0)` = NaN: host reproduction in the motor loop (no board)
+- test_native/nan56 (nan_test.cpp): BLDCMotor + Sensor + filters + PID from simplefoc/Arduino-FOC dev ae7b3add, LinearHall and MXLEMMINGObserverSensor from simplefoc/Arduino-FOC-drivers dev 1f67e02; dummy driver (12 V) and current sense, 1 kHz, voltage limit 2 V, alignment skipped (direction and zero set).
+- `_atan2(±0, ±0)` = NaN (atan2f: 0 / π). 1e-30 and denormals are fine.
+- LinearHall, `init(cA, cB)` with centres = readings (a = b = 0): shaft angle and electrical angle NaN while the signals do not change.
+  - Velocity mode: recovers at the first change. `Sensor::getVelocity` hides the NaN (`fabsf(NaN) > 1e-8` is false → velocity 0), so the velocity PID only sees a wrong error of 2 rad/s.
+  - **Angle mode: stays NaN for good** (Uq, PID integral and phase voltages NaN after 1 s of valid signals). `LPF_angle` with Tf = 0 keeps the NaN (0 · NaN), and the PID integral too.
+- LinearHall `init(motor)` with a rotor that does not move: amplitude_ratio = 0/0 = NaN. **This is a separate bug, not fixed by `_atan2`**: velocity stays 0 and the angle is wrong for good (seen 2 s). Fix tested: give up when max = min (linearhall_init_guard.patch). Velocity is then right (1.00 rad/s).
+- MXLEMMING: `initFOC` calls `sensor->update()` with U = 0 (motor not driven yet). With I = 0.0f exactly, flux = 0 → angle_track NaN for good: the electrical angle stays NaN after 1 s of U and I ≠ 0, so no torque. With I ≠ 0 (0.01 A) no NaN. Side observation: velocity spike of 104 rad/s at the first loop (initial observer angle π).
+- Fix `if (abs_x == 0 && abs_y == 0) return 0` (atan2_fix.cpp, strong definition over the weak `_atan2`): all NaN cases gone except LinearHall init(motor). Angle mode follows, and MXLEMMING tracks the same angle as the I ≠ 0 case (angle_track 64.93 vs 64.92).
+- Not checked: the phase voltages with a NaN angle. On the PC, Ua = 6 V (centre) with Uq ≠ 0; on the MCU, `_sin(NaN)` converts NaN to unsigned (UB, x86 and ARM differ). Still to do with a board: the cost of the fix in cycles, and the output with a NaN angle.
+
+## 2026-12-12 · #67 preparation (no board): XN command, adc_noise.py, lowspeed_campaign.py T2 / T5
+- bench.cpp `XN<pre>,<smp>` (STM32F1 builds only, motor disabled): RCC ADCPRE (/2, /4, /6, /8) and the sample time of the injected channels of ADC1 / ADC2, read from JSQR. `XN` alone prints the clock and the sample time of each channel. Offsets are not re-calibrated. Cloud build run 48986290613 (perf_dev_f103, dt_f103, gd32f130, esc1): success. Not run on a board yet.
+- tools/adc_noise.py ⚡ (0 V): for each divider × sample time, the motor is enabled at 0 V in open loop (as offset_drift.py --mode zero), and the tool reads ia / ib from dbg for --avg s. It prints the mean (offset shift) and the noise (mean of the per-pass standard deviations). The order alternates between passes, and the initial XN is restored at the end. Default /2, /6 × 1.5, 7.5, 28.5, 71.5 cycles, 4 passes (~2.5 min). It prints the time of the 2 conversions: /6, 71.5 cycles = 15.8 µs.
+- tools/lowspeed_campaign.py: configurations `T2 table SV2` / `T5 table SV5` (ST1, measured table), selected with `--configs T2,T5` (not in the default list). `--dt` / `--pi` now build on the first `--configs` entry (default C0, names unchanged: "C0 dt 0 th 0.2").
+- Checked on the virtual bench (simfw_f103_combo, serve mode, 1 pass, ±1 rad/s 6 s): T2 true v 0.82 / 0.80, stalls 5 / 4, cv 102 / 104 %; T5 0.91 / 0.86, stalls 1 / 3, cv 41 / 63 %. T5 + dt 0.38: PI 0.2/0.3 cv 29 %, 0 stalls; PI 0.4/1 cv 69 %, 7 stalls (single short runs, protocol check only).

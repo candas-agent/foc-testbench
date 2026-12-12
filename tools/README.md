@@ -18,9 +18,20 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `equiv_foc_compare.py`: loopFOC scenario traces dev vs PR, bit for bit.
 - On a PC: `normalize_equiv.py`, `pid_equiv.py`, `pid_isset_equiv.py` (all 2^32 floats), `setpwm_equiv.py`.
 
+## Simulation (no board)
+- `test_native/benchsim`: virtual bench, the real SimpleFOC sources against a model of the GD32 board fitted to the
+  bench log, halls included (`./build.sh <lib> <drivers>`, `./benchsim compare`). See its README.
+- `test_native/nan56`: #56 reproduction, `_atan2(0,0)` NaN through LinearHall / MXLEMMING in the motor loop, with the proposed fixes.
+- `test_native/benchfw`: the bench firmware itself (src/main.cpp + lib/testbench + SimpleFOC, all boards on Serial) built for the PC on the
+  same board model, GD32F130 split board or B-G431B-ESC1 (`./build.sh <lib> <drivers> esc1`): commands from a script, or `./simfw serve=5555` + `BENCH_SIM=127.0.0.1:5555` to run the tools
+  that use `BoardMemory`/`RttPort` (bench_cmd.py, ol_run.py, ...) against it. Built, smoke-tested and the web page built and tested (page_test.js) in the cloud on every push (`.github/workflows/virtual-bench.yml`). See its README.
+
 ## Measurements ⚡
 - `perf_run.py` ⚡: loop cost of a change while running (XP profile, DWT cycles).
 - `loop_time.py` ⚡: loop time in open loop on the GD32 board.
+- `charac_run.py` ⚡: characterisation over RTT, no flashing (bench firmware): dead time + R (D, DT), flux / KV / zero
+  (MSE), friction (tc, B), inertia (J). Max 1.5 A (--imax, refused above 2 A), lowers MLC during the run, restores D, DT,
+  zero, MLC and the velocity PI at the end unless --apply. Try it first on `simfw serve=5555` with `BENCH_SIM=127.0.0.1:5555`.
 - `ol_run.py` ⚡: short open loop run with live current monitoring and software cut.
 - `campaign.py` ⚡: open loop campaign over modes / speeds / compensation values.
 - `lowspeed_campaign.py` ⚡: low speed comparison (velocity estimates, position ramp, dead-time A/B).
@@ -30,6 +41,8 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `zero_torque.py` ⚡: zero torque test (wheel turned by hand).
 - `hall_calib.py` ⚡: hall edge calibration (rotor dragged slowly).
 - `offset_trim.py` ⚡ (0 V) / `offset_ripple.py` ⚡: current sense offsets.
+- `adc_noise.py` ⚡ (0 V): F103 current noise and offset per ADC clock / injected sample time (bench command `XN`), #67 step 4.
+- `offset_drift.py` (⚡ 0 V with `--mode zero/both`): offset drift after a cold start, reads only (no XO).
 - `sampling_sweep.py` ⚡: GD32 driver sampling point sweep.
 - `trap_test.py` ⚡: trapezoidal 120 modulation check (GD32).
 - `bug_repro.py` ⚡: reproduces the dev bugs of docs/equiv-tests.md (F103).

@@ -45,7 +45,30 @@ withdrawn simplefoc#596. Use `XR1` (plain SimpleFOC behaviour) and `XR0` after.
   (drivers 1f67e02); `HallSensor` steady rotation across the 2^31 us wrap, reversal, stop.
 - LPF step response, PID output ramp, PID anti-windup, target reset by `updateMotionControlType`.
 
+## Found with the virtual bench (simulated, to confirm on the board)
+
+Library candas-agent/Arduino-FOC test/gd32-deadtime dec72e1 (dev based), plain SimpleFOC mode (`XR1`), simulated
+encoder build (test_native/benchfw, docs/test-log.md 2026-12-08 library bug hunt). Same results with `XR0`.
+
+- Non-finite Commander values: `atof` after a leading digit / `-` / `+` accepts `1e39` (inf), `+inf`, `-inf`, `+nan`,
+  `-nan`. A target like that in velocity or angle mode makes the PID state NaN; it stays NaN after `M0`, a new
+  target or `MC0` (uq = nan, no current: the motor is inert) until `ME0` / `ME1` (enable() resets the PIDs). In torque
+  mode the setpoint is constrained and recovers. Fix idea: reject `!isfinite(value)` in Commander.
+- `MCD-1` (`motion_downsample` is unsigned: -1 -> 4294967295): move() never runs again. Target ignored (`M0`), the
+  velocity reading frozen, the last current setpoint kept: velocity 5 rad/s then M0 -> 6.3, 7.0 rad/s true. Only
+  `ME0` (or the 30 s run timeout) stops it.
+- `MC6` (custom) without a callback: current_sp is not updated any more, the target is ignored (3 rad/s, M0 -> 1.58
+  rad/s after 1 s, held torque).
+- Negative filter time constants: `MVF-0.01` -> velocity estimate diverges (4.8e19, then inf); `MQF-0.01` -> the q
+  current filter diverges, the motor runs backwards at the voltage limit (-7 rad/s for +2 target), then NaN.
+- Design notes, not bugs: foc_current limits Uq and Ud separately (|U| up to 1.41 x voltage_limit; 1.044 V seen for
+  1 V), feed_forward_voltage added after the limit; changing MT in torque mode keeps the target number (volts <-> amps).
+
+Checked correct (simulation): controller limits after every MT / MC / MLU / MLC / MLV order (60 random sequences of
+25 commands, tools in test_native/benchfw/fuzz), motion_downsample 10 / 50, dc_current and foc_current tracking
+(rotor locked), angle_openloop with the velocity limit, enable() resets the PIDs.
+
 ## Not tested yet
 
-Other Commander commands (gains, filters), `motion_downsample`, magnetic sensors and encoders (need the hardware),
+Other Commander gains, positive filter values, magnetic sensors and encoders (need the hardware),
 current sense alignment (reported by others).

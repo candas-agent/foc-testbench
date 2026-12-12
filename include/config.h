@@ -8,12 +8,23 @@
 #include "board_gd32f130_split.h"
 #elif defined(BOARD_STM32F103_SPLIT)
 #include "board_stm32f103_split.h"
+#elif defined(BOARD_SIM)
+#include "board_sim.h"
 #else
 #include "board_esc1.h"
 #endif
+// Simulation (test_native/benchfw): every board talks over its serial port, RTT is not simulated
+#ifdef BENCH_FORCE_SERIAL
+#undef BENCH_USE_RTT
+#endif
+#ifndef BENCH_SERIAL_BAUD
+#define BENCH_SERIAL_BAUD   115200
+#endif
 
 // Motor (hoverboard motor, values from the MXLEMMING observer README example) - no position sensor
+#ifndef POLE_PAIRS
 #define POLE_PAIRS          15
+#endif
 #define PHASE_RESISTANCE    0.1664f      // [Ohm] phase resistance
 #define KV_RATING           17.0f        // [rpm/V]
 #define PHASE_INDUCTANCE    0.00036858f  // [H]
@@ -47,5 +58,11 @@
 #define RUN_TIMEOUT_S         30      // [s] the motor is disabled after this time enabled (0 = no timeout)
 #define OVERCURRENT_A         4.0f    // [A] any phase above this for OVERCURRENT_SAMPLES consecutive loops -> disable
 #define OVERCURRENT_SAMPLES   10
+#define OVERSPEED_RAD_S       15.0f   // [rad/s] closed loop: |shaft velocity| above this for OVERSPEED_MS -> disable (0 = off)
+#define OVERSPEED_MS          100     //   (above VELOCITY_LIMIT: angle mode on halls overshoots it)
+#define WRONGDIR_RAD_S        2.0f    // [rad/s] closed loop: shaft velocity this much against / above the velocity target, or
+#define WRONGDIR_MS           500     //   away from the angle target (error > 1 rad), without slowing down by WRONGDIR_DECEL
+#define WRONGDIR_DECEL        0.5f    //   [rad/s] over WRONGDIR_MS -> disable (positive feedback, e.g. sensor offset > 90 deg
+                                      //   el., or a frozen controller)
 #define HEARTBEAT_TIMEOUT_MS  2000    // [ms] when the heartbeat is on (XH1), disable if no command received for this time
 #define CALIB_MAX_CURRENT_LIMIT 2.0f  // [A] the calibration current is clamped to this value
