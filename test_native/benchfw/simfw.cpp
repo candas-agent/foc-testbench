@@ -58,7 +58,7 @@ void loop();
 #elif defined(BOARD_STM32F103_SPLIT)
 // Gen 1 hoverboard mainboard, STM32F103RC 64 MHz without FPU (envs *_f103): whole bench loop 431 us measured
 // 2026-11-20 (perf_dev_f103, loopFOC 297 + move 81 + bench), +31 us in loopFOC with the dead-time compensation
-// active (loop_comp_us); R_ds_on sensing on 2 phases (sample sd ~0.18 A), dead_zone 1 % = 0.625 us; effective dead
+// active (loop_comp_us); R_ds_on sensing on 2 phases (sample sd 0.085 A at 0 V), dead_zone 1 % = 0.625 us; effective dead
 // time ~1.45 x the programmed one (calibration DC1.5 0.38 V): tsw fitted on that calibration
 #define SIM_BOARD "f103"
 #define SIM_LOOP_US 431
@@ -74,7 +74,11 @@ void loop();
 // friction, viscous friction (not fitted), offsets left after the start-up calibration (bench: -0.02 to -0.05 A)
 #define SIM_MECH 0.004, 0.12, 0.003
 #define SIM_OFFS -0.03, -0.03
-#define SIM_NOISE 0.18
+// current sense noise: measured 2026-12-13 on the 6427 board at 0 V under 26 V (adc_noise.py, real current 0):
+// sd 77-96 mA, same protocol on this model 86-87 mA. White per sample (spectrum not measured). The 0.18 A used
+// before (iq sd while turning) also held a running-only part this model lacks: low speed rows fitted with it
+// (lowspeed_compare.py) match better with noise=0.18 (test-log 2026-12-13)
+#define SIM_NOISE 0.085
 #define SIM_ADC_OFF_SHIFT 0.2
 #define SIM_RDS_SENSE 1  // current sensed across the low side MOSFETs: R_ds_on = the sense resistance
 #define SIM_RDS 0.008   // = CS_SHUNT of the board file

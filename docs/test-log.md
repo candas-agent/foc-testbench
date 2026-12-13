@@ -1584,3 +1584,28 @@ Data: `data/2026-12-13/offset_drift_both.csv`, `adc_noise.csv` (+ .log).
   Neither the ADC clock nor the sample time lowers it (/6 a bit higher on ia, 93 vs 83 mA). The settings shift the
   offsets by up to 0.16 A (ib, /2 vs /6): any change of clock or sample time needs a new offset calibration.
 - ADC2 injected is off in this firmware: both phases on ADC1 (ch15, ch14).
+
+## 2026-12-13: #67 virtual bench, F103 sense noise refitted on the 0 V measurement (no board)
+Builds (native, test_native/benchfw): simfw_f103_combo (d0f4aa3 + b691018), _dt (d0f4aa3), -dev_dev (ae7b3ad),
+-dev_decay (b691018), drivers 1f67e02.
+- adc_noise.py protocol on the model (0 V open loop, dbg ia / ib, 4 s, 2 seeds): noise 0.18 -> sd 0.180-0.182 A,
+  0.085 -> 0.086-0.087 A (board 6427, entry above: 77-96 mA). **F103 profile: SIM_NOISE 0.18 -> 0.085.**
+- lowspeed_compare.py (17 bench rows), error score: noise 0.18 26.6, 0.13 44.0, **0.085 62.9**; 0.085 + cog 0.03 /
+  0.06 / 0.1 Nm 58.1 / 58.0 / 65.7, + h5 0.03-0.06 h7 0.02 73-78. The score rises through iq sd: running iq sd
+  0.07-0.10 A in the model vs 0.15-0.17 on the board (soft PI, comp, combo +-1 / +-2), and fewer stalls (combo soft
+  +1 / -1: 1.0 / 0.0, board 3.9 / 6.0; 0.18: 6.0 / 0.3). **The 0.18 A held a running-only part (~0.13 A of iq sd)
+  that the model does not contain** (not cogging, not back-EMF harmonics). Measurement or real current: unknown;
+  the board can tell (iq sd turning vs at 0 V, xa_learn.py --zero, below). `noise=0.18` reproduces the earlier fit.
+- XA20,1 learning (2 rad/s, 3 x 22 s, comp 0.38 V, ST1 SV5), noise 0.085, shift found vs model offsets:
+  -0.03 / -0.03: +0.024..+0.030 / +0.027..+0.028 (soft PI, 2 seeds), +0.022 / +0.028 (PI 0.4 / 1), +0.023 / +0.028
+  (soft, 1 rad/s); +0.04 / -0.02: -0.050 / +0.019; -0.06 / -0.05: +0.057 / +0.052; 0 / 0: -0.007 / -0.001.
+  PI 0.4 / 1 at 1 rad/s still diverges (b -0.090). **Same as with 0.18: XA source 1 conclusions unchanged.**
+- +-1 rad/s, soft PI, comp 0.38, 5 passes, stalls +1 / -1 (cv): offsets -0.03 SV2 0.8 / 0.2 (45 / 47 %), SV5 0 / 0
+  (25 / 27 %) [0.18: SV2 2.4 / 2.6, SV5 0.6 / 0.4]; offsets 0 (= learned) SV2 0 / 0 (16 / 13 %), SV5 0 / 0 (11 / 9 %).
+- True speed at +-1 rad/s, offsets 0, SV5, 8 s, 3 seeds, sd (min): noise 0.18 100 Hz 0.11-0.14 (0.46-0.69), 50 Hz
+  0.09-0.12 (0.59-0.70); **0.085 100 Hz 0.066-0.086 (0.71-0.80), 50 Hz 0.053-0.077 (0.78-0.84)**; noise 0: 0.057-0.064
+  / 0.049-0.059. With the measured noise the current PI at 50 Hz gains ~10 % instead of ~25 %, close to the
+  noise-free floor: the 50 Hz recommendation only holds if the running-only part is a measurement error (#67 step 7).
+- New tools/xa_learn.py ⚡ (#67 step 5): the learning sequence in runs under the 30 s timeout, aborts on fault,
+  |iq| > 1.5 A or overspeed, prints iq / velocity sd and the shift per run, `--zero` reads the 0 V noise first.
+  Checked on simfw_f103_combo serve (noise 0.085, 2 x 15 s): 0 V sd 84 / 87 mA, iq sd 0.064 A turning, shift found.
