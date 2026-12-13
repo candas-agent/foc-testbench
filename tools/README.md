@@ -5,7 +5,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 
 ## Board access (no motor)
 - `bench_cmd.py`: send bench commands, print the replies (serial on ESC1, RTT on GD32).
-- `board_mem.py`: read the bench variables from memory with pyOCD, without stopping the firmware.
+- `board_mem.py`: read the bench variables from memory with pyOCD, without stopping the firmware. Several probes connected: set `BENCH_PROBE=<ST-Link serial>` (otherwise pyOCD asks on stdin, EOFError from Claude).
 - `live.py`: live reading of the dbg structure to CSV.
 - `pc_sample.py`: statistical profiler (DWT_PCSR samples, share per function), CPU not stopped.
 - `catch_halt.py`: recovery when a firmware disabled SWD (attach and halt as soon as it answers).

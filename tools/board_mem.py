@@ -95,7 +95,7 @@ class BoardMemory:
         # hall edge log (firmware with hall sensors): ring buffer size from the ELF
         self.hall_edge_capacity = self.sym["hall_edges"][1] // 8 if "hall_edges" in self.sym else 0
         self.hall_edge_next = None   # index of the next edge to read (None: start from the current one)
-        self.probe_id = probe_id
+        self.probe_id = probe_id or os.environ.get("BENCH_PROBE")  # ST-Link serial, needed with several probes
         self.frequency = frequency
         self.session = None
         self.target = None
