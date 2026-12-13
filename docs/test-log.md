@@ -1787,3 +1787,12 @@ in series on phase G. Result: **no current** up to 0.8 V on all 3 plateaus (ia /
   2.5 / 3.8, **TOTAL 505.5 / 608.1 us (avg / max) -> ~2 kHz loop**. At rest on this firmware: TOTAL 150 / 251 us.
   loopFOC is ~9x its value with the motor disabled (~40 us on the perf_dev_f103 builds): to explain (interrupt load
   while the PWM / ADC run? dt_ build extras?) before using this figure in the F103 model. data/2026-12-13/perf_6427.csv.
+
+## 2026-12-13: #68 env dt_f103_6427_cal, calibrated current sense and Vbus read of board 6427 (no board)
+`BENCH_6427_CS_CAL` (board_stm32f103_split.h): CS_SHUNT 0.0108 (phase A), gain_b rescaled to 0.0114 Ohm, run time Vbus
+31.37 x v + 0.76 V; CURRENT_LIMIT, CALIB_MAX_CURRENT(_LIMIT), OVERCURRENT_A and TORQUE_TARGET_MAX x 0.74 (owner's
+choice: same real currents as dt_f103_6427). Tool arguments in amps are now real amps (~35 % more real current than
+the same number on dt_f103_6427). Checked on the virtual bench (simfw_f103 with gaina 0.351 / gainb 0.429, the ADC
+model kept at 0.008 Ohm: SIM_CS_SHUNT_ADC): static vector 0.3 V, noise 0, offsets 0: uncalibrated build ia 0.407 /
+ib -0.198 A, calibrated build 0.301 / -0.139 A for true 0.314 / -0.157 A (within one ADC step, 0.03 A); Vbus read
+23.54 V vs 25.97 V for 26.0 V. Not run on the board yet.

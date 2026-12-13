@@ -81,6 +81,7 @@ void loop();
 // run time Vbus read of board 6427 (multimeter on the bus, 5 points 18-36 V, 2026-12-13): V_true = 1.0706 V_read
 // + 0.76 V with the firmware's BENCH_VBUS_RUNTIME_GAIN 29.3 (26 V reads 23.6 V; diode drop before the divider)
 #define SIM_VBUS_READ 1.0706, 0.76
+#define SIM_VBUS_DIV 29.3  // the divider of the uncalibrated firmware (the calibrated build has its own constants)
 // hall edges against the ideal grid of the model (edges 30 + 60 k deg): common offset, rising / falling edge errors of
 // A, B, C. From the board-time edges at a steady +-5 rad/s (tools/edge_spacing.py): the real edges are within ~1 deg
 // of the grid. The larger pattern seen at 2 rad/s (up to 7 deg) and in hall_calib.py's table (up to 5 deg) is the
@@ -105,6 +106,9 @@ void loop();
 #define SIM_ADC_OFF_SHIFT 0.2
 #define SIM_RDS_SENSE 1  // current sensed across the low side MOSFETs: R_ds_on = the sense resistance
 #define SIM_RDS 0.008   // = CS_SHUNT of the board file
+// sense resistance the ADC model uses (with gaina / gainb): the uncalibrated value, also in the calibrated build
+// (BENCH_6427_CS_CAL: CS_SHUNT 0.0108 / 0.0114 cancels gaina / gainb)
+#define SIM_CS_SHUNT_ADC 0.008
 #define SIM_CBUS 1000e-6
 #else
 // B-G431B-ESC1 (12 V lab supply, 25 kHz, dead_zone 2 % = 0.8 us): 3 shunts + op-amps, quiet, 0 A with the
@@ -290,7 +294,10 @@ int analogRead(int pin) {  // 10 bit as the Arduino default
 // regular conversion on the current sense ADC (STM32 SimpleFOC dev): bus voltage / board divider, 12 bit
 float _readRegularADCVoltage(const int pin) {
   if (pin != BENCH_VBUS_RUNTIME_PIN || !g_plant) return -1;
-  double v = (g_plant->vb - cfg["vbus_off"]) / cfg["vbus_k"] / BENCH_VBUS_RUNTIME_GAIN
+#ifndef SIM_VBUS_DIV
+#define SIM_VBUS_DIV BENCH_VBUS_RUNTIME_GAIN
+#endif
+  double v = (g_plant->vb - cfg["vbus_off"]) / cfg["vbus_k"] / SIM_VBUS_DIV
       + std::normal_distribution<double>(0, 0.002)(adc_rng);
   return (float)std::max(0.0, std::min(3.3, v));
 }
@@ -347,7 +354,10 @@ float _readADCVoltageLowSide(const int pin, const void*) {
   if (pin == g_adc.pinA) { i = g_plant->adc_a; x = 0; }
   else if (pin == g_adc.pinB) { i = g_plant->adc_b; x = 1; }
   else if (pin == g_adc.pinC && _isset(pin)) { i = g_plant->adc_c; x = 2; }
-  double v = cfg["adc_mid"] + i * CS_SHUNT * CS_GAIN;
+#ifndef SIM_CS_SHUNT_ADC
+#define SIM_CS_SHUNT_ADC CS_SHUNT
+#endif
+  double v = cfg["adc_mid"] + i * SIM_CS_SHUNT_ADC * CS_GAIN;
   if (x >= 0 && !g_plant->phaseEnabled(x)) v += cfg["adc_off_shift"];
   double q = 3.3 / std::pow(2.0, cfg["adc_bits"]);
   v = std::max(0.0, std::min(3.3, std::round(v / q) * q));
@@ -463,13 +473,13 @@ static void startFirmware() {
   motor.pole_pairs = sim_pole_pairs;
   observer.flux_linkage = 60 / (_SQRT3 * _PI * motor.KV_rating * motor.pole_pairs * 2);  // as its constructor
 #endif
-  if (cfg["rds_sense"] > 0) pp.rds = CS_SHUNT;  // R_ds_on boards: the same resistance as the current reading
+  if (cfg["rds_sense"] > 0) pp.rds = SIM_CS_SHUNT_ADC;  // R_ds_on boards: the same resistance as the current reading
 #ifdef ENCODER_A_PIN
   encoder.cpr = ENCODER_PPR;  // lines: init() multiplies by 4 (quadrature)
   pp.ppr = ENCODER_PPR;
 #endif
   { const int cs[3] = {CS_PINS}; pp.adc3 = _isset(cs[2]); }  // 3 measured phases (shunt boards)
-  pp.adc_rail = cfg["adc_rail"] != 0 ? cfg["adc_rail"] : cfg["adc_mid"] / std::fabs((double)CS_SHUNT * (double)CS_GAIN);
+  pp.adc_rail = cfg["adc_rail"] != 0 ? cfg["adc_rail"] : cfg["adc_mid"] / std::fabs((double)SIM_CS_SHUNT_ADC * (double)CS_GAIN);
   g_plant = new Plant(pp);
   g_plant->onHall = hallEdge;
   g_plant->onEnc = encEdge;

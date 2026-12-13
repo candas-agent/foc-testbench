@@ -1060,6 +1060,9 @@ void bench_setup() {
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
   if (CS_CALIBRATE_DRIVER_ON) driver.disable();
 #endif
+#ifdef BENCH_CS_SHUNT_B
+  currentSense.gain_b *= CS_SHUNT / BENCH_CS_SHUNT_B;  // phase B sense resistance differs from phase A (board file)
+#endif
   currentSense.skip_align = true;
   motor.linkCurrentSense(&currentSense);
 
@@ -1215,6 +1218,9 @@ static void bench_step_impl(bool profiled) {
 }
 
 #ifdef BENCH_VBUS_RUNTIME_PIN
+#ifndef BENCH_VBUS_RUNTIME_OFFSET
+#define BENCH_VBUS_RUNTIME_OFFSET 0.0f  // [V] board file: drop before the divider
+#endif
 // Run time bus voltage through the regular conversion on the current sense ADC (STM32: SimpleFOC dev;
 // GD32F1x0: candas-agent feat/gd32-regular-adc)
 float _readRegularADCVoltage(const int pin);
@@ -1233,9 +1239,9 @@ static void readVbusRuntime() {
 #endif
   vbus_rt_reads++;
   if (v < 0) vbus_rt_errors++;
-  else vbus_rt = v * BENCH_VBUS_RUNTIME_GAIN;
+  else vbus_rt = v * BENCH_VBUS_RUNTIME_GAIN + BENCH_VBUS_RUNTIME_OFFSET;
 #ifdef BENCH_VBUS_RUNTIME_ALT_PIN
-  if (v >= 0 && fabsf(v * BENCH_VBUS_RUNTIME_GAIN - dbg.vbus) > 0.1f * dbg.vbus) vbus_alt_bad++;
+  if (v >= 0 && fabsf(v * BENCH_VBUS_RUNTIME_GAIN + BENCH_VBUS_RUNTIME_OFFSET - dbg.vbus) > 0.1f * dbg.vbus) vbus_alt_bad++;
 #if defined(BENCH_VBUS_RUNTIME_ANALOGREAD) || defined(BENCH_VBUS_RUNTIME_ALT_ANALOGREAD)
   vbus_alt = analogRead(BENCH_VBUS_RUNTIME_ALT_PIN) / 1023.0f * 3.3f;
 #else
@@ -1243,7 +1249,7 @@ static void readVbusRuntime() {
 #endif
   if (vbus_alt < 0) vbus_rt_errors++;
   // the other pin read with the Vbus value (stale result) is counted too
-  else if (fabsf(vbus_alt * BENCH_VBUS_RUNTIME_GAIN - dbg.vbus) < 0.1f * dbg.vbus) vbus_alt_bad++;
+  else if (fabsf(vbus_alt * BENCH_VBUS_RUNTIME_GAIN + BENCH_VBUS_RUNTIME_OFFSET - dbg.vbus) < 0.1f * dbg.vbus) vbus_alt_bad++;
 #endif
 }
 #endif
