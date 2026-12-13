@@ -1787,3 +1787,22 @@ in series on phase G. Result: **no current** up to 0.8 V on all 3 plateaus (ia /
   2.5 / 3.8, **TOTAL 505.5 / 608.1 us (avg / max) -> ~2 kHz loop**. At rest on this firmware: TOTAL 150 / 251 us.
   loopFOC is ~9x its value with the motor disabled (~40 us on the perf_dev_f103 builds): to explain (interrupt load
   while the PWM / ADC run? dt_ build extras?) before using this figure in the F103 model. data/2026-12-13/perf_6427.csv.
+
+## 2026-12-13: #68 virtual bench F103 refitted again, with the current sense gains of the 6427 (no board)
+The sense gains measured this evening (reads 35 % / 43 % high, 3bd7921) change what the tools read: the first fit
+(gains 0) put the true values ~30 % off. Same procedure (charac_run all, coast_down, trace_run + edge_spacing at
+2 rad/s), 5 steps. New profile: **R 0.129, kv 17.19, tsw 0.39 us, coss 7.1 nF, J 0.0052, tc 0.177 Nm, B 0.0035**,
+offsets -0.05, gains 0.351 / 0.429, loop 505 us (was R 0.109, kv 17.07, tsw 0.32, coss 8.6, J 0.0072, tc 0.248,
+B 0.0049).
+
+| tool output | board | model |
+|---|---|---|
+| charac_run R / Ud / knee | 0.124 / 0.409 / 0.247 | 0.121 / 0.411 / 0.257 |
+| KV / Kt | 16.89 / 0.490 | 16.83 / 0.491 |
+| tc / B | 0.2511 / 0.00491 | 0.2551 / 0.00486 |
+| iq at 2 / 4 / 6 / 8 rad/s | 0.534 / 0.554 / 0.579 / 0.593 | 0.538 / 0.559 / 0.580 / 0.599 (tc then lowered 1 %) |
+| coast_down tc/J | 34.3 / 34.7 | 33.6 / 33.7 (J then lowered 2 %) |
+| edge_spacing +2 rad/s | -2.8 +2.6 +6.8 +3.0 -3.7 -5.9 | -3.2 +3.3 +6.8 +2.8 -3.4 -6.1 |
+
+The deadtime fit (R, Ud) is sensitive and not monotonic in (R, tsw): R and Ud within +-0.005. Web preset `wheel6427`
+and F103 board preset updated; page_test 62/62.
