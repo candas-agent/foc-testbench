@@ -3286,3 +3286,4 @@ Hardware 6PWM (init62_*, board pins PA10/PB15, PA9/PB14, PA8/PB13), after init:
 - So #62 also hits active high boards (the issue said otherwise).
 Not done: GD32F103 (CCR > ARR, no board), pinMode window timing (option B dropped by the owner),
 power test of #62 (wheel turned by hand after init, owner present).
+- 2026-12-13, b62 = d6dafef (44dc402 + update event after the software low side off compare, review finding): same results after init / OFF / HI in the 4 builds (data/2026-12-13/b62_d6dafef.txt). The single-timer / no-master path the update event is for cannot happen with software 6PWM on the F103 (3 phases need 6 channels on several timers): not tested.
