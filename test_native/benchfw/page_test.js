@@ -168,7 +168,7 @@ async function main() {
   // change applies its preset (ESC1: firmware supply 12 V, 25 kHz) and keeps the sensor
   p = await open('f103');
   let bm = await p.evaluate(() => [document.getElementById('sboard').value, document.getElementById('smotor').value, document.getElementById('ssens').value, location.hash].join(' '));
-  check(/^f103 wheel hall #hall&board=f103&motor=wheel/.test(bm), 'link #f103 -> board f103, motor wheel, hall', bm);
+  check(/^f103 wheel6427 hall #hall&board=f103&motor=wheel6427/.test(bm), 'link #f103 -> board f103, motor wheel6427, hall', bm);
   await cmd(p, 'MC1'); await cmd(p, 'M5'); r = await vel(p, 3000);
   check(near(r.v, 5, 0.6) && near(parseFloat(r.west), r.v, 0.6), 'f103: firmware and true velocity agree at 5 rad/s', `fw ${r.west} true ${r.v.toFixed(2)}`);
   await p.selectOption('#sboard', 'esc1'); await p.waitForTimeout(5000);

@@ -1731,3 +1731,6 @@ tsw 0.5 us, coss 5 nF, J 0.004, tc 0.12, B 0.003, offsets -0.03, old motor's hal
 - **PI 0.4/1 abort (#67) replayed** (xa_learn `--zero` then `--pi 0.4/1/0.01`, ST1 SV5, as on the board): no abort
   on the model, iq 0.534, shifts -0.01 / -0.02. Still not reproduced.
 - trace_run.py: the phase current check now only applies once enabled (the model reads the rail with the MOSFETs off).
+- Web page: new motor preset "Hoverboard wheel (F103 bench, Dec. 2026)" (`wheel6427`: R, KV, J, friction, hall
+  edges above), F103 board preset tsw 0.32 us, coss 8.6 nF, offsets -0.05; the `#f103` link opens it. page_test
+  62/62 (wasm builds of the published page, unchanged). Artifact republished (version 1797199429-3c8b).
