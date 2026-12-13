@@ -57,6 +57,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 ## Analysis (PC only)
 - `plot_trace.py`, `plot_ab.py`: figures from recordings.
 - `compare_currents.py`, `fold_compare.py`: phase current waveform comparisons.
+- `edge_spacing.py`: hall edge errors and speed / iq per wheel position from a `trace_run.py` recording (board-time edges), #68.
 - `stall_map.py`, `stall_sectors.py`: low speed stalls from the `lowspeed_campaign.py --edges` log.
 
 ## Pin scan (unknown boards, simplefoc-work #39)

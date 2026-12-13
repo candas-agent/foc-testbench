@@ -58,26 +58,35 @@ void loop();
 #elif defined(BOARD_STM32F103_SPLIT)
 // Gen 1 hoverboard mainboard, STM32F103RC 64 MHz without FPU (envs *_f103): whole bench loop 431 us measured
 // 2026-11-20 (perf_dev_f103, loopFOC 297 + move 81 + bench), +31 us in loopFOC with the dead-time compensation
-// active (loop_comp_us); R_ds_on sensing on 2 phases (sample sd 0.085 A at 0 V), dead_zone 1 % = 0.625 us; effective dead
-// time ~1.45 x the programmed one (calibration DC1.5 0.38 V): tsw fitted on that calibration
+// active (loop_comp_us); R_ds_on sensing on 2 phases (sample sd 0.085 A at 0 V), dead_zone 1 % = 0.625 us.
+// Motor, power stage and wheel: board 6427 with the motor mounted in December, fitted on 2026-12-13 by running the
+// same tools on the board and on this model until their outputs agree (Candas1/simplefoc-work#68, test-log):
+//   charac_run.py all   board R 0.124, Ud 0.409 V, knee 0.247 A, KV 16.89, tc 0.2511 Nm, B 0.00491, iq 0.534-0.593 A
+//                       at 2-8 rad/s; this model R 0.131, Ud 0.399, knee 0.229, KV 17.20, tc 0.2459, B 0.00503, iq
+//                       0.530-0.595 (one step before the last values below)
+//   coast_down.py       board tc/J 34.3 / 34.7; this model 34.6
+//   trace_run.py + edge_spacing.py at +-2, +-5 rad/s: hall edge pattern (see SIM_HALL_ERR)
+// The motor of 2026-11-20 (other board, other motor) used R 0.48, kv 17, tsw 0.5e-6, coss 5e-9, J 0.004, tc 0.12,
+// B 0.003, offsets -0.03 (17 low speed rows) and hall errors -2, -1.1, -1.7, 2.3, 1.9, 6.5, -7.4.
 #define SIM_BOARD "f103"
 #define SIM_LOOP_US 431
 #define SIM_LOOP_OBS_US 500  // observer not measured on this board (off by default)
-#define SIM_TSW 0.5e-6  // fitted: DC1.5 0.392 V (no noise; 6 draws 0.34-0.43), Est. R 0.56 (bench 0.382 / 0.375 V, R 0.57)
-#define SIM_COSS 5e-9
-#define SIM_VBUS 26.0
+#define SIM_R 0.109
+#define SIM_KV 17.07
+#define SIM_TSW 0.32e-6
+#define SIM_COSS 0.86e-8
+#define SIM_VBUS 26.0   // the board reads ~23.5 V: its Vbus divider is not calibrated (the firmware uses SUPPLY_VOLTAGE 26)
 // hall edges against the ideal grid of the model (edges 30 + 60 k deg): common offset, rising / falling edge errors of
-// A, B, C. Board 6427 with the motor mounted since December (BENCH_BOARD_6427): fitted so that tools/hall_calib.py on
-// this model gives the table measured on the board on 2026-12-13 (data/2026-12-13/hall_calib_6427.csv, within
-// 0.7 deg). The direct conversion of that table (-1.6, 2.1, 2.6, -5.4, -5.6, -3.4, 10.1) comes out ~2x smaller on the
-// model: the open loop drag of hall_calib flattens the edge errors, on the board as on the model. The motor of
-// 2026-11-20 (default table of board_stm32f103_split.h) used -2, -1.1, -1.7, 2.3, 1.9, 6.5, -7.4 (direct conversion)
-#define SIM_HALL_ERR -1.3, 3.1, 3.3, -8.0, -8.2, -5.5, 15.6
-// wheel and current sense offsets fitted on the low speed campaigns of 2026-11-20 (sim_lowspeed.py, 17 bench rows:
-// dev / hall decay / compensation / both at +-1, +-2, 5 rad/s, PI sweep, iq mean at +-3 rad/s): inertia, dry
-// friction, viscous friction (not fitted), offsets left after the start-up calibration (bench: -0.02 to -0.05 A)
-#define SIM_MECH 0.004, 0.12, 0.003
-#define SIM_OFFS -0.03, -0.03
+// A, B, C. From the board-time edges at a steady +-5 rad/s (tools/edge_spacing.py): the real edges are within ~1 deg
+// of the grid. The larger pattern seen at 2 rad/s (up to 7 deg) and in hall_calib.py's table (up to 5 deg) is the
+// wheel itself slowing down and speeding up once per electrical turn (torque ripple of the current sense offsets,
+// falls as 1 / speed^2): this model reproduces it at 2 rad/s with these edges and the offsets below.
+#define SIM_HALL_ERR 0, 0.5, -0.4, -0.4, 0.3, 0.25, 0.05
+// wheel: inertia, dry friction, viscous friction; current sense offsets left after the start-up calibration: -0.05 A
+// gives the edge pattern of the board at +-2 rad/s (-0.04: 80 % of it); measured at 0 V on the 6427 on 2026-12-13:
+// -0.03 / -0.04 A after the calibration, -0.05 / -0.06 A after ~5 min
+#define SIM_MECH 0.0072, 0.248, 0.0049
+#define SIM_OFFS -0.05, -0.05
 // current sense noise: measured 2026-12-13 on the 6427 board at 0 V under 26 V (adc_noise.py, real current 0):
 // sd 77-96 mA, same protocol on this model 86-87 mA. White per sample (spectrum not measured). The 0.18 A used
 // before (iq sd while turning) also held a running-only part this model lacks: low speed rows fitted with it
@@ -106,6 +115,12 @@ void loop();
 #define SIM_CBUS 100e-6
 #endif
 
+#ifndef SIM_R
+#define SIM_R 0.48  // fitted on the GD32F130 bench (calibration ~0.50)
+#endif
+#ifndef SIM_KV
+#define SIM_KV 17
+#endif
 #ifndef SIM_HALL_ERR
 #define SIM_HALL_ERR 0, 0, 0, 0, 0, 0, 0
 #endif
@@ -135,7 +150,7 @@ static Cfg cfg = {
     // the firmware, one value (board files: rds = CS_SHUNT; simulated board: the firmware is given rds); 0 = a shunt
     {"rds_sense", SIM_RDS_SENSE},
     // plant (same keys as benchsim)
-    {"R", 0.48}, {"Ld", 0.36858e-3}, {"Lq", 0.36858e-3}, {"kv", 17}, {"pp", 15}, {"rds", SIM_RDS}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
+    {"R", SIM_R}, {"Ld", 0.36858e-3}, {"Lq", 0.36858e-3}, {"kv", SIM_KV}, {"pp", 15}, {"rds", SIM_RDS}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]

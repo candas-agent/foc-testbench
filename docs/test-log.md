@@ -1687,3 +1687,33 @@ heartbeat on, no board fault. Outputs in data/2026-12-13/ (charac_6427.json/.log
 - **trace_run** `--dt 0.409 --pi 0.2/0.3/0.01 --imax 1.5`, 20 s (stats after 2 s): +2: iq +0.532 sd 0.075, velocity sd
   0.16; -2: -0.528 / 0.077, 0.16; +5: +0.569 / 0.080, 0.08; -5: -0.566 / 0.082, 0.08 (548 / 549 / 1409 / 1409 edges).
   Friction against position: to analyse (edges files).
+
+## 2026-12-13: #68 virtual bench F103 refitted on the 6427 motor (no board)
+Same tools on simfw_f103 (BENCH_BOARD_6427, libraries of dt_f103) as on the board this evening (ecf4b1e), parameters
+adjusted until the outputs agree (3 steps). New F103 profile: R 0.109, kv 17.07, tsw 0.32 us, coss 8.6 nF, J 0.0072,
+tc 0.248 Nm, B 0.0049, offsets -0.05 / -0.05 A, hall errors 0, 0.5, -0.4, -0.4, 0.3, 0.25, 0.05 (was R 0.48, kv 17,
+tsw 0.5 us, coss 5 nF, J 0.004, tc 0.12, B 0.003, offsets -0.03, old motor's hall table).
+
+| tool output | board | model |
+|---|---|---|
+| charac_run deadtime R / Ud / knee | 0.124 / 0.409 V / 0.247 A | 0.126 / 0.405 / 0.238 |
+| charac_run fluxzero KV / Kt / zero error | 16.89 / 0.490 / -0.5 deg | 16.89 / 0.489 / -0.2 |
+| charac_run friction tc / B | 0.2511 / 0.00491 | 0.2517 / 0.00475 |
+| iq at +2 / 4 / 6 / 8 rad/s | 0.534 / 0.554 / 0.579 / 0.593 | 0.535 / 0.551 / 0.571 / 0.593 |
+| coast_down tc/J fwd / bwd | 34.3 / 34.7 | 34.3 / 34.3 |
+| edge_spacing at +2 rad/s (edges 0..5, deg) | -2.8 +2.6 +6.8 +3.0 -3.7 -5.9 | -3.0 +3.3 +7.0 +2.9 -3.7 -6.3 (offsets -0.05) |
+| xa_learn --zero: iq / iq sd / velocity sd | 0.534 / 0.089 / 0.23 | 0.535 / 0.073 / 0.12 (offsets -0.04) |
+
+- **Hall edges** (new `tools/edge_spacing.py`: board-time edges against a straight line over 13 edges): at +-5 rad/s
+  the real edges are within 1 deg of the grid, same values in both directions. At +-2 rad/s the pattern grows to
+  +-7 deg with the same shape: ~1/speed^2, a once-per-electrical-turn speed ripple of the wheel (~0.05 Nm), not hall
+  placement. The model with ideal-ish edges and -0.05 A offsets reproduces it. **hall_calib.py's 6427 table (ST1)
+  shows the same shape: it measures that ripple, not the halls**; the SIM_HALL_ERR fitted through hall_calib this
+  morning (d60744f) is replaced.
+- Per mechanical position: speed pk-pk 1.6-6 %, iq pk-pk 0.02-0.03 A (4 % of tc): no position-dependent friction
+  worth modelling. Friction the same in both directions (iq within 0.006 A).
+- Still not matched: speed and iq sd while turning (model 0.12 / 0.073, board 0.23 / 0.089 at 2 rad/s; the
+  "running part" of #67); the firmware's PHASE_RESISTANCE 0.1664 vs the model's R (the simulated firmware uses R).
+- **PI 0.4/1 abort (#67) replayed** (xa_learn `--zero` then `--pi 0.4/1/0.01`, ST1 SV5, as on the board): no abort
+  on the model, iq 0.534, shifts -0.01 / -0.02. Still not reproduced.
+- trace_run.py: the phase current check now only applies once enabled (the model reads the rail with the MOSFETs off).

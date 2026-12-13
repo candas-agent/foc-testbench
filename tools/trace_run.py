@@ -67,7 +67,9 @@ def main():
                     now = time.time() - t0
                     edges += [(t_us, c, now) for t_us, c in mem.read_hall_edges()]
                 d = mem.read_dbg()
-                if abs(d["velocity"]) > 20 or d["fault"] or max(abs(d["ia"]), abs(d["ib"])) > 3.5:
+                # phase currents only once enabled: with all MOSFETs off the R_ds_on sense reads nothing meaningful
+                # (the virtual bench reads the amplifier rail, ~-10 A, before the first loop after ME1)
+                if abs(d["velocity"]) > 20 or d["fault"] or (d["enabled"] and max(abs(d["ia"]), abs(d["ib"])) > 3.5):
                     raise RuntimeError(f"abort: {d}")
                 d["t"] = time.time() - t0
                 rows.append(d)
