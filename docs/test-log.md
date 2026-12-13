@@ -1765,3 +1765,19 @@ in series on phase G. Result: **no current** up to 0.8 V on all 3 plateaus (ia /
   the disabled-state ADC artifact (ia/ib -11 to 38 A) then tripped the tool's software cut. No real overcurrent
   (supply limit 2.5 A). Next time: --hold 8. Log data/2026-12-13/static_vector_6427_m15_yellow.log.
   **Summary A (yellow): I_true ~ 0.74 x ia + 0.03 A over 0.5-1.5 A -> equivalent shunt ~0.0108 Ohm vs CS_SHUNT 0.008.**
+- **Phase B** (owner at the bench, 26 V, free wheel, meter (10 A DC, red on the board side) in series on the **blue
+  wire**, one go per plateau, `--phase b --hold 8`, ME0 after each, no fault). Before: the 1.5 A A-rerun had lost the
+  SWD link during the ramp (pyocd "AP error", log _m15b_yellow.log); afterwards last fault 0 and hall count ~0: the
+  board most likely restarted (motor disabled at boot); cause (brown-out / noise) unknown. Tool fix: the ramp now
+  targets the current of the `--phase` phase (it targeted ia, which is -I/2 with the vector on B).
+  Vector on TIM1 CH2 (CCR 914/985/914): software phase B = **blue wire** (meter positive).
+
+  | target | U [V] | ib [A] | ia [A] | meter blue [A] | I_true / ib |
+  |---|---|---|---|---|---|
+  | 1.0 | 0.61 | 1.021 | -0.571 | 0.78 | 0.76 |
+  | 0.5 | 0.46 | 0.505 | -0.317 | 0.41 | 0.81 |
+  | 1.5 | 0.73 | 1.589 | -0.838 | 1.17 | 0.74 |
+
+  Fit: **I_true = 0.70 x ib + 0.06 A** (residuals < 6 mA) -> equivalent shunt ~0.0114 Ohm (A: 0.74 x ia + 0.03,
+  ~0.0108 Ohm), vs CS_SHUNT 0.008. Both phases read ~30-35 % high: a common gain error (shunt value or amplifier
+  gain), not a per-phase one. Logs data/2026-12-13/static_vector_6427_b05/b10/b15_blue.log.

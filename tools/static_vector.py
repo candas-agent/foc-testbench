@@ -31,14 +31,14 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--port", default="rtt", help='only "rtt" (F103 / GD32 boards)')
     p.add_argument("--elf", required=True, help="firmware ELF of the flashed firmware")
-    p.add_argument("--targets", type=float, nargs="+", default=[0.5, 1.0, 1.5], help="firmware ia targets [A]")
+    p.add_argument("--targets", type=float, nargs="+", default=[0.5, 1.0, 1.5], help="firmware current targets on the --phase phase [A]")
     p.add_argument("--hold", type=float, default=7.0, help="plateau duration [s]")
     p.add_argument("--off", type=float, default=3.0, help="motor disabled between plateaus [s]")
     p.add_argument("--umax", type=float, default=0.8, help="max open loop voltage [V]")
     p.add_argument("--imax", type=float, default=2.5, help="software cut on any phase current [A]")
     p.add_argument("--pole-pairs", type=int, default=POLE_PAIRS)
     p.add_argument("--phase", choices=["a", "b", "c"], default="a",
-                   help="phase the vector is aligned on (b, c: wiring check; the targets still apply to ia)")
+                   help="phase the vector is aligned on; the targets apply to that phase current (ia, ib or ic)")
     a = p.parse_args()
     if a.umax > 0.8:
         sys.exit("--umax above ALIGN_VOLTAGE 0.8 V: ask first")
@@ -107,6 +107,7 @@ def main():
             print(f"open loop shaft angle {shaft:.4f} rad -> target {target:.4f} rad (el. {el:.3f} rad)")
             send(f"M{target:.5f}")
             u = 0.0
+            ph = "abc".index(a.phase)  # the target applies to the current of the aligned phase
             for it in a.targets:
                 send(f"DB{u:.3f}")
                 ser.reset_input_buffer()
@@ -114,10 +115,10 @@ def main():
                 time.sleep(0.5)  # rotor snaps to the vector
                 while True:
                     m = mean_dbg(0.15)
-                    if m[0] >= it:
+                    if m[ph] >= it:
                         break
                     if u + 0.01 > a.umax + 1e-6:
-                        print(f"  target {it} A not reached at {u:.2f} V (ia {m[0]:.3f} A, enabled {m[5]})")
+                        print(f"  target {it} A not reached at {u:.2f} V (i{a.phase} {m[ph]:.3f} A, enabled {m[5]})")
                         break
                     u += 0.01
                     send(f"DB{u:.3f}")
