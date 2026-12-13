@@ -1631,6 +1631,6 @@ Env dt_f103 (cloud 49158199973, a7c17e0), tool 07824d3, defaults (1.5 A, 4 elect
 bench. 23 fwd / 22 bwd transitions, halls A B C toggle, no fault. CSV data/2026-12-13/hall_calib_6427.csv.
 - Measured (lower edge / width, index = state 1..6):
   `{0, 204.9f, 333.1f, 271.0f, 87.6f, 143.0f, 30.5f, 0}` / `{0, 66.1f, 57.4f, 62.1f, 55.3f, 61.9f, 57.1f, 0}`.
-- vs BENCH_HALL_TABLE_* (other F103 board, 20/11): lower edge -3.9 / +10.2 / +4.7 / -5.2 / -7.3 / +3.6 deg el
+- vs BENCH_HALL_TABLE_* (20/11, previous bench and motor: the owner has mounted a different bench since): lower edge -3.9 / +10.2 / +4.7 / -5.2 / -7.3 / +3.6 deg el
   (states 1..6), width +8.6 / -6.6 / +5.5 / -2.2 / +3.4 / -8.8. Ideal grid offset 28.4 deg (was 28), max edge error
   vs grid 5.4 deg. Edge 1-3 forward spread 14 deg (others <= 5).
