@@ -56,9 +56,11 @@ void loop();
 // bus capacitance: estimate (hoverboard boards: large electrolytics), not measured
 #define SIM_CBUS 1000e-6
 #elif defined(BOARD_STM32F103_SPLIT)
-// Gen 1 hoverboard mainboard, STM32F103RC 64 MHz without FPU (envs *_f103): whole bench loop 431 us measured
-// 2026-11-20 (perf_dev_f103, loopFOC 297 + move 81 + bench), +31 us in loopFOC with the dead-time compensation
-// active (loop_comp_us); R_ds_on sensing on 2 phases (sample sd 0.085 A at 0 V), dead_zone 1 % = 0.625 us.
+// Gen 1 hoverboard mainboard, STM32F103RC 64 MHz without FPU (envs *_f103): whole bench loop 505 us (max 608)
+// measured while running at 2 rad/s on board 6427 on 2026-12-13 (dt_f103_6427, perf_run.py, compensation 0 after a
+// reset: loopFOC 354 + move 85 + bench; the other board gave 431 us on perf_dev_f103 on 2026-11-20), +31 us in loopFOC
+// with the dead-time compensation active (loop_comp_us); R_ds_on sensing on 2 phases (sample sd 0.085 A at 0 V),
+// dead_zone 1 % = 0.625 us.
 // Motor, power stage and wheel: board 6427 with the motor mounted in December, fitted on 2026-12-13 by running the
 // same tools on the board and on this model until their outputs agree (Candas1/simplefoc-work#68, test-log):
 //   charac_run.py all   board R 0.124, Ud 0.409 V, knee 0.247 A, KV 16.89, tc 0.2511 Nm, B 0.00491, iq 0.534-0.593 A
@@ -69,13 +71,16 @@ void loop();
 // The motor of 2026-11-20 (other board, other motor) used R 0.48, kv 17, tsw 0.5e-6, coss 5e-9, J 0.004, tc 0.12,
 // B 0.003, offsets -0.03 (17 low speed rows) and hall errors -2, -1.1, -1.7, 2.3, 1.9, 6.5, -7.4.
 #define SIM_BOARD "f103"
-#define SIM_LOOP_US 431
+#define SIM_LOOP_US 505
 #define SIM_LOOP_OBS_US 500  // observer not measured on this board (off by default)
 #define SIM_R 0.109
 #define SIM_KV 17.07
 #define SIM_TSW 0.32e-6
 #define SIM_COSS 0.86e-8
-#define SIM_VBUS 26.0   // the board reads ~23.5 V: its Vbus divider is not calibrated (the firmware uses SUPPLY_VOLTAGE 26)
+#define SIM_VBUS 26.0
+// run time Vbus read of board 6427 (multimeter on the bus, 5 points 18-36 V, 2026-12-13): V_true = 1.0706 V_read
+// + 0.76 V with the firmware's BENCH_VBUS_RUNTIME_GAIN 29.3 (26 V reads 23.6 V; diode drop before the divider)
+#define SIM_VBUS_READ 1.0706, 0.76
 // hall edges against the ideal grid of the model (edges 30 + 60 k deg): common offset, rising / falling edge errors of
 // A, B, C. From the board-time edges at a steady +-5 rad/s (tools/edge_spacing.py): the real edges are within ~1 deg
 // of the grid. The larger pattern seen at 2 rad/s (up to 7 deg) and in hall_calib.py's table (up to 5 deg) is the
@@ -87,6 +92,11 @@ void loop();
 // -0.03 / -0.04 A after the calibration, -0.05 / -0.06 A after ~5 min
 #define SIM_MECH 0.0072, 0.248, 0.0049
 #define SIM_OFFS -0.05, -0.05
+// current sense gain errors (read / true - 1) of board 6427, multimeter in series on each phase wire with a static
+// vector on that phase, 3 plateaus 0.4-1.2 A real (static_vector.py, 2026-12-13): true = 0.74 ia + 0.03 A,
+// 0.70 ib + 0.06 A, i.e. equivalent sense resistance 0.0108 / 0.0114 Ohm against CS_SHUNT 0.008. The motor fit above
+// (R, Ud, tc, B, offsets) was made with gains 0 and has to be redone with these (#68)
+#define SIM_GAINS 0.351, 0.429
 // current sense noise: measured 2026-12-13 on the 6427 board at 0 V under 26 V (adc_noise.py, real current 0):
 // sd 77-96 mA, same protocol on this model 86-87 mA. White per sample (spectrum not measured). The 0.18 A used
 // before (iq sd while turning) also held a running-only part this model lacks: low speed rows fitted with it
@@ -131,7 +141,13 @@ static const double sim_hall_err[7] = {SIM_HALL_ERR};
 #ifndef SIM_OFFS
 #define SIM_OFFS 0, 0
 #endif
-static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS};
+#ifndef SIM_GAINS
+#define SIM_GAINS 0, 0
+#endif
+#ifndef SIM_VBUS_READ
+#define SIM_VBUS_READ 1, 0
+#endif
+static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS}, sim_gains[2] = {SIM_GAINS}, sim_vbus_read[2] = {SIM_VBUS_READ};
 #ifndef SIM_LOOP_COMP_US
 #if defined(BOARD_STM32F103_SPLIT)
 #define SIM_LOOP_COMP_US 31  // extra loop time while the dead-time compensation is active (soft float)
@@ -164,7 +180,9 @@ static Cfg cfg = {
     {"hoff", sim_hall_err[0]}, {"hea", sim_hall_err[1]}, {"heb", sim_hall_err[2]}, {"hec", sim_hall_err[3]},
     {"hda", sim_hall_err[4]}, {"hdb", sim_hall_err[5]}, {"hdc", sim_hall_err[6]}, {"hhyst", 0}, {"th0", 20},
     // current sense: offset / gain errors appearing after the start-up offset calibration [A], [-]
-    {"offa", sim_offs[0]}, {"offb", sim_offs[1]}, {"gaina", 0}, {"gainb", 0},
+    {"offa", sim_offs[0]}, {"offb", sim_offs[1]}, {"gaina", sim_gains[0]}, {"gainb", sim_gains[1]},
+    // run time bus voltage read: true = vbus_k x read + vbus_off (board divider and input diode; 1, 0 = exact)
+    {"vbus_k", sim_vbus_read[0]}, {"vbus_off", sim_vbus_read[1]},
 #ifdef BOARD_SIM
     // firmware side of the simulated board (include/board_sim.h), applied at the start-up: supply voltage the
     // firmware assumes, PWM frequency, dead zone (fraction of the period), sense resistor, amplifier gain
@@ -272,7 +290,8 @@ int analogRead(int pin) {  // 10 bit as the Arduino default
 // regular conversion on the current sense ADC (STM32 SimpleFOC dev): bus voltage / board divider, 12 bit
 float _readRegularADCVoltage(const int pin) {
   if (pin != BENCH_VBUS_RUNTIME_PIN || !g_plant) return -1;
-  double v = g_plant->vb / BENCH_VBUS_RUNTIME_GAIN + std::normal_distribution<double>(0, 0.002)(adc_rng);
+  double v = (g_plant->vb - cfg["vbus_off"]) / cfg["vbus_k"] / BENCH_VBUS_RUNTIME_GAIN
+      + std::normal_distribution<double>(0, 0.002)(adc_rng);
   return (float)std::max(0.0, std::min(3.3, v));
 }
 #endif

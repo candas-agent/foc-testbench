@@ -27,10 +27,10 @@ simfw.cpp (all can be changed with `key=value`):
 |---|---|---|---|
 | bus, PWM, programmed dead time | 25.8 V (firmware 26), 16 kHz, 0.83 us | 12 V, 25 kHz, 0.8 us (dead_zone 2 %) | 26 V, 16 kHz, 0.625 us (dead_zone 1 %) |
 | switching delay `tsw` (adds to the dead time) | +0.75 us, fitted (calibration 0.576 V, bench 0.605) | **-0.43 us**, fitted (calibration 0.111 V, bench 0.113) | +0.5 us, fitted (calibration 0.392 V, Est. R 0.56; bench 0.38 V, R 0.57) |
-| current sense | R_ds_on (= the sense resistance 8 mOhm, also the model's conduction drop: rds_sense), 2 phases, noise 0.20 A (fitted, `noise_check.py`), +0.2 V with the MOSFETs off | 3 shunts + op-amps, noise 0.04 A, 0 A when off | R_ds_on (= sense resistance, rds_sense), 2 phases, noise 0.085 A (measured at 0 V; 0.18 before 2026-12-13, see test-log), +0.2 V off |
+| current sense | R_ds_on (= the sense resistance 8 mOhm, also the model's conduction drop: rds_sense), 2 phases, noise 0.20 A (fitted, `noise_check.py`), +0.2 V with the MOSFETs off | 3 shunts + op-amps, noise 0.04 A, 0 A when off | R_ds_on (= sense resistance, rds_sense), 2 phases, noise 0.085 A (measured at 0 V; 0.18 before 2026-12-13, see test-log), +0.2 V off; reads 35 / 43 % high (`gaina` / `gainb`, multimeter on board 6427, 2026-12-13); run time Vbus read: true = 1.0706 x read + 0.76 V (`vbus_k`, `vbus_off`) |
 | position sensor | halls (SmoothingSensor) | none: open loop, observer in parallel | halls with the measured edge errors (`hall_calib.py` table) |
 | commands (on the board) | RTT | Serial | RTT |
-| loop `loop_us` / `loop_obs_us` | 219 / 286 us (measured) | 60 / 80 us (**estimate**, not measured) | 431 us measured, +31 us (`loop_comp_us`) with the compensation active |
+| loop `loop_us` / `loop_obs_us` | 219 / 286 us (measured) | 60 / 80 us (**estimate**, not measured) | 505 us measured while running (board 6427, 2026-12-13; 431 us on the other board), +31 us (`loop_comp_us`) with the compensation active |
 | wheel `J`, `tc`, `B`; offsets `offa`, `offb` | 0.01, 0.05, 0.002 (guesses); 0 | 0.01, 0.05, 0.002 (guesses); 0 | 0.004, 0.12 Nm (fitted on the low speed campaigns), 0.003; -0.03 A (bench range -0.02 to -0.05) |
 
 The library generic code is the same for both envs (test/gd32-deadtime = feat/deadtime-compensation + the GD32
