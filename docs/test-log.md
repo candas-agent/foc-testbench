@@ -1634,3 +1634,13 @@ bench. 23 fwd / 22 bwd transitions, halls A B C toggle, no fault. CSV data/2026-
 - vs BENCH_HALL_TABLE_* (20/11, previous bench and motor: the owner has mounted a different bench since): lower edge -3.9 / +10.2 / +4.7 / -5.2 / -7.3 / +3.6 deg el
   (states 1..6), width +8.6 / -6.6 / +5.5 / -2.2 / +3.4 / -8.8. Ideal grid offset 28.4 deg (was 28), max edge error
   vs grid 5.4 deg. Edge 1-3 forward spread 14 deg (others <= 5).
+
+## 2026-12-13: #67 step 5 again with the hall table of the 6427 (dt_f103_6427)
+Env dt_f103_6427 (cloud 49161368766, 940d6ba: dt_f103 + table measured above), tool 104a062, owner at the bench.
+- `--zero`: 0 V noise sd ia 90 mA, ib 74 mA (n 740). Runs: iq +0.534 / +0.532 / +0.534 A, **iq sd 0.088 / 0.089 /
+  0.090 A**, velocity 2.00 / 2.02 / 2.01 (sd 0.23 / 0.24 / 0.24, was 0.27-0.34 with the old table); shift a -0.002 /
+  -0.009 / +0.009, b -0.011 / +0.003 / -0.002. **Shift after: a +0.009 b -0.002: no clamp, near 0** (not the
+  +0.04 / +0.04 expected from the 0 V mean).
+- `--pi 0.4/1/0.01` (from a +0.009 b -0.002): **aborted in run 1**, phase current 1.61 A > 1.5 A: ia 0.53, ib -1.61,
+  iq 1.55, velocity -4.23 rad/s (target +2), hall 1, hall_count -1824, loop_us 610, no fault. ME0 by the tool.
+  Not rerun. The old table pass at PI 0.4/1 had run (iq sd 0.12).
