@@ -67,3 +67,5 @@ Traps that cost time on this bench, with the way around them. One line each; det
   the board JSON extra flags are not applied by the core builder).
 - The Moddingear Phoque example aligns at 3 V and runs at 4-6 V: tens of amps on the 5065 / 6354.
 
+- F103 6427: the run-time Vbus (`X`) reads 23.4-23.7 V with 26 V on the supply (owner, 2026-12-13): the bus divider is
+  not calibrated, about -9 %. Expect ~23.5 V as "26 V present" on this board.
