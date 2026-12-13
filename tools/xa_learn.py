@@ -83,20 +83,32 @@ def main():
             return float(m.group(1)), float(m.group(2))
 
         def read_run(dur, closed=True):
-            rows, ts = [], time.time()
+            rows, ts, hist = [], time.time(), []
+            try:
+                return _read_run(dur, closed, rows, ts, hist)
+            except RuntimeError:
+                # last reads before the abort: time since ME1, hall state / count, velocity, iq, phase currents
+                print("last reads (t since ME1 [s], hall, count, velocity, iq, ia, ib):")
+                for h in hist[-40:]:
+                    print(f"  {h[0]:7.3f} {h[1]} {h[2]:6d} {h[3]:+7.2f} {h[4]:+6.2f} {h[5]:+6.2f} {h[6]:+6.2f}")
+                raise
+
+        def _read_run(dur, closed, rows, ts, hist):
             while time.time() - ts < dur:
                 d = mem.read_dbg()
+                hist.append((time.time() - ts + 0.1, d["hall"], d["hall_count"], d["velocity"], d["iq"], d["ia"], d["ib"]))
+                del hist[:-40]
                 if d["fault"] or not d["enabled"]:
                     raise RuntimeError(f"abort (fault or motor disabled): fault {d['fault']} enabled {d['enabled']}")
                 # phase currents: measured every loop, also in open loop. dbg.iq (motor.current.q) is only updated by
                 # loopFOC in closed loop: in the 0 V open loop part it keeps a stale value (seen: -4.06 A on the board)
                 iph = max(abs(d["ia"]), abs(d["ib"]), abs(d["ic"]))
                 if iph > a.imax:
-                    raise RuntimeError(f"abort (phase current {iph:.2f} A > {a.imax} A): {d}")
+                    raise RuntimeError(f"abort {time.time() - ts + 0.1:.2f} s after ME1 (phase current {iph:.2f} A > {a.imax} A): {d}")
                 if closed and time.time() - ts > 0.5 and abs(d["iq"]) > a.imax:
-                    raise RuntimeError(f"abort (|iq| {d['iq']:.2f} A > {a.imax} A): {d}")
+                    raise RuntimeError(f"abort {time.time() - ts + 0.1:.2f} s after ME1 (|iq| {d['iq']:.2f} A > {a.imax} A): {d}")
                 if abs(d["velocity"]) > 3 * abs(a.target) + 1:
-                    raise RuntimeError(f"abort (velocity {d['velocity']:.2f} rad/s)")
+                    raise RuntimeError(f"abort {time.time() - ts + 0.1:.2f} s after ME1 (velocity {d['velocity']:.2f} rad/s): {d}")
                 rows.append((time.time() - ts, d["iq"], d["velocity"], d["ia"], d["ib"]))
             return rows
 
