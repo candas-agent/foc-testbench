@@ -8,7 +8,8 @@ timeout is 30 s), then XA prints the shift found and XA0 stops the tracking (the
 Main supply on (26 V), owner present (CLAUDE.md).
 
 During each run the tool reads dbg and aborts (ME0) on a fault, on |iq| above --imax or on a speed above 3 x the
-target. It prints per run the mean / sd of the measured iq and velocity: the iq sd while turning, compared with the
+target. Abort: phase current above --imax (1.5 A, under the 4 A firmware cut), or |iq| above it after 0.5 s in
+closed loop (dbg iq is stale in open loop). It prints per run the mean / sd of the measured iq and velocity: the iq sd while turning, compared with the
 0 V noise (--zero, ~2 s at 0 V before the learning, as adc_noise.py), says how much of the running iq sd the white
 sense noise explains (virtual bench model: 0.085 A noise gives iq sd ~0.07 A at 2 rad/s, the board gave ~0.15 A).
 
@@ -47,7 +48,7 @@ def main():
     p.add_argument("--runs", type=int, default=3)
     p.add_argument("--run-s", type=float, default=22.0, help="[s] per run (< 30 s run timeout)")
     p.add_argument("--settle", type=float, default=2.0, help="[s] excluded from the statistics of each run")
-    p.add_argument("--imax", type=float, default=1.5, help="[A] abort above this measured |iq|")
+    p.add_argument("--imax", type=float, default=1.5, help="[A] abort above this phase current (any time) or |iq| (closed loop, after 0.5 s)")
     p.add_argument("--zero", action="store_true", help="also read the 0 V noise first (motor enabled at 0 V, 2 s)")
     p.add_argument("--keep", action="store_true", help="leave the tracking on at the end (no XA0)")
     p.add_argument("--out", help="CSV (default data/<today>/xa_learn.csv, appended)")
@@ -81,14 +82,19 @@ def main():
                 raise RuntimeError(f"no XA answer to {c}: {ans!r} (firmware without XA source 1?)")
             return float(m.group(1)), float(m.group(2))
 
-        def read_run(dur, enabled_check=True):
+        def read_run(dur, closed=True):
             rows, ts = [], time.time()
             while time.time() - ts < dur:
                 d = mem.read_dbg()
-                if d["fault"] or (enabled_check and not d["enabled"]):
+                if d["fault"] or not d["enabled"]:
                     raise RuntimeError(f"abort (fault or motor disabled): fault {d['fault']} enabled {d['enabled']}")
-                if abs(d["iq"]) > a.imax:
-                    raise RuntimeError(f"abort (|iq| {d['iq']:.2f} A > {a.imax} A)")
+                # phase currents: measured every loop, also in open loop. dbg.iq (motor.current.q) is only updated by
+                # loopFOC in closed loop: in the 0 V open loop part it keeps a stale value (seen: -4.06 A on the board)
+                iph = max(abs(d["ia"]), abs(d["ib"]), abs(d["ic"]))
+                if iph > a.imax:
+                    raise RuntimeError(f"abort (phase current {iph:.2f} A > {a.imax} A): {d}")
+                if closed and time.time() - ts > 0.5 and abs(d["iq"]) > a.imax:
+                    raise RuntimeError(f"abort (|iq| {d['iq']:.2f} A > {a.imax} A): {d}")
                 if abs(d["velocity"]) > 3 * abs(a.target) + 1:
                     raise RuntimeError(f"abort (velocity {d['velocity']:.2f} rad/s)")
                 rows.append((time.time() - ts, d["iq"], d["velocity"], d["ia"], d["ib"]))
@@ -105,7 +111,7 @@ def main():
                 for c in ["VO", "D0", "XF0", "DB0", "MC4", "MT0", "ME1"]:
                     cmd(c, 0.1)
                 time.sleep(1.0)
-                z = read_run(2.0)
+                z = read_run(2.0, closed=False)
                 cmd("ME0", 0.2)
                 sa, sb = st.pstdev([r[3] for r in z]), st.pstdev([r[4] for r in z])
                 print(f"0 V noise: sd ia {sa * 1000:.0f} mA, ib {sb * 1000:.0f} mA (n {len(z)})")
