@@ -1609,3 +1609,19 @@ Builds (native, test_native/benchfw): simfw_f103_combo (d0f4aa3 + b691018), _dt 
 - New tools/xa_learn.py ⚡ (#67 step 5): the learning sequence in runs under the 30 s timeout, aborts on fault,
   |iq| > 1.5 A or overspeed, prints iq / velocity sd and the shift per run, `--zero` reads the 0 V noise first.
   Checked on simfw_f103_combo serve (noise 0.085, 2 x 15 s): 0 V sd 84 / 87 mA, iq sd 0.064 A turning, shift found.
+
+## 2026-12-13: #67 step 5, xa_learn.py on the F103 6427 under 26 V
+Env dt_f103 (cloud build 49158199973, foc-testbench a7c17e0; SimpleFOC candas-agent d0f4aa3, drivers 1f67e02),
+tool 104a062. Vbus read 23.4-23.7 V, owner at the bench, free wheel.
+- First 2 attempts aborted at |iq| 5.9 A at the first ME1: hall signals not reaching the MCU (count stuck at 2 with the
+  wheel turned by hand; a phase wire was also off). After the owner reseated the connectors: 572 edges in 20 s by hand,
+  sequence 1-5-4-6-2-3 (reverse of the table order 6-4-5-1-3-2: consistent). A third attempt aborted at the 0 V part
+  on dbg iq -4.06 A: stale value in open loop (tool fixed in 104a062). ia / ib with the motor disabled read ~-11.4 A
+  (open MOSFETs, normal on this board); enabled at 0 V: -0.04 / -0.04 A mean, sd 93 / 85 mA.
+- `--zero` (2 rad/s, PI 0.2/0.3/0.01, comp 0.38 V, ST1 SV5, XA20,1, 3 x 22 s): **0 V noise sd ia 91 mA, ib 76 mA**
+  (n 779). Runs: iq +0.533 / +0.533 / +0.528 A, **iq sd 0.094 / 0.093 / 0.088 A**, velocity 2.01 / 2.00 / 2.02 (sd
+  0.34 / 0.31 / 0.27); shift a +0.002 / -0.005 / +0.037, **b +0.084 / +0.100 / +0.100 (at OFFTRACK_MAX_A 0.1)**.
+- `--pi 0.4/1/0.01` (from a +0.037 b +0.100): iq +0.530 / +0.529 / +0.531, iq sd 0.121 / 0.114 / 0.120 A, velocity
+  2.00 (sd 0.28 / 0.25 / 0.26); shift a +0.037 / +0.037 / +0.080, b +0.100 (clamped). This pass: a +0.043, b 0.
+- Running iq sd 0.09 A (soft PI) vs 0.15-0.17 A in earlier campaigns, model 0.07 A. b hits the 0.1 A clamp: true b
+  error possibly larger; a moves in the last run of both passes (+0.04): to check before trusting the value.
