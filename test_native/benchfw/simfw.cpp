@@ -64,19 +64,21 @@ void loop();
 // Motor, power stage and wheel: board 6427 with the motor mounted in December, fitted on 2026-12-13 by running the
 // same tools on the board and on this model until their outputs agree (Candas1/simplefoc-work#68, test-log):
 //   charac_run.py all   board R 0.124, Ud 0.409 V, knee 0.247 A, KV 16.89, tc 0.2511 Nm, B 0.00491, iq 0.534-0.593 A
-//                       at 2-8 rad/s; this model R 0.131, Ud 0.399, knee 0.229, KV 17.20, tc 0.2459, B 0.00503, iq
-//                       0.530-0.595 (one step before the last values below)
-//   coast_down.py       board tc/J 34.3 / 34.7; this model 34.6
+//                       at 2-8 rad/s; this model (with the sense gains below) R 0.121, Ud 0.411, knee 0.257, KV 16.83,
+//                       tc 0.2551, B 0.00486, iq 0.538-0.599 (one step before the last values below)
+//   coast_down.py       board tc/J 34.3 / 34.7; this model 33.7
+// The tools read the currents through the sense gain errors (SIM_GAINS): the true R, tc, B and J are ~30 % away from
+// what they print (a first fit without the gains gave R 0.109, tc 0.248, B 0.0049, J 0.0072).
 //   trace_run.py + edge_spacing.py at +-2, +-5 rad/s: hall edge pattern (see SIM_HALL_ERR)
 // The motor of 2026-11-20 (other board, other motor) used R 0.48, kv 17, tsw 0.5e-6, coss 5e-9, J 0.004, tc 0.12,
 // B 0.003, offsets -0.03 (17 low speed rows) and hall errors -2, -1.1, -1.7, 2.3, 1.9, 6.5, -7.4.
 #define SIM_BOARD "f103"
 #define SIM_LOOP_US 505
 #define SIM_LOOP_OBS_US 500  // observer not measured on this board (off by default)
-#define SIM_R 0.109
-#define SIM_KV 17.07
-#define SIM_TSW 0.32e-6
-#define SIM_COSS 0.86e-8
+#define SIM_R 0.129
+#define SIM_KV 17.19
+#define SIM_TSW 0.39e-6
+#define SIM_COSS 0.71e-8
 #define SIM_VBUS 26.0
 // run time Vbus read of board 6427 (multimeter on the bus, 5 points 18-36 V, 2026-12-13): V_true = 1.0706 V_read
 // + 0.76 V with the firmware's BENCH_VBUS_RUNTIME_GAIN 29.3 (26 V reads 23.6 V; diode drop before the divider)
@@ -91,12 +93,12 @@ void loop();
 // wheel: inertia, dry friction, viscous friction; current sense offsets left after the start-up calibration: -0.05 A
 // gives the edge pattern of the board at +-2 rad/s (-0.04: 80 % of it); measured at 0 V on the 6427 on 2026-12-13:
 // -0.03 / -0.04 A after the calibration, -0.05 / -0.06 A after ~5 min
-#define SIM_MECH 0.0072, 0.248, 0.0049
+#define SIM_MECH 0.0052, 0.177, 0.0035
 #define SIM_OFFS -0.05, -0.05
 // current sense gain errors (read / true - 1) of board 6427, multimeter in series on each phase wire with a static
 // vector on that phase, 3 plateaus 0.4-1.2 A real (static_vector.py, 2026-12-13): true = 0.74 ia + 0.03 A,
 // 0.70 ib + 0.06 A, i.e. equivalent sense resistance 0.0108 / 0.0114 Ohm against CS_SHUNT 0.008. The motor fit above
-// (R, Ud, tc, B, offsets) was made with gains 0 and has to be redone with these (#68)
+// includes them (#68)
 #define SIM_GAINS 0.351, 0.429
 // current sense noise: measured 2026-12-13 on the 6427 board at 0 V under 26 V (adc_noise.py, real current 0):
 // sd 77-96 mA, same protocol on this model 86-87 mA. White per sample (spectrum not measured). The 0.18 A used
