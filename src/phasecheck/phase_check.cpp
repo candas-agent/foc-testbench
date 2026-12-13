@@ -18,7 +18,14 @@
 #endif
 #define VBUS_MAX 10.0f
 
+#if defined(PHASECHECK_SW6PWM)
+// Candas1/simplefoc-work#61: high / low pairs that are NOT complementary channels, so the driver uses software
+// 6PWM: TIM1 CH1 / CH2, TIM8 CH1 / CH2 (high side inputs of both motors, gate drivers unpowered on 3.3 V) and
+// TIM4 CH3 / CH4 (PB8 / PB9, not wired on the 6427 board: they follow an internal pull-up and pull-down).
+BLDCDriver6PWM driver = BLDCDriver6PWM(PA8, PA9, PC6, PC7, PB8, PB9);
+#else
 BLDCDriver6PWM driver = BLDCDriver6PWM(PA10, PB15, PA9, PB14, PA8, PB13);
+#endif
 
 // written by the tool: PhaseState values (0 OFF, 1 ON, 2 HI, 3 LO) and duty cycle [0..1]
 volatile uint8_t req_state[3] = {1, 1, 1};
@@ -27,6 +34,13 @@ volatile float req_duty = 0.3f;
 volatile uint32_t status = 0;
 volatile float vbus_measured = 0;
 volatile uint32_t applied = 0;
+// Candas1/simplefoc-work#62 (-D PHASECHECK_INIT_WAIT): stop after driver.init() (status 4) until the tool writes
+// go = 1, so the outputs can be read in the state init leaves them in, before enable().
+#if defined(PHASECHECK_INIT_WAIT)
+volatile uint32_t go = 0;
+#else
+volatile uint32_t go = 1;
+#endif
 
 void setup() {
   pinMode(SELF_HOLD_PIN, OUTPUT);
@@ -43,6 +57,8 @@ void setup() {
     status = 3;
     return;
   }
+  status = 4;
+  while (!go) {}
   driver.enable();
   status = 1;
 }
