@@ -53,8 +53,15 @@
 // Hall table test (lib/testbench/src/hall_table.*, command ST): rotor electrical angle [deg] of the lower edge and
 // width of each hall state (index = state 1..6), measured 2026-11-20 with tools/hall_calib.py on the STM32F103 board,
 // and the ideal 60 deg grid fitted to the same edges (offset 28 deg) for comparison.
+#ifdef BENCH_BOARD_6427
+// board 6427 (STM32F103RC), measured 2026-12-13 with tools/hall_calib.py (1.5 A, 4 electrical turns, grid offset
+// 28.4 deg; data/2026-12-13/hall_calib_6427.csv): edges differ by up to 10 deg from the other board
+#define BENCH_HALL_TABLE_LOWER  {0, 204.9f, 333.1f, 271.0f,  87.6f, 143.0f,  30.5f, 0}
+#define BENCH_HALL_TABLE_WIDTH  {0,  66.1f,  57.4f,  62.1f,  55.3f,  61.9f,  57.1f, 0}
+#else
 #define BENCH_HALL_TABLE_LOWER  {0, 208.8f, 322.9f, 266.3f,  92.8f, 150.3f,  26.9f, 0}
 #define BENCH_HALL_TABLE_WIDTH  {0,  57.5f,  64.0f,  56.6f,  57.5f,  58.5f,  65.9f, 0}
+#endif
 #define BENCH_HALL_IDEAL_LOWER  {0, 208.0f, 328.0f, 268.0f,  88.0f, 148.0f,  28.0f, 0}
 #define BENCH_HALL_IDEAL_WIDTH  {0,  60.0f,  60.0f,  60.0f,  60.0f,  60.0f,  60.0f, 0}
 #define DRIVER_VOLTAGE_LIMIT_RATIO 0.95f
