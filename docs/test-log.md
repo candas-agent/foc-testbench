@@ -1663,3 +1663,6 @@ simfw_f103 with BENCH_BOARD_6427, libraries of dt_f103 (Arduino-FOC d0f4aa3, dri
 - **Coast-down on the model** (throwaway script: velocity 10 rad/s, ME0, board-time hall edges until stop, fit of
   J dw/dt = -tc - B w): stops in 0.24 s (20 edges); tc/J 27.9 / 32.6 / 27.1 / 32.5 (truth 30, +-10 %), B/J not
   separable (0.37-1.25, truth 0.75). With tc from the steady iq: J to ~10 %.
+- `tools/coast_down.py` on the model (dt_f103 libraries, 6427 profile, `--tc 0.12`): 12 coasts from 10 rad/s
+  (15 asked, the firmware VELOCITY_LIMIT holds 10.5): tc/J 29.3 / 30.7 (sd ~3), **J 0.00410 / 0.00391** (truth 0.004);
+  with `--b 0.75`: J 0.00393 / 0.00412, sd of tc/J 0.1.

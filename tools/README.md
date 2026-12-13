@@ -35,6 +35,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `ol_run.py` ⚡: short open loop run with live current monitoring and software cut.
 - `campaign.py` ⚡: open loop campaign over modes / speeds / compensation values.
 - `lowspeed_campaign.py` ⚡: low speed comparison (velocity estimates, position ramp, dead-time A/B).
+- `coast_down.py` ⚡: coast-down after ME0 (board-time hall edges) -> tc/J, B/J; J with `--tc`, #68.
 - `trace_run.py` ⚡: time trace of one velocity run (for `plot_trace.py`).
 - `reenable_test.py` ⚡: current filters after a pause / re-enable.
 - `ff_test.py` ⚡: voltage feed-forward modes (XK), velocity steps.
