@@ -1697,10 +1697,13 @@ multimeter on the board bus (0.1 V resolution). `X` "Vbus run time" read 3 times
 | 18.0 | 15.98 / 16.19 / 15.98 | 16.05 | 1.121 |
 | 22.0 | 19.92 / 19.95 / 19.92 | 19.93 | 1.104 |
 | 26.0 | 23.49 / 23.44 / 23.63 | 23.52 | 1.105 |
+| 30.1 | 27.36 / 27.55 / 27.36 | 27.42 | 1.098 |
+| 36.1 | 33.02 / 32.98 / 32.98 | 32.99 | 1.094 |
 
-- Gain only (V_true = k V_read): **k 1.108 -> gain 32.5** (29.3 x 1.108), residuals +0.21 / -0.09 / -0.07 V.
-- Gain + offset: V_true = 1.070 V_read + 0.77 V (gain 31.4 + 0.77 V), residuals +0.05 / -0.10 / +0.05 V (meter
-  resolution). The 3.3 V-only reading of 2.1 V (bench.md) is a different artefact (no bus), not this offset.
+- First 3 points: gain only k 1.108 (gain 32.5) or gain + offset 1.070 V_read + 0.77 V; they differ by ~0.5 V at
+  36 V, so two points above 26 V were added (owner's idea; board rated 42 V, not gone there).
+- 5 points, gain + offset: **V_true = 1.0706 V_read + 0.76 V (gain 31.37 + 0.76 V)**, residuals +0.05 / -0.10 /
+  +0.06 / -0.02 / +0.01 V (meter resolution). Gain only (k 1.101, gain 32.2): residuals +0.34 ... -0.21 V, rejected. The 3.3 V-only reading of 2.1 V (bench.md) is a different artefact (no bus), not this offset.
 
 ## 2026-12-13: #68 virtual bench F103 refitted on the 6427 motor (no board)
 Same tools on simfw_f103 (BENCH_BOARD_6427, libraries of dt_f103) as on the board this evening (ecf4b1e), parameters
