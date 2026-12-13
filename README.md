@@ -1,13 +1,38 @@
 # FOC test bench
 
 Firmware and tools to measure [SimpleFOC](https://github.com/simplefoc/Arduino-FOC) changes on real boards driving a
-**hoverboard motor**: B-G431B-ESC1, GD32F130 split board, gen 1 hoverboard mainboard (STM32F103RC / GD32F103RC).
+**hoverboard motor**: B-G431B-ESC1, GD32F130 split board, gen 1 hoverboard mainboard (STM32F103RC / GD32F103RC);
+also a Phoque2 board with a 5065 outrunner.
 What it is used for: loop time and flash / RAM of a change against dev, on-target equivalence tests
 ([docs/equiv-tests.md](docs/equiv-tests.md)), register dumps, current and speed traces, low speed campaigns.
 
 Every library is pulled by PlatformIO at a pinned commit (see `platformio.ini`): a measurement can be rebuilt from
 the commit noted in [docs/test-log.md](docs/test-log.md), which holds all the results. Known traps of the tools and
 boards: [docs/pitfalls.md](docs/pitfalls.md).
+
+## Where things are
+
+| Folder | Content |
+|---|---|
+| `src/main.cpp`, `lib/testbench/` | the bench firmware (commands, safety, recorder, dbg), shared by the hoverboard boards |
+| `src/phoque2/` | Phoque2 firmware (5065 mount), status in [docs/phoque2.md](docs/phoque2.md) |
+| `src/<other>/` | small firmwares made for one issue (equiv, gd32check, phasecheck, pinscan, uartcheck, breakcheck, nan56…), each in its own envs |
+| `include/`, `boards/`, `ld/`, `patches/`, `scripts/` | board headers and config, board definitions, linker scripts, library patches, build scripts |
+| `test/` | on-target `pio test` suites (`test_static` flashes, `test_motor` moves the motor) |
+| `test_native/` | PC simulation: `benchsim` (board and motor model), `benchfw` (the bench firmware run on that model), `audit`, `nan56` |
+| `tools/` | Python tools that drive the bench and analyse the results, index in [tools/README.md](tools/README.md) |
+| `mechanics/` | 3D printed mounts (OpenSCAD + STL) |
+| `docs/` | [test-log.md](docs/test-log.md) (results, one file per month under `docs/test-log/`), pitfalls, equivalence tests, bench to-do |
+| `data/` | CSV exports of the measurements |
+
+Main envs per board (all the others in `platformio.ini` are made for one measurement or one issue):
+
+| Board | Env |
+|---|---|
+| B-G431B-ESC1 | `esc1` |
+| GD32F130 split board | `gd32f130` |
+| Gen 1 hoverboard mainboard (STM32F103RC / GD32F103RC) | `*_f103` family, e.g. `perf_dev_f103` |
+| Phoque2 (STM32G431CB + DRV8323RS) | `phoque2` |
 
 It started as the bench of the PWM dead-time compensation
 ([forum thread](https://community.simplefoc.com/t/pwm-deadtime-compensation/3767),

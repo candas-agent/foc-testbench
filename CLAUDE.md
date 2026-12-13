@@ -44,4 +44,5 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
   100 % identical results. `equiv_pwm_*` firmwares: main supply off only.
 - `XR1` (plain SimpleFOC) for bug reproduction, always `XR0` after.
 - The dbg / Sample layouts are mirrored in tools/board_mem.py: update both together and bump DBG_MAGIC.
-- Record every result in docs/test-log.md (date, env, commits, numbers) and commit after each experiment.
+- Record every result in docs/test-log.md (date, env, commits, numbers) and commit after each experiment. Older months
+  are in docs/test-log/YYYY-MM.md; at the start of a month, move the previous month there.
