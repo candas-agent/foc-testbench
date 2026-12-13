@@ -3,26 +3,30 @@
 Characterisation routines on the board (RTT + dbg reads), checked first on the board model (test_native/benchfw
 charac_new.py). THE MOTOR MOVES: only with the owner next to the bench (CLAUDE.md).
 
-  deadtime  static voltage vector, 6 angles x 2 directions, 6 amplitudes up to --imax per phase (max 2 A): fit
-            u_ab = R i_ab + Clarke(g(ia), g(ib), g(ic)), g the dead-time loss of one phase with a finite commutation
-            (Ud (1 - i0 / 2|i|) above i0, linear below) -> R, Ud (plateau, the D value), i0 (knee). The library's
-            linear ramp gets DT = 2.2 x i0 (the knee itself over-compensates at low current: the observer integrates
-            the excess, test_native/benchfw/obs_floor.py, 2026-12-10).
-            The rotor aligns on each vector (it turns by up to half an electrical turn).
-  fluxzero  closed loop velocity at +-3, 6, 9 rad/s: slopes of ud and uq over the electrical speed -> flux (KV, Kt)
-            and the sensor zero error; suggested MSE value (applied with --apply).
-  friction  breakaway current (slow torque ramp, information), then velocity mode at +-2, 4, 6, 8 rad/s: mean iq
-            at a steady speed -> tc, B (needs Kt).
-  inertia   velocity steps 4 -> 6.5 -> 4 rad/s (soft PI), each transient (0.8 s or a 2 rad/s change): integral
-            fit w - w0 = (1/J) int (Kt iq - tc - B w) dt - b t with the measured iq -> J.
-  all       the four in this order (each one uses the results of the previous ones).
+  deadtime  current sense offsets re-centred (XO), then a static voltage vector, 6 angles x 2 directions, 6
+            amplitudes up to --dt-imax (default 2 A) per phase, --dwell s each: fit u_ab = R i_ab + Clarke(g(ia), g(ib),
+            g(ic)), g the dead-time loss of one phase with a finite commutation (Ud (1 - i0 / 2|i|) above i0, linear
+            below) -> R (minus --rds, the MOSFET), Ud (plateau, the D value), i0 (knee). The library's linear ramp gets
+            DT = 2.2 x i0 (the knee itself over-compensates at low current: the observer integrates the excess,
+            test_native/benchfw/obs_floor.py, 2026-12-10). The rotor aligns on each vector.
+  fluxzero  coasts from +-9 rad/s in torque mode at iq 0 with id +-1 A (bench command XJ, no torque): the integral of
+            uq and ud against the angle of the hall edges -> flux (KV, Kt), the sensor zero error (suggested MSE
+            value, applied with --apply), L (not checked). Voltage only: no current sense gain in KV.
+  friction  velocity mode at +-2, 4, 6, 8 rad/s: mean iq at a steady speed -> tc, B (needs Kt).
+  inertia   free coasts (ME0, no current) from +-9 rad/s, hall edges -> tc/J with B/J = (B/tc)(tc/J) -> J.
+  breakaway torque ramps at standstill from 0.9 x tc until the first hall edge, median of --ba-repeat.
+  all       the five in this order (each one uses the results of the previous ones).
+Checked on the virtual bench against the true values of the model (2026-12-14, Candas1/simplefoc-work#69): within
+3 % on the F103 6427 and GD32F130 profiles (breakaway: within ~10 %, set by the noise of the current loop).
+The amps are those of the firmware: on a board whose current sense gain is wrong (6427: x1.39) R, tc, B, J and the
+breakaway follow it; use the calibrated env (dt_f103_6427_cal). KV and the zero do not depend on it.
 
 Safety: current limit lowered to --imax during the routines (MLC, restored at the end), heartbeat on (XH1, the board disables the motor if this script stops), run timeout kept (each run < 25 s,
 the motor is disabled between runs), overcurrent / overspeed cuts kept, the script stops a run above --imax or
 --vmax, ME0 at the end and on any error. Compensation D / DT and the zero angle are restored unless --apply.
 Results: printed and written to --out (JSON).
 
-  python tools/charac_run.py --env gd32f130 all [--imax 1.5] [--apply]
+  python tools/charac_run.py --env gd32f130 all [--imax 1.5] [--dt-imax 2] [--apply]
   simulator: test_native/benchfw/simfw serve=5555, then BENCH_SIM=127.0.0.1:5555 python tools/charac_run.py ...
 """
 import argparse
@@ -243,9 +247,12 @@ def coasts(b, a):
                         pass
                     b.wait(0.5, vmax=a.vmax)
                     # torque mode at iq = 0 without disabling: ME0 / ME1 at speed restarts the current PI from 0 V
-                    # against the back-EMF (2.4 / 2.7 A peaks on the model, ~20 A possible on the board). M0 first: the
-                    # velocity PI brakes for a loop or two (MC0 first would push the 9 rad/s target as amps)
-                    for c in ("M0", "MC0", f"XJ{idv:g}"):
+                    # against the back-EMF (2.4 / 2.7 A peaks on the model, ~20 A possible on the board). The velocity
+                    # PI is frozen first (P = I = 0: its output stays at the friction current), so that M0 and MC0 do
+                    # not brake (M0 alone: a 1.5 A step, 2.2 A on one phase on the model) nor push (MC0 alone: the
+                    # 9 rad/s target read as amps). id rises at the steady speed
+                    b.cmd(f"XJ{idv:g}", 0.0); b.wait(0.3, vmax=a.vmax)
+                    for c in ("MVP0", "MVI0", "M0", "MC0"):
                         b.cmd(c, 0.0)
                     rows, t_end = [], time.time() + 10
                     while time.time() < t_end:
@@ -257,6 +264,7 @@ def coasts(b, a):
                     b.cmd("XJ0", 0.0)
                 finally:
                     b.cmd("XJ0", 0.0); b.cmd("ME0", 0.05); b.cmd("M0", 0.05)
+                    vp, vi = a.friction_pi.split("/"); b.cmd(f"MVP{vp}", 0.05); b.cmd(f"MVI{vi}", 0.05)
                 t = np.array([x["t"] for x in rows]); t -= t[0]
                 run = {k_: np.array([x[k_] for x in rows], float) for k_ in ("velocity", "iq", "id", "uq", "ud", "hall_count")}
                 run.update(t=t, sign=sgn, id_target=idv)
@@ -350,54 +358,92 @@ def friction(b, a, kt):
 
 
 # ---- inertia -------------------------------------------------------------------------------------------------------
-def inertia_fit(runs, a, kt, tc, B):
-    """at each hall edge: theta = theta0 + w0 t + (1/J) int int (Kt iq - tc sgn(w) - B w + k id w) dt dt (theta0, w0
-    per coast). The measured iq (close to 0) keeps what the current loop still gives. k id w: the d current turns a
-    little into q in the motor (the voltage applied one period after its angle was computed: delay x we), a torque
-    the measured iq does not see (on the GD32 model the +id coasts lasted 2.5 s, the -id ones 1.3 s); the +-id pairs
-    give k. The angle of the hall edges, not the velocity estimate (it lags: J +40 % on the F103 model); w only in
-    the B w and k id w terms. -> J, k"""
-    X, Y = [], []
-    nr = len(runs)
-    for j, r in enumerate(runs):
-        te, th, k = edges(r, a)
-        w, t = r["velocity"], r["t"]
-        torque = kt * r["iq"] - tc * r["sign"] - B * w
-        F = cumint(t, cumint(t, torque))
-        G = cumint(t, cumint(t, np.mean(r["id"]) * w))
-        for tt, x in zip(te, th):
-            row = np.zeros(2 + 2 * nr); row[0] = np.interp(tt, t, F); row[1] = np.interp(tt, t, G)
-            row[2 + 2 * j] = 1; row[3 + 2 * j] = tt
-            X.append(row); Y.append(x)
-    sol = np.linalg.lstsq(np.array(X), np.array(Y), rcond=None)[0]
-    return 1 / sol[0], sol[1] / sol[0]
+def free_coasts(b, a):
+    """velocity mode up to --coast-speed, then ME0 (all MOSFETs off: no current below the rectification speed, ~46
+    rad/s on the hoverboard motor): the wheel slows down on its friction alone. Hall edges time-stamped by the board
+    (BoardMemory.read_hall_edges), or the counter polled where the firmware has no edge log. --coasts per direction."""
+    runs = []
+    log = bool(b.mem.hall_edge_capacity)
+    for k in range(a.coasts):
+        for sgn in (1, -1):
+            if not b.standstill(): raise RuntimeError("the wheel does not stop")
+            b.cmd("P", 0.3)
+            v = sgn * a.coast_speed
+            for c in ("MT2", "MC1", f"M{v:g}", "ME1"):
+                b.cmd(c, 0.1)
+            try:
+                b.wait(1.0, vmax=a.vmax)
+                t_end = time.time() + a.settle
+                while time.time() < t_end and abs(mean(b.sample(0.3, vmax=a.vmax), "velocity") - v) > 0.1 * abs(v):
+                    pass
+                b.wait(0.5, vmax=a.vmax)
+                if log: b.mem.read_hall_edges()    # drop the driven edges
+                b.cmd("ME0", 0.0)
+            finally:
+                b.cmd("ME0", 0.02); b.cmd("M0", 0.02)
+            edges_, still, t_off = [], time.time(), time.time()
+            last = (time.time(), b.mem.read_dbg()["hall_count"])
+            while time.time() - still < 0.5 and time.time() - t_off < 8:
+                if log:
+                    new = b.mem.read_hall_edges()
+                    time.sleep(0.01)
+                else:   # no edge log (GD32F130: no RAM for it): poll the counter, edge between the two reads
+                    now, n = time.time(), b.mem.read_dbg()["hall_count"]
+                    new = [(int(((now + last[0]) / 2 - t_off) * 1e6), n)] if n != last[1] else []
+                    last = (now, n)
+                if new: edges_ += new; still = time.time()
+                b.ping()
+            if len(edges_) < 6:
+                print(f"  free coast {v:+g} rad/s: {len(edges_)} edges, not used"); continue
+            t = (np.array([x[0] for x in edges_], float) - edges_[0][0]) % 2 ** 32 * 1e-6
+            th = np.abs(np.array([x[1] for x in edges_], float) - edges_[0][1]) * 2 * math.pi / (6 * a.pp)
+            keep = np.cumprod(np.r_[True, np.diff(th) > 0]).astype(bool)   # up to the first step back
+            runs.append(dict(t=t[keep], th=th[keep], v=v))
+            print(f"  free coast {v:+g} rad/s: {keep.sum()} edges in {t[keep][-1]:.2f} s", flush=True)
+    return runs
 
 
-def inertia(b, a, kt, tc, B, runs=None):
-    if runs is None:
-        print(f"inertia: coasts at iq 0, id +-{a.coast_id:g} A from +-{a.coast_speed:g} rad/s", flush=True)
-        runs = coasts(b, a)
-    J, k = inertia_fit(runs, a, kt, tc, B)
-    per = [inertia_fit(runs[i:i + 2], a, kt, tc, B)[0] for i in range(0, len(runs) - 1, 2)]
-    res = dict(J=float(J), k_id_w=float(k), J_per_pair=[float(x) for x in per])
-    print(f"inertia: J {J:.5f} kg m^2 (per +-id pair {', '.join(f'{x:.5f}' for x in per)}), "
-          f"torque of id {k * a.coast_speed * a.coast_id:+.4f} Nm at {a.coast_speed:g} rad/s, {a.coast_id:g} A")
+def free_coast_fit(runs, beta):
+    """J dw/dt = -tc - B w, b = B/J = beta a, a = tc/J: theta(t) = (w0 + 1/beta)(1 - e^-bt)/b - t/beta + theta0 (the
+    first edge is at t = 0 but theta0 is free: the edge times are exact, not the first angle). Grid on a, w0 and
+    theta0 per coast by least squares -> a"""
+    best = None
+    for aa in np.geomspace(0.3, 300, 2000):
+        bb = beta * aa
+        r = 0.0
+        for c in runs:
+            t, th = c["t"], c["th"]
+            e = (1 - np.exp(-bb * t)) / bb
+            X = np.c_[e, np.ones(len(t))]
+            y = th + (t - e) / beta     # th = w0 e + e/beta - t/beta + th0
+            sol = np.linalg.lstsq(X, y, rcond=None)[0]
+            r += float(np.sum((X @ sol - y) ** 2))
+        if best is None or r < best[0]: best = (r, aa)
+    return best[1]
+
+
+def inertia(b, a, kt, tc, B):
+    """free coasts (no current: no current sense error, no current loop in the torque; the coasts at iq 0 + id of
+    fluxzero gave J within +-7 % on the models), with tc and B from the friction step: J = tc / (tc/J)"""
+    print(f"inertia: free coasts (ME0) from +-{a.coast_speed:g} rad/s", flush=True)
+    runs = free_coasts(b, a)
+    if not runs: raise RuntimeError("no usable coast")
+    aa = free_coast_fit(runs, B / tc)
+    per = [tc / free_coast_fit([r], B / tc) for r in runs]
+    res = dict(J=float(tc / aa), tc_over_J=float(aa), J_per_coast=[float(x) for x in per])
+    print(f"inertia: tc/J {aa:.2f} 1/s^2 -> J {tc / aa:.5f} kg m^2 (per coast {', '.join(f'{x:.5f}' for x in per)})")
     return res
 
 
 # ---- breakaway -----------------------------------------------------------------------------------------------------
-def breakaway(b, a, kt, tc):
+def ba_ramp(b, a, kt, tc, sgn):
     """torque mode at standstill, current ramp from 0.9 x tc / Kt at --ba-rate x tc / Kt per second until the hall
-    counter moves by one edge and stays there 0.1 s (not a rotor rocking on an edge). The current loop noise (sd
-    ~0.05 A of true iq on the F103 model) moves the wheel in small slips as soon as its peaks pass the static
-    friction: the first edge comes at the friction (F103 model: 0.516 A for 0.512), the next ones much later (2 edges:
-    0.58 A, +11 %)."""
-    print("breakaway: torque ramp at standstill", flush=True)
+    counter moves by one edge and stays there 0.1 s (not a rotor rocking on an edge). -> current at that moment"""
     i_tc = tc / kt
     r_a = a.ba_rate * i_tc                          # A/s
     if not b.standstill(): raise RuntimeError("the wheel does not stop")
     b.cmd("P", 0.3)
-    for c in ("MT2", "MC0", f"M{0.9 * i_tc:.4f}", "ME1"):
+    for c in ("MT2", "MC0", f"M{sgn * 0.9 * i_tc:.4f}", "ME1"):
         b.cmd(c, 0.1)
     i_det, moved = None, None
     try:
@@ -406,7 +452,7 @@ def breakaway(b, a, kt, tc):
         i = 0.9 * i_tc
         while i < min(1.6 * i_tc, a.imax) and time.time() - t0 < 22:
             i = 0.9 * i_tc + r_a * (time.time() - t0)
-            b.cmd(f"M{i:.4f}", 0.0)
+            b.cmd(f"M{sgn * i:.4f}", 0.0)
             n = b.sample(0.03, vmax=a.vmax)[-1]["hall_count"]
             if n != n0 and moved is None:
                 moved = (i, time.time())
@@ -416,12 +462,31 @@ def breakaway(b, a, kt, tc):
                 i_det = moved[0]; break
     finally:
         b.cmd("M0", 0.0); b.stop()
-    if i_det is None:
-        print(f"breakaway: no motion up to {i:.3f} A")
+    return i_det, i
+
+
+def breakaway(b, a, kt, tc):
+    """--ba-repeat ramps, alternately in each direction; median and spread. On the model a static friction 1.3 x tc
+    was found within -6 ... +14 % per ramp (F103) and -4 ... +6 % (GD32): the noise of the current loop decides when
+    the friction gives way. A breakaway within ~10 % of tc means no static friction above tc was seen."""
+    print(f"breakaway: torque ramps at standstill (x{a.ba_repeat})", flush=True)
+    found = []
+    for k in range(a.ba_repeat):
+        sgn = 1 if k % 2 == 0 else -1
+        i_det, i_last = ba_ramp(b, a, kt, tc, sgn)
+        print(f"  {'+' if sgn > 0 else '-'}: " + (f"{i_det:.3f} A" if i_det else f"no motion up to {i_last:.3f} A"), flush=True)
+        if i_det: found.append(i_det)
+    if not found:
         return dict(breakaway_a=None)
-    res = dict(breakaway_a=float(i_det), breakaway_nm=float(kt * i_det))
-    print(f"breakaway: {i_det:.3f} A = {kt * i_det:.4f} Nm ({kt * i_det / tc:.2f} x tc)")
+    m = float(np.median(found))
+    res = dict(breakaway_a=m, breakaway_nm=float(kt * m), ramps_a=found)
+    print(f"breakaway: {m:.3f} A = {kt * m:.4f} Nm ({kt * m / tc:.2f} x tc; ramps {min(found):.3f} ... {max(found):.3f} A)")
     return res
+
+
+# R_ds_on [Ohm] of the low side MOSFETs on the R_ds_on boards: the sense resistance of the env (CS_SHUNT 0.008 by
+# default; the 6427 calibrated env: the measured per phase values, A 0.0108, B 0.0114)
+RDS_BY_ENV = {"dt_f103_6427_cal": 0.0111}
 
 
 def main():
@@ -443,6 +508,7 @@ def main():
     p.add_argument("--coasts", type=int, default=2, help="coasts per direction and id sign")
     p.add_argument("--coast-id", type=float, default=1.0, help="d current during the coasts [A] (no torque), within --imax")
     p.add_argument("--ba-rate", type=float, default=0.03, help="breakaway ramp [x tc/Kt per s]")
+    p.add_argument("--ba-repeat", type=int, default=4, help="breakaway ramps (alternate directions)")
     p.add_argument("--friction-pi", default="0.2/0.3", help="velocity PI P/I during the velocity mode runs (restored after)")
     p.add_argument("--kt", type=float, help="Kt [Nm/A] if fluxzero is not run")
     p.add_argument("--tc", type=float); p.add_argument("--B", type=float)
@@ -452,7 +518,9 @@ def main():
     a = p.parse_args()
     if a.imax > 2.0 or a.dt_imax > 2.0: sys.exit("--imax / --dt-imax above 2 A: ask first (CLAUDE.md)")
     if abs(a.coast_id) > a.imax: sys.exit("--coast-id above --imax")
-    if a.rds is None and ("gd32" in a.env or "f103" in a.env):
+    if a.rds is None and a.env in RDS_BY_ENV:
+        a.rds = RDS_BY_ENV[a.env]
+    elif a.rds is None and ("gd32" in a.env or "f103" in a.env):
         a.rds = 0.008
     elf = a.elf or os.path.join(".pio", "build", a.env, "firmware.elf")
     res = {}
@@ -489,7 +557,7 @@ def main():
             fr = res.get("friction") or dict(tc=a.tc, B=a.B)
             if "inertia" in steps:
                 if fr["tc"] is None or fr["B"] is None: raise RuntimeError("tc, B needed: run friction or give --tc --B")
-                res["inertia"] = inertia(b, a, kt, fr["tc"], fr["B"], runs)
+                res["inertia"] = inertia(b, a, kt, fr["tc"], fr["B"])
             if "breakaway" in steps:
                 if fr["tc"] is None: raise RuntimeError("tc needed: run friction or give --tc")
                 if "hall_count" not in mem.read_dbg(): raise RuntimeError("breakaway needs the hall counter")

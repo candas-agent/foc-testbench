@@ -1806,3 +1806,28 @@ B 0.0049).
 
 The deadtime fit (R, Ud) is sensitive and not monotonic in (R, tsw): R and Ud within +-0.005. Web preset `wheel6427`
 and F103 board preset updated; page_test 62/62.
+
+## 2026-12-14: #69 charac_run.py checked on the virtual bench (no board)
+foc-testbench branch claude/project-thread-02aqyt (on main cc46837), simfw built with Arduino-FOC d0f4aa3, drivers
+624b912 (f103: + BENCH_BOARD_6427). `charac_run.py all` against `simfw serve` (real time), true values of the model:
+
+| | F103 6427, gains 0 (= env _cal) | true | GD32F130 | true |
+|---|---|---|---|---|
+| R motor [Ohm] | 0.1283 (fit 0.1363 - rds 0.008 of the model) | 0.129 | 0.4799 | 0.48 |
+| KV | 17.21 | 17.19 | 16.87 | 17 |
+| tc [Nm] | 0.1762 | 0.177 | 0.0514 | 0.05 |
+| B [Nm s/rad] | 0.00372 (other run 0.00360) | 0.0035 | 0.00181 (other runs 0.00199, 0.00204) | 0.002 |
+| J [kg m^2] | 0.00522 | 0.0052 | 0.01008 | 0.01 |
+| breakaway [A] (4 ramps) | 0.378 (0.339 ... 0.402) | 0.368 | 0.100 (0.098 ... 0.102) | 0.103 |
+| zero error [deg el.] | -0.1 | ~0 | -0.2 | 0 |
+
+ESC1 (deadtime only, `--rds 0.005`): R 0.4820 for 0.48. Same model with the 6427 sense gains (env dt_f103_6427):
+KV 17.11 (voltage only), R, tc, J ~x0.72 / x1.4 as the gain.
+- Changes: XO before the static vector (offsets -0.05 A gave R +17 %), 2 A (`--dt-imax`), 0.6 s per point, fine knee
+  grid (a 4 % step of i0 moved R by up to 8 %), rotor pulled in by a ramp (the GD32 wheel swung over the limit).
+  KV / zero: coasts at iq 0 with id +-1 A (new bench command `XJ<A>`, d current target), integral of uq / ud on the
+  hall edge angle: at iq 0 alone the dead-time knee bends uq with the speed (+6 % GD32, -17 % instant commutation),
+  the velocity estimate lags (KV -16 %). J: free coasts (ME0) on the hall edges with tc and B (coasts in torque mode
+  with id: +-7 %). Breakaway: first edge of a torque ramp from 0.9 tc, median of 4 (2 edges: +11 %).
+- Still open: B within ~10 % (GD32: steady iq noise), L from the +-id coasts 1.3-2x too high (not used), ESC1 needs
+  open loop routines for KV, friction, J (no sensor). Board check of XJ and the routines: to do (owner present).
