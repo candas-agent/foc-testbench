@@ -1644,3 +1644,7 @@ Env dt_f103_6427 (cloud 49161368766, 940d6ba: dt_f103 + table measured above), t
 - `--pi 0.4/1/0.01` (from a +0.009 b -0.002): **aborted in run 1**, phase current 1.61 A > 1.5 A: ia 0.53, ib -1.61,
   iq 1.55, velocity -4.23 rad/s (target +2), hall 1, hall_count -1824, loop_us 610, no fault. ME0 by the tool.
   Not rerun. The old table pass at PI 0.4/1 had run (iq sd 0.12).
+- `--pi 0.4/1/0.01` rerun once (owner's go): **aborted again in run 1**, |iq| 1.63 A: velocity -3.88 rad/s, uq 0.34 V,
+  hall 2, hall_count -1820 (-1824 at the previous abort: the wheel barely moved), loop_us 615, no fault. The negative
+  velocity looks like an SV5 estimate at start-up, not real motion; the PI 0.4 / 1 winds iq up on it. To check on the
+  virtual bench (SV5 start-up from rest with the 6427 table) before any rerun.
