@@ -1781,3 +1781,9 @@ in series on phase G. Result: **no current** up to 0.8 V on all 3 plateaus (ia /
   Fit: **I_true = 0.70 x ib + 0.06 A** (residuals < 6 mA) -> equivalent shunt ~0.0114 Ohm (A: 0.74 x ia + 0.03,
   ~0.0108 Ohm), vs CS_SHUNT 0.008. Both phases read ~30-35 % high: a common gain error (shunt value or amplifier
   gain), not a per-phase one. Logs data/2026-12-13/static_vector_6427_b05/b10/b15_blue.log.
+- **Step 3, loop time while running** (owner at the bench, 26 V, free wheel, no meter, go; `perf_run.py`, velocity
+  2 rad/s, MLC2, 10 XP reads of 256 loops, ME0 after, no fault, Vbus 23.5-23.8 V): observer 1.4 / 2.7 us, **loopFOC
+  354.4 / 374.0 us**, move 84.9 / 100.4 us, debug 40.6 / 55.8, safety 15.9 / 31.5, recorder 0.8 / 2.1, commands
+  2.5 / 3.8, **TOTAL 505.5 / 608.1 us (avg / max) -> ~2 kHz loop**. At rest on this firmware: TOTAL 150 / 251 us.
+  loopFOC is ~9x its value with the motor disabled (~40 us on the perf_dev_f103 builds): to explain (interrupt load
+  while the PWM / ADC run? dt_ build extras?) before using this figure in the F103 model. data/2026-12-13/perf_6427.csv.
