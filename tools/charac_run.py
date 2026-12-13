@@ -330,26 +330,30 @@ def fluxzero(b, a):
 # ---- friction ------------------------------------------------------------------------------------------------------
 def friction(b, a, kt):
     """velocity mode at +-2, 4, 6, 8 rad/s: at a steady speed Kt iq = tc + B w (no runaway as in torque mode; both
-    directions cancel the current offsets). The breakaway is a separate step (needs tc and J)."""
+    directions cancel the current offsets). B is small (B x 8 rad/s ~ 0.1 tc): one mean iq of 2.5 s per speed scattered
+    by ~+-0.005 A (the current loop, the hall angle), B by +-10 % on the GD32 model. Now --fr-time s per speed,
+    --fr-repeat times, two speeds per run (run timeout)."""
     print("friction: steady speeds in velocity mode", flush=True)
     w, iq = [], []
-    for sgn in (1, -1):
-        b.cmd("P", 1.0)
-        for c in ("MT2", "MC1", f"M{2 * sgn}", "ME1"):
-            b.cmd(c, 0.1)
-        try:
-            for v in (2, 4, 6, 8):
-                b.cmd(f"M{v * sgn}", 0.05)
-                b.wait(2.5, vmax=a.vmax)
-                r = b.sample(2.5, vmax=a.vmax)
-                m, sd = abs(mean(r, "velocity")), float(np.std([x["velocity"] for x in r]))
-                ok = sd < 0.25 * m
-                print(f"  {v * sgn:+d} rad/s: {m:.2f} rad/s (sd {sd:.2f}), iq {mean(r, 'iq'):+.3f} A"
-                      + ("" if ok else ": not steady, not used"), flush=True)
-                if ok:
-                    w.append(m); iq.append(sgn * mean(r, "iq"))
-        finally:
-            b.cmd("M0", 0.05); b.stop()
+    for rep in range(a.fr_repeat):
+        for sgn in (1, -1):
+            for pair in ((2, 4), (6, 8)) if rep % 2 == 0 else ((8, 6), (4, 2)):
+                b.cmd("P", 0.5)
+                for c in ("MT2", "MC1", f"M{pair[0] * sgn}", "ME1"):
+                    b.cmd(c, 0.1)
+                try:
+                    for v in pair:
+                        b.cmd(f"M{v * sgn}", 0.05)
+                        b.wait(2.0, vmax=a.vmax)
+                        r = b.sample(a.fr_time, vmax=a.vmax)
+                        m, sd = abs(mean(r, "velocity")), float(np.std([x["velocity"] for x in r]))
+                        ok = sd < 0.25 * m
+                        print(f"  {v * sgn:+d} rad/s: {m:.2f} rad/s (sd {sd:.2f}), iq {mean(r, 'iq'):+.4f} A"
+                              + ("" if ok else ": not steady, not used"), flush=True)
+                        if ok:
+                            w.append(m); iq.append(sgn * mean(r, "iq"))
+                finally:
+                    b.cmd("M0", 0.05); b.stop()
     if len(w) < 3: raise RuntimeError("not enough steady speeds (try a softer --friction-pi)")
     B, tc = np.polyfit(w, kt * np.array(iq), 1)
     res = dict(tc=float(tc), B=float(B), speeds=w, iq=iq)
@@ -422,6 +426,23 @@ def free_coast_fit(runs, beta):
     return best[1]
 
 
+def free_coast_fit2(runs):
+    """same model, a = tc/J and b = B/J both free (grid): -> a, b"""
+    best = None
+    for bb in np.linspace(0.005, 3.0, 300):
+        for aa in np.geomspace(0.3, 300, 300):
+            r = 0.0
+            for c in runs:
+                t, th = c["t"], c["th"]
+                e = (1 - np.exp(-bb * t)) / bb
+                X = np.c_[e, np.ones(len(t))]
+                y = th + aa * (t - e) / bb
+                sol = np.linalg.lstsq(X, y, rcond=None)[0]
+                r += float(np.sum((X @ sol - y) ** 2))
+            if best is None or r < best[0]: best = (r, aa, bb)
+    return best[1], best[2]
+
+
 def inertia(b, a, kt, tc, B):
     """free coasts (no current: no current sense error, no current loop in the torque; the coasts at iq 0 + id of
     fluxzero gave J within +-7 % on the models), with tc and B from the friction step: J = tc / (tc/J)"""
@@ -430,7 +451,9 @@ def inertia(b, a, kt, tc, B):
     if not runs: raise RuntimeError("no usable coast")
     aa = free_coast_fit(runs, B / tc)
     per = [tc / free_coast_fit([r], B / tc) for r in runs]
-    res = dict(J=float(tc / aa), tc_over_J=float(aa), J_per_coast=[float(x) for x in per])
+    a2, b2 = free_coast_fit2(runs)
+    print(f"  (a, b free: tc/J {a2:.2f}, B/J {b2:.3f} -> J {tc / a2:.5f}, B {b2 * tc / a2:.5f})")
+    res = dict(J=float(tc / aa), tc_over_J=float(aa), J_per_coast=[float(x) for x in per], B_coast=float(b2 * tc / a2))
     print(f"inertia: tc/J {aa:.2f} 1/s^2 -> J {tc / aa:.5f} kg m^2 (per coast {', '.join(f'{x:.5f}' for x in per)})")
     return res
 
@@ -507,6 +530,8 @@ def main():
     p.add_argument("--coast-stop", type=float, default=1.5, help="end of a coast (id off) [rad/s]")
     p.add_argument("--coasts", type=int, default=2, help="coasts per direction and id sign")
     p.add_argument("--coast-id", type=float, default=1.0, help="d current during the coasts [A] (no torque), within --imax")
+    p.add_argument("--fr-time", type=float, default=4.0, help="friction: averaging time per speed [s]")
+    p.add_argument("--fr-repeat", type=int, default=2, help="friction: passes over the speeds")
     p.add_argument("--ba-rate", type=float, default=0.03, help="breakaway ramp [x tc/Kt per s]")
     p.add_argument("--ba-repeat", type=int, default=4, help="breakaway ramps (alternate directions)")
     p.add_argument("--friction-pi", default="0.2/0.3", help="velocity PI P/I during the velocity mode runs (restored after)")
