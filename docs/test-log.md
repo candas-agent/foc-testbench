@@ -1625,3 +1625,12 @@ tool 104a062. Vbus read 23.4-23.7 V, owner at the bench, free wheel.
   2.00 (sd 0.28 / 0.25 / 0.26); shift a +0.037 / +0.037 / +0.080, b +0.100 (clamped). This pass: a +0.043, b 0.
 - Running iq sd 0.09 A (soft PI) vs 0.15-0.17 A in earlier campaigns, model 0.07 A. b hits the 0.1 A clamp: true b
   error possibly larger; a moves in the last run of both passes (+0.04): to check before trusting the value.
+
+## 2026-12-13: #67 hall table of the F103 6427 (hall_calib.py, 26 V)
+Env dt_f103 (cloud 49158199973, a7c17e0), tool 07824d3, defaults (1.5 A, 4 electrical turns, 6 s/turn), owner at the
+bench. 23 fwd / 22 bwd transitions, halls A B C toggle, no fault. CSV data/2026-12-13/hall_calib_6427.csv.
+- Measured (lower edge / width, index = state 1..6):
+  `{0, 204.9f, 333.1f, 271.0f, 87.6f, 143.0f, 30.5f, 0}` / `{0, 66.1f, 57.4f, 62.1f, 55.3f, 61.9f, 57.1f, 0}`.
+- vs BENCH_HALL_TABLE_* (other F103 board, 20/11): lower edge -3.9 / +10.2 / +4.7 / -5.2 / -7.3 / +3.6 deg el
+  (states 1..6), width +8.6 / -6.6 / +5.5 / -2.2 / +3.4 / -8.8. Ideal grid offset 28.4 deg (was 28), max edge error
+  vs grid 5.4 deg. Edge 1-3 forward spread 14 deg (others <= 5).
