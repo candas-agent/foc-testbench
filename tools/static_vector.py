@@ -36,6 +36,8 @@ def main():
     p.add_argument("--umax", type=float, default=0.8, help="max open loop voltage [V]")
     p.add_argument("--imax", type=float, default=2.5, help="software cut on any phase current [A]")
     p.add_argument("--pole-pairs", type=int, default=POLE_PAIRS)
+    p.add_argument("--phase", choices=["a", "b", "c"], default="a",
+                   help="phase the vector is aligned on (b, c: wiring check; the targets still apply to ia)")
     a = p.parse_args()
     if a.umax > 0.8:
         sys.exit("--umax above ALIGN_VOLTAGE 0.8 V: ask first")
@@ -48,14 +50,14 @@ def main():
             ser.write((cmd + "\n").encode())
             time.sleep(0.05)
 
-        def query(cmd):
+        def query(cmd, key="angle"):
             ser.reset_input_buffer()
             ser.write((cmd + "\n").encode())
             t0 = time.time()
             line = ""
             while time.time() - t0 < 1.0:  # e.g. "Monitor | angle: 141.581"
                 line = ser.readline().decode(errors="replace").strip()
-                if "angle" in line:
+                if key in line:
                     break
             return line
 
@@ -64,6 +66,7 @@ def main():
             s = [0.0, 0.0, 0.0]
             n = 0
             ea = 0.0
+            en = 0
             t0 = time.perf_counter()
             last_ping = t0
             while time.perf_counter() - t0 < seconds:
@@ -75,14 +78,15 @@ def main():
                     raise RuntimeError(f"board fault {int(d['fault'])}")
                 s[0] += d["ia"]; s[1] += d["ib"]; s[2] += d["ic"]
                 ea = d["electrical_angle"]
+                en = d["enabled"]
                 n += 1
                 if time.perf_counter() - last_ping > 0.5:
                     send("P")  # keeps the heartbeat alive
                     last_ping = time.perf_counter()
-            return [v / n for v in s] + [ea, n]
+            return [v / n for v in s] + [ea, n, en]
 
         try:
-            for cmd in ("ME0", "XC", "XH1", "MT0", "MC4", "D0", "MLV1", "DB0"):
+            for cmd in ("ME0", "XC", "XH1", "MC4", "MT0", "D0", "MLV1", "DB0"):  # MC4 first: MT0 in a closed loop mode is forced back to foc_current
                 send(cmd)
             reply = query("MMG6")
             try:
@@ -90,7 +94,7 @@ def main():
             except (ValueError, IndexError):
                 raise RuntimeError(f"cannot read the open loop angle (MMG6): {reply!r}")
             pp = a.pole_pairs
-            el = 1.5 * math.pi
+            el = 1.5 * math.pi + {"a": 0.0, "b": 2 * math.pi / 3, "c": -2 * math.pi / 3}[a.phase]
             k = round((shaft * pp - el) / (2 * math.pi))
             target = (el + 2 * math.pi * k) / pp
             print(f"open loop shaft angle {shaft:.4f} rad -> target {target:.4f} rad (el. {el:.3f} rad)")
@@ -106,14 +110,18 @@ def main():
                     if m[0] >= it:
                         break
                     if u + 0.01 > a.umax + 1e-6:
-                        print(f"  target {it} A not reached at {u:.2f} V (ia {m[0]:.3f} A)")
+                        print(f"  target {it} A not reached at {u:.2f} V (ia {m[0]:.3f} A, enabled {m[5]})")
                         break
                     u += 0.01
                     send(f"DB{u:.3f}")
                 m = mean_dbg(a.hold)
                 results.append((it, u, *m))
+                print("  " + " | ".join(query(c, "|") for c in ("MMG0", "MMG1", "MMG2", "MLU")))
+                if not mem.link:  # F103 TIM1 state while enabled (wiring / output check)
+                    print(f"  TIM1 CCER {mem.target.read32(0x40012C20):#x} BDTR {mem.target.read32(0x40012C44):#x} "
+                          f"CCR1-3 {[mem.target.read32(0x40012C34 + 4 * k) for k in range(3)]}")
                 print(f"plateau {it:.2f} A: U {u:.2f} V, ia {m[0]:.3f} ib {m[1]:.3f} ic {m[2]:.3f} A, "
-                      f"el. angle {m[3]:.3f} rad, {m[4]} reads")
+                      f"el. angle {m[3]:.3f} rad, enabled {m[5]}, {m[4]} reads")
                 send("ME0")
                 time.sleep(a.off)
         finally:

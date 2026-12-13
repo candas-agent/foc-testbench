@@ -1743,3 +1743,9 @@ New `tools/static_vector.py` (static vector on phase A: MC4, MT0, D0, el. angle 
 0.8 V until the firmware ia reaches each target; heartbeat on). Owner at the bench, 26 V, free wheel, meter (10 A DC)
 in series on phase G. Result: **no current** up to 0.8 V on all 3 plateaus (ia / ib -0.05 A = offsets, el. angle
 -1.571 rad as expected): phase A open through the meter (fuse / jack?). To redo. Log data/2026-12-13/static_vector_6427.log.
+- Retries (owner present, go each time; ME0 after each, no fault): meter removed, same 0 A, wheel still. Tool fix:
+  MC4 before MT0 (as charac_run); `--phase b|c` for a wiring check. During an A plateau: enabled 1, motor_status 4,
+  voltage.q 0.3-0.5 V, electrical angle -1.571, but **motor.Ualpha = Ubeta = 0**, Ua = Ub = Uc = 12.35 V (center,
+  driver limit 24.7 / supply 26), TIM1 CCER 0xddd, MOE 1, CCR1-3 949/949/949: the vector never reaches the PWM.
+  Software, not wiring; same firmware ran charac_run's static vector earlier this evening (board restarted since).
+  Next: compare with ol_run.py (known tool), then find why setPhaseVoltage gets no vector. Logs data/2026-12-13/static_vector_6427_[b-h].log.
