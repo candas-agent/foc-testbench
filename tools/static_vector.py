@@ -10,7 +10,8 @@ target, then held; the motor is disabled between the plateaus (the meter shows 0
   python tools/static_vector.py --port rtt --elf <firmware.elf> --targets 0.5 1 1.5 --hold 7
 
 Vector on phase A: electrical angle 3*pi/2 in SimpleFOC (Ualpha = -sin(angle) * Uq), so ia = I, ib = ic = -I/2.
-The shaft target is the angle closest to the current open loop angle (MMG6) with that electrical angle.
+The shaft target is the angle closest to the current open loop angle (MMG6) with that electrical angle, and >= 0
+(a negative open loop angle gives no vector on the ARM boards, simplefoc-work#68).
 Dead-time compensation off (D0), heartbeat on. Limits: --umax (never above ALIGN_VOLTAGE 0.8 V without asking) and
 a software cut at --imax on any phase.
 """
@@ -30,12 +31,14 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--port", default="rtt", help='only "rtt" (F103 / GD32 boards)')
     p.add_argument("--elf", required=True, help="firmware ELF of the flashed firmware")
-    p.add_argument("--targets", type=float, nargs="+", default=[0.5, 1.0, 1.5], help="firmware ia targets [A]")
+    p.add_argument("--targets", type=float, nargs="+", default=[0.5, 1.0, 1.5], help="firmware current targets on the --phase phase [A]")
     p.add_argument("--hold", type=float, default=7.0, help="plateau duration [s]")
     p.add_argument("--off", type=float, default=3.0, help="motor disabled between plateaus [s]")
     p.add_argument("--umax", type=float, default=0.8, help="max open loop voltage [V]")
     p.add_argument("--imax", type=float, default=2.5, help="software cut on any phase current [A]")
     p.add_argument("--pole-pairs", type=int, default=POLE_PAIRS)
+    p.add_argument("--phase", choices=["a", "b", "c"], default="a",
+                   help="phase the vector is aligned on; the targets apply to that phase current (ia, ib or ic)")
     a = p.parse_args()
     if a.umax > 0.8:
         sys.exit("--umax above ALIGN_VOLTAGE 0.8 V: ask first")
@@ -48,14 +51,14 @@ def main():
             ser.write((cmd + "\n").encode())
             time.sleep(0.05)
 
-        def query(cmd):
+        def query(cmd, key="angle"):
             ser.reset_input_buffer()
             ser.write((cmd + "\n").encode())
             t0 = time.time()
             line = ""
             while time.time() - t0 < 1.0:  # e.g. "Monitor | angle: 141.581"
                 line = ser.readline().decode(errors="replace").strip()
-                if "angle" in line:
+                if key in line:
                     break
             return line
 
@@ -64,6 +67,7 @@ def main():
             s = [0.0, 0.0, 0.0]
             n = 0
             ea = 0.0
+            en = 0
             t0 = time.perf_counter()
             last_ping = t0
             while time.perf_counter() - t0 < seconds:
@@ -75,14 +79,15 @@ def main():
                     raise RuntimeError(f"board fault {int(d['fault'])}")
                 s[0] += d["ia"]; s[1] += d["ib"]; s[2] += d["ic"]
                 ea = d["electrical_angle"]
+                en = d["enabled"]
                 n += 1
                 if time.perf_counter() - last_ping > 0.5:
                     send("P")  # keeps the heartbeat alive
                     last_ping = time.perf_counter()
-            return [v / n for v in s] + [ea, n]
+            return [v / n for v in s] + [ea, n, en]
 
         try:
-            for cmd in ("ME0", "XC", "XH1", "MT0", "MC4", "D0", "MLV1", "DB0"):
+            for cmd in ("ME0", "XC", "XH1", "MC4", "MT0", "D0", "MLV1", "DB0"):  # MC4 first: MT0 in a closed loop mode is forced back to foc_current
                 send(cmd)
             reply = query("MMG6")
             try:
@@ -90,12 +95,19 @@ def main():
             except (ValueError, IndexError):
                 raise RuntimeError(f"cannot read the open loop angle (MMG6): {reply!r}")
             pp = a.pole_pairs
-            el = 1.5 * math.pi
+            el = 1.5 * math.pi + {"a": 0.0, "b": 2 * math.pi / 3, "c": -2 * math.pi / 3}[a.phase]
             k = round((shaft * pp - el) / (2 * math.pi))
+            # target >= 0: in angle open loop the electrical angle is shaft_angle * pole_pairs, not normalised, and
+            # _sin() casts it to unsigned: a negative angle gives sin = cos = 0 on the ARM boards (no vector)
+            k = max(k, math.ceil(-el / (2 * math.pi)))
             target = (el + 2 * math.pi * k) / pp
+            if abs(target - shaft) > 1.0:
+                raise RuntimeError(f"open loop angle {shaft:.3f} rad too far from a target >= 0 ({target:.3f} rad): "
+                                   "the wheel would turn; bring the open loop angle back near 0 first")
             print(f"open loop shaft angle {shaft:.4f} rad -> target {target:.4f} rad (el. {el:.3f} rad)")
             send(f"M{target:.5f}")
             u = 0.0
+            ph = "abc".index(a.phase)  # the target applies to the current of the aligned phase
             for it in a.targets:
                 send(f"DB{u:.3f}")
                 ser.reset_input_buffer()
@@ -103,17 +115,21 @@ def main():
                 time.sleep(0.5)  # rotor snaps to the vector
                 while True:
                     m = mean_dbg(0.15)
-                    if m[0] >= it:
+                    if m[ph] >= it:
                         break
                     if u + 0.01 > a.umax + 1e-6:
-                        print(f"  target {it} A not reached at {u:.2f} V (ia {m[0]:.3f} A)")
+                        print(f"  target {it} A not reached at {u:.2f} V (i{a.phase} {m[ph]:.3f} A, enabled {m[5]})")
                         break
                     u += 0.01
                     send(f"DB{u:.3f}")
                 m = mean_dbg(a.hold)
                 results.append((it, u, *m))
+                print("  " + " | ".join(query(c, "|") for c in ("MMG0", "MMG1", "MMG2", "MLU")))
+                if not mem.link:  # F103 TIM1 state while enabled (wiring / output check)
+                    print(f"  TIM1 CCER {mem.target.read32(0x40012C20):#x} BDTR {mem.target.read32(0x40012C44):#x} "
+                          f"CCR1-3 {[mem.target.read32(0x40012C34 + 4 * k) for k in range(3)]}")
                 print(f"plateau {it:.2f} A: U {u:.2f} V, ia {m[0]:.3f} ib {m[1]:.3f} ic {m[2]:.3f} A, "
-                      f"el. angle {m[3]:.3f} rad, {m[4]} reads")
+                      f"el. angle {m[3]:.3f} rad, enabled {m[5]}, {m[4]} reads")
                 send("ME0")
                 time.sleep(a.off)
         finally:

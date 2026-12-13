@@ -1743,3 +1743,66 @@ New `tools/static_vector.py` (static vector on phase A: MC4, MT0, D0, el. angle 
 0.8 V until the firmware ia reaches each target; heartbeat on). Owner at the bench, 26 V, free wheel, meter (10 A DC)
 in series on phase G. Result: **no current** up to 0.8 V on all 3 plateaus (ia / ib -0.05 A = offsets, el. angle
 -1.571 rad as expected): phase A open through the meter (fuse / jack?). To redo. Log data/2026-12-13/static_vector_6427.log.
+- Retries (owner present, go each time; ME0 after each, no fault): meter removed, same 0 A, wheel still. Tool fix:
+  MC4 before MT0 (as charac_run); `--phase b|c` for a wiring check. During an A plateau: enabled 1, motor_status 4,
+  voltage.q 0.3-0.5 V, electrical angle -1.571, but **motor.Ualpha = Ubeta = 0**, Ua = Ub = Uc = 12.35 V (center,
+  driver limit 24.7 / supply 26), TIM1 CCER 0xddd, MOE 1, CCR1-3 949/949/949: the vector never reaches the PWM.
+  Software, not wiring; same firmware ran charac_run's static vector earlier this evening (board restarted since).
+  Next: compare with ol_run.py (known tool), then find why setPhaseVoltage gets no vector. Logs data/2026-12-13/static_vector_6427_[b-h].log.
+- **Static vector with the meter** (owner at the bench, 26 V, free wheel, a go for each plateau, ME0 after each, no
+  fault; fixed static_vector.py, 0.5 A target, 15 s hold): software phase A = **yellow wire** (vector on TIM1 CH3:
+  CCR1-3 924/924/975). Meter (10 A DC, red on the board side): green -0.22 A (sign not given), blue -0.21 A, yellow
+  **+0.43 A** (sum ~0). Firmware at the same time: ia +0.528 / 0.541 / 0.539 A, ib -0.369 / -0.327 / -0.340 A, at 0.44-0.46 V.
+  -> **I_true / ia = 0.80** (ia reads 25 % high), I_true / (-2 ib) = 0.43 / 0.68 = **0.63** (ib reads ~1.6x the
+  -I/2 of 0.21-0.22 A; which of green/blue is phase B is still unknown). Equivalent shunt with gain -50 A/V
+  (CS_SHUNT 0.008): A ~0.010 Ohm, B ~0.0127 Ohm. To confirm at 1 and 1.5 A (offset part vs gain part).
+  Logs data/2026-12-13/static_vector_6427_i.log, _m05.log (green), _m05_blue.log, _m05_yellow.log.
+- Plateau 1 A (same setup, meter on yellow, go): 0.61 V, firmware ia +1.068 A, ib -0.593 A, meter **+0.81 A**
+  (I_true/ia 0.76). Fit over 0.5 / 1 A: I_true = 0.72 x ia + 0.04 A (slope 0.72 -> equivalent shunt ~0.011 Ohm on
+  A); -2 ib: slope ~0.75. Log data/2026-12-13/static_vector_6427_m10_yellow.log. Not committed yet (phase hook).
+- Plateau 1.5 A (go, meter on yellow): target reached at 0.72 V (the hold had started), meter **+1.14 A** (I_true/ia
+  ~0.76, fit predicts 1.12 A). The firmware run timeout (30 s, fault 1: 0.01 V ramp + 15 s hold) disabled the motor;
+  the disabled-state ADC artifact (ia/ib -11 to 38 A) then tripped the tool's software cut. No real overcurrent
+  (supply limit 2.5 A). Next time: --hold 8. Log data/2026-12-13/static_vector_6427_m15_yellow.log.
+  **Summary A (yellow): I_true ~ 0.74 x ia + 0.03 A over 0.5-1.5 A -> equivalent shunt ~0.0108 Ohm vs CS_SHUNT 0.008.**
+- **Phase B** (owner at the bench, 26 V, free wheel, meter (10 A DC, red on the board side) in series on the **blue
+  wire**, one go per plateau, `--phase b --hold 8`, ME0 after each, no fault). Before: the 1.5 A A-rerun had lost the
+  SWD link during the ramp (pyocd "AP error", log _m15b_yellow.log); afterwards last fault 0 and hall count ~0: the
+  board most likely restarted (motor disabled at boot); cause (brown-out / noise) unknown. Tool fix: the ramp now
+  targets the current of the `--phase` phase (it targeted ia, which is -I/2 with the vector on B).
+  Vector on TIM1 CH2 (CCR 914/985/914): software phase B = **blue wire** (meter positive).
+
+  | target | U [V] | ib [A] | ia [A] | meter blue [A] | I_true / ib |
+  |---|---|---|---|---|---|
+  | 1.0 | 0.61 | 1.021 | -0.571 | 0.78 | 0.76 |
+  | 0.5 | 0.46 | 0.505 | -0.317 | 0.41 | 0.81 |
+  | 1.5 | 0.73 | 1.589 | -0.838 | 1.17 | 0.74 |
+
+  Fit: **I_true = 0.70 x ib + 0.06 A** (residuals < 6 mA) -> equivalent shunt ~0.0114 Ohm (A: 0.74 x ia + 0.03,
+  ~0.0108 Ohm), vs CS_SHUNT 0.008. Both phases read ~30-35 % high: a common gain error (shunt value or amplifier
+  gain), not a per-phase one. Logs data/2026-12-13/static_vector_6427_b05/b10/b15_blue.log.
+- **Step 3, loop time while running** (owner at the bench, 26 V, free wheel, no meter, go; `perf_run.py`, velocity
+  2 rad/s, MLC2, 10 XP reads of 256 loops, ME0 after, no fault, Vbus 23.5-23.8 V): observer 1.4 / 2.7 us, **loopFOC
+  354.4 / 374.0 us**, move 84.9 / 100.4 us, debug 40.6 / 55.8, safety 15.9 / 31.5, recorder 0.8 / 2.1, commands
+  2.5 / 3.8, **TOTAL 505.5 / 608.1 us (avg / max) -> ~2 kHz loop**. At rest on this firmware: TOTAL 150 / 251 us.
+  loopFOC is ~9x its value with the motor disabled (~40 us on the perf_dev_f103 builds): to explain (interrupt load
+  while the PWM / ADC run? dt_ build extras?) before using this figure in the F103 model. data/2026-12-13/perf_6427.csv.
+
+## 2026-12-13: #68 virtual bench F103 refitted again, with the current sense gains of the 6427 (no board)
+The sense gains measured this evening (reads 35 % / 43 % high, 3bd7921) change what the tools read: the first fit
+(gains 0) put the true values ~30 % off. Same procedure (charac_run all, coast_down, trace_run + edge_spacing at
+2 rad/s), 5 steps. New profile: **R 0.129, kv 17.19, tsw 0.39 us, coss 7.1 nF, J 0.0052, tc 0.177 Nm, B 0.0035**,
+offsets -0.05, gains 0.351 / 0.429, loop 505 us (was R 0.109, kv 17.07, tsw 0.32, coss 8.6, J 0.0072, tc 0.248,
+B 0.0049).
+
+| tool output | board | model |
+|---|---|---|
+| charac_run R / Ud / knee | 0.124 / 0.409 / 0.247 | 0.121 / 0.411 / 0.257 |
+| KV / Kt | 16.89 / 0.490 | 16.83 / 0.491 |
+| tc / B | 0.2511 / 0.00491 | 0.2551 / 0.00486 |
+| iq at 2 / 4 / 6 / 8 rad/s | 0.534 / 0.554 / 0.579 / 0.593 | 0.538 / 0.559 / 0.580 / 0.599 (tc then lowered 1 %) |
+| coast_down tc/J | 34.3 / 34.7 | 33.6 / 33.7 (J then lowered 2 %) |
+| edge_spacing +2 rad/s | -2.8 +2.6 +6.8 +3.0 -3.7 -5.9 | -3.2 +3.3 +6.8 +2.8 -3.4 -6.1 |
+
+The deadtime fit (R, Ud) is sensitive and not monotonic in (R, tsw): R and Ud within +-0.005. Web preset `wheel6427`
+and F103 board preset updated; page_test 62/62.
