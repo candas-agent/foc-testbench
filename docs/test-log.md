@@ -1687,3 +1687,17 @@ heartbeat on, no board fault. Outputs in data/2026-12-13/ (charac_6427.json/.log
 - **trace_run** `--dt 0.409 --pi 0.2/0.3/0.01 --imax 1.5`, 20 s (stats after 2 s): +2: iq +0.532 sd 0.075, velocity sd
   0.16; -2: -0.528 / 0.077, 0.16; +5: +0.569 / 0.080, 0.08; -5: -0.566 / 0.082, 0.08 (548 / 549 / 1409 / 1409 edges).
   Friction against position: to analyse (edges files).
+
+## 2026-12-13: #68 Vbus divider calibration of the F103 6427 board
+Env dt_f103_6427 (cloud 49161368766, foc-testbench 940d6ba, BENCH_VBUS_RUNTIME_GAIN 29.3), motor disabled, owner's
+multimeter on the board bus (0.1 V resolution). `X` "Vbus run time" read 3 times per point.
+
+| Multimeter [V] | Board reads [V] | Mean | True / read |
+|---|---|---|---|
+| 18.0 | 15.98 / 16.19 / 15.98 | 16.05 | 1.121 |
+| 22.0 | 19.92 / 19.95 / 19.92 | 19.93 | 1.104 |
+| 26.0 | 23.49 / 23.44 / 23.63 | 23.52 | 1.105 |
+
+- Gain only (V_true = k V_read): **k 1.108 -> gain 32.5** (29.3 x 1.108), residuals +0.21 / -0.09 / -0.07 V.
+- Gain + offset: V_true = 1.070 V_read + 0.77 V (gain 31.4 + 0.77 V), residuals +0.05 / -0.10 / +0.05 V (meter
+  resolution). The 3.3 V-only reading of 2.1 V (bench.md) is a different artefact (no bus), not this offset.
