@@ -33,6 +33,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
   (MSE), friction (tc, B), inertia (J). Max 1.5 A (--imax, refused above 2 A), lowers MLC during the run, restores D, DT,
   zero, MLC and the velocity PI at the end unless --apply. Try it first on `simfw serve=5555` with `BENCH_SIM=127.0.0.1:5555`.
 - `ol_run.py` ⚡: short open loop run with live current monitoring and software cut.
+- `static_vector.py` ⚡: static voltage vector on phase A (angle open loop), plateaus at given firmware ia, to check the current sense gain against a meter in series.
 - `campaign.py` ⚡: open loop campaign over modes / speeds / compensation values.
 - `lowspeed_campaign.py` ⚡: low speed comparison (velocity estimates, position ramp, dead-time A/B).
 - `coast_down.py` ⚡: coast-down after ME0 (board-time hall edges) -> tc/J, B/J; J with `--tc`, #68.

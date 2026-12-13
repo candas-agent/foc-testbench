@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""
+Static voltage vector on phase A (angle open loop, voltage mode) to check the current sense gain against a meter in
+series on phase A. THE MOTOR MOVES (the rotor snaps to the vector, a fraction of a turn): only run it when someone
+is next to the bench.
+
+For each target current the open loop voltage is ramped (0.01 V steps) until the mean firmware ia reaches the
+target, then held; the motor is disabled between the plateaus (the meter shows 0) and at the end.
+
+  python tools/static_vector.py --port rtt --elf <firmware.elf> --targets 0.5 1 1.5 --hold 7
+
+Vector on phase A: electrical angle 3*pi/2 in SimpleFOC (Ualpha = -sin(angle) * Uq), so ia = I, ib = ic = -I/2.
+The shaft target is the angle closest to the current open loop angle (MMG6) with that electrical angle.
+Dead-time compensation off (D0), heartbeat on. Limits: --umax (never above ALIGN_VOLTAGE 0.8 V without asking) and
+a software cut at --imax on any phase.
+"""
+import argparse
+import math
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from board_mem import BoardMemory, RttPort  # noqa: E402
+
+POLE_PAIRS = 15
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--port", default="rtt", help='only "rtt" (F103 / GD32 boards)')
+    p.add_argument("--elf", required=True, help="firmware ELF of the flashed firmware")
+    p.add_argument("--targets", type=float, nargs="+", default=[0.5, 1.0, 1.5], help="firmware ia targets [A]")
+    p.add_argument("--hold", type=float, default=7.0, help="plateau duration [s]")
+    p.add_argument("--off", type=float, default=3.0, help="motor disabled between plateaus [s]")
+    p.add_argument("--umax", type=float, default=0.8, help="max open loop voltage [V]")
+    p.add_argument("--imax", type=float, default=2.5, help="software cut on any phase current [A]")
+    p.add_argument("--pole-pairs", type=int, default=POLE_PAIRS)
+    a = p.parse_args()
+    if a.umax > 0.8:
+        sys.exit("--umax above ALIGN_VOLTAGE 0.8 V: ask first")
+
+    results = []
+    with BoardMemory(a.elf) as mem:
+        ser = RttPort(mem, timeout=0.2)
+
+        def send(cmd):
+            ser.write((cmd + "\n").encode())
+            time.sleep(0.05)
+
+        def query(cmd):
+            ser.reset_input_buffer()
+            ser.write((cmd + "\n").encode())
+            t0 = time.time()
+            line = ""
+            while time.time() - t0 < 1.0:  # e.g. "Monitor | angle: 141.581"
+                line = ser.readline().decode(errors="replace").strip()
+                if "angle" in line:
+                    break
+            return line
+
+        def mean_dbg(seconds):
+            """Mean ia, ib, ic, electrical angle over a window; None if cut."""
+            s = [0.0, 0.0, 0.0]
+            n = 0
+            ea = 0.0
+            t0 = time.perf_counter()
+            last_ping = t0
+            while time.perf_counter() - t0 < seconds:
+                d = mem.read_dbg()
+                i = max(abs(d["ia"]), abs(d["ib"]), abs(d["ic"]))
+                if i > a.imax:
+                    raise RuntimeError(f"software cut: {i:.2f} A > {a.imax} A")
+                if d["fault"]:
+                    raise RuntimeError(f"board fault {int(d['fault'])}")
+                s[0] += d["ia"]; s[1] += d["ib"]; s[2] += d["ic"]
+                ea = d["electrical_angle"]
+                n += 1
+                if time.perf_counter() - last_ping > 0.5:
+                    send("P")  # keeps the heartbeat alive
+                    last_ping = time.perf_counter()
+            return [v / n for v in s] + [ea, n]
+
+        try:
+            for cmd in ("ME0", "XC", "XH1", "MT0", "MC4", "D0", "MLV1", "DB0"):
+                send(cmd)
+            reply = query("MMG6")
+            try:
+                shaft = float(reply.split()[-1])
+            except (ValueError, IndexError):
+                raise RuntimeError(f"cannot read the open loop angle (MMG6): {reply!r}")
+            pp = a.pole_pairs
+            el = 1.5 * math.pi
+            k = round((shaft * pp - el) / (2 * math.pi))
+            target = (el + 2 * math.pi * k) / pp
+            print(f"open loop shaft angle {shaft:.4f} rad -> target {target:.4f} rad (el. {el:.3f} rad)")
+            send(f"M{target:.5f}")
+            u = 0.0
+            for it in a.targets:
+                send(f"DB{u:.3f}")
+                ser.reset_input_buffer()
+                send("ME1")
+                time.sleep(0.5)  # rotor snaps to the vector
+                while True:
+                    m = mean_dbg(0.15)
+                    if m[0] >= it:
+                        break
+                    if u + 0.01 > a.umax + 1e-6:
+                        print(f"  target {it} A not reached at {u:.2f} V (ia {m[0]:.3f} A)")
+                        break
+                    u += 0.01
+                    send(f"DB{u:.3f}")
+                m = mean_dbg(a.hold)
+                results.append((it, u, *m))
+                print(f"plateau {it:.2f} A: U {u:.2f} V, ia {m[0]:.3f} ib {m[1]:.3f} ic {m[2]:.3f} A, "
+                      f"el. angle {m[3]:.3f} rad, {m[4]} reads")
+                send("ME0")
+                time.sleep(a.off)
+        finally:
+            send("ME0")
+            send("XH0")
+            send("MLV10")
+            send("D0")
+            time.sleep(0.1)
+            out = ser.read(8192).decode(errors="replace")
+            ser.close()
+    for line in out.splitlines():
+        if "DISABLED" in line or "fault" in line.lower():
+            print("  <", line)
+    print("motor disabled (ME0 sent)")
+
+
+if __name__ == "__main__":
+    main()

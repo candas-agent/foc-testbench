@@ -1737,3 +1737,9 @@ tsw 0.5 us, coss 5 nF, J 0.004, tc 0.12, B 0.003, offsets -0.03, old motor's hal
 - Web page: new motor preset "Hoverboard wheel (F103 bench, Dec. 2026)" (`wheel6427`: R, KV, J, friction, hall
   edges above), F103 board preset tsw 0.32 us, coss 8.6 nF, offsets -0.05; the `#f103` link opens it. page_test
   62/62 (wasm builds of the published page, unchanged). Artifact republished (version 1797199429-3c8b).
+
+## 2026-12-13: #68 current sense gain of the 6427, first attempt (no current)
+New `tools/static_vector.py` (static vector on phase A: MC4, MT0, D0, el. angle 3pi/2, DB ramped by 0.01 V up to
+0.8 V until the firmware ia reaches each target; heartbeat on). Owner at the bench, 26 V, free wheel, meter (10 A DC)
+in series on phase G. Result: **no current** up to 0.8 V on all 3 plateaus (ia / ib -0.05 A = offsets, el. angle
+-1.571 rad as expected): phase A open through the meter (fuse / jack?). To redo. Log data/2026-12-13/static_vector_6427.log.
