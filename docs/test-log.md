@@ -3266,3 +3266,23 @@ board 6427, bus off, motor disabled, XP, 2 passes each alternated:
 - **TOTAL max: 204 us at 10.7 MHz vs 148 us at 32 MHz**, repeatable; no profiled part shows it, so it is in the
   unprofiled run time Vbus read (`readVbusRuntime`, `_readRegularADCVoltage` every 20 ms). That read costs
   ~100 us instead of ~46 us: one longer loop every 20 ms. Sample time of that regular read not checked.
+
+## 2026-12-13: #61 / #62 6PWM low sides after init and per PhaseState (3.3 V only)
+Board 6427, bus off (PC2 1.8 V, firmware Vbus 1.8 V), cloud 49125045583, tools/phase_sw61.py (200 IDR samples per
+pin, timer registers), raw output data/2026-12-13/sw61.txt and init62.txt. dev ae7b3ad, b61 = f2c232e (#61),
+b62 = 44dc402 (#61 + #62). Low side "on" = level 0 with active low (board), 1 with active high (_hi envs).
+
+Software 6PWM (sw61_*, PA8/PA9, PC6/PC7, PB8/PB9; PC6/PC7 ended on TIM3 remapped, TIM8 unused), % high of the low pin:
+| step | dev act. low | b61 | b62 | dev act. high | b62 act. high |
+|---|---|---|---|---|---|
+| after init | 0 (ON) | 0 (ON) | 100 (off) | 100 (ON) | 0 (off) |
+| OFF | 0 (ON) | 100 (off) | 100 (off) | 100 (ON) | 0 (off) |
+| HI 0.3 (high 30 %) | 0 (ON: overlap) | 100 (off) | 100 (off) | 100 (ON: overlap) | 0 (off) |
+- ON 0.3 / LO 0.3 / ON 1.0 / ON 0.0: registers identical to dev in every build (bit for bit).
+
+Hardware 6PWM (init62_*, board pins PA10/PB15, PA9/PB14, PA8/PB13), after init:
+- dev: CCER 0x0DDD (active low) / 0x0555 (active high), CCR 0, MOE 1: low sides ON in BOTH polarities.
+- b62: CCER 0x0888 / 0x0000: low sides off in both polarities. Every later step identical to dev.
+- So #62 also hits active high boards (the issue said otherwise).
+Not done: GD32F103 (CCR > ARR, no board), pinMode window timing (option B dropped by the owner),
+power test of #62 (wheel turned by hand after init, owner present).
