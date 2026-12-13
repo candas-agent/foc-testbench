@@ -47,7 +47,8 @@
 // (STM32F103 board, 2026-11-19): 33 * 26.0 / 29.3 = 29.3
 #ifdef BENCH_6427_CS_CAL
 // board 6427, multimeter on the bus, 5 points 18-36 V (2026-12-13, #68): true = 1.0706 x (29.3 x v) + 0.76 V
-// (offset: diode drop before the divider)
+// (EFeru reference schematic 20150722, supplies sheet: V_BATT_MEAS = 15k + 15k / 1k, ratio 31, taken after the TIP127
+// Darlington Q2 that switches the board supply, so the offset is its Vce(sat): varies a little with load and temperature)
 #define BENCH_VBUS_RUNTIME_GAIN 31.37f
 #define BENCH_VBUS_RUNTIME_OFFSET 0.76f
 #else

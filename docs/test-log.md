@@ -1796,3 +1796,6 @@ the same number on dt_f103_6427). Checked on the virtual bench (simfw_f103 with 
 model kept at 0.008 Ohm: SIM_CS_SHUNT_ADC): static vector 0.3 V, noise 0, offsets 0: uncalibrated build ia 0.407 /
 ib -0.198 A, calibrated build 0.301 / -0.139 A for true 0.314 / -0.157 A (within one ADC step, 0.03 A); Vbus read
 23.54 V vs 25.97 V for 26.0 V. Not run on the board yet.
+- Vbus offset explained by the EFeru reference schematic (docs/20150722_hoverboard_sch.pdf, supplies sheet): the
+  run time divider is 15k + 15k / 1k (ratio 31, measured 31.37) on the collector of the TIP127 Darlington Q2 that
+  switches the board supply, not on +BATT: the 0.76 V offset is its Vce(sat) (load / temperature dependent).
