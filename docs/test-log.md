@@ -1831,3 +1831,9 @@ KV 17.11 (voltage only), R, tc, J ~x0.72 / x1.4 as the gain.
   with id: +-7 %). Breakaway: first edge of a torque ramp from 0.9 tc, median of 4 (2 edges: +11 %).
 - Still open: B within ~10 % (GD32: steady iq noise), L from the +-id coasts 1.3-2x too high (not used), ESC1 needs
   open loop routines for KV, friction, J (no sensor). Board check of XJ and the routines: to do (owner present).
+- Later (same night): friction 4 s per speed, 2 passes -> B F103 +1.4 / +2.9 %, GD32 -0.5 / +1.5 % (scatter of one
+  2.5 s mean iq per speed: +-0.005 A). B from the free coasts with a and b free: F103 -4.6 %, GD32 -3 % (printed only).
+  L from the +-id coasts: 0.61 mH F103 / 0.45 GD32 for 0.369 (dead-time residual and loop delay; loop_us=100: 0.44 /
+  0.40); new experimental step `inductance` (voltage steps of the static vector, recorder each loop, common tau,
+  R_inc from the levels): F103 0.406 mH (+10 %, tau up 2.7 / down 1.8 ms), GD32 unusable (tau ~3 loops). Not in all.
+

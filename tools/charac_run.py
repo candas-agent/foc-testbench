@@ -223,6 +223,87 @@ def deadtime(b, a):
     return res
 
 
+# ---- inductance ----------------------------------------------------------------------------------------------------
+def step_cut(t, y, n_fit=20):
+    """one recorded step: the levels before / after (the first 1/8, the last 1/4 of the recording) and the samples
+    from the last one before the jump (the first that moved more than half the step), n_fit loops. -> (t from that
+    sample, y, level before, level after) or None"""
+    n = len(y)
+    lo, hi = np.mean(y[:max(3, n // 8)]), np.mean(y[-max(3, n // 4):])
+    k = np.nonzero((y - (lo + hi) / 2) * np.sign(hi - lo) > 0)[0]
+    k = k[k > 2]
+    if len(k) == 0 or k[0] > 0.6 * n: return None
+    k0 = k[0] - 1
+    return t[k0:k0 + n_fit + 1] - t[k0], y[k0:k0 + n_fit + 1], lo, hi
+
+
+def steps_tau(cuts):
+    """common tau of all the steps, each with its own final level and amplitude (y = y_inf + A exp(-t/tau), the jump
+    sample left out: the step falls inside its loop); a single 4-loop step with the F103 noise gave tau +45 %"""
+    best = None
+    for tau in np.geomspace(5e-5, 2e-2, 500):
+        r = 0.0
+        for tt, yy, _, _ in cuts:
+            X = np.c_[np.exp(-tt / tau), np.ones(len(tt))][1:]
+            sol = np.linalg.lstsq(X, yy[1:], rcond=None)[0]
+            r += float(np.sum((X @ sol - yy[1:]) ** 2))
+        if best is None or r < best[0]: best = (r, tau)
+    return best[1]
+
+
+def inductance(b, a):
+    """voltage steps of the static vector along alpha (rotor aligned on it, so the d axis) between the amplitudes
+    of ~0.5 and ~0.9 x --dt-imax, recorded at the loop rate (RN0: ia and the board time each loop): u = R_inc i + L
+    di/dt along alpha, tau = L / R_inc with R_inc = du / di between the two steady levels (it includes the slope of
+    the dead-time loss, so no model is needed). One step per recording (GD32F130: 100 samples, 22 ms), --l-steps
+    steps up and down, one common tau. EXPERIMENTAL (not in all): on the F103 model L +10 % (tau up 2.7 / down 1.8 ms:
+    the dead-time slope differs between the two levels), on the GD32F130 model unusable (tau ~3 loops, noise 0.2 A)."""
+    print("inductance: voltage steps of the static vector, recorded each loop", flush=True)
+    if not b.standstill(): raise RuntimeError("the wheel does not stop")
+    imax0, b.imax = b.imax, a.dt_imax
+    cuts, lv, ups = [], [], []
+    b.cmd("P", 0.3)
+    for c in ("D0", "DB0", "MC4", "MT0", f"M{math.radians(270) / a.pp:.5f}", "ME1"):
+        b.cmd(c, 0.1)
+    try:
+        u_lo = ramp_until(b, 0.05, 0.5 * a.dt_imax, umax=a.umax)
+        b.wait(1.0)
+        u_hi = ramp_until(b, u_lo, 0.9 * a.dt_imax, umax=a.umax)
+        b.cmd(f"DB{u_lo:.3f}", 0.05); b.wait(0.3)
+        loop_s = mean(b.sample(0.1), "loop_us") * 1e-6
+        dur = b.mem.rec_capacity * loop_s
+        print(f"  steps {u_lo:.3f} <-> {u_hi:.3f} V, loop {loop_s * 1e6:.0f} us, recording {dur * 1e3:.0f} ms", flush=True)
+        for k in range(2 * a.l_steps):
+            u_from, u_to = (u_lo, u_hi) if k % 2 == 0 else (u_hi, u_lo)
+            b.cmd("RN0", 0.0)
+            time.sleep(0.2 * dur)
+            b.cmd(f"DB{u_to:.3f}", 0.0)
+            t_end = time.time() + max(2 * dur, 0.3)
+            while time.time() < t_end and not b.mem.recording_done():
+                b.ping(); time.sleep(0.01)
+            rec = b.mem.read_recording()
+            b.wait(max(0.1, 10 * dur / 50))
+            if len(rec) < 20: continue
+            t = (np.array([x["t_us"] for x in rec], float) - rec[0]["t_us"]) % 2 ** 32 * 1e-6
+            r = step_cut(t, np.array([x["ia"] for x in rec]))
+            if r is None:
+                print("  step outside the recording, not used"); continue
+            cuts.append(r); lv.append((u_from, u_to)); ups.append(k % 2 == 0)
+    finally:
+        b.cmd("DB0", 0.05); b.stop(); b.imax = imax0
+    if len(cuts) < 2: raise RuntimeError("no usable step")
+    r_inc = float(np.median([(u1 - u0) / (c[3] - c[2]) for (u0, u1), c in zip(lv, cuts)]))
+    tau = steps_tau(cuts)
+    tau_up = steps_tau([c for c, u in zip(cuts, ups) if u]); tau_dn = steps_tau([c for c, u in zip(cuts, ups) if not u])
+    L = tau * r_inc
+    if tau / loop_s < 4 or tau > 0.019:
+        print(f"  WARNING: tau {tau * 1e3:.2f} ms = {tau / loop_s:.1f} loops: not resolved, L not usable")
+    res = dict(L=L, tau=tau, R_inc=r_inc, tau_up=tau_up, tau_down=tau_dn, steps=len(cuts), loop_us=loop_s * 1e6)
+    print(f"inductance: L {L * 1e3:.3f} mH (tau {tau * 1e3:.2f} ms = {tau / loop_s:.1f} loops, up {tau_up * 1e3:.2f} / down "
+          f"{tau_dn * 1e3:.2f}; R_inc {r_inc:.3f} Ohm; {len(cuts)} steps)")
+    return res
+
+
 # ---- coasts at zero current: flux, zero, inertia -------------------------------------------------------------------
 def coasts(b, a):
     """velocity mode up to --coast-speed, then torque mode at iq = 0 with a d current of +-coast-id (XJ, no torque)
@@ -514,7 +595,7 @@ RDS_BY_ENV = {"dt_f103_6427_cal": 0.0111}
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("step", choices=["deadtime", "fluxzero", "friction", "inertia", "breakaway", "all"])
+    p.add_argument("step", choices=["deadtime", "inductance", "fluxzero", "friction", "inertia", "breakaway", "all"])
     p.add_argument("--env", default="gd32f130")
     p.add_argument("--elf", help="firmware ELF (default .pio/build/<env>/firmware.elf)")
     p.add_argument("--pp", type=int, default=15, help="pole pairs")
@@ -530,6 +611,7 @@ def main():
     p.add_argument("--coast-stop", type=float, default=1.5, help="end of a coast (id off) [rad/s]")
     p.add_argument("--coasts", type=int, default=2, help="coasts per direction and id sign")
     p.add_argument("--coast-id", type=float, default=1.0, help="d current during the coasts [A] (no torque), within --imax")
+    p.add_argument("--l-steps", type=int, default=8, help="inductance: steps up and down")
     p.add_argument("--fr-time", type=float, default=4.0, help="friction: averaging time per speed [s]")
     p.add_argument("--fr-repeat", type=int, default=2, help="friction: passes over the speeds")
     p.add_argument("--ba-rate", type=float, default=0.03, help="breakaway ramp [x tc/Kt per s]")
@@ -561,9 +643,12 @@ def main():
             b.cmd(f"MLC{min(a.imax, lc0):.3f}")   # the closed loop routines stay within --imax (lowered only)
             for c in ["ME0", "VO", "XF0", "XC", "XH1"] + [c for c in a.setup.split(",") if c]:
                 b.cmd(c, 0.1)
+            # inductance: experimental, not in all (F103 model +10 %, GD32F130 model unusable: tau ~3 loops)
             steps = ["deadtime", "fluxzero", "friction", "inertia", "breakaway"] if a.step == "all" else [a.step]
             if "deadtime" in steps:
                 res["deadtime"] = deadtime(b, a)
+            if "inductance" in steps:
+                res["inductance"] = inductance(b, a)
             if res.get("deadtime"):
                 b.cmd(f"D{res['deadtime']['Ud']:.3f}"); b.cmd(f"DT{res['deadtime']['DT']:.3f}")
             elif d0 == d0:
