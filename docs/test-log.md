@@ -1558,3 +1558,29 @@ power test of #62 (wheel turned by hand after init, owner present).
   Moddingear/Arduino-FOC e40c42d, Moddingear/Arduino-FOC-drivers d559eb3. Cloud 47678438174 / 47678763147 (with esc1).
 - RAM 5548 B (16.9 %), flash 69004 B (52.6 %). The global build_src_filter now excludes src/phoque2: esc1 still builds.
 
+
+## 2026-12-13: #67 steps 3-4, current sense offset drift and noise at 0 V under 26 V (F103 6427)
+Board 6427 (STM32F103RC, ST-Link 5800...), `perf_dev_f103` (cloud 48990417675, testbench 9f3b589, ADC /6), main supply on
+(board reads Vbus 23.6 V), owner present. Supply current (owner, bench supply): 65 mA motor disabled, 116 mA enabled at 0 V.
+Data: `data/2026-12-13/offset_drift_both.csv`, `adc_noise.csv` (+ .log).
+- `offset_drift.py --mode both`, 15 min, started ~2 min after power-on (not a true cold start: the first minutes are missing).
+  Zero mode (motor enabled at 0 V, real current 0), offsets after the start-up calibration: ia -0.027 / ib -0.036 A at
+  t = 12 s, -0.036 / -0.041 at 70 s, then -0.05 to -0.06 A from ~5 min to 15 min (change -0.03 / -0.015 A). Off mode
+  (MOSFETs off, ~-9 / -17 A, meaningless level): moves ~0.2 A on ia, ~0.03 on ib.
+- `adc_noise.py` (/2 and /6 x 1.5 / 7.5 / 28.5 / 71.5 cycles, 4 passes, motor at 0 V, offsets calibrated at /6 1.5):
+
+  | setting | mean ia | mean ib | sd ia | sd ib [mA] |
+  |---|---|---|---|---|
+  | /2 1.5 | -0.114 | +0.046 | 80.5 | 84.4 |
+  | /2 7.5 | -0.084 | +0.102 | 82.9 | 78.4 |
+  | /2 28.5 | -0.128 | +0.028 | 86.4 | 82.1 |
+  | /2 71.5 | -0.140 | +0.019 | 86.1 | 86.2 |
+  | /6 1.5 | -0.061 | -0.054 | 93.1 | 76.9 |
+  | /6 7.5 | -0.103 | -0.118 | 95.6 | 81.7 |
+  | /6 28.5 | -0.128 | -0.140 | 94.5 | 86.2 |
+  | /6 71.5 | -0.122 | -0.123 | 93.5 | 83.4 |
+
+- Pure noise at 0 V: sd 77-96 mA (~2 LSB), half of the 0.18 A used in the virtual bench model (measured while turning).
+  Neither the ADC clock nor the sample time lowers it (/6 a bit higher on ia, 93 vs 83 mA). The settings shift the
+  offsets by up to 0.16 A (ib, /2 vs /6): any change of clock or sample time needs a new offset calibration.
+- ADC2 injected is off in this firmware: both phases on ADC1 (ch15, ch14).
