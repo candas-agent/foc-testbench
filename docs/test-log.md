@@ -1648,3 +1648,18 @@ Env dt_f103_6427 (cloud 49161368766, 940d6ba: dt_f103 + table measured above), t
   hall 2, hall_count -1820 (-1824 at the previous abort: the wheel barely moved), loop_us 615, no fault. The negative
   velocity looks like an SV5 estimate at start-up, not real motion; the PI 0.4 / 1 winds iq up on it. To check on the
   virtual bench (SV5 start-up from rest with the 6427 table) before any rerun.
+
+## 2026-12-13: #68 virtual bench F103: hall edges of the 6427 motor, tools checked on the model (no board)
+simfw_f103 with BENCH_BOARD_6427, libraries of dt_f103 (Arduino-FOC d0f4aa3, drivers 1f67e02).
+- **SIM_HALL_ERR** from the 6427 table (hall_calib_6427.csv): the direct conversion (-1.6, 2.1, 2.6, -5.4, -5.6, -3.4,
+  10.1) run through `hall_calib.py` on the model gives edges 29.5 / 89.0 / 145.6 / 206.5 / 270.3 / 330.2 (board 30.5 /
+  87.6 / 143.0 / 204.9 / 271.0 / 333.1): errors ~2x smaller, the open loop drag flattens them. One correction step
+  (model err += board - model output) gives **-1.3, 3.1, 3.3, -8.0, -8.2, -5.5, 15.6**: hall_calib on the model then
+  30.1 / 86.9 / 143.1 / 204.5 / 270.8 / 332.9, within 0.7 deg of the board. The old motor's values were a direct
+  conversion (same flattening likely).
+- **charac_run.py all on the model** (truth kv 17, R 0.48, J 0.004, tc 0.12 Nm, B 0.003): KV 15.93 (-6 %), Kt 0.519,
+  R 0.524, tc 0.127, B 0.0039, breakaway 0.33 A, **J 0.0087 (2.2x the truth)**: the 4 -> 6.5 rad/s steps last only
+  0.07-0.09 s with this J; the inertia routine is not usable for this wheel.
+- **Coast-down on the model** (throwaway script: velocity 10 rad/s, ME0, board-time hall edges until stop, fit of
+  J dw/dt = -tc - B w): stops in 0.24 s (20 edges); tc/J 27.9 / 32.6 / 27.1 / 32.5 (truth 30, +-10 %), B/J not
+  separable (0.37-1.25, truth 0.75). With tc from the steady iq: J to ~10 %.

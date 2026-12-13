@@ -66,9 +66,13 @@ void loop();
 #define SIM_TSW 0.5e-6  // fitted: DC1.5 0.392 V (no noise; 6 draws 0.34-0.43), Est. R 0.56 (bench 0.382 / 0.375 V, R 0.57)
 #define SIM_COSS 5e-9
 #define SIM_VBUS 26.0
-// hall edges measured with tools/hall_calib.py (board_stm32f103_split.h BENCH_HALL_TABLE_*, 2026-11-20) against the
-// ideal grid of the model (edges 30 + 60 k deg): common offset -2 deg, rising / falling edge errors of A, B, C
-#define SIM_HALL_ERR -2, -1.1, -1.7, 2.3, 1.9, 6.5, -7.4
+// hall edges against the ideal grid of the model (edges 30 + 60 k deg): common offset, rising / falling edge errors of
+// A, B, C. Board 6427 with the motor mounted since December (BENCH_BOARD_6427): fitted so that tools/hall_calib.py on
+// this model gives the table measured on the board on 2026-12-13 (data/2026-12-13/hall_calib_6427.csv, within
+// 0.7 deg). The direct conversion of that table (-1.6, 2.1, 2.6, -5.4, -5.6, -3.4, 10.1) comes out ~2x smaller on the
+// model: the open loop drag of hall_calib flattens the edge errors, on the board as on the model. The motor of
+// 2026-11-20 (default table of board_stm32f103_split.h) used -2, -1.1, -1.7, 2.3, 1.9, 6.5, -7.4 (direct conversion)
+#define SIM_HALL_ERR -1.3, 3.1, 3.3, -8.0, -8.2, -5.5, 15.6
 // wheel and current sense offsets fitted on the low speed campaigns of 2026-11-20 (sim_lowspeed.py, 17 bench rows:
 // dev / hall decay / compensation / both at +-1, +-2, 5 rad/s, PI sweep, iq mean at +-3 rad/s): inertia, dry
 // friction, viscous friction (not fitted), offsets left after the start-up calibration (bench: -0.02 to -0.05 A)
