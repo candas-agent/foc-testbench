@@ -1760,3 +1760,8 @@ in series on phase G. Result: **no current** up to 0.8 V on all 3 plateaus (ia /
 - Plateau 1 A (same setup, meter on yellow, go): 0.61 V, firmware ia +1.068 A, ib -0.593 A, meter **+0.81 A**
   (I_true/ia 0.76). Fit over 0.5 / 1 A: I_true = 0.72 x ia + 0.04 A (slope 0.72 -> equivalent shunt ~0.011 Ohm on
   A); -2 ib: slope ~0.75. Log data/2026-12-13/static_vector_6427_m10_yellow.log. Not committed yet (phase hook).
+- Plateau 1.5 A (go, meter on yellow): target reached at 0.72 V (the hold had started), meter **+1.14 A** (I_true/ia
+  ~0.76, fit predicts 1.12 A). The firmware run timeout (30 s, fault 1: 0.01 V ramp + 15 s hold) disabled the motor;
+  the disabled-state ADC artifact (ia/ib -11 to 38 A) then tripped the tool's software cut. No real overcurrent
+  (supply limit 2.5 A). Next time: --hold 8. Log data/2026-12-13/static_vector_6427_m15_yellow.log.
+  **Summary A (yellow): I_true ~ 0.74 x ia + 0.03 A over 0.5-1.5 A -> equivalent shunt ~0.0108 Ohm vs CS_SHUNT 0.008.**
