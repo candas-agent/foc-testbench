@@ -3287,3 +3287,10 @@ Hardware 6PWM (init62_*, board pins PA10/PB15, PA9/PB14, PA8/PB13), after init:
 Not done: GD32F103 (CCR > ARR, no board), pinMode window timing (option B dropped by the owner),
 power test of #62 (wheel turned by hand after init, owner present).
 - 2026-12-13, b62 = d6dafef (44dc402 + update event after the software low side off compare, review finding): same results after init / OFF / HI in the 4 builds (data/2026-12-13/b62_d6dafef.txt). The single-timer / no-master path the update event is for cannot happen with software 6PWM on the F103 (3 phases need 6 channels on several timers): not tested.
+
+## 2026-12-06 - Phoque2 env, step 1 firmware (build only)
+- Phoque2 (STM32G431CB + DRV8323RS) for the 5065 mount (PR #1). Env `phoque2`, docs/phoque2.md. Not run on a board.
+- ststm32 20.1.0, core Moddingear/Arduino_Core_STM32 309332a (3.0.1-dev, variant_PHOQUE2), gcc 12.3.1,
+  Moddingear/Arduino-FOC e40c42d, Moddingear/Arduino-FOC-drivers d559eb3. Cloud 47678438174 / 47678763147 (with esc1).
+- RAM 5548 B (16.9 %), flash 69004 B (52.6 %). The global build_src_filter now excludes src/phoque2: esc1 still builds.
+
