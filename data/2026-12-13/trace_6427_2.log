@@ -1,0 +1,3 @@
+X -> timeout [s]: 30 | overcurrent [A]: 4.00 | overspeed [rad/s]: 15.00 | heartbeat: 0 | last fault: 0 | Vbus at start-up [V]: not read | Vbus run time [V]: 23.70 reads 31947 errors 0 | friction ff [A]: 0.000
+548 hall edges -> data/2026-12-13/trace_6427_2_edges.csv
+7413 samples in 20 s (371 /s) -> data/2026-12-13/trace_6427_2.csv

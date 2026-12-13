@@ -79,6 +79,7 @@ def main():
         lc0 = b.value("MLC", r"curr: (-?[\d.]+)")
         p0, i0 = b.value("MVP", r"P: (-?[\d.]+)"), b.value("MVI", r"I: (-?[\d.]+)")
         vp, vi = a.pi.split("/")
+        err = None
         try:
             if not lc0 == lc0:
                 raise RuntimeError("current limit not read")
@@ -122,6 +123,9 @@ def main():
                     print(f"{v:+5.1f} rad/s #{k + 1}: {r['edges']} edges, stop {r['t_stop']:.2f} s, w0 {r['w0']:.2f}, "
                           f"tc/J {r['a']:.1f}, B/J {r['b']:.2f}, rms {r['rms_deg']:.2f} deg"
                           + (f", J {r['J']:.5f}" if "J" in r else ""), flush=True)
+        except RuntimeError as e:   # abort (board fault, current, speed): keep the coasts already fitted
+            err = e
+            print(f"ABORT: {e}", flush=True)
         finally:
             b.cmd("ME0", 0.2)
             b.cmd("M0")
@@ -146,6 +150,8 @@ def main():
     with open(a.out + ".json", "w") as f:
         json.dump(dict(args=vars(a), runs=res), f, indent=1)
     print(f"results: {a.out}.json, edges: {a.out}.csv")
+    if err:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

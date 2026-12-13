@@ -22,6 +22,8 @@ from board_mem import BoardMemory, RttPort, DBG_FIELDS  # noqa: E402
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--env", default="combo_f103")
+    p.add_argument("--elf", help="firmware ELF (default .pio/build/<env>/firmware.elf)")
+    p.add_argument("--imax", type=float, default=2.0, help="current limit MLC [A], at most 2")
     p.add_argument("--dt", default="0", help="dead-time compensation [V]")
     p.add_argument("--speed", type=float, default=2.0)
     p.add_argument("--duration", type=float, default=12.0)
@@ -30,8 +32,10 @@ def main():
     p.add_argument("--out", required=True)
     a = p.parse_args()
     kp, ki, tf = a.pi.split("/")
+    if not 0 < a.imax <= 2:
+        p.error("--imax must be in (0, 2]")
     rows, edges = [], []
-    with BoardMemory(os.path.join(".pio", "build", a.env, "firmware.elf")) as mem:
+    with BoardMemory(a.elf or os.path.join(".pio", "build", a.env, "firmware.elf")) as mem:
         port = RttPort(mem, timeout=0.1)
 
         def cmd(c, t=0.3):
@@ -44,7 +48,7 @@ def main():
 
         time.sleep(0.2)
         port.reset_input_buffer()
-        for c in ["ME0", "VO", "XF0", "MLC2", "MT2", "MC1", "M0", "ST0", "DM0", f"D{a.dt}", "DT0.2",
+        for c in ["ME0", "VO", "XF0", f"MLC{a.imax:g}", "XH1", "MT2", "MC1", "M0", "ST0", "DM0", f"D{a.dt}", "DT0.2",
                   f"MVP{kp}", f"MVI{ki}", f"MVF{tf}", f"M{a.speed}"]:
             cmd(c)
         has_edges = mem.hall_edge_capacity > 0
@@ -53,9 +57,12 @@ def main():
         try:
             cmd("ME1", 0.0)
             t0 = time.time()
-            k = 0
+            k, last_ping = 0, t0
             while time.time() - t0 < a.duration:
                 k += 1
+                if time.time() - last_ping > 0.5:   # heartbeat (XH1): the board disables the motor if we stop
+                    port.write(b"P\n")
+                    last_ping = time.time()
                 if has_edges and k % 10 == 0:
                     now = time.time() - t0
                     edges += [(t_us, c, now) for t_us, c in mem.read_hall_edges()]
@@ -69,7 +76,7 @@ def main():
                 now = time.time() - t0
                 edges += [(t_us, c, now) for t_us, c in mem.read_hall_edges()]
             cmd("ME0", 0.4)
-            for c in ["M0", "D0", "MVP0.4", "MVI1", "MVF0.01"]:
+            for c in ["M0", "D0", "MVP0.4", "MVI1", "MVF0.01", "XH0"]:
                 cmd(c)
             print("X ->", cmd("X", 0.8))
     keys = ["t"] + [k for k in DBG_FIELDS if k != "magic"]

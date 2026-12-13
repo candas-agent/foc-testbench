@@ -1,0 +1,17 @@
++10.0 rad/s #1: 20 edges, stop 0.23 s, w0 10.08, tc/J 31.0, B/J 0.92, rms 0.06 deg, J 0.00811
+-10.0 rad/s #1: 26 edges, stop 0.29 s, w0 11.07, tc/J 34.5, B/J 0.01, rms 0.24 deg, J 0.00727
++10.0 rad/s #2: 25 edges, stop 0.25 s, w0 11.17, tc/J 35.6, B/J 0.01, rms 0.21 deg, J 0.00706
+-10.0 rad/s #2: 26 edges, stop 0.29 s, w0 11.10, tc/J 34.6, B/J 0.01, rms 0.23 deg, J 0.00725
++10.0 rad/s #3: 25 edges, stop 0.26 s, w0 11.12, tc/J 35.6, B/J 0.01, rms 0.21 deg, J 0.00706
+-10.0 rad/s #3: 26 edges, stop 0.27 s, w0 11.18, tc/J 34.5, B/J 0.01, rms 0.29 deg, J 0.00728
++10.0 rad/s #4: 25 edges, stop 0.25 s, w0 11.17, tc/J 35.5, B/J 0.01, rms 0.22 deg, J 0.00708
+Traceback (most recent call last):
+  File "C:\Dev\foc-testbench\tools\coast_down.py", line 152, in <module>
+    main()
+  File "C:\Dev\foc-testbench\tools\coast_down.py", line 93, in main
+    b.wait(a.spinup, vmax=a.vmax)
+  File "C:\Dev\foc-testbench\tools\charac_run.py", line 65, in wait
+    self.sample(s, vmax=vmax)
+  File "C:\Dev\foc-testbench\tools\charac_run.py", line 82, in sample
+    raise RuntimeError(f"phase current over the limit: ia {ma:.2f} ib {mb:.2f} (10 reads)")
+RuntimeError: phase current over the limit: ia 2.17 ib -1.09 (10 reads)

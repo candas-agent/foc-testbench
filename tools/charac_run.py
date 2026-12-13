@@ -142,7 +142,9 @@ def deadtime(b, a):
     print("deadtime: static vector, compensation off during the measurement", flush=True)
     b.cmd("D0")
     for half in (0, 180):          # one run per direction (run timeout)
-        for c in ("DB0", "MT0", "MC4", f"M{math.radians(half) / a.pp:.5f}", "DB0.3", "ME1"):
+        # MC4 before MT0: on the board (not the simulator) MT0 in a closed loop mode is forced back to foc_current,
+        # the static vector then ran current-regulated at MLC and never reached --imax (run timeout, 2026-12-13)
+        for c in ("DB0", "MC4", "MT0",f"M{math.radians(half) / a.pp:.5f}", "DB0.3", "ME1"):
             b.cmd(c, 0.1)
         b.wait(0.8)
         try:

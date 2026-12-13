@@ -1666,3 +1666,24 @@ simfw_f103 with BENCH_BOARD_6427, libraries of dt_f103 (Arduino-FOC d0f4aa3, dri
 - `tools/coast_down.py` on the model (dt_f103 libraries, 6427 profile, `--tc 0.12`): 12 coasts from 10 rad/s
   (15 asked, the firmware VELOCITY_LIMIT holds 10.5): tc/J 29.3 / 30.7 (sd ~3), **J 0.00410 / 0.00391** (truth 0.004);
   with `--b 0.75`: J 0.00393 / 0.00412, sd of tc/J 0.1.
+
+## 2026-12-13: #68 characterisation of the 6427 motor on the board (26 V)
+Board F103 6427, env dt_f103_6427 (cloud build 49161368766, foc-testbench 940d6ba; already flashed, pyocd
+"identical"), tools on 245fda6 + the fixes below. Vbus read 23.5-23.7 V, owner at the bench, free wheel, Imax 1.5 A,
+heartbeat on, no board fault. Outputs in data/2026-12-13/ (charac_6427.json/.log, coast_6427*.json/.csv/.log, trace_6427_*).
+- Tool fixes: `charac_run.py deadtime` sent MT0 before MC4: on the board (not the simulator) MT0 in a closed loop mode
+  is forced back to foc_current, the static vector then ran current-regulated at MLC 1.5 A, never reached --imax and
+  hit the 30 s run timeout (fault 1, first attempt). Fixed (MC4 first); checked: in voltage mode 0.5 V -> 0.6 A.
+  `coast_down.py` now keeps the coasts done before an abort (first attempt: 7 coasts lost, abort at the -10 rad/s
+  spin-up #4, mean phase current 2.17 A > 2.1 A, wheel overshoots to ~11 rad/s near the 4 V limit).
+  `trace_run.py`: new `--elf`, `--imax` (MLC, was fixed 2 A) and heartbeat (XH1 + ping).
+- **charac_run all**: R 0.124 Ohm, Ud 0.409 V, knee i0 0.247 A (DT 0.544 A); KV 16.89, Kt 0.490 Nm/A, zero error
+  -0.5 deg el. (2.0900 -> MSE2.0986, not applied); friction iq +0.534 / 0.554 / 0.579 / 0.593 A at +2/4/6/8 rad/s,
+  -0.528 / 0.553 / 0.578 / 0.587 A at -2/4/6/8 -> **tc 0.2511 Nm (0.513 A), B 0.00491 Nm s/rad**; breakaway nan
+  (ramp did not resolve it); J 0.00939 (inertia routine, known biased for this wheel: ignored).
+- **coast_down** `--tc 0.2511` (+-10 rad/s x 5, 20-26 edges, stop 0.25-0.30 s): tc/J forward 34.3 (sd 1.6), backward
+  34.7 (sd 0.2) -> **J 0.00732 / 0.00725** (mean 0.00728); free B/J goes to ~0.01 except the first coast (0.85).
+  `--b 0.674` (= B / J): tc/J 31.2 (sd 0.5) / 30.7 (sd 0.3) -> **J 0.00804 / 0.00817**, rms 0.2-0.4 deg.
+- **trace_run** `--dt 0.409 --pi 0.2/0.3/0.01 --imax 1.5`, 20 s (stats after 2 s): +2: iq +0.532 sd 0.075, velocity sd
+  0.16; -2: -0.528 / 0.077, 0.16; +5: +0.569 / 0.080, 0.08; -5: -0.566 / 0.082, 0.08 (548 / 549 / 1409 / 1409 edges).
+  Friction against position: to analyse (edges files).

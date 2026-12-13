@@ -1,0 +1,13 @@
++10.0 rad/s #1: 20 edges, stop 0.25 s, w0 9.88, tc/J 32.1, B/J 0.67, rms 0.08 deg, J 0.00782
+-10.0 rad/s #1: 27 edges, stop 0.28 s, w0 11.59, tc/J 30.3, B/J 0.67, rms 0.38 deg, J 0.00829
++10.0 rad/s #2: 25 edges, stop 0.27 s, w0 11.19, tc/J 31.1, B/J 0.67, rms 0.24 deg, J 0.00807
+-10.0 rad/s #2: 25 edges, stop 0.27 s, w0 11.20, tc/J 31.2, B/J 0.67, rms 0.21 deg, J 0.00804
++10.0 rad/s #3: 26 edges, stop 0.28 s, w0 11.41, tc/J 31.0, B/J 0.67, rms 0.30 deg, J 0.00811
+-10.0 rad/s #3: 27 edges, stop 0.31 s, w0 11.52, tc/J 30.9, B/J 0.67, rms 0.32 deg, J 0.00814
++10.0 rad/s #4: 26 edges, stop 0.29 s, w0 11.33, tc/J 31.1, B/J 0.67, rms 0.27 deg, J 0.00808
+-10.0 rad/s #4: 26 edges, stop 0.28 s, w0 11.38, tc/J 30.8, B/J 0.67, rms 0.30 deg, J 0.00815
++10.0 rad/s #5: 26 edges, stop 0.28 s, w0 11.38, tc/J 30.8, B/J 0.67, rms 0.32 deg, J 0.00814
+-10.0 rad/s #5: 26 edges, stop 0.27 s, w0 11.45, tc/J 30.5, B/J 0.67, rms 0.31 deg, J 0.00823
+forward: tc/J 31.2 (sd 0.5, n 5), J 0.00804
+backward: tc/J 30.7 (sd 0.3, n 5), J 0.00817
+results: data/2026-12-13/coast_6427_b.json, edges: data/2026-12-13/coast_6427_b.csv

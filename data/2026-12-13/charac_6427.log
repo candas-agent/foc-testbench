@@ -1,0 +1,30 @@
+deadtime: static vector, compensation off during the measurement
+  amplitude for 1.5 A: 0.69 V
+  amplitude for 1.5 A: 0.66 V
+deadtime: R 0.124 Ohm, Ud 0.409 V (D), knee i0 0.247 A -> DT 0.544 A (linear ramp, 2.2 x i0), 72 points
+fluxzero: closed loop velocity at +-3, 6, 9 rad/s
+  +3 rad/s: ud -0.034 uq +1.009 V
+  +6 rad/s: ud -0.132 uq +1.965 V
+  +9 rad/s: ud -0.285 uq +2.922 V
+  -3 rad/s: ud -0.039 uq -1.013 V
+  -6 rad/s: ud -0.165 uq -1.967 V
+  -9 rad/s: ud -0.340 uq -2.919 V
+fluxzero: KV 16.89, Kt 0.490 Nm/A, zero error -0.5 deg el., zero 2.0900 -> MSE2.0986
+friction: breakaway (torque ramp), then steady speeds in velocity mode
+  breakaway nan A (torque ramp 0.008 A / 0.4 s, reads high: the speed takes time to build)
+  +2 rad/s: 2.00 rad/s (sd 0.17), iq +0.534 A
+  +4 rad/s: 4.01 rad/s (sd 0.11), iq +0.554 A
+  +6 rad/s: 6.00 rad/s (sd 0.10), iq +0.579 A
+  +8 rad/s: 8.00 rad/s (sd 0.12), iq +0.593 A
+  -2 rad/s: 2.01 rad/s (sd 0.17), iq -0.528 A
+  -4 rad/s: 4.01 rad/s (sd 0.11), iq -0.553 A
+  -6 rad/s: 6.01 rad/s (sd 0.12), iq -0.578 A
+  -8 rad/s: 8.01 rad/s (sd 0.13), iq -0.587 A
+friction: tc 0.2511 Nm (0.513 A), B 0.00491 Nm s/rad
+inertia: velocity steps 4 -> 6.5 -> 4 rad/s, twice
+  -> 6.5 rad/s: 49 reads, 0.14 s, speed 3.75 -> 6.03, iq max 1.14 A
+  -> 4 rad/s: 61 reads, 0.18 s, speed 6.47 -> 4.22, iq max 0.61 A
+  -> 6.5 rad/s: 49 reads, 0.13 s, speed 4.16 -> 6.02, iq max 1.06 A
+  -> 4 rad/s: 76 reads, 0.17 s, speed 6.43 -> 4.23, iq max 0.66 A
+inertia: J 0.00939 kg m^2 (current bias -19.8 mA)
+results: data/2026-12-13/charac_6427.json
