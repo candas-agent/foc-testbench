@@ -10,7 +10,8 @@ target, then held; the motor is disabled between the plateaus (the meter shows 0
   python tools/static_vector.py --port rtt --elf <firmware.elf> --targets 0.5 1 1.5 --hold 7
 
 Vector on phase A: electrical angle 3*pi/2 in SimpleFOC (Ualpha = -sin(angle) * Uq), so ia = I, ib = ic = -I/2.
-The shaft target is the angle closest to the current open loop angle (MMG6) with that electrical angle.
+The shaft target is the angle closest to the current open loop angle (MMG6) with that electrical angle, and >= 0
+(a negative open loop angle gives no vector on the ARM boards, simplefoc-work#68).
 Dead-time compensation off (D0), heartbeat on. Limits: --umax (never above ALIGN_VOLTAGE 0.8 V without asking) and
 a software cut at --imax on any phase.
 """
@@ -96,7 +97,13 @@ def main():
             pp = a.pole_pairs
             el = 1.5 * math.pi + {"a": 0.0, "b": 2 * math.pi / 3, "c": -2 * math.pi / 3}[a.phase]
             k = round((shaft * pp - el) / (2 * math.pi))
+            # target >= 0: in angle open loop the electrical angle is shaft_angle * pole_pairs, not normalised, and
+            # _sin() casts it to unsigned: a negative angle gives sin = cos = 0 on the ARM boards (no vector)
+            k = max(k, math.ceil(-el / (2 * math.pi)))
             target = (el + 2 * math.pi * k) / pp
+            if abs(target - shaft) > 1.0:
+                raise RuntimeError(f"open loop angle {shaft:.3f} rad too far from a target >= 0 ({target:.3f} rad): "
+                                   "the wheel would turn; bring the open loop angle back near 0 first")
             print(f"open loop shaft angle {shaft:.4f} rad -> target {target:.4f} rad (el. {el:.3f} rad)")
             send(f"M{target:.5f}")
             u = 0.0

@@ -1749,3 +1749,14 @@ in series on phase G. Result: **no current** up to 0.8 V on all 3 plateaus (ia /
   driver limit 24.7 / supply 26), TIM1 CCER 0xddd, MOE 1, CCR1-3 949/949/949: the vector never reaches the PWM.
   Software, not wiring; same firmware ran charac_run's static vector earlier this evening (board restarted since).
   Next: compare with ol_run.py (known tool), then find why setPhaseVoltage gets no vector. Logs data/2026-12-13/static_vector_6427_[b-h].log.
+- **Static vector with the meter** (owner at the bench, 26 V, free wheel, a go for each plateau, ME0 after each, no
+  fault; fixed static_vector.py, 0.5 A target, 15 s hold): software phase A = **yellow wire** (vector on TIM1 CH3:
+  CCR1-3 924/924/975). Meter (10 A DC, red on the board side): green -0.22 A (sign not given), blue -0.21 A, yellow
+  **+0.43 A** (sum ~0). Firmware at the same time: ia +0.528 / 0.541 / 0.539 A, ib -0.369 / -0.327 / -0.340 A, at 0.44-0.46 V.
+  -> **I_true / ia = 0.80** (ia reads 25 % high), I_true / (-2 ib) = 0.43 / 0.68 = **0.63** (ib reads ~1.6x the
+  -I/2 of 0.21-0.22 A; which of green/blue is phase B is still unknown). Equivalent shunt with gain -50 A/V
+  (CS_SHUNT 0.008): A ~0.010 Ohm, B ~0.0127 Ohm. To confirm at 1 and 1.5 A (offset part vs gain part).
+  Logs data/2026-12-13/static_vector_6427_i.log, _m05.log (green), _m05_blue.log, _m05_yellow.log.
+- Plateau 1 A (same setup, meter on yellow, go): 0.61 V, firmware ia +1.068 A, ib -0.593 A, meter **+0.81 A**
+  (I_true/ia 0.76). Fit over 0.5 / 1 A: I_true = 0.72 x ia + 0.04 A (slope 0.72 -> equivalent shunt ~0.011 Ohm on
+  A); -2 ib: slope ~0.75. Log data/2026-12-13/static_vector_6427_m10_yellow.log. Not committed yet (phase hook).
