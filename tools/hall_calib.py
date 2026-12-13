@@ -59,6 +59,7 @@ class Abort(Exception):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--env", default="smooth_f103_dev", help="PlatformIO env of the flashed firmware (for the ELF)")
+    p.add_argument("--elf", help="firmware ELF (default .pio/build/<env>/firmware.elf), e.g. a cloud build")
     p.add_argument("--current", type=float, default=1.5, help="current amplitude [A] (open loop MT2 uses the current limit)")
     p.add_argument("--turns", type=int, default=4, help="electrical turns per direction")
     p.add_argument("--period", type=float, default=6.0, help="seconds per electrical turn")
@@ -72,7 +73,7 @@ def main():
         sys.exit(f"one direction would take {run_s:.0f} s, above the 30 s bench run timeout: fewer turns or a shorter period")
     vel_mech = TWO_PI / (a.period * POLE_PAIRS)          # mechanical rad/s
     sweep_mech = a.turns * TWO_PI / POLE_PAIRS           # mechanical rad per direction
-    elf = os.path.join(".pio", "build", a.env, "firmware.elf")
+    elf = a.elf or os.path.join(".pio", "build", a.env, "firmware.elf")
 
     with BoardMemory(elf) as mem:
         port = RttPort(mem, timeout=0.1)
