@@ -69,6 +69,10 @@ struct DebugVars {
   uint32_t seq_tail;             // update counter, written when the update starts
 };
 extern volatile DebugVars dbg;
+// snapshot on request (probe reads are slower than a loop and overlap updates): the probe writes dbg_snap_req = 1,
+// the next updateDebug copies dbg into dbg_snap at once and clears dbg_snap_req; dbg_snap then stays still
+extern volatile DebugVars dbg_snap;
+extern volatile uint32_t dbg_snap_req;
 
 // test bench state
 extern float openloop_voltage;   // open loop voltage amplitude [V]

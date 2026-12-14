@@ -537,7 +537,8 @@ extern "C" { extern HallEdge hall_edges[HALL_EDGE_N]; extern volatile uint32_t h
 #endif
 struct Sym { const char* name; const volatile void* addr; size_t size; };
 static std::vector<Sym> symbols() {
-  std::vector<Sym> v = {{"dbg", &dbg, sizeof dbg}, {"rec_buf", rec_buf, sizeof rec_buf},
+  std::vector<Sym> v = {{"dbg", &dbg, sizeof dbg}, {"dbg_snap", &dbg_snap, sizeof dbg_snap},
+                        {"dbg_snap_req", &dbg_snap_req, sizeof dbg_snap_req}, {"rec_buf", rec_buf, sizeof rec_buf},
                         {"rec_n", &rec_n, sizeof rec_n}, {"rec_running", &rec_running, sizeof rec_running}};
 #ifdef HALL_EDGE_N
   v.push_back({"hall_edges", hall_edges, sizeof hall_edges});
@@ -563,6 +564,17 @@ static std::string handle(const std::string& l, size_t& out_pos) {
     char name[64]; size_t off = 0, n = 0;
     if (sscanf(l.c_str(), "M %63s %zu %zu", name, &off, &n) == 3)
       for (auto& y : symbols()) if (!strcmp(y.name, name) && off + n <= y.size) return hexOf((const volatile uint8_t*)y.addr + off, n);
+    return "error";
+  }
+  if (c == 'P') {   // P <symbol> <offset> <hex bytes>: probe write to the firmware memory
+    char name[64], hex[256]; size_t off = 0;
+    if (sscanf(l.c_str(), "P %63s %zu %255s", name, &off, hex) == 3) {
+      size_t n = strlen(hex) / 2;
+      for (auto& y : symbols()) if (!strcmp(y.name, name) && off + n <= y.size) {
+        for (size_t i = 0; i < n; i++) ((volatile uint8_t*)y.addr)[off + i] = (uint8_t)strtol(std::string(hex + 2 * i, 2).c_str(), nullptr, 16);
+        return "ok";
+      }
+    }
     return "error";
   }
   if (c == 'W') {

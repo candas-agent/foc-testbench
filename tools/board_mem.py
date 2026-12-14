@@ -96,7 +96,7 @@ class BoardMemory:
             self.sym["_SEGGER_RTT"] = (0, 0)  # RTT through the simulator link
         else:
             # _SEGGER_RTT: RTT control block, only in the firmware built with BENCH_USE_RTT (GD32 board)
-            self.sym = elf_symbols(elf_path, ["dbg", "rec_buf", "rec_n", "rec_running"], optional=["_SEGGER_RTT", "hall_edges", "hall_edge_n", "obs_log", "obs_log_n"])
+            self.sym = elf_symbols(elf_path, ["dbg", "rec_buf", "rec_n", "rec_running"], optional=["_SEGGER_RTT", "dbg_snap", "dbg_snap_req", "hall_edges", "hall_edge_n", "obs_log", "obs_log_n"])
         expected = struct.calcsize(DBG_FORMAT)
         self.dbg_v6 = self.sym["dbg"][1] == struct.calcsize(DBG_FORMAT_V6)
         if self.dbg_v6: expected = struct.calcsize(DBG_FORMAT_V6)
@@ -148,6 +148,32 @@ class BoardMemory:
             name = self._sim_names[(addr >> 20) - 1]
             return bytes.fromhex(self.link.request(f"M {name} {addr & 0xFFFFF} {size}"))
         return bytes(self.target.read_memory_block8(addr, size))
+
+    def _write(self, addr, data):
+        if self.link:
+            name = self._sim_names[(addr >> 20) - 1]
+            if self.link.request(f"P {name} {addr & 0xFFFFF} {bytes(data).hex()}") != "ok":
+                raise RuntimeError(f"simulator write to {name} refused")
+            return
+        self.target.write_memory_block8(addr, list(data))
+
+    @property
+    def has_snapshot(self):
+        return "dbg_snap" in self.sym and "dbg_snap_req" in self.sym
+
+    def read_dbg_snapshot(self, timeout=0.1):
+        """one consistent dbg copy (all fields from the same loop): request it (dbg_snap_req = 1), wait for the
+        firmware to clear the request (it copies dbg at the end of its next loop), read dbg_snap. -> dict, d["torn"]
+        False; None if the firmware did not answer within timeout (stopped, or no snapshot support)"""
+        a_req, _ = self.sym["dbg_snap_req"]
+        self._write(a_req, struct.pack("<I", 1))
+        end = time.time() + timeout
+        while struct.unpack("<I", self._read(a_req, 4))[0]:
+            if time.time() > end: return None
+        addr, size = self.sym["dbg_snap"]
+        d = dict(zip(DBG_FIELDS, struct.unpack(DBG_FORMAT, self._read(addr, size))))
+        d["torn"] = d["seq_head"] != d["seq_tail"]
+        return d
 
     def read_dbg(self, consistent=False, tries=5):
         """dbg variables; consistent: read again (up to tries) while the read is torn (seq_head != seq_tail);

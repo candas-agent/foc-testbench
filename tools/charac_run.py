@@ -85,9 +85,10 @@ class Bench:
         """reads dbg for s seconds (or until the speed changed by dv_stop rad/s), checks the run"""
         rows, end = [], time.time() + s
         while time.time() < end:
-            # one dbg read spans ~22 loops on the ESC1 (32 us per word at 4 MHz SWD, loop 32 us, dbg_tear.py): torn
-            # every time, no use retrying. openloop fits the lag between the currents and the voltage / angle words
-            d = self.mem.read_dbg()
+            # one dbg read spans ~22 loops on the ESC1 (32 us per word at 4 MHz SWD, loop 32 us, dbg_tear.py) and
+            # ~1.4 on the F103: firmwares with dbg_snap give one consistent copy per request (3 probe accesses);
+            # older ones the plain read (openloop then fits the lag between the currents and the voltage / angle)
+            d = (self.mem.read_dbg_snapshot() if self.mem.has_snapshot else None) or self.mem.read_dbg()
             self.torn += d["torn"]
             d["t"] = time.time()
             if d["fault"] or (not d["enabled"] and time.time() > self.grace_until):
