@@ -2145,3 +2145,16 @@ and clears it, the probe reads the copy. `tools/dbg_tear.py`, 5 s each:
   unchanged. L now -7 % vs DE-5000 (L and delay are fitted together; afternoon match was partly luck). R below the
   motor-only DE-5000 value although MOSFET + shunt should add: points to an ESC1 current gain ~5 % high (unchecked
   against a multimeter). B +13 %: to repeat.
+
+## 2026-12-14 night: #69 F103 6427 charac_run with dbg snapshots (26 V, owner at the bench, go typed per test)
+- dt_f103_6427_cal from 3e4ebd2 (cloud 49344078132, not reflashed), Vbus 26.08 V, 0 torn reads, no fault. Raw files on
+  the Vaio: data/2026-12-14/charac_cal_6427_snap.* and openloop_f103_6427.*.
+- `all` (--imax 1.1 --dt-imax 1.5 --coast-id 0.74, as on 14/12): R 0.1813 (14/12 0.1801), Ud 0.381 V, DT 0.276 A,
+  KV 17.58 (17.86), Kt 0.4703, tc 0.1704 (0.1683), B 0.00345 (0.00317), J 0.00528 (0.00525), breakaway 0.1825 Nm,
+  zero -0.1 deg el. Snapshots change nothing beyond 2 % (B +9 %): the F103 vs ESC1 / DE-5000 gaps (R +17 %, KV +4 %,
+  tc -13 %) are not the torn reads.
+- `openloop --dt-json` (current mode, as on the ESC1): not usable, KV 15.75, L 0, B < 0, delay 0, residual 5.3 %;
+  current in the open-loop frame 0.68 x the setpoint. Cause: the F103 has two shunts and reports ic 0; ol_point took it
+  as a measured 0 (2/3 of the current). Fixed in 267b703 (ic = -ia - ib when ic is all 0). F103 model
+  (simfw_f103_combo, gaina -0.029 gainb -0.056, KV 16.97, tc .186, B .00273, Ld/Lq .358/.430): KV 16.84, tc 0.177,
+  B 0.00270, L 0.290 mH, delay 290 us (old sim binary, no dbg_snap). To redo on the board.
