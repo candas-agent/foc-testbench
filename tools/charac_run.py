@@ -614,6 +614,8 @@ def ol_point(rows, a, dt, I, w):
     takes off the j we L i term for each trial L."""
     th = np.array([r["electrical_angle"] for r in rows])
     ia, ib, ic = (np.array([r[k] for r in rows]) for k in ("ia", "ib", "ic"))
+    if not np.any(ic):   # two shunt boards (F103: CS_PINS C _NC) report ic 0: rebuild it (a 0 ic gives 2/3 of i)
+        ic = -ia - ib
     v = np.array([r["ud"] for r in rows]) + 1j * np.array([r["uq"] for r in rows])
     i_al, i_be = (2 * ia - ib - ic) / 3, (ib - ic) / S3      # amplitude invariant, 3 shunts
     c, s = np.cos(th), np.sin(th)
