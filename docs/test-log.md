@@ -1839,3 +1839,11 @@ Vbus read 23.6 V, no fault. Data data/2026-12-14/ on the Vaio (not committed yet
 - Model ST1 SV5 variants, none reaches it: noise 0.18 (vel 0.135, peak 14.3), loop 577 (0.116), loop 621 + jitter
   10 % (0.115), observer SJ 0.0028 / 0.006 (true J 0.0052: 0.107 / 0.119). Not simulated and left: interrupt latency
   of the hall edges (board loopFOC 354 us running, cause unknown), hall edge timing noise.
+
+## 2026-12-14: #68 board 6427, SV5 with the observer edge gains halved (26 V, owner at the bench)
+Env dt_f103_6427 (cloud 49161368766, flash identical), trace_run.py 7d85135 `--sensor "ST1;SV5;SG0,0.5,0.3"`, other
+settings as above. **The observer diverged**: trace_run aborted at the first read above 20 rad/s (velocity 194.6 rad/s,
+target 2), no firmware fault, iq 0.10 A, ia -0.18, ib 0.11 A; after ME0, `SG` printed w_el -5997 rad/s (edges 550,
+clamps 0). Gains restored SG0,1,0.6; X no fault, Vbus 23.65 V. No CSV (trace_run writes nothing on abort).
+Same command on the model: stable, velocity sd 0.055 (default gains 0.110), peak 9.55 Hz. The board's open-loop
+prediction of SV5 (b = pp kt / J on the current setpoint) seems further from the real wheel than on the model.
