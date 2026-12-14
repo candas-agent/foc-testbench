@@ -1890,3 +1890,15 @@ Env dt_f103_6427 e2ad30e (cloud 49252070771). Data 06f0dc3.
   So the "halved gains diverge on the board" of this morning was this, not the gains (it ran after other runs).
 - Fix (hall_table.cpp observe()): motor off -> observer held at 0. Model, one session: default 0.119, then halved 0.060,
   then again 0.055 (gains still halved): no abort.
+
+## 2026-12-14: #68 both SV5 fixes on the board (26 V, owner at the bench)
+Env dt_f103_6427 a950826 (cloud 49253621939). Data ab2fb35. Same trace_run settings, A2 then B2 in one session.
+| | iq sd | velocity sd (locked pk-pk / rest) | min-max | model |
+|---|---|---|---|---|
+| A2 default gains | 0.083 | 0.201 (0.49 / 0.150), peak 9.56 Hz | 1.47-2.55 | 0.117 |
+| B2 SG0,0.5,0.3 (right after A2) | 0.076 | **0.084** (0.20 / 0.062), 52 % in 5-10 Hz | 1.73-2.30 | 0.056-0.060 |
+- No runaway, estimate 0 before ME1, w_el 0 after ME0. No dip in either run.
+- Gap left: board/model 1.7x with the default edge gains, 1.4x halved. Board sector times scatter more within a
+  sector (cv 3-5 % vs 1-2 % on the model): the edge gains pass it to the estimate. The model has exact edge times.
+- Earlier board results with SV5 (#67: floors, xa_learn, PI 0.4/1 abort) ran with both bugs (dips at ~1 % of the
+  edges, runaway at a second run in a session): to redo with a950826 before relying on them.
