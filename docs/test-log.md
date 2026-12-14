@@ -2107,4 +2107,8 @@ and clears it, the probe reads the copy. `tools/dbg_tear.py`, 5 s each:
 
 - charac_run.py uses the snapshot on firmwares that have it (~250 consistent samples/s): the openloop read delay
   should then fall to ~80 us (loop + PWM). To check with the motor (owner at the bench), with the F103 too.
-- F103 6427: not flashed (probe saw no running program, dbg.magic 0, so Vbus ~0 V could not be checked).
+- F103 6427 (3.3 V only, bus unplugged; the first try used the ELF of the notes, not the flashed one: dbg.magic 0):
+  firmware found flashed = cloud 49287683600 (#7); Vbus read 3.03 V before / 3.01 V after the flash (the known
+  no-bus reading, 2-6 V), no fault. Flashed dt_f103_6427_cal 3e4ebd2 (cloud 49344078132, pyocd). Direct reads 2.75 ms,
+  100 % torn, 25.1 loops between reads, loop 110 us (motor disabled; 505 us running); snapshots 1088 in 5 s,
+  4.61 ms each, 0 torn, 0 no answer.
