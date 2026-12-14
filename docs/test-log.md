@@ -1806,3 +1806,22 @@ B 0.0049).
 
 The deadtime fit (R, Ud) is sensitive and not monotonic in (R, tsw): R and Ud within +-0.005. Web preset `wheel6427`
 and F103 board preset updated; page_test 62/62.
+
+## 2026-12-14: #68 running ripple, model vs board with the same protocol (no board)
+Model simfw_f103_6427 (this branch cc46837 + BENCH_BOARD_6427; SimpleFOC candas-agent d0f4aa3, drivers 1f67e02),
+noise 0.085, offsets -0.05. trace_run.py `--dt 0.409 --pi 0.2/0.3/0.01 --imax 1.5 --speed 2 --duration 20`, new
+tools/ripple_stats.py (stats after 2 s). Board: data/2026-12-13/trace_6427_2.csv (ST0).
+| | iq sd | velocity sd (locked to el. angle pk-pk / rest) | velocity spectrum peak | edge interval per sector [ms] |
+|---|---|---|---|---|
+| board ST0 | 0.075 | 0.162 (0.43 / 0.061) | 4.78 Hz (82 % in 2-5 Hz) | 32.7 37.7 38.4 37.0 33.6 30.8 |
+| model ST0 | 0.072 | 0.160 (0.45 / 0.041) | 4.78 Hz (92 %) | 32.4 37.3 39.2 36.9 33.3 31.0 |
+| model ST1 | 0.072 | 0.160 | 4.78 Hz | same |
+| model ST1 SV5 | 0.076 | 0.114 | 9.55 Hz (87 % in 5-30 Hz) | 33.1 36.6 36.8 36.5 34.3 32.2 |
+| model ST1 SV5 noise 0.18 | 0.145 | 0.135 | 14.3 Hz | |
+| model ST1 SV5 loop 577 us | 0.078 | 0.116 | 9.55 Hz | |
+- **With ST0 the model matches the board** (iq, velocity, edge pattern): the velocity ripple is the fixed per
+  electrical turn pattern of the offsets, which the model has. The "board 0.15-0.17 A iq sd" reference is the old motor.
+- xa_learn.py `--zero` on the model (ST1 SV5 XA20,1, D0.38): iq sd 0.074-0.075, velocity sd 0.10-0.11 (board 6427
+  13/12: 0.088-0.090 / 0.23-0.24). **The gap is only with SV5**: SV5 lowers the velocity ripple on the model
+  (0.16 -> 0.11), the board goes up (0.16 -> 0.23). No board trace with SV5 yet: next, trace_run `--sensor ST1,SV5`
+  on the board, then compare the spectrum.
