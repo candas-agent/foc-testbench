@@ -1916,3 +1916,22 @@ DT-0.247. Observer angle error vs the sensor angle, after removing its bias [deg
 - The patched build with the ramp gives the same as the plain one (2 rad/s 33.2 / 51.1). iq sd unchanged (0.07-0.09).
 - Optimistic: the model's loss has exactly the shape the compensation assumes (tsw / coss physics). Board: needs a
   library branch with the patch and an env (not done).
+
+## 2026-12-14: #7 XV (observer voltage with the dead-time loss) on the board firmware, model check (no board)
+f04976f: `XV<Ud>,<i0>` no longer BENCH_SIMULATOR only, and it follows the library compensation in both shapes (ramp,
+DT < 0 physical shape of env dt_f103_6427_shape). Models simfw_f103_6427 (d0f4aa3) / _shape (65de444), drivers
+1f67e02, BENCH_BOARD_6427. trace_run D0.409 (or D0), ST1 SV5 DO1, PI 0.2/0.3/0.01, MLC1.5, 20 s; XV0.409,0.247.
+Observer angle error [deg el.]: bias / p95 after removing the bias.
+| speed [rad/s] | no comp | no comp + XV | ramp DT0.2 | ramp + XV | physical | physical + XV |
+|---|---|---|---|---|---|---|
+| 1 | +36 / 19 | +11 / 57 | -83 / 166 | +11 / 58 | +11 / 57 | +11 / 56 |
+| 2 | +24 / 11 | +8 / 14 | +12 / 52 | +8 / 15 | +8 / 14 | +8 / 14 |
+| 5 | +13 / 7 | +5 / 6 | +5 / 12 | +5 / 5 | +5 / 6 | +5 / 6 |
+- With XV the observer gives the same result whatever the compensation: on the model, the observer only sees the
+  error between its input voltage and the applied one, and XV with the model's true Ud / i0 removes it. Physical
+  shape alone = XV (the compensation makes the commanded voltage equal to the applied one).
+- No compensation: smallest spread but a large bias (+36 deg at 1 rad/s), which XV removes. Spread at 1 rad/s with
+  the right voltage (~57 deg) is the floor of something else (noise, hall angle reference, R).
+- Board next (owner present, env dt_f103_6427 / _shape of f04976f): same 6 rows at 1/2/5 rad/s; Ud / i0 of the board
+  from charac_run (13/12: 0.409 / 0.247 firmware amps). If XV on the board does not reach the physical shape, the
+  loss model (Ud, i0, shape) is wrong on the board. Loop cost of XV on F103: perf_run (not measured).
