@@ -2121,3 +2121,7 @@ and clears it, the probe reads the copy. `tools/dbg_tear.py`, 5 s each:
 - Dead-time comp D 0 (as built). Currents at rest ia -0.027, ib -0.022, ic -0.046 A (sd 0.04): start-up analogRead did
   not disturb the current-sense calibration at rest. Loop 32.3 us. dbg_snap 993 snapshots, 0 torn.
 - To do with the 12 V on: check the read is ~12 V and currents/loop are unchanged.
+- Same day, 12 V on (Candas powered it; read-only, no flash, motor disabled, ME0 before/after): reset via OpenOCD,
+  start-up Vbus 12.10 V (dbg.vbus 12.098) vs 12.04 V multimeter (+0.5 %, gain 187/18 OK). Rest currents (225
+  dbg_snap, 1 s) ia -0.041, ib -0.045, ic -0.039 A, sd 0.039: same as USB only within one sd. Loop 32.2 us.
+  dbg_snap 551 reads, 0 torn; raw dbg reads all torn as before.
