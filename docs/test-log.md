@@ -1842,3 +1842,28 @@ KV 17.11 (voltage only), R, tc, J ~x0.72 / x1.4 as the gain.
   with id: +-7 %). Breakaway: first edge of a torque ramp from 0.9 tc, median of 4 (2 edges: +11 %).
 - Still open: B within ~10 % (GD32: steady iq noise), L from the +-id coasts 1.3-2x too high (not used), ESC1 needs
   open loop routines for KV, friction, J (no sensor). Board check of XJ and the routines: to do (owner present).
+
+## 2026-12-14: #68 calibrated env dt_f103_6427_cal on the board (26 V, owner at the bench)
+Board F103 6427, env `dt_f103_6427_cal` (cloud 49180625586 = 803ea8d: CS_SHUNT 0.0108 A / 0.0114 B, Vbus gain 31.37
++ 0.76 V, current limits x0.74, overcurrent 2.96 A). Flashed with the bus on, motor disabled at start.
+- **Vbus** (`X`): 26.08 V for 26.0 V on the multimeter (was 23.4-23.7 V before the calibration).
+- **static_vector 1 A, --hold 8, --imax 1.85** (multimeter in series): phase A (yellow) U 0.68 V, ia 1.020 A, meter
+  **1.05 A** (+3 %, was 1.068 read for 0.81 real); phase B (blue) U 0.70 V, ib 1.018 A, meter **1.08 A** (+6 %, just
+  above +-0.05 A). The B shunt 0.0114 came from a fit with a +0.06 A offset; a pure gain fits ~0.0108 (as A). Not changed.
+- **charac_run all** (`--imax 1.1 --dt-imax 1.5 --coast-id 0.74`: the real currents of 13/12 x 0.74; rds 0.0111 of the
+  env), data `data/2026-12-14/charac_cal_6427.{json,log}` (local, not versioned):
+
+| | 13/12 dt_f103_6427 (old gains) | x0.74 (expected) | 14/12 _cal |
+|---|---|---|---|
+| R [Ohm] | 0.124 | ~0.17 (/0.74) | fit 0.1912, **motor 0.1801** |
+| Ud [V] / knee i0 [A] | 0.409 / 0.247 | - / 0.183 | 0.380 / 0.130 (DT 0.285) |
+| KV / Kt [Nm/A] | 16.89 / 0.490 | same | **17.86 / 0.4629** |
+| tc [Nm] (A) | 0.2511 (0.513) | 0.186 (0.380) | **0.1683 (0.364)** |
+| B [Nm s/rad] | 0.00491 | 0.0036 | 0.00317 |
+| J [kg m^2] | 0.00728 (coast_down) | 0.0054 | **0.00525** (free coasts, 4 within 2 %) |
+| breakaway | nan | - | 0.418 A = 0.194 Nm (1.15 x tc; 0.390 ... 0.560) |
+| zero error [deg el.] | -0.5 | - | -1.1 (MSE2.1095, not applied) |
+
+- KV +5.7 % although it is voltage only: matches the Vbus correction (x1.07; the firmware applied ~7 % more than it
+  computed before). Kt follows. Friction iq 0.374-0.418 A over 2-8 rad/s, both directions within 1 %.
+- J agrees with the virtual bench profile (0.0052) and with coast_down 13/12 x 0.74. ME0 after each test, no fault.
