@@ -1,3 +1,4 @@
+#include <string.h>
 #include "bench.h"
 #include "profile.h"
 
@@ -86,6 +87,8 @@ static volatile int glitch_pending = 0, glitch_state = 0, glitch_loops = 1, glit
 #endif
 
 volatile DebugVars dbg;
+volatile DebugVars dbg_snap;
+volatile uint32_t dbg_snap_req = 0;
 float openloop_voltage = OPENLOOP_VOLTAGE;
 int equal_amplitude = 0;
 int observer_on = OBSERVER_DEFAULT_ON;
@@ -364,6 +367,10 @@ static void safety() {
 }
 
 static void updateDebug() {
+  static uint32_t seq = 0;
+  // seqlock in two words: seq_tail (last address, read last by the probe) when an update starts, seq_head (first
+  // address, read first) when it ends. A probe read that overlaps any update sees seq_head != seq_tail.
+  dbg.seq_tail = ++seq;
   PhaseCurrent_s i = currentSense.getPhaseCurrents();
   dbg.ia = i.a;
   dbg.ib = i.b;
@@ -402,6 +409,11 @@ static void updateDebug() {
 #endif
   dbg.hall_count = 0;
 #endif
+  dbg.seq_head = seq;
+  if (dbg_snap_req) {   // one consistent copy for the probe (bench.h)
+    memcpy((void*)&dbg_snap, (const void*)&dbg, sizeof dbg);
+    dbg_snap_req = 0;
+  }
 }
 
 // ---------------------------------------------------------------------------

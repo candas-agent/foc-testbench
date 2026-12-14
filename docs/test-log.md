@@ -1995,3 +1995,172 @@ the cal env (gaina -0.029, gainb -0.056), same tool. Profile simfw F103 and web 
 
 - Pass 2 within 1 % of the board except breakaway -7 % (the model has no stiction above tc).
 - The web page is not republished.
+
+## 2026-12-14: #69 ESC1 without sensor: open loop KV, L, friction on the virtual bench (no board)
+
+Env `esc1` model (`simfw_esc1`, libraries d0f4aa3 + 624b912 of virtual-bench.yml), motor set to the 6427 values of the
+calibrated F103 (R 0.180 + rds 0.005, KV 17.86, L 0.369 mH, tc 0.168, B 0.00317, J 0.00525), 12 V.
+New step `charac_run.py openloop` (`all` on esc1 = deadtime + openloop): current vector 0.7 / 1.0 / 1.3 A (MC3 MT2,
+compensation off) at imposed speeds +-2, 4, 6, 8 rad/s, 1.5 s settle + 2 s mean per point, 24 points, ~6 min.
+Per read, E = V e^(-j we D) - Ud Clarke(g(i)) - (R + j we L) i in the open loop frame (R, Ud, knee from deadtime);
+|E| = psi |we| -> KV, L; D (read delay) chosen so that the torque of a speed does not depend on the current;
+Kt i_along_E = tc + B w.
+
+| | 6427 values (true) | measured | | variant (true) | measured | |
+|---|---|---|---|---|---|---|
+| R + rds | 0.185 | 0.1857 | +0.4 % | 0.155 | 0.1554 | +0.3 % |
+| KV | 17.86 | 17.83 | -0.2 % | 16.5 | 16.48 | -0.1 % |
+| L [mH] | 0.369 | 0.358 | -2.9 % | 0.50 | 0.492 | -1.6 % |
+| tc [Nm] | 0.168 | 0.1688 | +0.5 % | 0.100 | 0.1004 | +0.4 % |
+| B [Nm s/rad] | 0.00317 | 0.00312 | -1.5 % | 0.0050 | 0.00502 | +0.4 % |
+| read delay | | 80 us (loop 60) | | | 90 us (loop_us 100) | |
+
+Variant: R 0.15, KV 16.5, L 0.5 mH, J 0.006, tc 0.10, B 0.005, loop_us 100, seed 7 (`all`, deadtime + openloop).
+- Without the delay term B read -18 % (tilt of the torque current at the high currents), KV / tc unchanged.
+- Open loop in voltage mode does not work on this motor: R 0.18 Ohm, the current is set by the difference between
+  U and the back-EMF (0.1 V = 0.5 A); the model lost step or hit the overcurrent cut (4 A) at 2.5 rad/s.
+- Not measurable without a sensor: J, breakaway. ESC1 J8 solder pads (UM2516): H1/A+ PB6, H2/B+ PB7, H3/Z+ PB8,
+  +5 V, GND: the motor halls (5 V supply) can go there; pull-ups and the input filter to check on the schematic.
+- Real board: commands on the ST-Link COM port (`--port COM<n>`), dbg read over SWD at the same time (as ol_run.py);
+  the firmware assumes SUPPLY_VOLTAGE 12 V: measure the supply (V is the commanded voltage).
+
+## 2026-12-14: #69 ESC1 without sensor, charac_run all on the board (12 V, owner at the bench)
+Env `esc1_charac` (cloud 49318766527, foc-testbench a3e0a74; Arduino-FOC d0f4aa3, drivers 624b912), B-G431B-ESC1
+(probe 0669FF485671664867233960, COM8), hoverboard motor 6427 without halls, wheel free. Supply 12 V limited to 1 A,
+12.04 V on the meter (the ESC1 firmware does not read Vbus, SUPPLY_VOLTAGE 12 V).
+`BENCH_PROBE=0669FF485671664867233960 python tools/charac_run.py --env esc1_charac --port COM8 all`
+(deadtime up to 2 A, then openloop 0.7 / 1.0 / 1.3 A at +-2, 4, 6, 8 rad/s): no fault, ME0 at the end.
+Log and results (Vaio, data/ not in git): C:/Dev/foc-testbench-69/data/2026-12-14/esc1_charac.log, .json.
+
+| | ESC1 (this run) | F103 6427 `_cal` | |
+|---|---|---|---|
+| R [Ohm] (with MOSFET + shunt) | 0.1521 | 0.180 | -16 % |
+| D (Ud) [V] / DT [A] | 0.254 / 0.672 (i0 0.305) | | |
+| KV | 16.97 | 17.86 | -5 % |
+| Kt [Nm/A] | 0.4873 | 0.463 | +5 % |
+| L [mH] | 0.369 | | |
+| tc [Nm] | 0.1947 | 0.168 | +16 % |
+| B [Nm s/rad] | 0.00287 | 0.00317 | -9 % |
+| read delay | 340 us | | (virtual bench: 80-90 us) |
+
+- Fit residual of |E| / psi we: sd 0.48 % over 24 points; the per-point |E| is the same in both directions
+  (+8: 2.631-2.672 V, -8: 2.631-2.666 V). Noisiest points at 2 rad/s, 1.0 A (sd 0.31-0.40 V).
+- Offsets after XO: a -0.013, b -0.046 A. Rotor pulled in at 0.43 V of the static vector.
+- The ESC1 amps are not checked against a meter yet (shunt 3 mOhm, op-amp gain 64/7): tc, B, R follow that gain,
+  KV does not.
+- Read delay 340 us, much larger than the model's: the serial-commanded loop of the ESC1 is slower than the
+  model's loop_us; to check with the loop time.
+- LCR meter DER EE DE-5000 on the motor alone (phases unplugged from the ESC1, supply off): DCR line to line 0.32 then
+  0.31 Ohm on all three pairs -> 0.155 Ohm per phase (resolution 0.01 Ohm, +-1.6 %); Ls line to line 740 uH at
+  100 Hz -> 0.370 mH per phase. ESC1 open loop L 0.369 mH: same. ESC1 R 0.152 includes MOSFET + shunt (~5 mOhm):
+  expected ~0.160, read -5 %, close to the meter resolution (the current sense gain may read a few % high).
+- ESC1 loop time (#69 step 2, motor disabled, observer on as in the run, dbg.loop_us = motor.loopfoc_time_us, the
+  filtered period between loopFOC calls, read over SWD): 31 us steady. Motor disabled, loopFOC skips the current
+  sense and FOC, so this is a lower bound; the enabled loop time was not recorded by charac_run (loop_us is only
+  read by the inductance step). Even 2-3x longer (60-100 us) it does not reach the fitted read delay of 340 us:
+  the delay is not explained by the loop time. To do with the motor enabled (owner present): read dbg.loop_us
+  during openloop, and check what else the delay term absorbs (current LPF CURRENT_LPF_TF, PWM update timing).
+
+## 2026-12-14: #69 F103 model with the reference motor (DE-5000 R, ESC1 KV) against the F103 board (no board)
+
+`simfw_f103_combo` (virtual-bench.yml commits), motor R 0.155 (DE-5000 DCR, 0.31 Ohm line-line on the three pairs),
+KV 16.97 (ESC1 openloop), gaina -0.029 gainb -0.056 (calibrated env residuals, as for the 14/12 fit), rest of the
+F103 profile. `charac_run.py --rds 0.008 deadtime`, then `fluxzero`:
+
+| | true (model) | tool on the model | F103 board, dt_f103_6427_cal (14/12) |
+|---|---|---|---|
+| R fit (motor + MOSFET) | 0.163 | 0.1738 (+6.6 %: the gains, 3-6 % low reads) | 0.191 |
+| KV | 16.97 | 16.92 | 17.86 |
+
+- The F103 tool finds the KV it is given: the board's +5 % is a voltage scale error on one of the two boards (F103
+  _cal run time Vbus, or the ESC1 constant 12 V; supply measured 12.04 V). Independent check: back-EMF on a scope,
+  phases unplugged, wheel turned by hand: KV = 4 f / V_peak line-line (15 pole pairs, tool convention).
+- R: the board reads 10 % above this model: board side (MOSFET / wiring / dead-time shape), not the method.
+
+## 2026-12-14: #69 ESC1 dbg reads through the probe span ~22 loops (12 V off, ST-Link USB only, motor never enabled)
+
+esc1_charac with dbg v7 (seq_tail written when an update starts, seq_head when it ends; cloud 49340910262, 2773ad9),
+flashed with OpenOCD (probe 0669FF485671664867233960), `tools/dbg_tear.py`, 5 s per case, motor disabled:
+
+| | read time | torn reads | loop period | loops per read (head -> tail) |
+|---|---|---|---|---|
+| observer on (DO1), SWD 4 MHz | 2.6-2.9 ms | 100 % | 32.2 us | 81-90 between reads, 22 inside one read (708 us) |
+| observer off (DO0), 4 MHz | | 100 % | 16.8 us | 165 between reads |
+| DO1, SWD 1 MHz | 3.5 ms | 100 % | | 37 inside one read |
+
+- ~32 us per word at 4 MHz (54 at 1 MHz): the currents (words 2-4) are read ~8 words (~260 us) before ud, uq and the
+  angle (words 10-12). With the 80 us of loop + PWM this is the 340 us read delay that charac_run.py openloop fitted on
+  the board: the delay term is needed on the board and it absorbs this; KV and L stand. Prediction: ~510 us at 1 MHz.
+- No read is ever consistent, so charac_run.py does not retry torn reads. Options if needed: a snapshot copied by
+  the firmware on request, or the openloop words side by side.
+- Loop period 32 us with the motor disabled (loopFOC skips the current read and FOC): running not measured yet.
+
+## 2026-12-14: #69 consistent dbg snapshot (dbg_snap) on the ESC1 (12 V off, ST-Link USB only, motor never enabled)
+
+esc1_charac 3e4ebd2 (cloud 49344078132): the probe sets dbg_snap_req, the next updateDebug copies dbg into dbg_snap
+and clears it, the probe reads the copy. `tools/dbg_tear.py`, 5 s each:
+
+| | snapshots | time each | torn / no answer | direct reads: time, torn, loops between reads, loop |
+|---|---|---|---|---|
+| observer on (DO1) | 1290 | 3.88 ms | 0 / 0 | 2.56 ms, 100 %, 78.7, 32.7 us |
+| observer off (DO0) | 977 | 5.11 ms | 0 / 0 | 2.57 ms, 100 %, 150.8, 17.1 us |
+
+- charac_run.py uses the snapshot on firmwares that have it (~250 consistent samples/s): the openloop read delay
+  should then fall to ~80 us (loop + PWM). To check with the motor (owner at the bench), with the F103 too.
+- F103 6427 (3.3 V only, bus unplugged; the first try used the ELF of the notes, not the flashed one: dbg.magic 0):
+  firmware found flashed = cloud 49287683600 (#7); Vbus read 3.03 V before / 3.01 V after the flash (the known
+  no-bus reading, 2-6 V), no fault. Flashed dt_f103_6427_cal 3e4ebd2 (cloud 49344078132, pyocd). Direct reads 2.75 ms,
+  100 % torn, 25.1 loops between reads, loop 110 us (motor disabled; 505 us running); snapshots 1088 in 5 s,
+  4.61 ms each, 0 torn, 0 no answer.
+
+## 2026-12-14: #69 ESC1 start-up Vbus read (env esc1_vbus, 12 V off, ST-Link USB only, motor never enabled)
+- Env esc1_vbus (esc1_charac + BENCH_ESC1_VBUS), foc-testbench d2597c3, cloud build 49346527516, flashed with OpenOCD
+  (probe 0669FF485671664867233960, COM8). Arduino-FOC d0f4aa38, drivers 624b9125.
+- Vbus read once at start-up only (A_VBUS, gain 187/18): no regular ADC read for the G4 in this library commit, so no
+  runtime read. 3.47 V read with USB only (pin floating/back-fed: artifact, below the 8 V flash threshold).
+- Dead-time comp D 0 (as built). Currents at rest ia -0.027, ib -0.022, ic -0.046 A (sd 0.04): start-up analogRead did
+  not disturb the current-sense calibration at rest. Loop 32.3 us. dbg_snap 993 snapshots, 0 torn.
+- To do with the 12 V on: check the read is ~12 V and currents/loop are unchanged.
+- Same day, 12 V on (Candas powered it; read-only, no flash, motor disabled, ME0 before/after): reset via OpenOCD,
+  start-up Vbus 12.10 V (dbg.vbus 12.098) vs 12.04 V multimeter (+0.5 %, gain 187/18 OK). Rest currents (225
+  dbg_snap, 1 s) ia -0.041, ib -0.045, ic -0.039 A, sd 0.039: same as USB only within one sd. Loop 32.2 us.
+  dbg_snap 551 reads, 0 torn; raw dbg reads all torn as before.
+
+## 2026-12-14 evening: #69 ESC1 charac_run all with dbg snapshots (12 V, owner at the bench, go typed)
+- Env esc1_vbus (d2597c3, cloud 49346527516, not reflashed), charac_run.py from branch claude/project-thread-qutg9d,
+  `--env esc1_vbus --port COM8 all`, same arguments as the afternoon run. 0 torn reads (dbg_snap). ME0 at the end, no
+  fault. Raw files on the Vaio: data/2026-12-14/esc1_vbus_snap.log / .json (not committed).
+
+| | snapshots | afternoon (torn reads) | DE-5000 |
+|---|---|---|---|
+| R [Ohm] (incl. MOSFET + shunt) | 0.1475 | 0.1521 | 0.155 (motor only) |
+| Ud [V] / DT knee [A] | 0.262 / 0.698 (i0 0.317) | 0.254 / 0.672 (0.305) | |
+| KV / Kt [Nm/A] | 16.91 / 0.4889 | 16.97 / 0.4873 | |
+| L [mH] | 0.344 | 0.369 | 0.370 |
+| tc [Nm] / B [Nm s/rad] | 0.1949 / 0.00324 | 0.1947 / 0.00287 | |
+| fitted read delay | 50 us | 340 us | |
+| |E| residual | 0.23 % | 0.48 % | |
+
+- Read delay 340 -> 50 us: the afternoon delay was the torn reads, as expected; fit residual halved. KV, Kt, tc
+  unchanged. L now -7 % vs DE-5000 (L and delay are fitted together; afternoon match was partly luck). R below the
+  motor-only DE-5000 value although MOSFET + shunt should add: points to an ESC1 current gain ~5 % high (unchecked
+  against a multimeter). B +13 %: to repeat.
+
+## 2026-12-14 night: #69 F103 6427 charac_run with dbg snapshots (26 V, owner at the bench, go typed per test)
+- dt_f103_6427_cal from 3e4ebd2 (cloud 49344078132, not reflashed), Vbus 26.08 V, 0 torn reads, no fault. Raw files on
+  the Vaio: data/2026-12-14/charac_cal_6427_snap.* and openloop_f103_6427.*.
+- `all` (--imax 1.1 --dt-imax 1.5 --coast-id 0.74, as on 14/12): R 0.1813 (14/12 0.1801), Ud 0.381 V, DT 0.276 A,
+  KV 17.58 (17.86), Kt 0.4703, tc 0.1704 (0.1683), B 0.00345 (0.00317), J 0.00528 (0.00525), breakaway 0.1825 Nm,
+  zero -0.1 deg el. Snapshots change nothing beyond 2 % (B +9 %): the F103 vs ESC1 / DE-5000 gaps (R +17 %, KV +4 %,
+  tc -13 %) are not the torn reads.
+- `openloop --dt-json` (current mode, as on the ESC1): not usable, KV 15.75, L 0, B < 0, delay 0, residual 5.3 %;
+  current in the open-loop frame 0.68 x the setpoint. Cause: the F103 has two shunts and reports ic 0; ol_point took it
+  as a measured 0 (2/3 of the current). Fixed in 267b703 (ic = -ia - ib when ic is all 0). F103 model
+  (simfw_f103_combo, gaina -0.029 gainb -0.056, KV 16.97, tc .186, B .00273, Ld/Lq .358/.430): KV 16.84, tc 0.177,
+  B 0.00270, L 0.290 mH, delay 290 us (old sim binary, no dbg_snap). To redo on the board.
+- Board openloop redone with 267b703 (go typed, same arguments): current in the open-loop frame 0.70 / 1.00 / 1.30 A
+  (id <= 0.03 A). KV 16.87, Kt 0.4901, L 0.401 mH, tc 0.1849, B 0.00303, read delay 280 us (F103 loop ~500 us
+  running), residual 0.44 %. Raw: data/2026-12-14/openloop_f103_6427_ic.* on the Vaio.
+- Same method on both boards: KV F103 16.87 / ESC1 16.91 (-0.2 %), Kt equal, tc -5 %, B -6 %. The F103 KV 17.58-17.86
+  and tc 0.170 come from the hall based steps (fluxzero / friction), not from the board voltage scale: KV 16.9 is the
+  motor value; the hall step method is the open question (KV +4 %, tc -8 %). L 0.401 vs DE-5000 0.370 (+8 %).

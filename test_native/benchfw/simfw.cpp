@@ -77,8 +77,16 @@ void loop();
 #define SIM_BOARD "f103"
 #define SIM_LOOP_US 505
 #define SIM_LOOP_OBS_US 500  // observer not measured on this board (off by default)
-#define SIM_R 0.169
-#define SIM_KV 17.84
+// 2026-12-14 (#69): motor set to the reference measured without the F103 board: R, Ld, Lq with a DE-5000 LCR meter
+// (DCR 0.31 Ohm line-line on the three pairs; Ls 715-860 uH line-line with the rotor position), KV and friction
+// with the ESC1 (known shunts, charac_run.py openloop; tc and B scaled by its R reading, 5 % low). On this motor the
+// F103 board reads KV 17.86 and R (fit) 0.191 where this model gives 16.92 and 0.174: a board-side voltage scale (~5 %,
+// F103 or ESC1, to be settled with a scope) and resistance (+10 %) not modelled yet. The previous fit on the F103
+// readings: R 0.169, KV 17.84, L 0.369 both axes, J 0.00551, tc 0.1764, B 0.00323.
+#define SIM_R 0.155
+#define SIM_KV 16.97
+#define SIM_LD 0.358e-3
+#define SIM_LQ 0.430e-3
 #define SIM_TSW 0.25e-6
 #define SIM_COSS 0.49e-8
 #define SIM_VBUS 26.0
@@ -95,7 +103,7 @@ void loop();
 // wheel: inertia, dry friction, viscous friction; current sense offsets left after the start-up calibration: -0.05 A
 // gives the edge pattern of the board at +-2 rad/s (-0.04: 80 % of it); measured at 0 V on the 6427 on 2026-12-13:
 // -0.03 / -0.04 A after the calibration, -0.05 / -0.06 A after ~5 min
-#define SIM_MECH 0.00551, 0.1764, 0.00323
+#define SIM_MECH 0.0058, 0.186, 0.00273  // J: the F103 coast fit scaled with tc (tc / J is what the coasts measure)
 #define SIM_OFFS -0.05, -0.05
 // current sense gain errors (read / true - 1) of board 6427, multimeter in series on each phase wire with a static
 // vector on that phase, 3 plateaus 0.4-1.2 A real (static_vector.py, 2026-12-13): true = 0.74 ia + 0.03 A,
@@ -139,6 +147,12 @@ void loop();
 #ifndef SIM_KV
 #define SIM_KV 17
 #endif
+#ifndef SIM_LD
+#define SIM_LD 0.36858e-3
+#endif
+#ifndef SIM_LQ
+#define SIM_LQ 0.36858e-3
+#endif
 #ifndef SIM_HALL_ERR
 #define SIM_HALL_ERR 0, 0, 0, 0, 0, 0, 0
 #endif
@@ -174,7 +188,7 @@ static Cfg cfg = {
     // the firmware, one value (board files: rds = CS_SHUNT; simulated board: the firmware is given rds); 0 = a shunt
     {"rds_sense", SIM_RDS_SENSE},
     // plant (same keys as benchsim)
-    {"R", SIM_R}, {"Ld", 0.36858e-3}, {"Lq", 0.36858e-3}, {"kv", SIM_KV}, {"pp", 15}, {"rds", SIM_RDS}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
+    {"R", SIM_R}, {"Ld", SIM_LD}, {"Lq", SIM_LQ}, {"kv", SIM_KV}, {"pp", 15}, {"rds", SIM_RDS}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
@@ -523,7 +537,8 @@ extern "C" { extern HallEdge hall_edges[HALL_EDGE_N]; extern volatile uint32_t h
 #endif
 struct Sym { const char* name; const volatile void* addr; size_t size; };
 static std::vector<Sym> symbols() {
-  std::vector<Sym> v = {{"dbg", &dbg, sizeof dbg}, {"rec_buf", rec_buf, sizeof rec_buf},
+  std::vector<Sym> v = {{"dbg", &dbg, sizeof dbg}, {"dbg_snap", &dbg_snap, sizeof dbg_snap},
+                        {"dbg_snap_req", &dbg_snap_req, sizeof dbg_snap_req}, {"rec_buf", rec_buf, sizeof rec_buf},
                         {"rec_n", &rec_n, sizeof rec_n}, {"rec_running", &rec_running, sizeof rec_running}};
 #ifdef HALL_EDGE_N
   v.push_back({"hall_edges", hall_edges, sizeof hall_edges});
@@ -549,6 +564,17 @@ static std::string handle(const std::string& l, size_t& out_pos) {
     char name[64]; size_t off = 0, n = 0;
     if (sscanf(l.c_str(), "M %63s %zu %zu", name, &off, &n) == 3)
       for (auto& y : symbols()) if (!strcmp(y.name, name) && off + n <= y.size) return hexOf((const volatile uint8_t*)y.addr + off, n);
+    return "error";
+  }
+  if (c == 'P') {   // P <symbol> <offset> <hex bytes>: probe write to the firmware memory
+    char name[64], hex[256]; size_t off = 0;
+    if (sscanf(l.c_str(), "P %63s %zu %255s", name, &off, hex) == 3) {
+      size_t n = strlen(hex) / 2;
+      for (auto& y : symbols()) if (!strcmp(y.name, name) && off + n <= y.size) {
+        for (size_t i = 0; i < n; i++) ((volatile uint8_t*)y.addr)[off + i] = (uint8_t)strtol(std::string(hex + 2 * i, 2).c_str(), nullptr, 16);
+        return "ok";
+      }
+    }
     return "error";
   }
   if (c == 'W') {

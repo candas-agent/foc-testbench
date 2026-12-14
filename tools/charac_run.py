@@ -13,9 +13,13 @@ charac_new.py). THE MOTOR MOVES: only with the owner next to the bench (CLAUDE.m
             uq and ud against the angle of the hall edges -> flux (KV, Kt), the sensor zero error (suggested MSE
             value, applied with --apply), L (not checked). Voltage only: no current sense gain in KV.
   friction  velocity mode at +-2, 4, 6, 8 rad/s: mean iq at a steady speed -> tc, B (needs Kt).
+  openloop  boards without a rotor sensor (ESC1): a current vector of --ol-currents A (MC3 MT2, compensation off)
+            turns at imposed speeds +-(--ol-speeds); |V - loss - (R + j we L) i| = psi we at every point -> KV, Kt, L;
+            the read delay (voltage applied after its currents were sampled) makes the torque of a speed independent
+            of the current; the current along the back-EMF -> tc, B. Needs deadtime (same run or --dt-json).
   inertia   free coasts (ME0, no current) from +-9 rad/s, hall edges -> tc/J with B/J = (B/tc)(tc/J) -> J.
   breakaway torque ramps at standstill from 0.9 x tc until the first hall edge, median of --ba-repeat.
-  all       the five in this order (each one uses the results of the previous ones).
+  all       the five in this order (each one uses the results of the previous ones); ESC1 (no halls): deadtime, openloop.
 Checked on the virtual bench against the true values of the model (2026-12-14, Candas1/simplefoc-work#69): within
 3 % on the F103 6427 and GD32F130 profiles (breakaway: within ~10 %, set by the noise of the current loop).
 The amps are those of the firmware: on a board whose current sense gain is wrong (6427: x1.39) R, tc, B, J and the
@@ -27,6 +31,7 @@ the motor is disabled between runs), overcurrent / overspeed cuts kept, the scri
 Results: printed and written to --out (JSON).
 
   python tools/charac_run.py --env gd32f130 all [--imax 1.5] [--dt-imax 2] [--apply]
+  python tools/charac_run.py --env esc1 --port COM8 all     (SWD reads through the ST-Link, commands on its COM port)
   simulator: test_native/benchfw/simfw serve=5555, then BENCH_SIM=127.0.0.1:5555 python tools/charac_run.py ...
 """
 import argparse
@@ -46,10 +51,17 @@ S3 = math.sqrt(3)
 
 
 class Bench:
-    def __init__(self, mem, imax):
-        self.mem, self.port, self.imax = mem, RttPort(mem, timeout=0.1), imax
+    def __init__(self, mem, imax, port=None):
+        """port: serial port of the commands (ESC1: ST-Link virtual COM port), default RTT"""
+        if port and port.lower() != "rtt" and not os.environ.get("BENCH_SIM"):
+            import serial
+            self.port = serial.Serial(port, 115200, timeout=0.1)
+        else:
+            self.port = RttPort(mem, timeout=0.1)
+        self.mem, self.imax = mem, imax
         self.last_ping = 0
         self.grace_until = 0   # a run briefly disabled on purpose (ME0 ... ME1) until this time
+        self.torn = 0          # reads still torn after the retries (firmware v7: seq_head != seq_tail)
 
     def cmd(self, c, t=0.3):
         self.port.write((c + "\n").encode())
@@ -73,7 +85,11 @@ class Bench:
         """reads dbg for s seconds (or until the speed changed by dv_stop rad/s), checks the run"""
         rows, end = [], time.time() + s
         while time.time() < end:
-            d = self.mem.read_dbg()
+            # one dbg read spans ~22 loops on the ESC1 (32 us per word at 4 MHz SWD, loop 32 us, dbg_tear.py) and
+            # ~1.4 on the F103: firmwares with dbg_snap give one consistent copy per request (3 probe accesses);
+            # older ones the plain read (openloop then fits the lag between the currents and the voltage / angle)
+            d = (self.mem.read_dbg_snapshot() if self.mem.has_snapshot else None) or self.mem.read_dbg()
+            self.torn += d["torn"]
             d["t"] = time.time()
             if d["fault"] or (not d["enabled"] and time.time() > self.grace_until):
                 raise RuntimeError(f"run stopped by the board (fault {d['fault']}, enabled {d['enabled']})")
@@ -590,13 +606,125 @@ def breakaway(b, a, kt, tc):
 
 # R_ds_on [Ohm] of the low side MOSFETs on the R_ds_on boards: the sense resistance of the env (CS_SHUNT 0.008 by
 # default; the 6427 calibrated env: the measured per phase values, A 0.0108, B 0.0114)
+
+# ---- open loop (boards without a rotor sensor: ESC1) ---------------------------------------------------------------
+def ol_point(rows, a, dt, I, w):
+    """one steady open loop point: per read, E0 = V - loss(i) - R i in the frame of the open loop angle (complex
+    d + jq), V the controllers' output (ud, uq), the dead-time loss from the deadtime fit (compensation off); ol_fit
+    takes off the j we L i term for each trial L."""
+    th = np.array([r["electrical_angle"] for r in rows])
+    ia, ib, ic = (np.array([r[k] for r in rows]) for k in ("ia", "ib", "ic"))
+    if not np.any(ic):   # two shunt boards (F103: CS_PINS C _NC) report ic 0: rebuild it (a 0 ic gives 2/3 of i)
+        ic = -ia - ib
+    v = np.array([r["ud"] for r in rows]) + 1j * np.array([r["uq"] for r in rows])
+    i_al, i_be = (2 * ia - ib - ic) / 3, (ib - ic) / S3      # amplitude invariant, 3 shunts
+    c, s = np.cos(th), np.sin(th)
+    i = (i_al * c + i_be * s) + 1j * (-i_al * s + i_be * c)
+    g = g_loss(np.c_[ia, ib, ic], dt["i0"]) * dt["Ud"]
+    l_al, l_be = (2 * g[:, 0] - g[:, 1] - g[:, 2]) / 3, (g[:, 1] - g[:, 2]) / S3
+    loss = (l_al * c + l_be * s) + 1j * (-l_al * s + l_be * c)
+    return dict(I=I, w=w, we=w * a.pp, e0=v - loss - dt["R"] * i, v=v, i=i, i_mean=complex(np.mean(i)),
+                v_mean=complex(np.mean(v)), n=len(rows))
+
+
+def ol_fit(pts, a):
+    """psi, L and the read delay. The back-EMF magnitude |E| = |V e^(-j we D) - loss - (R + j we L) i| (mean over the
+    reads of a point) equals psi |we| at every speed and current, whatever the load angle: L by a grid, psi by least
+    squares. D: the voltage of a read is applied after its currents were sampled (loop + PWM, ~80 us on the ESC1
+    model), which turns V by we D against i; it leaves |E| almost unchanged but tilts the torque current at the high
+    currents (B -18 % with D = 0 on the model). D is the one that makes the torque at each speed independent of the
+    current amplitude. Torque current: the part of i along E, Kt iq = tc + B w at the imposed speed (the speed swings
+    around it in open loop, the means hold)."""
+    x = np.array([abs(p["we"]) for p in pts])
+    ws = np.array([p["w"] for p in pts])
+
+    def emf(p, L, D):
+        return p["e0"] + p["v"] * (np.exp(-1j * p["we"] * D) - 1) - 1j * p["we"] * L * p["i"]
+
+    def fit_L(D):
+        def resid(L):
+            m = np.array([np.mean(np.abs(emf(p, L, D))) for p in pts])
+            return float(np.sum((m - (m @ x / (x @ x)) * x) ** 2))
+        L = min(np.linspace(0, 2e-3, 201), key=resid)
+        return min(np.linspace(max(0, L - 1e-5), L + 1e-5, 21), key=resid)
+
+    def torque(L, D):
+        m = np.array([np.mean(np.abs(emf(p, L, D))) for p in pts])
+        psi = float(m @ x / (x @ x))
+        iq = np.array([np.mean(np.real(p["i"] * np.conj(e)) / np.abs(e)) for p in pts for e in [emf(p, L, D)]])
+        tq = 1.5 * a.pp * psi * iq * np.sign(ws) ** 2   # E and the torque change sign together with the speed
+        spread = float(np.sqrt(np.mean([np.var(tq[ws == w]) for w in set(ws)])))
+        return spread, psi, m, tq
+
+    cands = []
+    for D in np.arange(0, 400e-6, 10e-6):
+        L = fit_L(D)
+        cands.append((torque(L, D)[0], D, L))
+    _, D, L = min(cands)
+    spread, psi, m, tq = torque(L, D)
+    kt = 1.5 * a.pp * psi
+    B, tc = np.polyfit(np.abs(ws), tq, 1)
+    return dict(psi=psi, L=float(L), delay_us=float(D * 1e6), kv=1 / (psi * a.pp * S3 * 0.104719755), kt=kt,
+                tc=float(tc), B=float(B), torque_spread=spread, emf_rel_resid=float(np.std(m / (psi * x) - 1)),
+                speeds=ws.tolist(), currents=[p["I"] for p in pts], torque=tq.tolist())
+
+
+def openloop(b, a, dt):
+    """sensorless boards (ESC1): open loop with the current controllers (MC3 MT2, compensation off): a current vector
+    of amplitude MLC turns at imposed speeds +-(--ol-speeds), for each amplitude of --ol-currents. The rotor follows
+    at the imposed speed (no sensor needed), with the load angle its friction needs. KV and L from the back-EMF
+    magnitude (ol_fit), then tc and B from the torque current. Needs R and the dead-time loss (deadtime step).
+    Voltage mode was tried first: with R ~0.18 Ohm the current is set by the small difference between the voltage and
+    the back-EMF (0.1 V error = 0.5 A), the model lost step or hit the overcurrent cut."""
+    speeds = [float(x) for x in a.ol_speeds.split(",")]
+    currents = [float(x) for x in a.ol_currents.split(",")]
+    if max(currents) > a.imax: raise RuntimeError("--ol-currents above --imax")
+    print(f"openloop: current vector {currents} A at imposed speeds +-{speeds} rad/s", flush=True)
+    pts = []
+    for sgn in (1, -1):
+        for v in speeds:
+            w = sgn * v
+            if not b.standstill(): raise RuntimeError("the wheel does not stop")
+            b.cmd("P", 0.3)
+            for c in ("D0", "M0", "MT2", "MC3", "MLC0.05", "ME1"):
+                b.cmd(c, 0.05)
+            try:
+                # pull the rotor in at standstill, then the speed ramp at --ol-accel
+                for k in range(1, 6):
+                    b.cmd(f"MLC{currents[0] * k / 5:.3f}", 0.0); b.wait(0.15)
+                b.wait(0.8)
+                n = max(1, int(round(abs(w) / a.ol_accel / 0.1)))
+                for k in range(1, n + 1):
+                    b.cmd(f"M{w * k / n:.4f}", 0.0); b.wait(0.1)
+                for I in currents:
+                    b.cmd(f"MLC{I:.3f}", 0.05)
+                    b.wait(a.ol_settle)
+                    p = ol_point(b.sample(a.ol_dwell), a, dt, I, w)
+                    pts.append(p)
+                    e = np.abs(p["e0"])
+                    print(f"  {w:+.1f} rad/s, {I:.2f} A: i d {p['i_mean'].real:+.3f} q {p['i_mean'].imag:+.3f} A, "
+                          f"u d {p['v_mean'].real:+.3f} q {p['v_mean'].imag:+.3f} V, |E| (L 0) {np.mean(e):.3f} V "
+                          f"sd {np.std(e):.3f} ({p['n']} reads)", flush=True)
+                # back to standstill with the vector on (a disable at speed would let the wheel coast)
+                b.cmd(f"MLC{currents[0]:.3f}", 0.05)
+                for k in range(n - 1, -1, -1):
+                    b.cmd(f"M{w * k / n:.4f}", 0.0); b.wait(0.1)
+                b.wait(0.5)
+            finally:
+                b.cmd("M0", 0.05); b.stop()
+    res = ol_fit(pts, a)
+    print(f"openloop: KV {res['kv']:.2f}, Kt {res['kt']:.4f} Nm/A, L {res['L'] * 1e3:.3f} mH, tc {res['tc']:.4f} Nm, "
+          f"B {res['B']:.5f} Nm s/rad, read delay {res['delay_us']:.0f} us (|E| / psi we residual sd {res['emf_rel_resid'] * 100:.2f} %, {len(pts)} points)")
+    return res
+
 RDS_BY_ENV = {"dt_f103_6427_cal": 0.0111}
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("step", choices=["deadtime", "inductance", "fluxzero", "friction", "inertia", "breakaway", "all"])
+    p.add_argument("step", choices=["deadtime", "openloop", "inductance", "fluxzero", "friction", "inertia", "breakaway", "all"])
     p.add_argument("--env", default="gd32f130")
+    p.add_argument("--port", default="rtt", help='commands: "rtt" (GD32, F103) or the serial port (ESC1, e.g. COM8)')
     p.add_argument("--elf", help="firmware ELF (default .pio/build/<env>/firmware.elf)")
     p.add_argument("--pp", type=int, default=15, help="pole pairs")
     p.add_argument("--imax", type=float, default=1.5, help="phase current limit of the closed loop routines [A], at most 2")
@@ -621,6 +749,12 @@ def main():
     p.add_argument("--tc", type=float); p.add_argument("--B", type=float)
     p.add_argument("--setup", default="", help="bench commands before the routines, comma separated (e.g. ST1,SV5)")
     p.add_argument("--apply", action="store_true", help="keep the measured D, DT and zero angle")
+    p.add_argument("--ol-speeds", default="2,4,6,8", help="openloop: imposed speeds, both directions [rad/s]")
+    p.add_argument("--ol-currents", default="0.7,1.0,1.3", help="openloop: current vector amplitudes [A], within --imax")
+    p.add_argument("--ol-accel", type=float, default=2.0, help="openloop: speed ramp [rad/s^2]")
+    p.add_argument("--ol-settle", type=float, default=1.5, help="openloop: wait after each voltage step [s]")
+    p.add_argument("--ol-dwell", type=float, default=2.0, help="openloop: averaging time per point [s]")
+    p.add_argument("--dt-json", help="openloop without deadtime: results file of an earlier deadtime run")
     p.add_argument("--out", default="charac_results.json")
     a = p.parse_args()
     if a.imax > 2.0 or a.dt_imax > 2.0: sys.exit("--imax / --dt-imax above 2 A: ask first (CLAUDE.md)")
@@ -632,7 +766,7 @@ def main():
     elf = a.elf or os.path.join(".pio", "build", a.env, "firmware.elf")
     res = {}
     with BoardMemory(elf) as mem:
-        b = Bench(mem, a.imax)
+        b = Bench(mem, a.imax, a.port)
         time.sleep(0.2); b.port.reset_input_buffer()
         d0 = b.value("D", r"comp \[V\]: (-?[\d.]+)"); dt0 = b.value("D", r"threshold: (-?[\d.]+)")
         z0 = b.value("S", r"zero el\. angle: (-?[\d.]+)")
@@ -644,9 +778,19 @@ def main():
             for c in ["ME0", "VO", "XF0", "XC", "XH1"] + [c for c in a.setup.split(",") if c]:
                 b.cmd(c, 0.1)
             # inductance: experimental, not in all (F103 model +10 %, GD32F130 model unusable: tau ~3 loops)
-            steps = ["deadtime", "fluxzero", "friction", "inertia", "breakaway"] if a.step == "all" else [a.step]
+            # all: sensorless boards (no hall counter, ESC1) take the open loop step in place of the hall based ones
+            if a.step != "all": steps = [a.step]
+            elif "hall_count" in mem.read_dbg() and not a.env.startswith("esc1"):
+                steps = ["deadtime", "fluxzero", "friction", "inertia", "breakaway"]
+            else: steps = ["deadtime", "openloop"]
             if "deadtime" in steps:
                 res["deadtime"] = deadtime(b, a)
+            if "openloop" in steps:
+                dtr = res.get("deadtime")
+                if dtr is None:
+                    if not a.dt_json: raise RuntimeError("openloop needs R and the dead-time loss: run deadtime or give --dt-json")
+                    with open(a.dt_json) as f: dtr = json.load(f)["deadtime"]
+                res["openloop"] = openloop(b, a, dtr)
             if "inductance" in steps:
                 res["inductance"] = inductance(b, a)
             if res.get("deadtime"):
@@ -684,6 +828,8 @@ def main():
             for c in ("DB0.3", "MT2", "MC1", "XH0"):
                 b.cmd(c, 0.1)
     print_summary(res)
+    if b.torn: print(f"note: {b.torn} dbg reads torn (the read overlapped firmware updates: currents, voltage and angle "
+                     "of different loops; openloop fits the lag)")
     with open(a.out, "w") as f:
         json.dump(res, f, indent=1)
     print(f"results: {a.out}")
@@ -691,11 +837,13 @@ def main():
 
 def print_summary(res):
     """one line per motor value"""
-    dt, fz, fr, ji, ba = (res.get(k, {}) for k in ("deadtime", "fluxzero", "friction", "inertia", "breakaway"))
+    dt, fz, fr, ji, ba, ol = (res.get(k, {}) for k in ("deadtime", "fluxzero", "friction", "inertia", "breakaway", "openloop"))
     out = []
     if dt: out.append(f"R {dt['R_motor'] if dt.get('R_motor') is not None else dt['R']:.4f} Ohm"
                       + ("" if dt.get("R_motor") is not None else " (with the MOSFET)") + f", D {dt['Ud']:.3f} V, DT {dt['DT']:.3f} A")
     if fz: out.append(f"KV {fz['kv']:.2f}, Kt {fz['kt']:.4f} Nm/A, zero error {fz['zero_error_deg']:+.1f} deg el.")
+    if ol: out.append(f"KV {ol['kv']:.2f}, Kt {ol['kt']:.4f} Nm/A, L {ol['L'] * 1e3:.3f} mH, tc {ol['tc']:.4f} Nm, "
+                      f"B {ol['B']:.5f} Nm s/rad (open loop)")
     if fr: out.append(f"tc {fr['tc']:.4f} Nm, B {fr['B']:.5f} Nm s/rad")
     if ji: out.append(f"J {ji['J']:.5f} kg m^2")
     if ba.get("breakaway_nm"): out.append(f"breakaway {ba['breakaway_nm']:.4f} Nm")
