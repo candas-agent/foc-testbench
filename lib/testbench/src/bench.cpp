@@ -808,8 +808,7 @@ static void trimOffsets() {
   bench_io.print(F(" b ")); bench_io.println(sb, 4);
 }
 
-#ifdef BENCH_SIMULATOR
-// Voltage given to the observer (virtual bench only, XV<Ud>,<i0>): the commanded Ualpha/Ubeta plus the dead-time
+// Voltage given to the observer (XV<Ud>,<i0>, board and virtual bench): the commanded Ualpha/Ubeta plus the dead-time
 // compensation the library added minus the commutation loss of the inverter (physical shape, as measured by
 // tools/charac_run.py: Ud (1 - i0 / (2|i|)) above i0, Ud |i| / (2 i0) below), per phase from the current setpoint.
 // The flux observer integrates u - R i: at low speed the back-EMF (0.324 V per rad/s) is smaller than the dead-time
@@ -833,9 +832,15 @@ static void observerUpdate() {
     dv[x] = i[x] >= 0 ? -loss : loss;
 #ifndef BENCH_NO_DEADTIME
     if (motor.deadtime_compensation > 0 && motor.motor_status == FOCMotorStatus::motor_ready) {  // as setPhaseVoltage
-      const float th = motor.deadtime_comp_threshold > 0 ? motor.deadtime_comp_threshold : 1e-3f;
-      const float g = motor.deadtime_compensation / th;
-      dv[x] += _constrain(i[x] * g, -motor.deadtime_compensation, motor.deadtime_compensation);
+      const float D = motor.deadtime_compensation;
+      if (motor.deadtime_comp_threshold < 0) {  // physical shape (env dt_*_shape, patches/dt-physical-shape.patch)
+        const float k = -motor.deadtime_comp_threshold;
+        const float v = a > k ? D * (1.0f - k / (2.0f * a)) : D * a / (2.0f * k);
+        dv[x] += i[x] >= 0 ? v : -v;
+      } else {  // linear ramp of the library
+        const float th = motor.deadtime_comp_threshold > 0 ? motor.deadtime_comp_threshold : 1e-3f;
+        dv[x] += _constrain(i[x] * D / th, -D, D);
+      }
     }
 #endif
   }
@@ -845,9 +850,6 @@ static void observerUpdate() {
   observer.update();
   motor.Ualpha = ua; motor.Ubeta = ub;
 }
-#else
-static inline void observerUpdate() { observer.update(); }
-#endif
 
 #if defined(STM32F1xx)
 // XN<pre>,<smp>: ADC clock divider (2, 4, 6, 8 -> RCC ADCPRE) and sample time code (0..7: 1.5, 7.5, 13.5, 28.5, 41.5,
@@ -927,6 +929,15 @@ static void doSafety(char* cmd) {
       bench_io.print(F(", Lq [mH] ")); bench_io.println(motor.axis_inductance.q * 1000.0f, 4);
       return;
     }
+    case 'V':  // XV<Ud>,<i0>: observer voltage with the dead-time loss (virtual bench), XV0 off, XV print
+      if (hasArg(cmd + 1)) {
+        obsv_ud = (float)atof(cmd + 1);
+        const char* c2 = strchr(cmd + 1, ',');
+        if (c2) obsv_i0 = (float)atof(c2 + 1);
+      }
+      bench_io.print(F("observer dead-time loss Ud ")); bench_io.print(obsv_ud, 3);
+      bench_io.print(F(" V, i0 ")); bench_io.print(obsv_i0, 3); bench_io.println(F(" A"));
+      return;
 #ifdef BENCH_SIMULATOR
     case 'D':  // XD<wc>,<wo>,<b0>: ADRC velocity control (virtual bench), XD0 off, XD print
       if (hasArg(cmd + 1)) {
@@ -936,15 +947,6 @@ static void doSafety(char* cmd) {
         adrc_run = false;
       }
       adrcPrint();
-      return;
-    case 'V':  // XV<Ud>,<i0>: observer voltage with the dead-time loss (virtual bench), XV0 off, XV print
-      if (hasArg(cmd + 1)) {
-        obsv_ud = (float)atof(cmd + 1);
-        const char* c2 = strchr(cmd + 1, ',');
-        if (c2) obsv_i0 = (float)atof(c2 + 1);
-      }
-      bench_io.print(F("observer dead-time loss Ud ")); bench_io.print(obsv_ud, 3);
-      bench_io.print(F(" V, i0 ")); bench_io.print(obsv_i0, 3); bench_io.println(F(" A"));
       return;
     case 'L':  // XL<Tf>: current low pass filter time constant [s] (virtual bench, default CURRENT_LPF_TF), XL print
       if (hasArg(cmd + 1)) motor.LPF_current_q.Tf = motor.LPF_current_d.Tf = (float)atof(cmd + 1);
