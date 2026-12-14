@@ -118,6 +118,13 @@ void HallTableSensor::observe(bool edge, float th_edge, float t_since_edge, floa
   float dt = (_obs_us == 0) ? 0.0f : (now - _obs_us) * 1e-6f;
   _obs_us = now;
   if (dt < 0 || dt > 0.05f) dt = 0;
+  if (!_motor.enabled) {
+    // motor off: no torque, whatever current_sp still holds from the last run. Integrating it here (with the
+    // velocity bound off until the first edge after a table reload) ran the estimate to thousands of rad/s before
+    // the next ME1 (board 6427 and model, 2026-12-14: second SV5 run in a session aborted at once)
+    obs_w = 0; _obs_out = obs_w - obs_vb; _obs_int = 0; _obs_int_t = 0;
+    return;
+  }
   float b = _motor.pole_pairs * obs_kt / obs_J;
   float u = _motor.current_sp;
   if (edge) {

@@ -1877,3 +1877,16 @@ fault. Data data/2026-12-14/trace_6427_2_st1sv5_obs*.csv (3dfe2ca). Velocity sd 
   The model cannot show it (its interrupts never fire inside loop()).
 - Fix (hall_table.cpp): read the state before update(); if the copied time shows an unprocessed transition, read it
   again. Model unchanged: ST1 SV5 velocity sd 0.117, halved gains 0.056, SP1 0.102.
+
+## 2026-12-14: #68 race fix on the board; SV5 standstill runaway (board 6427, 26 V, owner at the bench)
+Env dt_f103_6427 e2ad30e (cloud 49252070771). Data 06f0dc3.
+- Trace A (ST1 SV5, default gains): **no dip any more** (min velocity 1.40 rad/s, was 0.55; T == 0 only at the first
+  edge, was 5). Velocity sd 0.236 -> 0.202 (rest 0.191 -> 0.158), peak 14.4 -> 9.56 Hz, iq sd 0.086 -> 0.084.
+  Model: 0.117 (rest 0.046). Gap left: ~0.16 rad/s of unlocked 5-30 Hz motion.
+- Trace B (SG0,0.5,0.3) aborted at the first read (171.9 rad/s, w_el -6057 after ME0) before the wheel moved.
+  **Reproduced on the model**: a second SV5 run in the same session aborts at once (178.6 rad/s), with the default
+  gains too. Cause: while the motor is off the observer kept integrating b (current_sp - d) with the current_sp left
+  from the last run (d reset to 0 by the table reload ST1), and the velocity bound is off until the first edge.
+  So the "halved gains diverge on the board" of this morning was this, not the gains (it ran after other runs).
+- Fix (hall_table.cpp observe()): motor off -> observer held at 0. Model, one session: default 0.119, then halved 0.060,
+  then again 0.055 (gains still halved): no abort.
