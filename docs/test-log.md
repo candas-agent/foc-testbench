@@ -2030,7 +2030,7 @@ Env `esc1_charac` (cloud 49318766527, foc-testbench a3e0a74; Arduino-FOC d0f4aa3
 12.04 V on the meter (the ESC1 firmware does not read Vbus, SUPPLY_VOLTAGE 12 V).
 `BENCH_PROBE=0669FF485671664867233960 python tools/charac_run.py --env esc1_charac --port COM8 all`
 (deadtime up to 2 A, then openloop 0.7 / 1.0 / 1.3 A at +-2, 4, 6, 8 rad/s): no fault, ME0 at the end.
-Log and results: data/2026-12-14/esc1_charac.log, .json.
+Log and results (Vaio, data/ not in git): C:/Dev/foc-testbench-69/data/2026-12-14/esc1_charac.log, .json.
 
 | | ESC1 (this run) | F103 6427 `_cal` | |
 |---|---|---|---|
