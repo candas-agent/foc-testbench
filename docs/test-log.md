@@ -2094,3 +2094,17 @@ flashed with OpenOCD (probe 0669FF485671664867233960), `tools/dbg_tear.py`, 5 s 
 - No read is ever consistent, so charac_run.py does not retry torn reads. Options if needed: a snapshot copied by
   the firmware on request, or the openloop words side by side.
 - Loop period 32 us with the motor disabled (loopFOC skips the current read and FOC): running not measured yet.
+
+## 2026-12-14: #69 consistent dbg snapshot (dbg_snap) on the ESC1 (12 V off, ST-Link USB only, motor never enabled)
+
+esc1_charac 3e4ebd2 (cloud 49344078132): the probe sets dbg_snap_req, the next updateDebug copies dbg into dbg_snap
+and clears it, the probe reads the copy. `tools/dbg_tear.py`, 5 s each:
+
+| | snapshots | time each | torn / no answer | direct reads: time, torn, loops between reads, loop |
+|---|---|---|---|---|
+| observer on (DO1) | 1290 | 3.88 ms | 0 / 0 | 2.56 ms, 100 %, 78.7, 32.7 us |
+| observer off (DO0) | 977 | 5.11 ms | 0 / 0 | 2.57 ms, 100 %, 150.8, 17.1 us |
+
+- charac_run.py uses the snapshot on firmwares that have it (~250 consistent samples/s): the openloop read delay
+  should then fall to ~80 us (loop + PWM). To check with the motor (owner at the bench), with the F103 too.
+- F103 6427: not flashed (probe saw no running program, dbg.magic 0, so Vbus ~0 V could not be checked).
