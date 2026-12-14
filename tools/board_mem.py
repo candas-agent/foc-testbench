@@ -46,6 +46,10 @@ DBG_MAGIC = 0xF0CDB006
 DBG_FIELDS = ["magic", "ia", "ib", "ic", "comp_a", "comp_b", "comp_c", "iq", "id", "uq", "ud",
               "electrical_angle", "velocity", "loop_us", "obs_angle", "angle_err", "fault", "enabled", "vbus", "hall", "sensor_angle", "hall_count"]
 DBG_FORMAT = "<I15fIIfIfi"
+# SV5 observer edge log (ObsEdge in lib/testbench/src/hall_table.h, obs_log in bench.cpp): optional, no magic
+OBS_FIELDS = ["t_us", "edge_us", "T", "meas", "pred", "int_t", "d", "w", "u", "state"]
+OBS_FORMAT = "<II7fi"
+OBS_SIZE = struct.calcsize(OBS_FORMAT)
 SAMPLE_FIELDS = ["t_us", "ia", "comp_a", "angle_err", "iq", "en"]
 SAMPLE_FORMAT = "<I5f"
 
@@ -85,7 +89,7 @@ class BoardMemory:
             self.sym["_SEGGER_RTT"] = (0, 0)  # RTT through the simulator link
         else:
             # _SEGGER_RTT: RTT control block, only in the firmware built with BENCH_USE_RTT (GD32 board)
-            self.sym = elf_symbols(elf_path, ["dbg", "rec_buf", "rec_n", "rec_running"], optional=["_SEGGER_RTT", "hall_edges", "hall_edge_n"])
+            self.sym = elf_symbols(elf_path, ["dbg", "rec_buf", "rec_n", "rec_running"], optional=["_SEGGER_RTT", "hall_edges", "hall_edge_n", "obs_log", "obs_log_n"])
         expected = struct.calcsize(DBG_FORMAT)
         if self.sym["dbg"][1] != expected:
             raise RuntimeError(f"dbg size in the ELF is {self.sym['dbg'][1]} bytes, expected {expected}: "
@@ -95,6 +99,8 @@ class BoardMemory:
         # hall edge log (firmware with hall sensors): ring buffer size from the ELF
         self.hall_edge_capacity = self.sym["hall_edges"][1] // 8 if "hall_edges" in self.sym else 0
         self.hall_edge_next = None   # index of the next edge to read (None: start from the current one)
+        self.obs_log_capacity = self.sym["obs_log"][1] // OBS_SIZE if "obs_log" in self.sym else 0
+        self.obs_log_next = None
         self.probe_id = probe_id or os.environ.get("BENCH_PROBE")  # ST-Link serial, needed with several probes
         self.frequency = frequency
         self.session = None
@@ -150,25 +156,38 @@ class BoardMemory:
         overflowed between two calls (edges lost: read more often)."""
         if not self.hall_edge_capacity:
             raise RuntimeError("no hall_edges in the ELF (firmware without hall sensors or too old)")
-        n = struct.unpack("<I", self._read(self.sym["hall_edge_n"][0], 4))[0]
-        cap = self.hall_edge_capacity
-        if self.hall_edge_next is None:
-            self.hall_edge_next = max(0, n - cap) if from_start else n
-        start = self.hall_edge_next
+        rows, self.hall_edge_next = self._read_ring("hall_edges", "hall_edge_n", self.hall_edge_capacity, 8,
+                                                    self.hall_edge_next, from_start)
+        return [struct.unpack_from("<Ii", r) for r in rows]
+
+    def read_obs_edges(self, from_start=False):
+        """New SV5 observer edge updates since the last call (ObsEdge, lib/testbench/src/hall_table.h), as dicts
+        with OBS_FIELDS; same ring buffer scheme as read_hall_edges. Empty while SV5 is off."""
+        if not self.obs_log_capacity:
+            raise RuntimeError("no obs_log in the ELF (firmware without the hall table or too old)")
+        rows, self.obs_log_next = self._read_ring("obs_log", "obs_log_n", self.obs_log_capacity, OBS_SIZE,
+                                                  self.obs_log_next, from_start)
+        return [dict(zip(OBS_FIELDS, struct.unpack(OBS_FORMAT, r))) for r in rows]
+
+    def _read_ring(self, name, n_name, cap, size, start, from_start):
+        """Entries written since index start (None: set the starting point, nothing returned unless from_start).
+        Returns (list of raw entries, next index). Raises if the ring overflowed (entries lost: read more often)."""
+        n = struct.unpack("<I", self._read(self.sym[n_name][0], 4))[0]
+        if start is None:
+            start = max(0, n - cap) if from_start else n
         if n - start > cap:
-            raise RuntimeError(f"hall edge buffer overflow: {n - start - cap} edges lost")
+            raise RuntimeError(f"{name} buffer overflow: {n - start - cap} entries lost")
         if n == start:
-            return []
-        addr = self.sym["hall_edges"][0]
+            return [], n
+        addr = self.sym[name][0]
         a, b = start % cap, n % cap
         if a < b:
-            raw = self._read(addr + 8 * a, 8 * (b - a))
+            raw = self._read(addr + size * a, size * (b - a))
         else:  # wraps around the end of the buffer
-            raw = self._read(addr + 8 * a, 8 * (cap - a)) + (self._read(addr, 8 * b) if b else b"")
-        self.hall_edge_next = n
-        # the newest entry may be written while we read: the firmware publishes hall_edge_n after the entry,
+            raw = self._read(addr + size * a, size * (cap - a)) + (self._read(addr, size * b) if b else b"")
+        # the newest entry may be written while we read: the firmware publishes the count after the entry,
         # so entries below the n we read are complete
-        return [struct.unpack_from("<Ii", raw, 8 * k) for k in range(n - start)]
+        return [raw[size * k:size * (k + 1)] for k in range(n - start)], n
 
     def recording_done(self):
         return self.read_u32("rec_running") == 0 and self.read_u32("rec_n") > 0

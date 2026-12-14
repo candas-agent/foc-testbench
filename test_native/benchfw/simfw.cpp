@@ -499,7 +499,8 @@ static void startFirmware() {
 #ifndef __EMSCRIPTEN__
 // ---------------------------------------------------------------- server for the Python tools (tools/board_mem.py)
 // One client at a time, text protocol, one request line -> one reply line:
-//   S                      symbols: "name size ..." (dbg, rec_buf, rec_n, rec_running, hall_edges, hall_edge_n)
+//   S                      symbols: "name size ..." (dbg, rec_buf, rec_n, rec_running, hall_edges, hall_edge_n,
+//                          obs_log, obs_log_n)
 //   M <name> <off> <size>  memory of a firmware variable, hex
 //   W <hex>                bytes to the serial input (commands)          -> "ok"
 //   O                      serial output since the last O, hex
@@ -515,6 +516,10 @@ static std::vector<Sym> symbols() {
 #ifdef HALL_EDGE_N
   v.push_back({"hall_edges", hall_edges, sizeof hall_edges});
   v.push_back({"hall_edge_n", &hall_edge_n, sizeof hall_edge_n});
+#ifdef BENCH_HALL_TABLE_LOWER
+  v.push_back({"obs_log", obs_log, sizeof obs_log});
+  v.push_back({"obs_log_n", &obs_log_n, sizeof obs_log_n});
+#endif
 #endif
   return v;
 }

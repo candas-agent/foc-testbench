@@ -16,7 +16,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from board_mem import BoardMemory, RttPort, DBG_FIELDS  # noqa: E402
+from board_mem import BoardMemory, RttPort, DBG_FIELDS, OBS_FIELDS  # noqa: E402
 
 
 def main():
@@ -35,7 +35,7 @@ def main():
     kp, ki, tf = a.pi.split("/")
     if not 0 < a.imax <= 2:
         p.error("--imax must be in (0, 2]")
-    rows, edges = [], []
+    rows, edges, obs = [], [], []
     with BoardMemory(a.elf or os.path.join(".pio", "build", a.env, "firmware.elf")) as mem:
         port = RttPort(mem, timeout=0.1)
 
@@ -53,8 +53,11 @@ def main():
                   f"MVP{kp}", f"MVI{ki}", f"MVF{tf}", f"M{a.speed}"]:
             cmd(c)
         has_edges = mem.hall_edge_capacity > 0
+        has_obs = mem.obs_log_capacity > 0
         if has_edges:
             mem.read_hall_edges()          # start point: only the edges of this run
+        if has_obs:
+            mem.read_obs_edges()
         aborted = None
         try:
             cmd("ME1", 0.0)
@@ -68,6 +71,8 @@ def main():
                 if has_edges and k % 10 == 0:
                     now = time.time() - t0
                     edges += [(t_us, c, now) for t_us, c in mem.read_hall_edges()]
+                if has_obs and k % 10 == 5:
+                    obs += mem.read_obs_edges()
                 d = mem.read_dbg()
                 # phase currents only once enabled: with all MOSFETs off the R_ds_on sense reads nothing meaningful
                 # (the virtual bench reads the amplifier rail, ~-10 A, before the first loop after ME1)
@@ -81,6 +86,8 @@ def main():
             if has_edges:
                 now = time.time() - t0
                 edges += [(t_us, c, now) for t_us, c in mem.read_hall_edges()]
+            if has_obs:
+                obs += mem.read_obs_edges()
             cmd("ME0", 0.4)
             for c in ["M0", "D0", "MVP0.4", "MVI1", "MVF0.01", "XH0", "ST0"]:
                 cmd(c)
@@ -99,6 +106,13 @@ def main():
             for e in edges:
                 f.write(f"{e[0]},{e[1]},{e[2]:.4f}\n")
         print(f"{len(edges)} hall edges -> {ep}")
+    if obs:
+        op = os.path.splitext(a.out)[0] + "_obs.csv"
+        with open(op, "w") as f:
+            f.write(",".join(OBS_FIELDS) + "\n")   # SV5 edge updates (board_mem.read_obs_edges)
+            for e in obs:
+                f.write(",".join(str(e[k]) for k in OBS_FIELDS) + "\n")
+        print(f"{len(obs)} observer edge updates -> {op}")
     print(f"{len(rows)} samples in {a.duration:.0f} s ({len(rows) / a.duration:.0f} /s) -> {a.out}")
     if aborted:
         print(aborted)

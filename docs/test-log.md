@@ -1862,3 +1862,6 @@ Model as above (simfw_f103_6427 + new `us_call`), trace_run 2 rad/s soft PI, ST1
   velocity sd 0.20 (all 0.26), iq 0.086 (0.093): the dips are part of the gap, not all.
 - Next: log the observer's edge update (T, measured / predicted mean, dd) next to the hall edge times, on the board and
   the model, to see which input differs at a dip.
+- New debug log of the SV5 edge update: `obs_log` ring (128 x ObsEdge: time, sector duration T, measured / predicted
+  mean velocity, integration time, d, w after, current setpoint, states), board_mem.read_obs_edges, trace_run writes
+  `<out>_obs.csv`. Checked on the model (541 updates in 20 s, one per edge).

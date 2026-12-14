@@ -114,7 +114,11 @@ void HallTableSensor::observe(bool edge, float th_edge, float t_since_edge, floa
   float u = _motor.current_sp;
   if (edge) {
     obs_edges++;
+    ObsEdge lg = {(uint32_t)now, (uint32_t)_hall.lastTransitionUs(), 0, _v1,
+                  _obs_int_t > 0 ? _obs_int / _obs_int_t : 0.0f, _obs_int_t, 0, 0, _motor.current_sp,
+                  (int32_t)(_last_state | (_prev_state << 8))};
     if (t_prev_sector > 0 && _obs_int_t > 0) {
+      lg.T = t_prev_sector;
       float T = t_prev_sector;
       float e = _v1 - _obs_int / _obs_int_t;           // measured - predicted mean velocity over the sector
       // slope error over half a sector; weaker on short sectors (edge errors make e noisy at speed)
@@ -136,6 +140,8 @@ void HallTableSensor::observe(bool edge, float th_edge, float t_since_edge, floa
       obs_th = th_edge;
     }
     _obs_int = 0; _obs_int_t = 0;
+    lg.d = obs_d; lg.w = obs_w;
+    if (onObsEdge) onObsEdge(lg);
   }
   obs_w += b * (u - obs_d) * dt;
   if (_obs_start_us == 0 || (!_motor.enabled)) _obs_start_us = now;  // no edge yet: bound from the enable time
