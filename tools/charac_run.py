@@ -11,7 +11,11 @@ charac_new.py). THE MOTOR MOVES: only with the owner next to the bench (CLAUDE.m
             test_native/benchfw/obs_floor.py, 2026-12-10). The rotor aligns on each vector.
   fluxzero  coasts from +-9 rad/s in torque mode at iq 0 with id +-1 A (bench command XJ, no torque): the integral of
             uq and ud against the angle of the hall edges -> flux (KV, Kt), the sensor zero error (suggested MSE
-            value, applied with --apply), L (not checked). Voltage only: no current sense gain in KV.
+            value, applied with --apply), L (not checked). Voltage only: no current sense gain in KV. KV biased by a 5th
+            back-EMF harmonic h5 through the dead time (F103 model: +2.2 % at h5 +5 %, -1.6 % at -5 %, +2.5 % at 8-10 %;
+            +3 % at 8 % in all; no bias with h5 0, with or without dead time, nor from a mismatched D). openloop with the 3 default
+            currents stays within 0.5 % with h5 -5 ... +5 % (2 currents, --imax 1.1: -1.3 % at h5 0, -2.4 % at 8 %).
+            The coasts are saved to <--out>_coasts.npz.
   friction  velocity mode at +-2, 4, 6, 8 rad/s: mean iq at a steady speed -> tc, B (needs Kt).
   openloop  boards without a rotor sensor (ESC1): a current vector of --ol-currents A (MC3 MT2, compensation off)
             turns at imposed speeds +-(--ol-speeds); |V - loss - (R + j we L) i| = psi we at every point -> KV, Kt, L;
@@ -363,7 +367,7 @@ def coasts(b, a):
                     b.cmd("XJ0", 0.0); b.cmd("ME0", 0.05); b.cmd("M0", 0.05)
                     vp, vi = a.friction_pi.split("/"); b.cmd(f"MVP{vp}", 0.05); b.cmd(f"MVI{vi}", 0.05)
                 t = np.array([x["t"] for x in rows]); t -= t[0]
-                run = {k_: np.array([x[k_] for x in rows], float) for k_ in ("velocity", "iq", "id", "uq", "ud", "hall_count")}
+                run = {k_: np.array([x[k_] for x in rows], float) for k_ in ("velocity", "iq", "id", "uq", "ud", "hall_count", "electrical_angle", "ia", "ib")}
                 run.update(t=t, sign=sgn, id_target=idv)
                 runs.append(run)
                 te, th, _ = edges(run, a)
@@ -764,7 +768,7 @@ def main():
     elif a.rds is None and ("gd32" in a.env or "f103" in a.env):
         a.rds = 0.008
     elf = a.elf or os.path.join(".pio", "build", a.env, "firmware.elf")
-    res = {}
+    res, runs = {}, None
     with BoardMemory(elf) as mem:
         b = Bench(mem, a.imax, a.port)
         time.sleep(0.2); b.port.reset_input_buffer()
@@ -799,7 +803,6 @@ def main():
                 b.cmd(f"D{d0}")
             vp, vi = (float(x) for x in a.friction_pi.split("/"))
             b.cmd(f"MVP{vp}"); b.cmd(f"MVI{vi}")   # steady speeds need a soft PI (the default one cycles at 2 rad/s)
-            runs = None
             if "fluxzero" in steps:
                 res["fluxzero"], runs = fluxzero(b, a)
                 b.cmd(f"MSE{res['fluxzero']['zero_suggested']:.4f}")
@@ -832,6 +835,10 @@ def main():
                      "of different loops; openloop fits the lag)")
     with open(a.out, "w") as f:
         json.dump(res, f, indent=1)
+    if runs:   # raw coasts of fluxzero, for a later look at the fit (one key per signal and coast)
+        np.savez(os.path.splitext(a.out)[0] + "_coasts.npz",
+                 **{f"{k}{j}": r[k] for j, r in enumerate(runs) for k in ("t", "velocity", "iq", "id", "uq", "ud", "hall_count", "electrical_angle", "ia", "ib")},
+                 sign=[r["sign"] for r in runs], id_target=[r["id_target"] for r in runs])
     print(f"results: {a.out}")
 
 
@@ -841,7 +848,7 @@ def print_summary(res):
     out = []
     if dt: out.append(f"R {dt['R_motor'] if dt.get('R_motor') is not None else dt['R']:.4f} Ohm"
                       + ("" if dt.get("R_motor") is not None else " (with the MOSFET)") + f", D {dt['Ud']:.3f} V, DT {dt['DT']:.3f} A")
-    if fz: out.append(f"KV {fz['kv']:.2f}, Kt {fz['kt']:.4f} Nm/A, zero error {fz['zero_error_deg']:+.1f} deg el.")
+    if fz: out.append(f"KV {fz['kv']:.2f}, Kt {fz['kt']:.4f} Nm/A, zero error {fz['zero_error_deg']:+.1f} deg el. (hall coasts)")
     if ol: out.append(f"KV {ol['kv']:.2f}, Kt {ol['kt']:.4f} Nm/A, L {ol['L'] * 1e3:.3f} mH, tc {ol['tc']:.4f} Nm, "
                       f"B {ol['B']:.5f} Nm s/rad (open loop)")
     if fr: out.append(f"tc {fr['tc']:.4f} Nm, B {fr['B']:.5f} Nm s/rad")
