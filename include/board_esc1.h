@@ -23,14 +23,13 @@
 
 // Bus voltage (env esc1_vbus, BENCH_ESC1_VBUS, to be checked against a multimeter): divider 169k + 18k on A_VBUS
 // (PA0, ADC12_IN1), ratio 187 / 18 (SimpleFOC forum, B-G431B-ESC1 ADC reading of Temp, pot, VBUS). Start-up read
-// (dbg.vbus) and run time read every 20 ms through SimpleFOC's _readRegularADCVoltage (X command), so that a tool
-// can check that the main supply is off before an unattended flash.
+// only (dbg.vbus, before the current sense takes the ADC): the library has no regular ADC read for the G4 at this
+// commit (_readRegularADCVoltage does not link) and analogRead at run time would reconfigure the current sense ADC.
+// Supply check before an unattended flash: reset the MCU (motor disabled at start-up), then read dbg.vbus.
 #ifdef BENCH_ESC1_VBUS
 #define VBUS_PIN            A_VBUS
 #define VBUS_GAIN           (187.0f / 18.0f)
 #define VBUS_TOLERANCE      0.15f
-#define BENCH_VBUS_RUNTIME_PIN  A_VBUS
-#define BENCH_VBUS_RUNTIME_GAIN (187.0f / 18.0f)
 #endif
 
 // Recorder (R command): samples stored in RAM, 16 bytes each
