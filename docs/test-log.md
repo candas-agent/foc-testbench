@@ -1982,3 +1982,16 @@ DT-0.247. Observer angle error vs the sensor angle, after removing its bias [deg
 - The patched build with the ramp gives the same as the plain one (2 rad/s 33.2 / 51.1). iq sd unchanged (0.07-0.09).
 - Optimistic: the model's loss has exactly the shape the compensation assumes (tsw / coss physics). Board: needs a
   library branch with the patch and an env (not done).
+
+## 2026-12-14: #68 / #69 virtual bench F103 profile refitted on the calibrated 6427 (no board)
+Target: charac_run all on the board, env dt_f103_6427_cal (6c1e834). Model run with the residual sense gain errors of
+the cal env (gaina -0.029, gainb -0.056), same tool. Profile simfw F103 and web preset wheel6427 updated to pass 2.
+
+| | R | Ud | knee | KV | zero | tc | B | J | breakaway |
+|---|---|---|---|---|---|---|---|---|---|
+| board | 0.180 | 0.380 | 0.130 | 17.86 | -1.1 | 0.168 | 0.00317 | 0.00525 | 0.194 |
+| pass 1 (R .183 kv 17.86 J .00525 tc .168 B .00317) | 0.194 | 0.373 | 0.114 | 17.88 | -1.0 | 0.160 | 0.00311 | 0.00501 | 0.176 |
+| pass 2 (R .169 kv 17.84 J .00551 tc .1764 B .00323, tsw .25 us, coss 4.9 nF, hoff -1.1) | 0.179 | 0.380 | 0.130 | 17.91 | -1.1 | 0.168 | 0.00312 | 0.00526 | 0.180 |
+
+- Pass 2 within 1 % of the board except breakaway -7 % (the model has no stiction above tc).
+- The web page is not republished.

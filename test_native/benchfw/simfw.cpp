@@ -61,24 +61,26 @@ void loop();
 // reset: loopFOC 354 + move 85 + bench; the other board gave 431 us on perf_dev_f103 on 2026-11-20), +31 us in loopFOC
 // with the dead-time compensation active (loop_comp_us); R_ds_on sensing on 2 phases (sample sd 0.085 A at 0 V),
 // dead_zone 1 % = 0.625 us.
-// Motor, power stage and wheel: board 6427 with the motor mounted in December, fitted on 2026-12-13 by running the
-// same tools on the board and on this model until their outputs agree (Candas1/simplefoc-work#68, test-log):
-//   charac_run.py all   board R 0.124, Ud 0.409 V, knee 0.247 A, KV 16.89, tc 0.2511 Nm, B 0.00491, iq 0.534-0.593 A
-//                       at 2-8 rad/s; this model (with the sense gains below) R 0.121, Ud 0.411, knee 0.257, KV 16.83,
-//                       tc 0.2551, B 0.00486, iq 0.538-0.599 (one step before the last values below)
-//   coast_down.py       board tc/J 34.3 / 34.7; this model 33.7
-// The tools read the currents through the sense gain errors (SIM_GAINS): the true R, tc, B and J are ~30 % away from
-// what they print (a first fit without the gains gave R 0.109, tc 0.248, B 0.0049, J 0.0072).
+// Motor, power stage and wheel: board 6427 with the motor mounted in December, fitted on 2026-12-14 by running
+// tools/charac_run.py (the version checked against this model's true values, #69) on the board with the calibrated
+// env dt_f103_6427_cal (real amps) and on this model until their outputs agree (Candas1/simplefoc-work#68, #69):
+//   board   R 0.180 (fit 0.191 - rds 0.0111), Ud 0.380 V, knee 0.130 A, KV 17.86, zero -1.1 deg el., tc 0.168 Nm,
+//           B 0.00317, J 0.00525, breakaway 0.194 Nm
+//   model   R 0.179, Ud 0.380, knee 0.130, KV 17.91, zero -1.1, tc 0.168, B 0.00312, J 0.00526, breakaway 0.180
+//           (run with gaina=-0.029 gainb=-0.056: the calibrated env still reads 1.02 for 1.05 / 1.08 A on the meter)
+// The model's rds stays 0.008 (CS_SHUNT of the uncalibrated env): R 0.169 + 0.008 = the board's 0.177 + 0.011 within 2 %.
+// Earlier fits (2026-12-13) used the tool before its fixes and the uncalibrated currents: R 0.129 / 0.109, kv 17.19,
+// J 0.0052 / 0.0072, tc 0.177 / 0.248.
 //   trace_run.py + edge_spacing.py at +-2, +-5 rad/s: hall edge pattern (see SIM_HALL_ERR)
 // The motor of 2026-11-20 (other board, other motor) used R 0.48, kv 17, tsw 0.5e-6, coss 5e-9, J 0.004, tc 0.12,
 // B 0.003, offsets -0.03 (17 low speed rows) and hall errors -2, -1.1, -1.7, 2.3, 1.9, 6.5, -7.4.
 #define SIM_BOARD "f103"
 #define SIM_LOOP_US 505
 #define SIM_LOOP_OBS_US 500  // observer not measured on this board (off by default)
-#define SIM_R 0.129
-#define SIM_KV 17.19
-#define SIM_TSW 0.39e-6
-#define SIM_COSS 0.71e-8
+#define SIM_R 0.169
+#define SIM_KV 17.84
+#define SIM_TSW 0.25e-6
+#define SIM_COSS 0.49e-8
 #define SIM_VBUS 26.0
 // run time Vbus read of board 6427 (multimeter on the bus, 5 points 18-36 V, 2026-12-13): V_true = 1.0706 V_read
 // + 0.76 V with the firmware's BENCH_VBUS_RUNTIME_GAIN 29.3 (26 V reads 23.6 V; diode drop before the divider)
@@ -89,11 +91,11 @@ void loop();
 // of the grid. The larger pattern seen at 2 rad/s (up to 7 deg) and in hall_calib.py's table (up to 5 deg) is the
 // wheel itself slowing down and speeding up once per electrical turn (torque ripple of the current sense offsets,
 // falls as 1 / speed^2): this model reproduces it at 2 rad/s with these edges and the offsets below.
-#define SIM_HALL_ERR 0, 0.5, -0.4, -0.4, 0.3, 0.25, 0.05
+#define SIM_HALL_ERR -1.1, 0.5, -0.4, -0.4, 0.3, 0.25, 0.05  // common offset -1.1: the zero error charac_run reads on the board
 // wheel: inertia, dry friction, viscous friction; current sense offsets left after the start-up calibration: -0.05 A
 // gives the edge pattern of the board at +-2 rad/s (-0.04: 80 % of it); measured at 0 V on the 6427 on 2026-12-13:
 // -0.03 / -0.04 A after the calibration, -0.05 / -0.06 A after ~5 min
-#define SIM_MECH 0.0052, 0.177, 0.0035
+#define SIM_MECH 0.00551, 0.1764, 0.00323
 #define SIM_OFFS -0.05, -0.05
 // current sense gain errors (read / true - 1) of board 6427, multimeter in series on each phase wire with a static
 // vector on that phase, 3 plateaus 0.4-1.2 A real (static_vector.py, 2026-12-13): true = 0.74 ia + 0.03 A,
