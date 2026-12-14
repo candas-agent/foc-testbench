@@ -163,7 +163,7 @@ static Cfg cfg = {
     {"loop_us", SIM_LOOP_US}, {"loop_obs_us", SIM_LOOP_OBS_US}, {"loop_comp_us", SIM_LOOP_COMP_US},
     // loop time jitter: each loop lasts loop_us x (1 + u), u uniform in +-loop_jit (0: exactly periodic; a loop time
     // that is a multiple of the PWM period then samples the same point of the period every loop, which no MCU does)
-    {"loop_jit", 0},
+    {"loop_jit", 0}, {"us_call", 0},
     // R_ds_on boards (current read across the low side MOSFETs): 1 = the MOSFET resistance is the sense resistance of
     // the firmware, one value (board files: rds = CS_SHUNT; simulated board: the firmware is given rds); 0 = a shunt
     {"rds_sense", SIM_RDS_SENSE},
@@ -243,7 +243,16 @@ class SimSerial : public Stream {
 };
 static SimSerial serial_;
 Stream& Serial = serial_;
-unsigned long micros() { return g_plant ? (unsigned long)(uint32_t)(g_plant->time() * 1e6) : 0; }
+// time inside a loop (cfg us_call > 0): each micros() call made by loop() advances the model by us_call, so that the
+// hall interrupts can fire between two reads of the clock of the same loop, as on the MCU (where loopFOC takes
+// hundreds of us); step() then advances what is left of the loop time. 0: the whole loop runs at one instant.
+static double g_us_call = 0, g_loop_used = 0;
+static bool g_in_loop = false, g_in_isr = false;
+unsigned long micros() {
+  if (!g_plant) return 0;
+  if (g_in_loop && !g_in_isr && g_us_call > 0) { g_plant->advance(g_us_call * 1e-6); g_loop_used += g_us_call; }
+  return (unsigned long)(uint32_t)(g_plant->time() * 1e6);
+}
 unsigned long millis() { return micros() / 1000; }
 #ifdef __EMSCRIPTEN__
 static void blockingAdvance(double s);  // page: the time a blocking command waits is recorded too (sim_run)
@@ -303,7 +312,9 @@ static void hallEdge(int k) {  // interrupt at the edge time
 #ifdef HALL_A_PIN
   const int pins[3] = {HALL_A_PIN, HALL_B_PIN, HALL_C_PIN};
   auto it = g_isr.find(pins[k]);
+  g_in_isr = true;
   if (it != g_isr.end() && it->second) it->second();
+  g_in_isr = false;
 #endif
   (void)k;
 }
@@ -371,7 +382,9 @@ static void traceRow() {
 
 // one firmware loop: loop() then the time it takes on the MCU
 static void step() {
+  g_us_call = cfg["us_call"]; g_loop_used = 0; g_in_loop = true;
   loop();
+  g_in_loop = false;
   double us = observer_on ? cfg["loop_obs_us"] : cfg["loop_us"];
 #ifndef BENCH_NO_DEADTIME
   if (motor.deadtime_compensation > 0) us += cfg["loop_comp_us"];
@@ -380,7 +393,8 @@ static void step() {
     static std::mt19937 jit_rng(7);
     us *= 1 + cfg["loop_jit"] * std::uniform_real_distribution<double>(-1, 1)(jit_rng);
   }
-  g_plant->advance(us * 1e-6);
+  us -= g_loop_used;                            // time already spent inside the loop (us_call)
+  if (us > 0) g_plant->advance(us * 1e-6);
   if (g_trace && g_plant->time() >= g_trace_next) { traceRow(); g_trace_next += g_trace_dt; }
 }
 

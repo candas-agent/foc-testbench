@@ -55,6 +55,7 @@ def main():
         has_edges = mem.hall_edge_capacity > 0
         if has_edges:
             mem.read_hall_edges()          # start point: only the edges of this run
+        aborted = None
         try:
             cmd("ME1", 0.0)
             t0 = time.time()
@@ -70,10 +71,12 @@ def main():
                 d = mem.read_dbg()
                 # phase currents only once enabled: with all MOSFETs off the R_ds_on sense reads nothing meaningful
                 # (the virtual bench reads the amplifier rail, ~-10 A, before the first loop after ME1)
+                d["t"] = time.time() - t0
+                rows.append(d)                     # kept (also the aborting read): the file shows the lead-up
                 if abs(d["velocity"]) > 20 or d["fault"] or (d["enabled"] and max(abs(d["ia"]), abs(d["ib"])) > 3.5):
                     raise RuntimeError(f"abort: {d}")
-                d["t"] = time.time() - t0
-                rows.append(d)
+        except RuntimeError as e:
+            aborted = e
         finally:
             if has_edges:
                 now = time.time() - t0
@@ -97,6 +100,9 @@ def main():
                 f.write(f"{e[0]},{e[1]},{e[2]:.4f}\n")
         print(f"{len(edges)} hall edges -> {ep}")
     print(f"{len(rows)} samples in {a.duration:.0f} s ({len(rows) / a.duration:.0f} /s) -> {a.out}")
+    if aborted:
+        print(aborted)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

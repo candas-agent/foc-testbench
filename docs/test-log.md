@@ -1847,3 +1847,18 @@ target 2), no firmware fault, iq 0.10 A, ia -0.18, ib 0.11 A; after ME0, `SG` pr
 clamps 0). Gains restored SG0,1,0.6; X no fault, Vbus 23.65 V. No CSV (trace_run writes nothing on abort).
 Same command on the model: stable, velocity sd 0.055 (default gains 0.110), peak 9.55 Hz. The board's open-loop
 prediction of SV5 (b = pp kt / J on the current setpoint) seems further from the real wheel than on the model.
+
+## 2026-12-14: #68 SV5 on the model: what does not reproduce the board (no board)
+Model as above (simfw_f103_6427 + new `us_call`), trace_run 2 rad/s soft PI, ST1 SV5.
+- Halved gains SG0,0.5,0.3 stay stable on the model with: SJ 0.002 / 0.0028 / 0.006, noise 0.18, loop 621 us + 10 %
+  jitter, and even SG0,0.25,0.15 (velocity sd 0.045-0.073). The board diverged at once.
+- New model option `us_call=<us>`: each micros() call inside loop() advances the model (12 calls per loop), so hall
+  interrupts can land between two clock reads of one loop as on the MCU. us_call 20 / 40 (240 / 490 us of the
+  527 us loop): default gains 0.123 / 0.107, halved 0.057 / 0.059, ST0 0.164. No effect (peak at 14.3 Hz with 20).
+- Board SV5 trace (data/2026-12-14/trace_6427_2_st1sv5.csv): 9 dips in 18 s (~2 % of the edges), each starting at a
+  hall edge: the estimate falls smoothly from ~2 to 0.55 rad/s over one sector (~27 ms, ~0.4 A of observer
+  disturbance at b = pp kt / J) and recovers at the next edge. None on the model. Edges are clean (548 single steps,
+  27-40 ms, no glitch); dips not linked to the 0.5 s heartbeat; loop_us max 646. Without the dips (+0.3 s after each),
+  velocity sd 0.20 (all 0.26), iq 0.086 (0.093): the dips are part of the gap, not all.
+- Next: log the observer's edge update (T, measured / predicted mean, dd) next to the hall edge times, on the board and
+  the model, to see which input differs at a dip.
