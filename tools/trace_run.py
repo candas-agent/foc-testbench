@@ -94,7 +94,7 @@ def main():
             for c in ["M0", "D0", "MVP0.4", "MVI1", "MVF0.01", "XH0", "ST0"]:
                 cmd(c)
             print("X ->", cmd("X", 0.8))
-    keys = ["t"] + [k for k in DBG_FIELDS if k != "magic"]
+    keys = ["t"] + [k for k in DBG_FIELDS if k != "magic" and not k.startswith("seq_")]
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     with open(a.out, "w") as f:
         f.write(f"# env {a.env} dt {a.dt} speed {a.speed} PI {a.pi} label {a.label}\n")

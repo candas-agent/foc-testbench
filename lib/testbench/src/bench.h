@@ -46,9 +46,11 @@ extern MXLEMMINGObserverSensor observer;
 
 // Variables read with pyOCD (global, volatile so they are never optimised away)
 // The layout is mirrored in tools/board_mem.py: update both together (DBG_MAGIC checks the version).
-#define DBG_MAGIC 0xF0CDB006u
+#define DBG_MAGIC 0xF0CDB007u
 struct DebugVars {
   uint32_t magic;                // DBG_MAGIC
+  uint32_t seq_head;             // update counter, written when the update ends (seq_tail when it starts): a probe
+                                 // read (low address first) with seq_head != seq_tail overlapped an update (torn)
   float ia, ib, ic;              // measured phase currents [A]
   float comp_a, comp_b, comp_c;  // dead-time compensation added on each phase [V]
   float iq, id;                  // filtered dq currents [A] (foc_current mode)
@@ -64,6 +66,7 @@ struct DebugVars {
   uint32_t hall;                 // hall sensor state (0..7), 0 if the board has no hall sensors
   float sensor_angle;            // electrical angle from the sensor (0 if none) [rad]
   int32_t hall_count;            // hall sectors counted since boot (electric_rotations*6 + sector): position mod 6*pp
+  uint32_t seq_tail;             // update counter, written when the update starts
 };
 extern volatile DebugVars dbg;
 

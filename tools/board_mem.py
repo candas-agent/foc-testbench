@@ -42,10 +42,17 @@ class SimLink:
         self.sock.close()
 
 
-DBG_MAGIC = 0xF0CDB006
-DBG_FIELDS = ["magic", "ia", "ib", "ic", "comp_a", "comp_b", "comp_c", "iq", "id", "uq", "ud",
-              "electrical_angle", "velocity", "loop_us", "obs_angle", "angle_err", "fault", "enabled", "vbus", "hall", "sensor_angle", "hall_count"]
-DBG_FORMAT = "<I15fIIfIfi"
+DBG_MAGIC = 0xF0CDB007
+# seq_head / seq_tail (v7): the firmware writes seq_tail (last field) when its update starts and seq_head (second field)
+# when it ends; the probe reads from the low address up: seq_head != seq_tail means the read overlapped an update
+# (torn: currents and angle possibly from different loops)
+DBG_FIELDS = ["magic", "seq_head", "ia", "ib", "ic", "comp_a", "comp_b", "comp_c", "iq", "id", "uq", "ud",
+              "electrical_angle", "velocity", "loop_us", "obs_angle", "angle_err", "fault", "enabled", "vbus", "hall", "sensor_angle", "hall_count", "seq_tail"]
+DBG_FORMAT = "<II15fIIfIfiI"
+# previous layout (firmware flashed before v7), still read: no seq_head / seq_tail (never reported torn)
+DBG_MAGIC_V6 = 0xF0CDB006
+DBG_FIELDS_V6 = [f for f in DBG_FIELDS if not f.startswith("seq_")]
+DBG_FORMAT_V6 = "<I15fIIfIfi"
 # SV5 observer edge log (ObsEdge in lib/testbench/src/hall_table.h, obs_log in bench.cpp): optional, no magic
 OBS_FIELDS = ["t_us", "edge_us", "T", "meas", "pred", "int_t", "d", "w", "u", "state"]
 OBS_FORMAT = "<II7fi"
@@ -91,6 +98,8 @@ class BoardMemory:
             # _SEGGER_RTT: RTT control block, only in the firmware built with BENCH_USE_RTT (GD32 board)
             self.sym = elf_symbols(elf_path, ["dbg", "rec_buf", "rec_n", "rec_running"], optional=["_SEGGER_RTT", "hall_edges", "hall_edge_n", "obs_log", "obs_log_n"])
         expected = struct.calcsize(DBG_FORMAT)
+        self.dbg_v6 = self.sym["dbg"][1] == struct.calcsize(DBG_FORMAT_V6)
+        if self.dbg_v6: expected = struct.calcsize(DBG_FORMAT_V6)
         if self.sym["dbg"][1] != expected:
             raise RuntimeError(f"dbg size in the ELF is {self.sym['dbg'][1]} bytes, expected {expected}: "
                                "update DBG_FORMAT/DBG_FIELDS in board_mem.py")
@@ -109,7 +118,7 @@ class BoardMemory:
     def __enter__(self):
         if self.link:
             magic = self.read_dbg()["magic"]
-            if magic != DBG_MAGIC:
+            if magic != (DBG_MAGIC_V6 if self.dbg_v6 else DBG_MAGIC):
                 raise RuntimeError(f"dbg.magic is {magic:#x}, expected {DBG_MAGIC:#x}: simulator and tools out of sync")
             return self
         from pyocd.core.helpers import ConnectHelper
@@ -123,7 +132,7 @@ class BoardMemory:
         self.session.open()
         self.target = self.session.board.target
         magic = self.read_dbg()["magic"]
-        if magic != DBG_MAGIC:
+        if magic != (DBG_MAGIC_V6 if self.dbg_v6 else DBG_MAGIC):
             raise RuntimeError(f"dbg.magic is {magic:#x}, expected {DBG_MAGIC:#x}: firmware and tools out of sync, "
                                "or the program is not running")
         return self
@@ -140,10 +149,19 @@ class BoardMemory:
             return bytes.fromhex(self.link.request(f"M {name} {addr & 0xFFFFF} {size}"))
         return bytes(self.target.read_memory_block8(addr, size))
 
-    def read_dbg(self):
+    def read_dbg(self, consistent=False, tries=5):
+        """dbg variables; consistent: read again (up to tries) while the read is torn (seq_head != seq_tail);
+        d["torn"] says whether the returned read is torn (always False on a v6 firmware, which cannot tell)"""
         addr, size = self.sym["dbg"]
-        values = struct.unpack(DBG_FORMAT, self._read(addr, size))
-        return dict(zip(DBG_FIELDS, values))
+        for _ in range(tries if consistent else 1):
+            if self.dbg_v6:
+                d = dict(zip(DBG_FIELDS_V6, struct.unpack(DBG_FORMAT_V6, self._read(addr, size))))
+                d["torn"] = False
+                return d
+            d = dict(zip(DBG_FIELDS, struct.unpack(DBG_FORMAT, self._read(addr, size))))
+            d["torn"] = d["seq_head"] != d["seq_tail"]
+            if not d["torn"]: break
+        return d
 
     def read_u32(self, name):
         addr, _ = self.sym[name]

@@ -61,6 +61,7 @@ class Bench:
         self.mem, self.imax = mem, imax
         self.last_ping = 0
         self.grace_until = 0   # a run briefly disabled on purpose (ME0 ... ME1) until this time
+        self.torn = 0          # reads still torn after the retries (firmware v7: seq_head != seq_tail)
 
     def cmd(self, c, t=0.3):
         self.port.write((c + "\n").encode())
@@ -84,7 +85,8 @@ class Bench:
         """reads dbg for s seconds (or until the speed changed by dv_stop rad/s), checks the run"""
         rows, end = [], time.time() + s
         while time.time() < end:
-            d = self.mem.read_dbg()
+            d = self.mem.read_dbg(consistent=True)   # currents and angle of one loop (seq_head = seq_tail)
+            self.torn += d["torn"]
             d["t"] = time.time()
             if d["fault"] or (not d["enabled"] and time.time() > self.grace_until):
                 raise RuntimeError(f"run stopped by the board (fault {d['fault']}, enabled {d['enabled']})")
@@ -821,6 +823,7 @@ def main():
             for c in ("DB0.3", "MT2", "MC1", "XH0"):
                 b.cmd(c, 0.1)
     print_summary(res)
+    if b.torn: print(f"note: {b.torn} dbg reads still torn after 5 tries (currents and angle of different loops)")
     with open(a.out, "w") as f:
         json.dump(res, f, indent=1)
     print(f"results: {a.out}")
