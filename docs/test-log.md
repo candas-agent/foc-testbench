@@ -2158,3 +2158,9 @@ and clears it, the probe reads the copy. `tools/dbg_tear.py`, 5 s each:
   as a measured 0 (2/3 of the current). Fixed in 267b703 (ic = -ia - ib when ic is all 0). F103 model
   (simfw_f103_combo, gaina -0.029 gainb -0.056, KV 16.97, tc .186, B .00273, Ld/Lq .358/.430): KV 16.84, tc 0.177,
   B 0.00270, L 0.290 mH, delay 290 us (old sim binary, no dbg_snap). To redo on the board.
+- Board openloop redone with 267b703 (go typed, same arguments): current in the open-loop frame 0.70 / 1.00 / 1.30 A
+  (id <= 0.03 A). KV 16.87, Kt 0.4901, L 0.401 mH, tc 0.1849, B 0.00303, read delay 280 us (F103 loop ~500 us
+  running), residual 0.44 %. Raw: data/2026-12-14/openloop_f103_6427_ic.* on the Vaio.
+- Same method on both boards: KV F103 16.87 / ESC1 16.91 (-0.2 %), Kt equal, tc -5 %, B -6 %. The F103 KV 17.58-17.86
+  and tc 0.170 come from the hall based steps (fluxzero / friction), not from the board voltage scale: KV 16.9 is the
+  motor value; the hall step method is the open question (KV +4 %, tc -8 %). L 0.401 vs DE-5000 0.370 (+8 %).
