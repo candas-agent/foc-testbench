@@ -2112,3 +2112,12 @@ and clears it, the probe reads the copy. `tools/dbg_tear.py`, 5 s each:
   no-bus reading, 2-6 V), no fault. Flashed dt_f103_6427_cal 3e4ebd2 (cloud 49344078132, pyocd). Direct reads 2.75 ms,
   100 % torn, 25.1 loops between reads, loop 110 us (motor disabled; 505 us running); snapshots 1088 in 5 s,
   4.61 ms each, 0 torn, 0 no answer.
+
+## 2026-12-14: #69 ESC1 start-up Vbus read (env esc1_vbus, 12 V off, ST-Link USB only, motor never enabled)
+- Env esc1_vbus (esc1_charac + BENCH_ESC1_VBUS), foc-testbench d2597c3, cloud build 49346527516, flashed with OpenOCD
+  (probe 0669FF485671664867233960, COM8). Arduino-FOC d0f4aa38, drivers 624b9125.
+- Vbus read once at start-up only (A_VBUS, gain 187/18): no regular ADC read for the G4 in this library commit, so no
+  runtime read. 3.47 V read with USB only (pin floating/back-fed: artifact, below the 8 V flash threshold).
+- Dead-time comp D 0 (as built). Currents at rest ia -0.027, ib -0.022, ic -0.046 A (sd 0.04): start-up analogRead did
+  not disturb the current-sense calibration at rest. Loop 32.3 us. dbg_snap 993 snapshots, 0 torn.
+- To do with the 12 V on: check the read is ~12 V and currents/loop are unchanged.
