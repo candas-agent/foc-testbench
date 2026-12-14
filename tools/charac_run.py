@@ -85,7 +85,9 @@ class Bench:
         """reads dbg for s seconds (or until the speed changed by dv_stop rad/s), checks the run"""
         rows, end = [], time.time() + s
         while time.time() < end:
-            d = self.mem.read_dbg(consistent=True)   # currents and angle of one loop (seq_head = seq_tail)
+            # one dbg read spans ~22 loops on the ESC1 (32 us per word at 4 MHz SWD, loop 32 us, dbg_tear.py): torn
+            # every time, no use retrying. openloop fits the lag between the currents and the voltage / angle words
+            d = self.mem.read_dbg()
             self.torn += d["torn"]
             d["t"] = time.time()
             if d["fault"] or (not d["enabled"] and time.time() > self.grace_until):
@@ -823,7 +825,8 @@ def main():
             for c in ("DB0.3", "MT2", "MC1", "XH0"):
                 b.cmd(c, 0.1)
     print_summary(res)
-    if b.torn: print(f"note: {b.torn} dbg reads still torn after 5 tries (currents and angle of different loops)")
+    if b.torn: print(f"note: {b.torn} dbg reads torn (the read overlapped firmware updates: currents, voltage and angle "
+                     "of different loops; openloop fits the lag)")
     with open(a.out, "w") as f:
         json.dump(res, f, indent=1)
     print(f"results: {a.out}")

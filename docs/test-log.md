@@ -2076,3 +2076,21 @@ F103 profile. `charac_run.py --rds 0.008 deadtime`, then `fluxzero`:
   _cal run time Vbus, or the ESC1 constant 12 V; supply measured 12.04 V). Independent check: back-EMF on a scope,
   phases unplugged, wheel turned by hand: KV = 4 f / V_peak line-line (15 pole pairs, tool convention).
 - R: the board reads 10 % above this model: board side (MOSFET / wiring / dead-time shape), not the method.
+
+## 2026-12-14: #69 ESC1 dbg reads through the probe span ~22 loops (12 V off, ST-Link USB only, motor never enabled)
+
+esc1_charac with dbg v7 (seq_tail written when an update starts, seq_head when it ends; cloud 49340910262, 2773ad9),
+flashed with OpenOCD (probe 0669FF485671664867233960), `tools/dbg_tear.py`, 5 s per case, motor disabled:
+
+| | read time | torn reads | loop period | loops per read (head -> tail) |
+|---|---|---|---|---|
+| observer on (DO1), SWD 4 MHz | 2.6-2.9 ms | 100 % | 32.2 us | 81-90 between reads, 22 inside one read (708 us) |
+| observer off (DO0), 4 MHz | | 100 % | 16.8 us | 165 between reads |
+| DO1, SWD 1 MHz | 3.5 ms | 100 % | | 37 inside one read |
+
+- ~32 us per word at 4 MHz (54 at 1 MHz): the currents (words 2-4) are read ~8 words (~260 us) before ud, uq and the
+  angle (words 10-12). With the 80 us of loop + PWM this is the 340 us read delay that charac_run.py openloop fitted on
+  the board: the delay term is needed on the board and it absorbs this; KV and L stand. Prediction: ~510 us at 1 MHz.
+- No read is ever consistent, so charac_run.py does not retry torn reads. Options if needed: a snapshot copied by
+  the firmware on request, or the openloop words side by side.
+- Loop period 32 us with the motor disabled (loopFOC skips the current read and FOC): running not measured yet.
