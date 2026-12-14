@@ -1865,3 +1865,15 @@ Model as above (simfw_f103_6427 + new `us_call`), trace_run 2 rad/s soft PI, ST1
 - New debug log of the SV5 edge update: `obs_log` ring (128 x ObsEdge: time, sector duration T, measured / predicted
   mean velocity, integration time, d, w after, current setpoint, states), board_mem.read_obs_edges, trace_run writes
   `<out>_obs.csv`. Checked on the model (541 updates in 20 s, one per edge).
+
+## 2026-12-14: #68 cause of the SV5 dips found with the observer edge log (board 6427, 26 V, owner at the bench)
+Env dt_f103_6427 + obs_log (cloud 49248766748, 929e2ff), trace_run `--sensor "ST1;SV5"` default gains, 20 s, no
+fault. Data data/2026-12-14/trace_6427_2_st1sv5_obs*.csv (3dfe2ca). Velocity sd 0.236 (rest 0.191), iq 0.086.
+- 544 edge updates; 4 have **T = 0 with the previous transition time** (observe time - edge time 32-37 ms instead of
+  0.1-0.7 ms): the observer restarts (obs_w = 0), and the next edge sees two sectors (T 63-70 ms, measured mean
+  14-16 rad/s el. vs predicted 6-7). Each matches a velocity dip of the trace.
+- Cause: HallTableSensor::update() read `hall_state` (written by the hall interrupt) AFTER HallSensor::update() had
+  copied the transition time: an edge in between gives the new state with the old time. Bench code, not the library.
+  The model cannot show it (its interrupts never fire inside loop()).
+- Fix (hall_table.cpp): read the state before update(); if the copied time shows an unprocessed transition, read it
+  again. Model unchanged: ST1 SV5 velocity sd 0.117, halved gains 0.056, SP1 0.102.

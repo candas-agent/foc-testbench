@@ -19,8 +19,16 @@ void HallTableSensor::setTable(const float lower_edge_deg[8], const float width_
 }
 
 void HallTableSensor::update() {
-  _hall.update();
+  // hall_state is written by the hall interrupt, the transition time is copied by update(): read the state BEFORE
+  // update(), so that it is never newer than the time. Read after, an edge between the two gave the new state with
+  // the previous transition time: T = 0 at that edge (observer restarted, obs_w = 0) and two sectors at the next one
+  // (board 6427, 2026-12-14: ~1 % of the edges, the SV5 dips). An edge between the read and update() gives the old
+  // state with the new time: the time says a transition is not processed yet, read the state again.
+  // Polled (no interrupts): update() reads the pins.
   int8_t s = _hall.hall_state;
+  _hall.update();
+  if (!_hall.use_interrupt || (s == _last_state && _prev_edge_us != 0 && _hall.lastTransitionUs() != _prev_edge_us))
+    s = _hall.hall_state;
   if (s < 1 || s > 6) return;  // invalid state: keep the last angle
   bool edge = false;
   float th_edge = 0, t_prev = 0;
