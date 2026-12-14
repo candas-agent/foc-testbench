@@ -37,7 +37,9 @@
 // In open loop voltage mode the amplitude must exceed the back-EMF: ~0.32 V per rad/s with KV 17 and
 // 15 pole pairs, so 0.3 V is only enough up to ~0.5 rad/s. Use the current mode (MT2) for higher speeds.
 #define FOC_VOLTAGE_LIMIT   4.0f    // [V] voltage limit of the current controllers
+#ifndef CURRENT_LIMIT  // the board file can lower it (calibrated current sense: same real current)
 #define CURRENT_LIMIT       2.0f    // [A] also the current amplitude in open loop with foc_current
+#endif
 #define VELOCITY_LIMIT      10.0f   // [rad/s]
 
 // Controllers
@@ -52,11 +54,15 @@
 // Dead-time compensation defaults (disabled at start-up)
 #define DEADTIME_COMP       0.0f    // [V]
 #define DEADTIME_THRESHOLD  0.2f    // [A]
+#ifndef CALIB_MAX_CURRENT  // the board file can lower it (calibrated current sense: same real current)
 #define CALIB_MAX_CURRENT   1.5f    // [A] default max current for the dead-time calibration
+#endif
 
 // Safety
 #define RUN_TIMEOUT_S         30      // [s] the motor is disabled after this time enabled (0 = no timeout)
+#ifndef OVERCURRENT_A  // the board file can lower it (calibrated current sense: same real current)
 #define OVERCURRENT_A         4.0f    // [A] any phase above this for OVERCURRENT_SAMPLES consecutive loops -> disable
+#endif
 #define OVERCURRENT_SAMPLES   10
 #define OVERSPEED_RAD_S       15.0f   // [rad/s] closed loop: |shaft velocity| above this for OVERSPEED_MS -> disable (0 = off)
 #define OVERSPEED_MS          100     //   (above VELOCITY_LIMIT: angle mode on halls overshoots it)
@@ -65,4 +71,6 @@
 #define WRONGDIR_DECEL        0.5f    //   [rad/s] over WRONGDIR_MS -> disable (positive feedback, e.g. sensor offset > 90 deg
                                       //   el., or a frozen controller)
 #define HEARTBEAT_TIMEOUT_MS  2000    // [ms] when the heartbeat is on (XH1), disable if no command received for this time
+#ifndef CALIB_MAX_CURRENT_LIMIT  // the board file can lower it (calibrated current sense: same real current)
 #define CALIB_MAX_CURRENT_LIMIT 2.0f  // [A] the calibration current is clamped to this value
+#endif

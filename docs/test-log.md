@@ -1788,6 +1788,17 @@ in series on phase G. Result: **no current** up to 0.8 V on all 3 plateaus (ia /
   loopFOC is ~9x its value with the motor disabled (~40 us on the perf_dev_f103 builds): to explain (interrupt load
   while the PWM / ADC run? dt_ build extras?) before using this figure in the F103 model. data/2026-12-13/perf_6427.csv.
 
+## 2026-12-13: #68 env dt_f103_6427_cal, calibrated current sense and Vbus read of board 6427 (no board)
+`BENCH_6427_CS_CAL` (board_stm32f103_split.h): CS_SHUNT 0.0108 (phase A), gain_b rescaled to 0.0114 Ohm, run time Vbus
+31.37 x v + 0.76 V; CURRENT_LIMIT, CALIB_MAX_CURRENT(_LIMIT), OVERCURRENT_A and TORQUE_TARGET_MAX x 0.74 (owner's
+choice: same real currents as dt_f103_6427). Tool arguments in amps are now real amps (~35 % more real current than
+the same number on dt_f103_6427). Checked on the virtual bench (simfw_f103 with gaina 0.351 / gainb 0.429, the ADC
+model kept at 0.008 Ohm: SIM_CS_SHUNT_ADC): static vector 0.3 V, noise 0, offsets 0: uncalibrated build ia 0.407 /
+ib -0.198 A, calibrated build 0.301 / -0.139 A for true 0.314 / -0.157 A (within one ADC step, 0.03 A); Vbus read
+23.54 V vs 25.97 V for 26.0 V. Not run on the board yet.
+- Vbus offset explained by the EFeru reference schematic (docs/20150722_hoverboard_sch.pdf, supplies sheet): the
+  run time divider is 15k + 15k / 1k (ratio 31, measured 31.37) on the collector of the TIP127 Darlington Q2 that
+  switches the board supply, not on +BATT: the 0.76 V offset is its Vce(sat) (load / temperature dependent).
 ## 2026-12-13: #68 virtual bench F103 refitted again, with the current sense gains of the 6427 (no board)
 The sense gains measured this evening (reads 35 % / 43 % high, 3bd7921) change what the tools read: the first fit
 (gains 0) put the true values ~30 % off. Same procedure (charac_run all, coast_down, trace_run + edge_spacing at
@@ -1935,3 +1946,52 @@ Observer angle error [deg el.]: bias / p95 after removing the bias.
 - Board next (owner present, env dt_f103_6427 / _shape of f04976f): same 6 rows at 1/2/5 rad/s; Ud / i0 of the board
   from charac_run (13/12: 0.409 / 0.247 firmware amps). If XV on the board does not reach the physical shape, the
   loss model (Ud, i0, shape) is wrong on the board. Loop cost of XV on F103: perf_run (not measured).
+## 2026-12-14: #69 charac_run.py checked on the virtual bench (no board)
+foc-testbench branch claude/project-thread-02aqyt (on main cc46837), simfw built with Arduino-FOC d0f4aa3, drivers
+624b912 (f103: + BENCH_BOARD_6427). `charac_run.py all` against `simfw serve` (real time), true values of the model:
+
+| | F103 6427, gains 0 (= env _cal) | true | GD32F130 | true |
+|---|---|---|---|---|
+| R motor [Ohm] | 0.1283 (fit 0.1363 - rds 0.008 of the model) | 0.129 | 0.4799 | 0.48 |
+| KV | 17.21 | 17.19 | 16.87 | 17 |
+| tc [Nm] | 0.1762 | 0.177 | 0.0514 | 0.05 |
+| B [Nm s/rad] | 0.00372 (other run 0.00360) | 0.0035 | 0.00181 (other runs 0.00199, 0.00204) | 0.002 |
+| J [kg m^2] | 0.00522 | 0.0052 | 0.01008 | 0.01 |
+| breakaway [A] (4 ramps) | 0.378 (0.339 ... 0.402) | 0.368 | 0.100 (0.098 ... 0.102) | 0.103 |
+| zero error [deg el.] | -0.1 | ~0 | -0.2 | 0 |
+
+ESC1 (deadtime only, `--rds 0.005`): R 0.4820 for 0.48. Same model with the 6427 sense gains (env dt_f103_6427):
+KV 17.11 (voltage only), R, tc, J ~x0.72 / x1.4 as the gain.
+- Changes: XO before the static vector (offsets -0.05 A gave R +17 %), 2 A (`--dt-imax`), 0.6 s per point, fine knee
+  grid (a 4 % step of i0 moved R by up to 8 %), rotor pulled in by a ramp (the GD32 wheel swung over the limit).
+  KV / zero: coasts at iq 0 with id +-1 A (new bench command `XJ<A>`, d current target), integral of uq / ud on the
+  hall edge angle: at iq 0 alone the dead-time knee bends uq with the speed (+6 % GD32, -17 % instant commutation),
+  the velocity estimate lags (KV -16 %). J: free coasts (ME0) on the hall edges with tc and B (coasts in torque mode
+  with id: +-7 %). Breakaway: first edge of a torque ramp from 0.9 tc, median of 4 (2 edges: +11 %).
+- Still open: B within ~10 % (GD32: steady iq noise), L from the +-id coasts 1.3-2x too high (not used), ESC1 needs
+  open loop routines for KV, friction, J (no sensor). Board check of XJ and the routines: to do (owner present).
+
+## 2026-12-14: #68 calibrated env dt_f103_6427_cal on the board (26 V, owner at the bench)
+Board F103 6427, env `dt_f103_6427_cal` (cloud 49180625586 = 803ea8d: CS_SHUNT 0.0108 A / 0.0114 B, Vbus gain 31.37
++ 0.76 V, current limits x0.74, overcurrent 2.96 A). Flashed with the bus on, motor disabled at start.
+- **Vbus** (`X`): 26.08 V for 26.0 V on the multimeter (was 23.4-23.7 V before the calibration).
+- **static_vector 1 A, --hold 8, --imax 1.85** (multimeter in series): phase A (yellow) U 0.68 V, ia 1.020 A, meter
+  **1.05 A** (+3 %, was 1.068 read for 0.81 real); phase B (blue) U 0.70 V, ib 1.018 A, meter **1.08 A** (+6 %, just
+  above +-0.05 A). The B shunt 0.0114 came from a fit with a +0.06 A offset; a pure gain fits ~0.0108 (as A). Not changed.
+- **charac_run all** (`--imax 1.1 --dt-imax 1.5 --coast-id 0.74`: the real currents of 13/12 x 0.74; rds 0.0111 of the
+  env), data `data/2026-12-14/charac_cal_6427.{json,log}` (local, not versioned):
+
+| | 13/12 dt_f103_6427 (old gains) | x0.74 (expected) | 14/12 _cal |
+|---|---|---|---|
+| R [Ohm] | 0.124 | ~0.17 (/0.74) | fit 0.1912, **motor 0.1801** |
+| Ud [V] / knee i0 [A] | 0.409 / 0.247 | - / 0.183 | 0.380 / 0.130 (DT 0.285) |
+| KV / Kt [Nm/A] | 16.89 / 0.490 | same | **17.86 / 0.4629** |
+| tc [Nm] (A) | 0.2511 (0.513) | 0.186 (0.380) | **0.1683 (0.364)** |
+| B [Nm s/rad] | 0.00491 | 0.0036 | 0.00317 |
+| J [kg m^2] | 0.00728 (coast_down) | 0.0054 | **0.00525** (free coasts, 4 within 2 %) |
+| breakaway | nan | - | 0.418 A = 0.194 Nm (1.15 x tc; 0.390 ... 0.560) |
+| zero error [deg el.] | -0.5 | - | -1.1 (MSE2.1095, not applied) |
+
+- KV +5.7 % although it is voltage only: matches the Vbus correction (x1.07; the firmware applied ~7 % more than it
+  computed before). Kt follows. Friction iq 0.374-0.418 A over 2-8 rad/s, both directions within 1 %.
+- J agrees with the virtual bench profile (0.0052) and with coast_down 13/12 x 0.74. ME0 after each test, no fault.

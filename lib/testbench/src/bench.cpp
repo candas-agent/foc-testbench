@@ -98,6 +98,9 @@ volatile int fault = 0;
 
 static uint32_t enable_ms = 0;
 static int8_t was_enabled = 0;
+// XJ<A>: d axis current target in closed loop foc_current (feed_forward_current.d), reset when the motor is
+// disabled. tools/charac_run.py: coasts at iq = 0 with +-id (no torque) for the flux and the inductance
+static float id_target_a = 0;
 static int overcurrent_cnt = 0;
 static uint32_t last_rx_ms = 0;
 static uint32_t overspeed_ms = 0, wrongdir_ms = 0;  // start of the current overspeed / wrong direction episode (0 = none)
@@ -302,7 +305,7 @@ void bench_disable(const __FlashStringHelper* reason) {
 static void safety() {
   if (motor.enabled && !was_enabled) enable_ms = millis();
   was_enabled = motor.enabled;
-  if (!motor.enabled) { overcurrent_cnt = 0; overspeed_ms = wrongdir_ms = 0; return; }
+  if (!motor.enabled) { overcurrent_cnt = 0; overspeed_ms = wrongdir_ms = 0; id_target_a = 0; return; }
 
   if (run_timeout_s && millis() - enable_ms > run_timeout_s * 1000UL) {
     fault = 1;
@@ -906,6 +909,10 @@ static void doSafety(char* cmd) {
     case 'H': if (hasArg(cmd + 1)) heartbeat_on = atoi(cmd + 1) ? 1 : 0; break;
     case 'C': fault = 0; break;
     case 'F': if (hasArg(cmd + 1)) friction_ff_a = (float)atof(cmd + 1); break;  // XF0.3: friction feed-forward [A]
+    case 'J':  // XJ0.5: d axis current target [A] in closed loop foc_current, within the current limit (0 when disabled)
+      if (hasArg(cmd + 1)) id_target_a = _constrain((float)atof(cmd + 1), -motor.current_limit, motor.current_limit);
+      bench_io.print(F("id target [A]: ")); bench_io.println(id_target_a, 3);
+      return;
     case 'M': {  // XM<volt>[,<comp V>]: characteriseMotor(volt) as the SimpleFOC command MFP, optionally with the
                  // dead-time compensation forced along +d (the measurement only applies positive d voltages; loopFOC,
                  // which normally gives the current direction, does not run during the measurement)
@@ -1073,6 +1080,9 @@ void bench_setup() {
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
   if (CS_CALIBRATE_DRIVER_ON) driver.disable();
 #endif
+#ifdef BENCH_CS_SHUNT_B
+  currentSense.gain_b *= CS_SHUNT / BENCH_CS_SHUNT_B;  // phase B sense resistance differs from phase A (board file)
+#endif
   currentSense.skip_align = true;
   motor.linkCurrentSense(&currentSense);
 
@@ -1196,6 +1206,8 @@ static void bench_step_impl(bool profiled) {
   }
   motor.feed_forward_current.q = (motor.controller == MotionControlType::velocity)
       ? friction_ff_a * _constrain(motor.target / 0.5f, -1.0f, 1.0f) : 0.0f;
+  motor.feed_forward_current.d = (motor.enabled && !isOpenLoop() && motor.torque_controller == TorqueControlType::foc_current)
+      ? id_target_a : 0.0f;
   if (ff_mode && motor.torque_controller == TorqueControlType::foc_current && !isOpenLoop()) {
     float w = motor.shaft_velocity;
     float uq = motor.estimateBEMF(w);
@@ -1231,6 +1243,9 @@ static void bench_step_impl(bool profiled) {
 }
 
 #ifdef BENCH_VBUS_RUNTIME_PIN
+#ifndef BENCH_VBUS_RUNTIME_OFFSET
+#define BENCH_VBUS_RUNTIME_OFFSET 0.0f  // [V] board file: drop before the divider
+#endif
 // Run time bus voltage through the regular conversion on the current sense ADC (STM32: SimpleFOC dev;
 // GD32F1x0: candas-agent feat/gd32-regular-adc)
 float _readRegularADCVoltage(const int pin);
@@ -1249,9 +1264,9 @@ static void readVbusRuntime() {
 #endif
   vbus_rt_reads++;
   if (v < 0) vbus_rt_errors++;
-  else vbus_rt = v * BENCH_VBUS_RUNTIME_GAIN;
+  else vbus_rt = v * BENCH_VBUS_RUNTIME_GAIN + BENCH_VBUS_RUNTIME_OFFSET;
 #ifdef BENCH_VBUS_RUNTIME_ALT_PIN
-  if (v >= 0 && fabsf(v * BENCH_VBUS_RUNTIME_GAIN - dbg.vbus) > 0.1f * dbg.vbus) vbus_alt_bad++;
+  if (v >= 0 && fabsf(v * BENCH_VBUS_RUNTIME_GAIN + BENCH_VBUS_RUNTIME_OFFSET - dbg.vbus) > 0.1f * dbg.vbus) vbus_alt_bad++;
 #if defined(BENCH_VBUS_RUNTIME_ANALOGREAD) || defined(BENCH_VBUS_RUNTIME_ALT_ANALOGREAD)
   vbus_alt = analogRead(BENCH_VBUS_RUNTIME_ALT_PIN) / 1023.0f * 3.3f;
 #else
@@ -1259,7 +1274,7 @@ static void readVbusRuntime() {
 #endif
   if (vbus_alt < 0) vbus_rt_errors++;
   // the other pin read with the Vbus value (stale result) is counted too
-  else if (fabsf(vbus_alt * BENCH_VBUS_RUNTIME_GAIN - dbg.vbus) < 0.1f * dbg.vbus) vbus_alt_bad++;
+  else if (fabsf(vbus_alt * BENCH_VBUS_RUNTIME_GAIN + BENCH_VBUS_RUNTIME_OFFSET - dbg.vbus) < 0.1f * dbg.vbus) vbus_alt_bad++;
 #endif
 }
 #endif
