@@ -2023,3 +2023,26 @@ Observer angle error [deg el.] bias / sd / p95 |e-bias| / locked pk-pk; iq sd [A
   Both runs repeated with the fix. Earlier, a run started with trace_run defaults (script error, ST0 dt 0) was
   stopped after a few seconds by the heartbeat; not kept.
 - Board left flashed with `dt_f103_6427_cal`, motor disabled.
+
+## 2026-12-14: #7 repeat at 1 rad/s on the board 6427 (26 V, owner at the bench)
+Same build and settings as the entry above (cloud 49287683600 = 4ddf41d, `--pi 0.2/0.3/0.01 --imax 1.1 --speed 1
+--duration 20`, `ST1;SV5;DO1`, XV `XV0.380,0.130`), plus trace_run.py `--vel-min=-3 --vel-max=5` (new options,
+default +-20 as before). Planned 3 runs each of none, none+XV (cal) and shape, shape+XV (cal_shape). Data
+`data/2026-12-14/xv1r_<case>_<n>{,_edges,_obs}.csv`, stats `xv1r_ripple_stats.txt`.
+
+Observer angle error [deg el.] bias / sd / p95 |e-bias| / locked pk-pk; iq mean / sd [A]; velocity sd [rad/s]:
+
+| run | none | none+XV |
+|---|---|---|
+| 1 | **+35.5** / 12.2 / 22.2 / 36.9; 0.379 / 0.065; 0.205 | +6.7 / 11.4 / 20.7 / 33.8; 0.380 / 0.067; 0.211 |
+| 2 | +7.8 / 14.7 / 23.0 / 44.7; 0.386 / 0.084; 0.294 | +6.5 / 12.5 / 22.1 / 36.3; 0.382 / 0.068; 0.219 |
+| 3 | +6.8 / 22.0 / 23.9 / 51.3; 0.385 / 0.078; 0.286 | +7.3 / 13.3 / 22.6 / 39.4; 0.382 / 0.066; 0.216 |
+
+- none+XV: 3 runs alike (sd 11-13, pk-pk 34-39, velocity sd 0.21-0.22); none spreads more (sd 12-22, pk-pk 37-51,
+  velocity sd 0.21-0.29). XV looks a bit steadier at 1 rad/s, 3 runs only.
+- The +35 deg bias of none run 1 repeats the +37 of the first campaign: both are the first run after a flash.
+- **shape run 1 aborted** at t = 1.27 s by the new limit: velocity -3.31 rad/s. Before that, from standstill the
+  observer error stayed at -43 deg for 1.2 s while iq rose 0 -> 0.50 A (velocity 0.06-0.8 rad/s, phase current
+  <= 0.68 A), then at break-away the velocity went +0.27 -> -3.31 and the error flipped to +13 deg. iq mean 0.288 A,
+  velocity -3.31 ... +4.16 rad/s. No board fault. Campaign stopped there (shape+XV and runs 2-3 of shape not done).
+- ME0 after each run; board reflashed with `dt_f103_6427_cal`, motor disabled (Vbus 26.1 V, last fault 0).
