@@ -2054,3 +2054,19 @@ Log and results (Vaio, data/ not in git): C:/Dev/foc-testbench-69/data/2026-12-1
   0.31 Ohm on all three pairs -> 0.155 Ohm per phase (resolution 0.01 Ohm, +-1.6 %); Ls line to line 740 uH at
   100 Hz -> 0.370 mH per phase. ESC1 open loop L 0.369 mH: same. ESC1 R 0.152 includes MOSFET + shunt (~5 mOhm):
   expected ~0.160, read -5 %, close to the meter resolution (the current sense gain may read a few % high).
+
+## 2026-12-14: #69 F103 model with the reference motor (DE-5000 R, ESC1 KV) against the F103 board (no board)
+
+`simfw_f103_combo` (virtual-bench.yml commits), motor R 0.155 (DE-5000 DCR, 0.31 Ohm line-line on the three pairs),
+KV 16.97 (ESC1 openloop), gaina -0.029 gainb -0.056 (calibrated env residuals, as for the 14/12 fit), rest of the
+F103 profile. `charac_run.py --rds 0.008 deadtime`, then `fluxzero`:
+
+| | true (model) | tool on the model | F103 board, dt_f103_6427_cal (14/12) |
+|---|---|---|---|
+| R fit (motor + MOSFET) | 0.163 | 0.1738 (+6.6 %: the gains, 3-6 % low reads) | 0.191 |
+| KV | 16.97 | 16.92 | 17.86 |
+
+- The F103 tool finds the KV it is given: the board's +5 % is a voltage scale error on one of the two boards (F103
+  _cal run time Vbus, or the ESC1 constant 12 V; supply measured 12.04 V). Independent check: back-EMF on a scope,
+  phases unplugged, wheel turned by hand: KV = 4 f / V_peak line-line (15 pole pairs, tool convention).
+- R: the board reads 10 % above this model: board side (MOSFET / wiring / dead-time shape), not the method.
