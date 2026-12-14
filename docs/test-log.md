@@ -2125,3 +2125,23 @@ and clears it, the probe reads the copy. `tools/dbg_tear.py`, 5 s each:
   start-up Vbus 12.10 V (dbg.vbus 12.098) vs 12.04 V multimeter (+0.5 %, gain 187/18 OK). Rest currents (225
   dbg_snap, 1 s) ia -0.041, ib -0.045, ic -0.039 A, sd 0.039: same as USB only within one sd. Loop 32.2 us.
   dbg_snap 551 reads, 0 torn; raw dbg reads all torn as before.
+
+## 2026-12-14 evening: #69 ESC1 charac_run all with dbg snapshots (12 V, owner at the bench, go typed)
+- Env esc1_vbus (d2597c3, cloud 49346527516, not reflashed), charac_run.py from branch claude/project-thread-qutg9d,
+  `--env esc1_vbus --port COM8 all`, same arguments as the afternoon run. 0 torn reads (dbg_snap). ME0 at the end, no
+  fault. Raw files on the Vaio: data/2026-12-14/esc1_vbus_snap.log / .json (not committed).
+
+| | snapshots | afternoon (torn reads) | DE-5000 |
+|---|---|---|---|
+| R [Ohm] (incl. MOSFET + shunt) | 0.1475 | 0.1521 | 0.155 (motor only) |
+| Ud [V] / DT knee [A] | 0.262 / 0.698 (i0 0.317) | 0.254 / 0.672 (0.305) | |
+| KV / Kt [Nm/A] | 16.91 / 0.4889 | 16.97 / 0.4873 | |
+| L [mH] | 0.344 | 0.369 | 0.370 |
+| tc [Nm] / B [Nm s/rad] | 0.1949 / 0.00324 | 0.1947 / 0.00287 | |
+| fitted read delay | 50 us | 340 us | |
+| |E| residual | 0.23 % | 0.48 % | |
+
+- Read delay 340 -> 50 us: the afternoon delay was the torn reads, as expected; fit residual halved. KV, Kt, tc
+  unchanged. L now -7 % vs DE-5000 (L and delay are fitted together; afternoon match was partly luck). R below the
+  motor-only DE-5000 value although MOSFET + shunt should add: points to an ESC1 current gain ~5 % high (unchecked
+  against a multimeter). B +13 %: to repeat.
