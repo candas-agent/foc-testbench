@@ -50,6 +50,15 @@ def main():
         for k in ("iq", "id", "velocity"):
             sd, res, pp = locked(d[k], ea)
             print(f"  {k:8s} mean {d[k].mean():+.3f} sd {sd:.3f}  locked to el. angle: pk-pk {pp:.3f}, rest sd {res:.3f}")
+        if np.any(d["obs_angle"] != 0):   # MXLEMMING observer on (DO1): its angle vs the sensor angle
+            e = d["angle_err"]
+            c, sn = np.cos(e).mean(), np.sin(e).mean()
+            bias = math.atan2(sn, c)
+            dev = (e - bias + math.pi) % (2 * math.pi) - math.pi
+            _, res, pp = locked(dev, ea)
+            print(f"  observer angle error [deg el.]: bias {math.degrees(bias):+.1f} sd {math.degrees(dev.std()):.1f} "
+                  f"p95 |e-bias| {math.degrees(np.percentile(abs(dev), 95)):.1f}; locked pk-pk {math.degrees(pp):.1f}, "
+                  f"rest sd {math.degrees(res):.1f}")
         bf, fpk = bands(t, d["velocity"])
         print("  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: "
               + " ".join(f"{x * 100:.0f}" for x in bf) + f" %, peak {fpk:.2f} Hz")
