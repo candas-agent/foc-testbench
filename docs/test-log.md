@@ -1832,3 +1832,6 @@ from which all higher ones pass.
 - MXLEMMING observer, passive (obs_floor.py cases for F103 via a wrapper; floor p95 < 30 deg el.): no dead-time
   correction 3 rad/s (offsets -0.05 or 0); D0.38 DT0.2 1.5 rad/s with offsets 0, 3 with -0.05; XV0.41,0.25
   (simulator only) 1 with offsets 0, 2 with -0.05. Ideal inverter, no noise: <= 0.5.
+- Bracket for the missing running ripple (14/12): same runs with `noise=0.18` (white, stands in for the unknown
+  running part): at 2 rad/s iq sd 0.14 A, velocity sd 0.21 rad/s (board 0.15 / 0.23; model at 0.085: 0.07 / 0.12).
+  Floors: no XA 1.25 / 1.25 (unchanged), XA kept on 0.85 / 0.7 (was 0.6 / 0.6). Cause of the ripple still unknown.
