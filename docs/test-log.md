@@ -2054,6 +2054,12 @@ Log and results (Vaio, data/ not in git): C:/Dev/foc-testbench-69/data/2026-12-1
   0.31 Ohm on all three pairs -> 0.155 Ohm per phase (resolution 0.01 Ohm, +-1.6 %); Ls line to line 740 uH at
   100 Hz -> 0.370 mH per phase. ESC1 open loop L 0.369 mH: same. ESC1 R 0.152 includes MOSFET + shunt (~5 mOhm):
   expected ~0.160, read -5 %, close to the meter resolution (the current sense gain may read a few % high).
+- ESC1 loop time (#69 step 2, motor disabled, observer on as in the run, dbg.loop_us = motor.loopfoc_time_us, the
+  filtered period between loopFOC calls, read over SWD): 31 us steady. Motor disabled, loopFOC skips the current
+  sense and FOC, so this is a lower bound; the enabled loop time was not recorded by charac_run (loop_us is only
+  read by the inductance step). Even 2-3x longer (60-100 us) it does not reach the fitted read delay of 340 us:
+  the delay is not explained by the loop time. To do with the motor enabled (owner present): read dbg.loop_us
+  during openloop, and check what else the delay term absorbs (current LPF CURRENT_LPF_TF, PWM update timing).
 
 ## 2026-12-14: #69 F103 model with the reference motor (DE-5000 R, ESC1 KV) against the F103 board (no board)
 
