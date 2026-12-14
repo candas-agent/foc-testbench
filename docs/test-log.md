@@ -1995,3 +1995,31 @@ the cal env (gaina -0.029, gainb -0.056), same tool. Profile simfw F103 and web 
 
 - Pass 2 within 1 % of the board except breakaway -7 % (the model has no stiction above tc).
 - The web page is not republished.
+
+## 2026-12-14: #69 ESC1 without sensor: open loop KV, L, friction on the virtual bench (no board)
+
+Env `esc1` model (`simfw_esc1`, libraries d0f4aa3 + 624b912 of virtual-bench.yml), motor set to the 6427 values of the
+calibrated F103 (R 0.180 + rds 0.005, KV 17.86, L 0.369 mH, tc 0.168, B 0.00317, J 0.00525), 12 V.
+New step `charac_run.py openloop` (`all` on esc1 = deadtime + openloop): current vector 0.7 / 1.0 / 1.3 A (MC3 MT2,
+compensation off) at imposed speeds +-2, 4, 6, 8 rad/s, 1.5 s settle + 2 s mean per point, 24 points, ~6 min.
+Per read, E = V e^(-j we D) - Ud Clarke(g(i)) - (R + j we L) i in the open loop frame (R, Ud, knee from deadtime);
+|E| = psi |we| -> KV, L; D (read delay) chosen so that the torque of a speed does not depend on the current;
+Kt i_along_E = tc + B w.
+
+| | 6427 values (true) | measured | | variant (true) | measured | |
+|---|---|---|---|---|---|---|
+| R + rds | 0.185 | 0.1857 | +0.4 % | 0.155 | 0.1554 | +0.3 % |
+| KV | 17.86 | 17.83 | -0.2 % | 16.5 | 16.48 | -0.1 % |
+| L [mH] | 0.369 | 0.358 | -2.9 % | 0.50 | 0.492 | -1.6 % |
+| tc [Nm] | 0.168 | 0.1688 | +0.5 % | 0.100 | 0.1004 | +0.4 % |
+| B [Nm s/rad] | 0.00317 | 0.00312 | -1.5 % | 0.0050 | 0.00502 | +0.4 % |
+| read delay | | 80 us (loop 60) | | | 90 us (loop_us 100) | |
+
+Variant: R 0.15, KV 16.5, L 0.5 mH, J 0.006, tc 0.10, B 0.005, loop_us 100, seed 7 (`all`, deadtime + openloop).
+- Without the delay term B read -18 % (tilt of the torque current at the high currents), KV / tc unchanged.
+- Open loop in voltage mode does not work on this motor: R 0.18 Ohm, the current is set by the difference between
+  U and the back-EMF (0.1 V = 0.5 A); the model lost step or hit the overcurrent cut (4 A) at 2.5 rad/s.
+- Not measurable without a sensor: J, breakaway. ESC1 J8 solder pads (UM2516): H1/A+ PB6, H2/B+ PB7, H3/Z+ PB8,
+  +5 V, GND: the motor halls (5 V supply) can go there; pull-ups and the input filter to check on the schematic.
+- Real board: commands on the ST-Link COM port (`--port COM<n>`), dbg read over SWD at the same time (as ol_run.py);
+  the firmware assumes SUPPLY_VOLTAGE 12 V: measure the supply (V is the commanded voltage).

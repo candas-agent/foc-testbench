@@ -31,7 +31,8 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `loop_time.py` ⚡: loop time in open loop on the GD32 board.
 - `charac_run.py` ⚡: characterisation over RTT, no flashing (bench firmware with `XJ`): dead time + R (D, DT; XO
   first, static vector up to 2 A), flux / KV / zero (MSE) from coasts at iq 0 with id +-1 A, friction (tc, B), inertia
-  (J, free coasts), breakaway. Within 3 % on the virtual bench (B ~10 %). Closed loop runs max 1.5 A (--imax, refused
+  (J, free coasts), breakaway; ESC1 (no halls, `--port COM<n>`): `openloop`, KV / L / tc / B from a current vector
+  turning at imposed speeds. Within 3 % on the virtual bench (B ~10 %). Closed loop runs max 1.5 A (--imax, refused
   above 2 A), lowers MLC during the run, restores D, DT, zero, MLC and the velocity PI at the end unless --apply. Try it first on `simfw serve=5555` with `BENCH_SIM=127.0.0.1:5555`.
 - `ol_run.py` ⚡: short open loop run with live current monitoring and software cut.
 - `static_vector.py` ⚡: static voltage vector on phase A (angle open loop), plateaus at given firmware ia, to check the current sense gain against a meter in series.
