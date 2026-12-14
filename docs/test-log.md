@@ -1825,3 +1825,17 @@ tools/ripple_stats.py (stats after 2 s). Board: data/2026-12-13/trace_6427_2.csv
   13/12: 0.088-0.090 / 0.23-0.24). **The gap is only with SV5**: SV5 lowers the velocity ripple on the model
   (0.16 -> 0.11), the board goes up (0.16 -> 0.23). No board trace with SV5 yet: next, trace_run `--sensor ST1,SV5`
   on the board, then compare the spectrum.
+
+## 2026-12-14: #68 board 6427 trace with SV5 (26 V, owner at the bench)
+Env dt_f103_6427 (cloud 49161368766, flash read back identical), trace_run.py of b708a7c, same settings as above,
+Vbus read 23.6 V, no fault. Data data/2026-12-14/ on the Vaio (not committed yet).
+| | iq sd | velocity sd (locked pk-pk / rest) | spectrum | edges per sector [ms] (cv within) | loop |
+|---|---|---|---|---|---|
+| board ST0 (control) | 0.073 | 0.142 (0.37 / 0.057) | 80 % 2-5 Hz, peak 4.78 | 36.9 34.0 31.4 32.8 37.3 37.9 (2-4 %) | 577 us |
+| board ST1 SV5 | 0.093 | **0.261 (0.43 / 0.231)** | 33 % 5-10, 39 % 10-30 Hz, peak 14.1 | 32.0 33.0 35.9 35.4 36.4 34.9 (3-5 %) | 621 us |
+| model ST1 SV5 | 0.076 | 0.114 (0.38 / 0.045) | 42 % 5-10, 45 % 10-30, peak 9.55 | 33.1 36.6 36.8 36.5 34.3 32.2 (1-2 %) | 527 us |
+- ST0 control repeats 13/12. With SV5 the board's locked part stays (0.43), the unlocked part grows 4x (0.06 -> 0.23):
+  a lightly damped 5-30 Hz motion of the estimate + velocity loop, not a fixed per-turn pattern. iq sd follows (0.093).
+- Model ST1 SV5 variants, none reaches it: noise 0.18 (vel 0.135, peak 14.3), loop 577 (0.116), loop 621 + jitter
+  10 % (0.115), observer SJ 0.0028 / 0.006 (true J 0.0052: 0.107 / 0.119). Not simulated and left: interrupt latency
+  of the hall edges (board loopFOC 354 us running, cause unknown), hall edge timing noise.
