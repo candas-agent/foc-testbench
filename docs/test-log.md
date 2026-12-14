@@ -1902,3 +1902,17 @@ Env dt_f103_6427 a950826 (cloud 49253621939). Data ab2fb35. Same trace_run setti
   sector (cv 3-5 % vs 1-2 % on the model): the edge gains pass it to the estimate. The model has exact edge times.
 - Earlier board results with SV5 (#67: floors, xa_learn, PI 0.4/1 abort) ran with both bugs (dips at ~1 % of the
   edges, runaway at a second run in a session): to redo with a950826 before relying on them.
+
+## 2026-12-14: #68 MXLEMMING (passive, DO1) on the F103 6427 model: linear ramp vs physical shape (no board)
+simfw_f103_6427 (a950826) and simfw_f103_6427shape (same + test_native/benchfw/patches/dt-physical-shape.patch on
+d0f4aa3). trace_run (new `--dt-th`) D0.409, ST1 SV5 DO1, soft PI, 20 s. Knee from charac_run 13/12 (firmware amps):
+DT-0.247. Observer angle error vs the sensor angle, after removing its bias [deg el.]: sd / p95 (locked to el. angle pk-pk).
+| speed [rad/s] | ramp DT0.2 | physical DT-0.247 |
+|---|---|---|
+| 1 | 93.8 / 164.9 (329) | **30.3 / 56.6** (103) |
+| 2 | 33.2 / 51.1 (92) | **8.8 / 14.2** (27) |
+| 3 | | 5.4 / 9.2 (16) |
+| 5 | 6.8 / 11.3 (20) | **3.1 / 5.9** (12) |
+- The patched build with the ramp gives the same as the plain one (2 rad/s 33.2 / 51.1). iq sd unchanged (0.07-0.09).
+- Optimistic: the model's loss has exactly the shape the compensation assumes (tsw / coss physics). Board: needs a
+  library branch with the patch and an env (not done).

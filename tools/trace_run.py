@@ -25,6 +25,8 @@ def main():
     p.add_argument("--elf", help="firmware ELF (default .pio/build/<env>/firmware.elf)")
     p.add_argument("--imax", type=float, default=2.0, help="current limit MLC [A], at most 2")
     p.add_argument("--dt", default="0", help="dead-time compensation [V]")
+    p.add_argument("--dt-th", default="0.2", help="compensation threshold DT [A] (< 0: physical shape with knee -DT, "
+                   "library with test_native/benchfw/patches/dt-physical-shape.patch only)")
     p.add_argument("--speed", type=float, default=2.0)
     p.add_argument("--duration", type=float, default=12.0)
     p.add_argument("--pi", default="0.4/1/0.01", help="velocity PI P/I/Tf")
@@ -49,7 +51,7 @@ def main():
 
         time.sleep(0.2)
         port.reset_input_buffer()
-        for c in ["ME0", "VO", "XF0", f"MLC{a.imax:g}", "XH1", "MT2", "MC1", "M0", *a.sensor.split(";"), "DM0", f"D{a.dt}", "DT0.2",
+        for c in ["ME0", "VO", "XF0", f"MLC{a.imax:g}", "XH1", "MT2", "MC1", "M0", *a.sensor.split(";"), "DM0", f"D{a.dt}", f"DT{a.dt_th}",
                   f"MVP{kp}", f"MVI{ki}", f"MVF{tf}", f"M{a.speed}"]:
             cmd(c)
         has_edges = mem.hall_edge_capacity > 0
