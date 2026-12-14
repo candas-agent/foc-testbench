@@ -2023,3 +2023,30 @@ Variant: R 0.15, KV 16.5, L 0.5 mH, J 0.006, tc 0.10, B 0.005, loop_us 100, seed
   +5 V, GND: the motor halls (5 V supply) can go there; pull-ups and the input filter to check on the schematic.
 - Real board: commands on the ST-Link COM port (`--port COM<n>`), dbg read over SWD at the same time (as ol_run.py);
   the firmware assumes SUPPLY_VOLTAGE 12 V: measure the supply (V is the commanded voltage).
+
+## 2026-12-14: #69 ESC1 without sensor, charac_run all on the board (12 V, owner at the bench)
+Env `esc1_charac` (cloud 49318766527, foc-testbench a3e0a74; Arduino-FOC d0f4aa3, drivers 624b912), B-G431B-ESC1
+(probe 0669FF485671664867233960, COM8), hoverboard motor 6427 without halls, wheel free. Supply 12 V limited to 1 A,
+12.04 V on the meter (the ESC1 firmware does not read Vbus, SUPPLY_VOLTAGE 12 V).
+`BENCH_PROBE=0669FF485671664867233960 python tools/charac_run.py --env esc1_charac --port COM8 all`
+(deadtime up to 2 A, then openloop 0.7 / 1.0 / 1.3 A at +-2, 4, 6, 8 rad/s): no fault, ME0 at the end.
+Log and results: data/2026-12-14/esc1_charac.log, .json.
+
+| | ESC1 (this run) | F103 6427 `_cal` | |
+|---|---|---|---|
+| R [Ohm] (with MOSFET + shunt) | 0.1521 | 0.180 | -16 % |
+| D (Ud) [V] / DT [A] | 0.254 / 0.672 (i0 0.305) | | |
+| KV | 16.97 | 17.86 | -5 % |
+| Kt [Nm/A] | 0.4873 | 0.463 | +5 % |
+| L [mH] | 0.369 | | |
+| tc [Nm] | 0.1947 | 0.168 | +16 % |
+| B [Nm s/rad] | 0.00287 | 0.00317 | -9 % |
+| read delay | 340 us | | (virtual bench: 80-90 us) |
+
+- Fit residual of |E| / psi we: sd 0.48 % over 24 points; the per-point |E| is the same in both directions
+  (+8: 2.631-2.672 V, -8: 2.631-2.666 V). Noisiest points at 2 rad/s, 1.0 A (sd 0.31-0.40 V).
+- Offsets after XO: a -0.013, b -0.046 A. Rotor pulled in at 0.43 V of the static vector.
+- The ESC1 amps are not checked against a meter yet (shunt 3 mOhm, op-amp gain 64/7): tc, B, R follow that gain,
+  KV does not.
+- Read delay 340 us, much larger than the model's: the serial-commanded loop of the ESC1 is slower than the
+  model's loop_us; to check with the loop time.
