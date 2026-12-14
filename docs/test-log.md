@@ -2050,3 +2050,7 @@ Log and results (Vaio, data/ not in git): C:/Dev/foc-testbench-69/data/2026-12-1
   KV does not.
 - Read delay 340 us, much larger than the model's: the serial-commanded loop of the ESC1 is slower than the
   model's loop_us; to check with the loop time.
+- LCR meter DER EE DE-5000 on the motor alone (phases unplugged from the ESC1, supply off): DCR line to line 0.32 then
+  0.31 Ohm on all three pairs -> 0.155 Ohm per phase (resolution 0.01 Ohm, +-1.6 %); Ls line to line 740 uH at
+  100 Hz -> 0.370 mH per phase. ESC1 open loop L 0.369 mH: same. ESC1 R 0.152 includes MOSFET + shunt (~5 mOhm):
+  expected ~0.160, read -5 %, close to the meter resolution (the current sense gain may read a few % high).
