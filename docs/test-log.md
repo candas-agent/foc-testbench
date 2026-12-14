@@ -1995,3 +1995,31 @@ Board F103 6427, env `dt_f103_6427_cal` (cloud 49180625586 = 803ea8d: CS_SHUNT 0
 - KV +5.7 % although it is voltage only: matches the Vbus correction (x1.07; the firmware applied ~7 % more than it
   computed before). Kt follows. Friction iq 0.374-0.418 A over 2-8 rad/s, both directions within 1 %.
 - J agrees with the virtual bench profile (0.0052) and with coast_down 13/12 x 0.74. ME0 after each test, no fault.
+
+## 2026-12-14: #7 XV on the board 6427 (26 V, owner at the bench)
+Board F103 6427, cloud build 49287683600 = 4ddf41d: envs `dt_f103_6427_cal` (cases none/ramp) and
+`dt_f103_6427_cal_shape` (cases shape). trace_run.py `--pi 0.2/0.3/0.01 --imax 1.1 --duration 20`, sensor
+`ST1;SV5;DO1`, XV = `XV0.380,0.130`. none: `--dt 0`; ramp: `--dt 0.380 --dt-th=0.285`; shape: `--dt 0.380 --dt-th=-0.130`.
+Data `data/2026-12-14/xv_<case>_<S>{,_edges,_obs}.csv`, stats `xv_ripple_stats.txt` (ripple_stats.py, default skip).
+Wheel free. ME0 after each run, no board fault (Vbus 25.9-26.2 V).
+
+Observer angle error [deg el.] bias / sd / p95 |e-bias| / locked pk-pk; iq sd [A]; velocity sd [rad/s]; loop [us]:
+
+| case | 1 rad/s | 2 rad/s | 5 rad/s |
+|---|---|---|---|
+| none | +37.3 / 16.7 / 27.3 / 40.9; 0.073; 0.277; 665 | +7.6 / 8.2 / 14.3 / 25.3; 0.070; 0.190; 738 | +6.4 / 4.1 / 8.0 / 14.2; 0.091; 0.305; 743 |
+| none+XV | +7.1 / 30.3 / 33.4 / 78.5; 0.098; 0.376; 735 | +7.8 / 8.3 / 14.3 / 25.6; 0.071; 0.198; 738 | +6.4 / 4.1 / 8.1 / 14.1; 0.092; 0.306; 743 |
+| ramp | +7.3 / 24.7 / 37.4 / 45.2; 0.087; 0.350; 840 | +8.1 / 9.1 / 15.8 / 27.5; 0.076; 0.202; 843 | +6.8 / 4.3 / 8.5 / 14.8; 0.098; 0.306; 849 |
+| ramp+XV | +7.4 / 19.3 / 32.5 / 48.6; 0.077; 0.284; 841 | +8.0 / 8.9 / 15.6 / 27.1; 0.076; 0.200; 843 | +6.8 / 4.2 / 8.6 / 14.8; 0.099; 0.312; 849 |
+| shape | **+146.1 / 49.6 / 77.8 / 113.8; 0.501; 3.174; 734** | +7.3 / 7.1 / 12.9 / 22.5; 0.069; 0.198; 851 | +6.7 / 3.9 / 8.0 / 13.7; 0.092; 0.311; 858 |
+| shape+XV | +8.4 / 14.0 / 23.7 / 41.1; 0.071; 0.253; 850 | +7.5 / 7.4 / 13.4 / 22.9; 0.072; 0.212; 852 | +6.7 / 3.9 / 8.0 / 13.7; 0.092; 0.310; 858 |
+
+- 2 and 5 rad/s: XV changes nothing measurable in any case (all within run-to-run spread).
+- 1 rad/s: noisy, one run per case; none (bias +37) and shape (bias +146, iq mean -0.04 A, velocity -4.2 ... +5.2
+  rad/s, phase current <= 1.47 A, no abort) are outliers: the observer was off by a large constant angle for the
+  whole run. Needs repeats before any conclusion on XV at 1 rad/s.
+- trace_run.py false abort, 2 of 14 runs (ramp 1, ramp+XV 5): first read after ME1 showed ia, ib ~ -8 A with iq, id
+  ~0, vbus nan, no board fault. Fix: the phase current abort needs 2 reads in a row (velocity / fault checks unchanged).
+  Both runs repeated with the fix. Earlier, a run started with trace_run defaults (script error, ST0 dt 0) was
+  stopped after a few seconds by the heartbeat; not kept.
+- Board left flashed with `dt_f103_6427_cal`, motor disabled.

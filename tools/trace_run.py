@@ -64,7 +64,7 @@ def main():
         try:
             cmd("ME1", 0.0)
             t0 = time.time()
-            k, last_ping = 0, t0
+            k, last_ping, over_i = 0, t0, 0
             while time.time() - t0 < a.duration:
                 k += 1
                 if time.time() - last_ping > 0.5:   # heartbeat (XH1): the board disables the motor if we stop
@@ -80,7 +80,10 @@ def main():
                 # (the virtual bench reads the amplifier rail, ~-10 A, before the first loop after ME1)
                 d["t"] = time.time() - t0
                 rows.append(d)                     # kept (also the aborting read): the file shows the lead-up
-                if abs(d["velocity"]) > 20 or d["fault"] or (d["enabled"] and max(abs(d["ia"]), abs(d["ib"])) > 3.5):
+                # phase current check on two reads in a row: on the board the first read after ME1 can still hold
+                # ia, ib ~ -8 A from before the first loop (iq, id ~0), seen 2 of 14 runs on 6427 (simplefoc-work#7)
+                over_i = over_i + 1 if d["enabled"] and max(abs(d["ia"]), abs(d["ib"])) > 3.5 else 0
+                if abs(d["velocity"]) > 20 or d["fault"] or over_i >= 2:
                     raise RuntimeError(f"abort: {d}")
         except RuntimeError as e:
             aborted = e
