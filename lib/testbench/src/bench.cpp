@@ -39,7 +39,18 @@ static int hall_mode = 0;
 extern "C" {
 HallEdge hall_edges[HALL_EDGE_N];
 volatile uint32_t hall_edge_n = 0;
+#ifdef BENCH_HALL_TABLE_LOWER
+ObsEdge obs_log[OBS_LOG_N];
+volatile uint32_t obs_log_n = 0;
+#endif
 }
+#ifdef BENCH_HALL_TABLE_LOWER
+static void obsLog(const ObsEdge& e) {  // called from loopFOC (not an interrupt): no race with the PC reader
+  uint32_t n = obs_log_n;
+  obs_log[n % OBS_LOG_N] = e;
+  obs_log_n = n + 1;                  // published last
+}
+#endif
 static void hallLog() {
   static int32_t last = 0x7FFFFFFF;
   int32_t c = (int32_t)(hall.electric_rotations * 6 + hall.electric_sector);
@@ -1104,6 +1115,9 @@ void bench_setup() {
   // hall sensors linked at start-up with the known alignment: initFOC does not move the motor
   hall.init();
   hall.enableInterrupts(hallA, hallB, hallC);
+#if defined(HALL_EDGE_N) && defined(BENCH_HALL_TABLE_LOWER)
+  hall_table.onObsEdge = obsLog;
+#endif
   motor.linkSensor(&smooth);
   motor.zero_electric_angle = SENSOR_ZERO_ANGLE;
   motor.sensor_direction = SENSOR_DIRECTION;

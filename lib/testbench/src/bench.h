@@ -25,6 +25,13 @@ struct HallEdge {
 };
 extern "C" HallEdge hall_edges[HALL_EDGE_N];
 extern "C" volatile uint32_t hall_edge_n;
+#ifdef BENCH_HALL_TABLE_LOWER
+// SV5 observer edge updates (ObsEdge, hall_table.h), same ring buffer scheme (tools/board_mem.py read_obs_edges)
+#include "hall_table.h"
+#define OBS_LOG_N 128
+extern "C" ObsEdge obs_log[OBS_LOG_N];
+extern "C" volatile uint32_t obs_log_n;
+#endif
 #endif
 #endif
 

@@ -1867,3 +1867,113 @@ Board F103 6427, env `dt_f103_6427_cal` (cloud 49180625586 = 803ea8d: CS_SHUNT 0
 - KV +5.7 % although it is voltage only: matches the Vbus correction (x1.07; the firmware applied ~7 % more than it
   computed before). Kt follows. Friction iq 0.374-0.418 A over 2-8 rad/s, both directions within 1 %.
 - J agrees with the virtual bench profile (0.0052) and with coast_down 13/12 x 0.74. ME0 after each test, no fault.
+
+## 2026-12-14: #68 running ripple, model vs board with the same protocol (no board)
+Model simfw_f103_6427 (this branch cc46837 + BENCH_BOARD_6427; SimpleFOC candas-agent d0f4aa3, drivers 1f67e02),
+noise 0.085, offsets -0.05. trace_run.py `--dt 0.409 --pi 0.2/0.3/0.01 --imax 1.5 --speed 2 --duration 20`, new
+tools/ripple_stats.py (stats after 2 s). Board: data/2026-12-13/trace_6427_2.csv (ST0).
+| | iq sd | velocity sd (locked to el. angle pk-pk / rest) | velocity spectrum peak | edge interval per sector [ms] |
+|---|---|---|---|---|
+| board ST0 | 0.075 | 0.162 (0.43 / 0.061) | 4.78 Hz (82 % in 2-5 Hz) | 32.7 37.7 38.4 37.0 33.6 30.8 |
+| model ST0 | 0.072 | 0.160 (0.45 / 0.041) | 4.78 Hz (92 %) | 32.4 37.3 39.2 36.9 33.3 31.0 |
+| model ST1 | 0.072 | 0.160 | 4.78 Hz | same |
+| model ST1 SV5 | 0.076 | 0.114 | 9.55 Hz (87 % in 5-30 Hz) | 33.1 36.6 36.8 36.5 34.3 32.2 |
+| model ST1 SV5 noise 0.18 | 0.145 | 0.135 | 14.3 Hz | |
+| model ST1 SV5 loop 577 us | 0.078 | 0.116 | 9.55 Hz | |
+- **With ST0 the model matches the board** (iq, velocity, edge pattern): the velocity ripple is the fixed per
+  electrical turn pattern of the offsets, which the model has. The "board 0.15-0.17 A iq sd" reference is the old motor.
+- xa_learn.py `--zero` on the model (ST1 SV5 XA20,1, D0.38): iq sd 0.074-0.075, velocity sd 0.10-0.11 (board 6427
+  13/12: 0.088-0.090 / 0.23-0.24). **The gap is only with SV5**: SV5 lowers the velocity ripple on the model
+  (0.16 -> 0.11), the board goes up (0.16 -> 0.23). No board trace with SV5 yet: next, trace_run `--sensor ST1,SV5`
+  on the board, then compare the spectrum.
+
+## 2026-12-14: #68 board 6427 trace with SV5 (26 V, owner at the bench)
+Env dt_f103_6427 (cloud 49161368766, flash read back identical), trace_run.py of b708a7c, same settings as above,
+Vbus read 23.6 V, no fault. Data data/2026-12-14/ on the Vaio (not committed yet).
+| | iq sd | velocity sd (locked pk-pk / rest) | spectrum | edges per sector [ms] (cv within) | loop |
+|---|---|---|---|---|---|
+| board ST0 (control) | 0.073 | 0.142 (0.37 / 0.057) | 80 % 2-5 Hz, peak 4.78 | 36.9 34.0 31.4 32.8 37.3 37.9 (2-4 %) | 577 us |
+| board ST1 SV5 | 0.093 | **0.261 (0.43 / 0.231)** | 33 % 5-10, 39 % 10-30 Hz, peak 14.1 | 32.0 33.0 35.9 35.4 36.4 34.9 (3-5 %) | 621 us |
+| model ST1 SV5 | 0.076 | 0.114 (0.38 / 0.045) | 42 % 5-10, 45 % 10-30, peak 9.55 | 33.1 36.6 36.8 36.5 34.3 32.2 (1-2 %) | 527 us |
+- ST0 control repeats 13/12. With SV5 the board's locked part stays (0.43), the unlocked part grows 4x (0.06 -> 0.23):
+  a lightly damped 5-30 Hz motion of the estimate + velocity loop, not a fixed per-turn pattern. iq sd follows (0.093).
+- Model ST1 SV5 variants, none reaches it: noise 0.18 (vel 0.135, peak 14.3), loop 577 (0.116), loop 621 + jitter
+  10 % (0.115), observer SJ 0.0028 / 0.006 (true J 0.0052: 0.107 / 0.119). Not simulated and left: interrupt latency
+  of the hall edges (board loopFOC 354 us running, cause unknown), hall edge timing noise.
+
+## 2026-12-14: #68 board 6427, SV5 with the observer edge gains halved (26 V, owner at the bench)
+Env dt_f103_6427 (cloud 49161368766, flash identical), trace_run.py 7d85135 `--sensor "ST1;SV5;SG0,0.5,0.3"`, other
+settings as above. **The observer diverged**: trace_run aborted at the first read above 20 rad/s (velocity 194.6 rad/s,
+target 2), no firmware fault, iq 0.10 A, ia -0.18, ib 0.11 A; after ME0, `SG` printed w_el -5997 rad/s (edges 550,
+clamps 0). Gains restored SG0,1,0.6; X no fault, Vbus 23.65 V. No CSV (trace_run writes nothing on abort).
+Same command on the model: stable, velocity sd 0.055 (default gains 0.110), peak 9.55 Hz. The board's open-loop
+prediction of SV5 (b = pp kt / J on the current setpoint) seems further from the real wheel than on the model.
+
+## 2026-12-14: #68 SV5 on the model: what does not reproduce the board (no board)
+Model as above (simfw_f103_6427 + new `us_call`), trace_run 2 rad/s soft PI, ST1 SV5.
+- Halved gains SG0,0.5,0.3 stay stable on the model with: SJ 0.002 / 0.0028 / 0.006, noise 0.18, loop 621 us + 10 %
+  jitter, and even SG0,0.25,0.15 (velocity sd 0.045-0.073). The board diverged at once.
+- New model option `us_call=<us>`: each micros() call inside loop() advances the model (12 calls per loop), so hall
+  interrupts can land between two clock reads of one loop as on the MCU. us_call 20 / 40 (240 / 490 us of the
+  527 us loop): default gains 0.123 / 0.107, halved 0.057 / 0.059, ST0 0.164. No effect (peak at 14.3 Hz with 20).
+- Board SV5 trace (data/2026-12-14/trace_6427_2_st1sv5.csv): 9 dips in 18 s (~2 % of the edges), each starting at a
+  hall edge: the estimate falls smoothly from ~2 to 0.55 rad/s over one sector (~27 ms, ~0.4 A of observer
+  disturbance at b = pp kt / J) and recovers at the next edge. None on the model. Edges are clean (548 single steps,
+  27-40 ms, no glitch); dips not linked to the 0.5 s heartbeat; loop_us max 646. Without the dips (+0.3 s after each),
+  velocity sd 0.20 (all 0.26), iq 0.086 (0.093): the dips are part of the gap, not all.
+- Next: log the observer's edge update (T, measured / predicted mean, dd) next to the hall edge times, on the board and
+  the model, to see which input differs at a dip.
+- New debug log of the SV5 edge update: `obs_log` ring (128 x ObsEdge: time, sector duration T, measured / predicted
+  mean velocity, integration time, d, w after, current setpoint, states), board_mem.read_obs_edges, trace_run writes
+  `<out>_obs.csv`. Checked on the model (541 updates in 20 s, one per edge).
+
+## 2026-12-14: #68 cause of the SV5 dips found with the observer edge log (board 6427, 26 V, owner at the bench)
+Env dt_f103_6427 + obs_log (cloud 49248766748, 929e2ff), trace_run `--sensor "ST1;SV5"` default gains, 20 s, no
+fault. Data data/2026-12-14/trace_6427_2_st1sv5_obs*.csv (3dfe2ca). Velocity sd 0.236 (rest 0.191), iq 0.086.
+- 544 edge updates; 4 have **T = 0 with the previous transition time** (observe time - edge time 32-37 ms instead of
+  0.1-0.7 ms): the observer restarts (obs_w = 0), and the next edge sees two sectors (T 63-70 ms, measured mean
+  14-16 rad/s el. vs predicted 6-7). Each matches a velocity dip of the trace.
+- Cause: HallTableSensor::update() read `hall_state` (written by the hall interrupt) AFTER HallSensor::update() had
+  copied the transition time: an edge in between gives the new state with the old time. Bench code, not the library.
+  The model cannot show it (its interrupts never fire inside loop()).
+- Fix (hall_table.cpp): read the state before update(); if the copied time shows an unprocessed transition, read it
+  again. Model unchanged: ST1 SV5 velocity sd 0.117, halved gains 0.056, SP1 0.102.
+
+## 2026-12-14: #68 race fix on the board; SV5 standstill runaway (board 6427, 26 V, owner at the bench)
+Env dt_f103_6427 e2ad30e (cloud 49252070771). Data 06f0dc3.
+- Trace A (ST1 SV5, default gains): **no dip any more** (min velocity 1.40 rad/s, was 0.55; T == 0 only at the first
+  edge, was 5). Velocity sd 0.236 -> 0.202 (rest 0.191 -> 0.158), peak 14.4 -> 9.56 Hz, iq sd 0.086 -> 0.084.
+  Model: 0.117 (rest 0.046). Gap left: ~0.16 rad/s of unlocked 5-30 Hz motion.
+- Trace B (SG0,0.5,0.3) aborted at the first read (171.9 rad/s, w_el -6057 after ME0) before the wheel moved.
+  **Reproduced on the model**: a second SV5 run in the same session aborts at once (178.6 rad/s), with the default
+  gains too. Cause: while the motor is off the observer kept integrating b (current_sp - d) with the current_sp left
+  from the last run (d reset to 0 by the table reload ST1), and the velocity bound is off until the first edge.
+  So the "halved gains diverge on the board" of this morning was this, not the gains (it ran after other runs).
+- Fix (hall_table.cpp observe()): motor off -> observer held at 0. Model, one session: default 0.119, then halved 0.060,
+  then again 0.055 (gains still halved): no abort.
+
+## 2026-12-14: #68 both SV5 fixes on the board (26 V, owner at the bench)
+Env dt_f103_6427 a950826 (cloud 49253621939). Data ab2fb35. Same trace_run settings, A2 then B2 in one session.
+| | iq sd | velocity sd (locked pk-pk / rest) | min-max | model |
+|---|---|---|---|---|
+| A2 default gains | 0.083 | 0.201 (0.49 / 0.150), peak 9.56 Hz | 1.47-2.55 | 0.117 |
+| B2 SG0,0.5,0.3 (right after A2) | 0.076 | **0.084** (0.20 / 0.062), 52 % in 5-10 Hz | 1.73-2.30 | 0.056-0.060 |
+- No runaway, estimate 0 before ME1, w_el 0 after ME0. No dip in either run.
+- Gap left: board/model 1.7x with the default edge gains, 1.4x halved. Board sector times scatter more within a
+  sector (cv 3-5 % vs 1-2 % on the model): the edge gains pass it to the estimate. The model has exact edge times.
+- Earlier board results with SV5 (#67: floors, xa_learn, PI 0.4/1 abort) ran with both bugs (dips at ~1 % of the
+  edges, runaway at a second run in a session): to redo with a950826 before relying on them.
+
+## 2026-12-14: #68 MXLEMMING (passive, DO1) on the F103 6427 model: linear ramp vs physical shape (no board)
+simfw_f103_6427 (a950826) and simfw_f103_6427shape (same + test_native/benchfw/patches/dt-physical-shape.patch on
+d0f4aa3). trace_run (new `--dt-th`) D0.409, ST1 SV5 DO1, soft PI, 20 s. Knee from charac_run 13/12 (firmware amps):
+DT-0.247. Observer angle error vs the sensor angle, after removing its bias [deg el.]: sd / p95 (locked to el. angle pk-pk).
+| speed [rad/s] | ramp DT0.2 | physical DT-0.247 |
+|---|---|---|
+| 1 | 93.8 / 164.9 (329) | **30.3 / 56.6** (103) |
+| 2 | 33.2 / 51.1 (92) | **8.8 / 14.2** (27) |
+| 3 | | 5.4 / 9.2 (16) |
+| 5 | 6.8 / 11.3 (20) | **3.1 / 5.9** (12) |
+- The patched build with the ramp gives the same as the plain one (2 rad/s 33.2 / 51.1). iq sd unchanged (0.07-0.09).
+- Optimistic: the model's loss has exactly the shape the compensation assumes (tsw / coss physics). Board: needs a
+  library branch with the patch and an env (not done).

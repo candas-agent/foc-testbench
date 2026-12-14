@@ -1,0 +1,7 @@
+# trace_run.py --env dt_f103_6427 --elf .pio/cloud/49248766748/firmware.elf --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.5 --speed 2 --duration 20 --sensor "ST1;SV5" --out data/2026-12-14/trace_6427_2_st1sv5_obs.csv
+# 2026-12-14, F103 6427, 26 V supply, wheel free, default observer gains. Only the last lines of stdout were kept:
+X -> timeout [s]: 30 | overcurrent [A]: 4.00 | overspeed [rad/s]: 15.00 | heartbeat: 0 | last fault: 0 | Vbus at start-up [V]: not read | Vbus run time [V]: 23.65 reads 1629 errors 0 | friction ff [A]: 0.000
+544 hall edges -> data/2026-12-14/trace_6427_2_st1sv5_obs_edges.csv
+544 observer edge updates -> data/2026-12-14/trace_6427_2_st1sv5_obs_obs.csv
+6760 samples in 20 s (338 /s) -> data/2026-12-14/trace_6427_2_st1sv5_obs.csv
+# after: ME0, last fault 0

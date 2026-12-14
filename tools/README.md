@@ -38,7 +38,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `campaign.py` ⚡: open loop campaign over modes / speeds / compensation values.
 - `lowspeed_campaign.py` ⚡: low speed comparison (velocity estimates, position ramp, dead-time A/B).
 - `coast_down.py` ⚡: coast-down after ME0 (board-time hall edges) -> tc/J, B/J; J with `--tc`, #68.
-- `trace_run.py` ⚡: time trace of one velocity run (for `plot_trace.py`).
+- `trace_run.py` ⚡: time trace of one velocity run (for `plot_trace.py`); `--sensor "ST1;SV5"` picks the sensor (default ST0).
 - `reenable_test.py` ⚡: current filters after a pause / re-enable.
 - `ff_test.py` ⚡: voltage feed-forward modes (XK), velocity steps.
 - `zero_torque.py` ⚡: zero torque test (wheel turned by hand).
@@ -60,6 +60,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `plot_trace.py`, `plot_ab.py`: figures from recordings.
 - `compare_currents.py`, `fold_compare.py`: phase current waveform comparisons.
 - `edge_spacing.py`: hall edge errors and speed / iq per wheel position from a `trace_run.py` recording (board-time edges), #68.
+- `ripple_stats.py`: running ripple of `trace_run.py` captures (board or model): part locked to the electrical angle, velocity spectrum bands, edge interval per sector, #68.
 - `stall_map.py`, `stall_sectors.py`: low speed stalls from the `lowspeed_campaign.py --edges` log.
 
 ## Pin scan (unknown boards, simplefoc-work #39)

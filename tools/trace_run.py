@@ -16,7 +16,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from board_mem import BoardMemory, RttPort, DBG_FIELDS  # noqa: E402
+from board_mem import BoardMemory, RttPort, DBG_FIELDS, OBS_FIELDS  # noqa: E402
 
 
 def main():
@@ -25,16 +25,19 @@ def main():
     p.add_argument("--elf", help="firmware ELF (default .pio/build/<env>/firmware.elf)")
     p.add_argument("--imax", type=float, default=2.0, help="current limit MLC [A], at most 2")
     p.add_argument("--dt", default="0", help="dead-time compensation [V]")
+    p.add_argument("--dt-th", default="0.2", help="compensation threshold DT [A] (< 0: physical shape with knee -DT, "
+                   "library with test_native/benchfw/patches/dt-physical-shape.patch only)")
     p.add_argument("--speed", type=float, default=2.0)
     p.add_argument("--duration", type=float, default=12.0)
     p.add_argument("--pi", default="0.4/1/0.01", help="velocity PI P/I/Tf")
+    p.add_argument("--sensor", default="ST0", help="sensor commands separated by ; (e.g. \"ST1;SV5;SG0,0.5,0.3\")")
     p.add_argument("--label", default="")
     p.add_argument("--out", required=True)
     a = p.parse_args()
     kp, ki, tf = a.pi.split("/")
     if not 0 < a.imax <= 2:
         p.error("--imax must be in (0, 2]")
-    rows, edges = [], []
+    rows, edges, obs = [], [], []
     with BoardMemory(a.elf or os.path.join(".pio", "build", a.env, "firmware.elf")) as mem:
         port = RttPort(mem, timeout=0.1)
 
@@ -48,12 +51,16 @@ def main():
 
         time.sleep(0.2)
         port.reset_input_buffer()
-        for c in ["ME0", "VO", "XF0", f"MLC{a.imax:g}", "XH1", "MT2", "MC1", "M0", "ST0", "DM0", f"D{a.dt}", "DT0.2",
+        for c in ["ME0", "VO", "XF0", f"MLC{a.imax:g}", "XH1", "MT2", "MC1", "M0", *a.sensor.split(";"), "DM0", f"D{a.dt}", f"DT{a.dt_th}",
                   f"MVP{kp}", f"MVI{ki}", f"MVF{tf}", f"M{a.speed}"]:
             cmd(c)
         has_edges = mem.hall_edge_capacity > 0
+        has_obs = mem.obs_log_capacity > 0
         if has_edges:
             mem.read_hall_edges()          # start point: only the edges of this run
+        if has_obs:
+            mem.read_obs_edges()
+        aborted = None
         try:
             cmd("ME1", 0.0)
             t0 = time.time()
@@ -66,19 +73,25 @@ def main():
                 if has_edges and k % 10 == 0:
                     now = time.time() - t0
                     edges += [(t_us, c, now) for t_us, c in mem.read_hall_edges()]
+                if has_obs and k % 10 == 5:
+                    obs += mem.read_obs_edges()
                 d = mem.read_dbg()
                 # phase currents only once enabled: with all MOSFETs off the R_ds_on sense reads nothing meaningful
                 # (the virtual bench reads the amplifier rail, ~-10 A, before the first loop after ME1)
+                d["t"] = time.time() - t0
+                rows.append(d)                     # kept (also the aborting read): the file shows the lead-up
                 if abs(d["velocity"]) > 20 or d["fault"] or (d["enabled"] and max(abs(d["ia"]), abs(d["ib"])) > 3.5):
                     raise RuntimeError(f"abort: {d}")
-                d["t"] = time.time() - t0
-                rows.append(d)
+        except RuntimeError as e:
+            aborted = e
         finally:
             if has_edges:
                 now = time.time() - t0
                 edges += [(t_us, c, now) for t_us, c in mem.read_hall_edges()]
+            if has_obs:
+                obs += mem.read_obs_edges()
             cmd("ME0", 0.4)
-            for c in ["M0", "D0", "MVP0.4", "MVI1", "MVF0.01", "XH0"]:
+            for c in ["M0", "D0", "MVP0.4", "MVI1", "MVF0.01", "XH0", "ST0"]:
                 cmd(c)
             print("X ->", cmd("X", 0.8))
     keys = ["t"] + [k for k in DBG_FIELDS if k != "magic"]
@@ -95,7 +108,17 @@ def main():
             for e in edges:
                 f.write(f"{e[0]},{e[1]},{e[2]:.4f}\n")
         print(f"{len(edges)} hall edges -> {ep}")
+    if obs:
+        op = os.path.splitext(a.out)[0] + "_obs.csv"
+        with open(op, "w") as f:
+            f.write(",".join(OBS_FIELDS) + "\n")   # SV5 edge updates (board_mem.read_obs_edges)
+            for e in obs:
+                f.write(",".join(str(e[k]) for k in OBS_FIELDS) + "\n")
+        print(f"{len(obs)} observer edge updates -> {op}")
     print(f"{len(rows)} samples in {a.duration:.0f} s ({len(rows) / a.duration:.0f} /s) -> {a.out}")
+    if aborted:
+        print(aborted)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

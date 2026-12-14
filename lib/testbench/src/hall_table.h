@@ -19,6 +19,20 @@ class HallSensorTs : public HallSensor {
     long lastTransitionUs() { return angle_prev_ts; }  // set to the last transition time by HallSensor::update()
 };
 
+// one SV5 edge update (observe()), for a log kept by the caller (bench.cpp obs_log, read by tools/board_mem.py)
+struct ObsEdge {
+  uint32_t t_us;     // micros() in observe() at the edge
+  uint32_t edge_us;  // transition time used (HallSensor timestamp)
+  float T;           // [s] duration of the sector just left (0: none, the observer restarted)
+  float meas;        // [rad/s el.] measured mean velocity of that sector (width / T)
+  float pred;        // [rad/s el.] predicted mean velocity over it (integral / time)
+  float int_t;       // [s] time the prediction was integrated over that sector
+  float d;           // [A] disturbance after the update
+  float w;           // [rad/s el.] velocity estimate after the update
+  float u;           // [A] current setpoint
+  int32_t state;     // new state | previous state << 8
+};
+
 class HallTableSensor : public Sensor {
   public:
     // lower_edge / width: rotor electrical angle [deg] of the lower edge and width of each hall state, index 1..6
@@ -46,6 +60,7 @@ class HallTableSensor : public Sensor {
     float obs_tmax = 0.15f;            // [s] longest time scale of the border correction
     float obs_th = 0, obs_w = 0, obs_d = 0, obs_vb = 0;  // estimates: electrical angle [rad] (integrated), el. velocity [rad/s], disturbance [A]
     uint32_t obs_edges = 0, obs_clamps = 0;  // debug counters
+    void (*onObsEdge)(const ObsEdge&) = nullptr;  // called at each SV5 edge update (debug log), nullptr: none
     // last per-sector disturbance sample (SV5): the d that fits the sector just left [A], the electrical angle of
     // the middle of that sector [rad, rotor frame], its duration [s]; obs_nsec counts the samples
     float obs_dsec = 0, obs_dsec_el = 0, obs_dsec_t = 0;
