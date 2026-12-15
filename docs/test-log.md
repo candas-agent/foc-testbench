@@ -1818,6 +1818,34 @@ B 0.0049).
 The deadtime fit (R, Ud) is sensitive and not monotonic in (R, tsw): R and Ud within +-0.005. Web preset `wheel6427`
 and F103 board preset updated; page_test 62/62.
 
+## 2026-12-14: #67 lowest velocity held with the SV5 observer, F103 6427 model (no board)
+simfw_f103 built from main cc46837 with `-DBENCH_BOARD_6427` (libraries of dt_f103: Arduino-FOC d0f4aa38, drivers
+1f67e02), model `gaina=0 gainb=0` (= the calibrated currents of dt_f103_6427_cal), offsets -0.05 A, noise 0.085 A,
+loop 505 us. foc_current, soft PI 0.2/0.3/0.01, D0.38 DT0.2, **ST2 SV5** (ideal grid: the model's edges are ~ideal like
+the board's). New `test_native/benchfw/lowspeed_floor.py`: 30 s per target, 3 passes, both directions. Criterion: in
+every pass no stall (edge interval > 3x nominal), no backward edge, true speed within 10 %; floor = lowest target
+from which all higher ones pass.
+
+| config | floor +/- [rad/s] | cv at the floor | first failing target |
+|---|---|---|---|
+| no XA | 1.25 / 1.25 | 27-28 % | 1: 2-4 stalls, cv 51 %, true 0.93 |
+| XA20,1 learned 60 s at +-2 (same direction), then XA0 | 0.6 / 0.7 | 18 / 17 % | 0.5 / 0.6 |
+| XA learned at +2 only, both directions | 0.6 / 0.85 | 18 / 14 % | -0.7: 4 stalls |
+| XA left on during the run | **0.6 / 0.6** | 10 / 12 % | 0.5: 0.3-1.7 stalls, cv 19-37 % |
+
+- XA finds +0.047/+0.054 A learning at +2, +0.057/+0.049 at -2 (true +0.05/+0.05): the 0.005-0.01 A difference
+  decides below 0.85 rad/s, so the correction learned in one direction is worse for the other. Perfect offsets
+  (XO0.045,0.048) give the same as XA: 0.85 OK, 0.5 stalls. Without noise, -0.6 still stalls: noise is not the limit.
+- **ST1 with the 6427 table on this model is inconsistent** (XA hits the 0.1 A bound on b): the table holds the
+  board's offset ripple, the model's edges are ideal. With it, no XA: 1 rad/s passes (cv 38 %), 0.7 fails.
+- Board reference (old motor, 18-20/11): 2 rad/s clean, 1 rad/s with stalls. This model underestimates the running
+  ripple ~2x: the floors above are optimistic.
+- MXLEMMING observer, passive (obs_floor.py cases for F103 via a wrapper; floor p95 < 30 deg el.): no dead-time
+  correction 3 rad/s (offsets -0.05 or 0); D0.38 DT0.2 1.5 rad/s with offsets 0, 3 with -0.05; XV0.41,0.25
+  (simulator only) 1 with offsets 0, 2 with -0.05. Ideal inverter, no noise: <= 0.5.
+- Bracket for the missing running ripple (14/12): same runs with `noise=0.18` (white, stands in for the unknown
+  running part): at 2 rad/s iq sd 0.14 A, velocity sd 0.21 rad/s (board 0.15 / 0.23; model at 0.085: 0.07 / 0.12).
+  Floors: no XA 1.25 / 1.25 (unchanged), XA kept on 0.85 / 0.7 (was 0.6 / 0.6). Cause of the ripple still unknown.
 ## 2026-12-14: #69 charac_run.py checked on the virtual bench (no board)
 foc-testbench branch claude/project-thread-02aqyt (on main cc46837), simfw built with Arduino-FOC d0f4aa3, drivers
 624b912 (f103: + BENCH_BOARD_6427). `charac_run.py all` against `simfw serve` (real time), true values of the model:

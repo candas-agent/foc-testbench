@@ -12,6 +12,7 @@ tool before flashing. Not a replacement for the board: validate there (CLAUDE.md
     OBJTAG=combo ./build.sh <compensation + hall decay> <drivers dev> f103          # -> ./simfw_f103_combo
     ./sim_lowspeed.py --fw ./simfw_f103-dev_dev        # tools/lowspeed_campaign.py protocol and metrics
     ./lowspeed_compare.py                              # the 17 low speed rows of the F103 bench (test-log 2026-12-09)
+    ./lowspeed_floor.py --fw ./simfw_f103 --xa keep    # lowest velocity held without stall, both directions (#67)
     ./simfw script=examples/smoke.txt                  # calibration, open/closed loop, safety cuts
     printf 'ME1\n@2\n?\n' | ./simfw                    # or commands on stdin / typed
     ./simfw serve=5555                                 # real time server for the Python tools (below)
