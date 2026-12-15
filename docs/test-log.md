@@ -1873,6 +1873,56 @@ Board F103 6427, env `dt_f103_6427_cal` (cloud 49180625586 = 803ea8d: CS_SHUNT 0
   computed before). Kt follows. Friction iq 0.374-0.418 A over 2-8 rad/s, both directions within 1 %.
 - J agrees with the virtual bench profile (0.0052) and with coast_down 13/12 x 0.74. ME0 after each test, no fault.
 
+## 2026-12-14: #7 XV on the board 6427 (26 V, owner at the bench)
+Board F103 6427, cloud build 49287683600 = 4ddf41d: envs `dt_f103_6427_cal` (cases none/ramp) and
+`dt_f103_6427_cal_shape` (cases shape). trace_run.py `--pi 0.2/0.3/0.01 --imax 1.1 --duration 20`, sensor
+`ST1;SV5;DO1`, XV = `XV0.380,0.130`. none: `--dt 0`; ramp: `--dt 0.380 --dt-th=0.285`; shape: `--dt 0.380 --dt-th=-0.130`.
+Data `data/2026-12-14/xv_<case>_<S>{,_edges,_obs}.csv`, stats `xv_ripple_stats.txt` (ripple_stats.py, default skip).
+Wheel free. ME0 after each run, no board fault (Vbus 25.9-26.2 V).
+
+Observer angle error [deg el.] bias / sd / p95 |e-bias| / locked pk-pk; iq sd [A]; velocity sd [rad/s]; loop [us]:
+
+| case | 1 rad/s | 2 rad/s | 5 rad/s |
+|---|---|---|---|
+| none | +37.3 / 16.7 / 27.3 / 40.9; 0.073; 0.277; 665 | +7.6 / 8.2 / 14.3 / 25.3; 0.070; 0.190; 738 | +6.4 / 4.1 / 8.0 / 14.2; 0.091; 0.305; 743 |
+| none+XV | +7.1 / 30.3 / 33.4 / 78.5; 0.098; 0.376; 735 | +7.8 / 8.3 / 14.3 / 25.6; 0.071; 0.198; 738 | +6.4 / 4.1 / 8.1 / 14.1; 0.092; 0.306; 743 |
+| ramp | +7.3 / 24.7 / 37.4 / 45.2; 0.087; 0.350; 840 | +8.1 / 9.1 / 15.8 / 27.5; 0.076; 0.202; 843 | +6.8 / 4.3 / 8.5 / 14.8; 0.098; 0.306; 849 |
+| ramp+XV | +7.4 / 19.3 / 32.5 / 48.6; 0.077; 0.284; 841 | +8.0 / 8.9 / 15.6 / 27.1; 0.076; 0.200; 843 | +6.8 / 4.2 / 8.6 / 14.8; 0.099; 0.312; 849 |
+| shape | **+146.1 / 49.6 / 77.8 / 113.8; 0.501; 3.174; 734** | +7.3 / 7.1 / 12.9 / 22.5; 0.069; 0.198; 851 | +6.7 / 3.9 / 8.0 / 13.7; 0.092; 0.311; 858 |
+| shape+XV | +8.4 / 14.0 / 23.7 / 41.1; 0.071; 0.253; 850 | +7.5 / 7.4 / 13.4 / 22.9; 0.072; 0.212; 852 | +6.7 / 3.9 / 8.0 / 13.7; 0.092; 0.310; 858 |
+
+- 2 and 5 rad/s: XV changes nothing measurable in any case (all within run-to-run spread).
+- 1 rad/s: noisy, one run per case; none (bias +37) and shape (bias +146, iq mean -0.04 A, velocity -4.2 ... +5.2
+  rad/s, phase current <= 1.47 A, no abort) are outliers: the observer was off by a large constant angle for the
+  whole run. Needs repeats before any conclusion on XV at 1 rad/s.
+- trace_run.py false abort, 2 of 14 runs (ramp 1, ramp+XV 5): first read after ME1 showed ia, ib ~ -8 A with iq, id
+  ~0, vbus nan, no board fault. Fix: the phase current abort needs 2 reads in a row (velocity / fault checks unchanged).
+  Both runs repeated with the fix. Earlier, a run started with trace_run defaults (script error, ST0 dt 0) was
+  stopped after a few seconds by the heartbeat; not kept.
+- Board left flashed with `dt_f103_6427_cal`, motor disabled.
+
+## 2026-12-14: #7 repeat at 1 rad/s on the board 6427 (26 V, owner at the bench)
+Same build and settings as the entry above (cloud 49287683600 = 4ddf41d, `--pi 0.2/0.3/0.01 --imax 1.1 --speed 1
+--duration 20`, `ST1;SV5;DO1`, XV `XV0.380,0.130`), plus trace_run.py `--vel-min=-3 --vel-max=5` (new options,
+default +-20 as before). Planned 3 runs each of none, none+XV (cal) and shape, shape+XV (cal_shape). Data
+`data/2026-12-14/xv1r_<case>_<n>{,_edges,_obs}.csv`, stats `xv1r_ripple_stats.txt`.
+
+Observer angle error [deg el.] bias / sd / p95 |e-bias| / locked pk-pk; iq mean / sd [A]; velocity sd [rad/s]:
+
+| run | none | none+XV |
+|---|---|---|
+| 1 | **+35.5** / 12.2 / 22.2 / 36.9; 0.379 / 0.065; 0.205 | +6.7 / 11.4 / 20.7 / 33.8; 0.380 / 0.067; 0.211 |
+| 2 | +7.8 / 14.7 / 23.0 / 44.7; 0.386 / 0.084; 0.294 | +6.5 / 12.5 / 22.1 / 36.3; 0.382 / 0.068; 0.219 |
+| 3 | +6.8 / 22.0 / 23.9 / 51.3; 0.385 / 0.078; 0.286 | +7.3 / 13.3 / 22.6 / 39.4; 0.382 / 0.066; 0.216 |
+
+- none+XV: 3 runs alike (sd 11-13, pk-pk 34-39, velocity sd 0.21-0.22); none spreads more (sd 12-22, pk-pk 37-51,
+  velocity sd 0.21-0.29). XV looks a bit steadier at 1 rad/s, 3 runs only.
+- The +35 deg bias of none run 1 repeats the +37 of the first campaign: both are the first run after a flash.
+- **shape run 1 aborted** at t = 1.27 s by the new limit: velocity -3.31 rad/s. Before that, from standstill the
+  observer error stayed at -43 deg for 1.2 s while iq rose 0 -> 0.50 A (velocity 0.06-0.8 rad/s, phase current
+  <= 0.68 A), then at break-away the velocity went +0.27 -> -3.31 and the error flipped to +13 deg. iq mean 0.288 A,
+  velocity -3.31 ... +4.16 rad/s. No board fault. Campaign stopped there (shape+XV and runs 2-3 of shape not done).
+- ME0 after each run; board reflashed with `dt_f103_6427_cal`, motor disabled (Vbus 26.1 V, last fault 0).
 ## 2026-12-14: #68 running ripple, model vs board with the same protocol (no board)
 Model simfw_f103_6427 (this branch cc46837 + BENCH_BOARD_6427; SimpleFOC candas-agent d0f4aa3, drivers 1f67e02),
 noise 0.085, offsets -0.05. trace_run.py `--dt 0.409 --pi 0.2/0.3/0.01 --imax 1.5 --speed 2 --duration 20`, new
@@ -1983,6 +2033,24 @@ DT-0.247. Observer angle error vs the sensor angle, after removing its bias [deg
 - Optimistic: the model's loss has exactly the shape the compensation assumes (tsw / coss physics). Board: needs a
   library branch with the patch and an env (not done).
 
+## 2026-12-14: #7 XV (observer voltage with the dead-time loss) on the board firmware, model check (no board)
+f04976f: `XV<Ud>,<i0>` no longer BENCH_SIMULATOR only, and it follows the library compensation in both shapes (ramp,
+DT < 0 physical shape of env dt_f103_6427_shape). Models simfw_f103_6427 (d0f4aa3) / _shape (65de444), drivers
+1f67e02, BENCH_BOARD_6427. trace_run D0.409 (or D0), ST1 SV5 DO1, PI 0.2/0.3/0.01, MLC1.5, 20 s; XV0.409,0.247.
+Observer angle error [deg el.]: bias / p95 after removing the bias.
+| speed [rad/s] | no comp | no comp + XV | ramp DT0.2 | ramp + XV | physical | physical + XV |
+|---|---|---|---|---|---|---|
+| 1 | +36 / 19 | +11 / 57 | -83 / 166 | +11 / 58 | +11 / 57 | +11 / 56 |
+| 2 | +24 / 11 | +8 / 14 | +12 / 52 | +8 / 15 | +8 / 14 | +8 / 14 |
+| 5 | +13 / 7 | +5 / 6 | +5 / 12 | +5 / 5 | +5 / 6 | +5 / 6 |
+- With XV the observer gives the same result whatever the compensation: on the model, the observer only sees the
+  error between its input voltage and the applied one, and XV with the model's true Ud / i0 removes it. Physical
+  shape alone = XV (the compensation makes the commanded voltage equal to the applied one).
+- No compensation: smallest spread but a large bias (+36 deg at 1 rad/s), which XV removes. Spread at 1 rad/s with
+  the right voltage (~57 deg) is the floor of something else (noise, hall angle reference, R).
+- Board next (owner present, env dt_f103_6427 / _shape of f04976f): same 6 rows at 1/2/5 rad/s; Ud / i0 of the board
+  from charac_run (13/12: 0.409 / 0.247 firmware amps). If XV on the board does not reach the physical shape, the
+  loss model (Ud, i0, shape) is wrong on the board. Loop cost of XV on F103: perf_run (not measured).
 ## 2026-12-14: #68 / #69 virtual bench F103 profile refitted on the calibrated 6427 (no board)
 Target: charac_run all on the board, env dt_f103_6427_cal (6c1e834). Model run with the residual sense gain errors of
 the cal env (gaina -0.029, gainb -0.056), same tool. Profile simfw F103 and web preset wheel6427 updated to pass 2.

@@ -1,0 +1,126 @@
+﻿== data/2026-12-14/xv_none_1.csv: n 6218 (345/s), loop 665 us
+  iq       mean +0.386 sd 0.073  locked to el. angle: pk-pk 0.142, rest sd 0.061
+  id       mean +0.001 sd 0.063  locked to el. angle: pk-pk 0.121, rest sd 0.055
+  velocity mean +1.009 sd 0.277  locked to el. angle: pk-pk 0.779, rest sd 0.176
+  observer angle error [deg el.]: bias +37.3 sd 16.7 p95 |e-bias| 27.3; locked pk-pk 40.9, rest sd 11.6
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 2 13 47 30 6 2 %, peak 2.33 Hz
+  edges: interval cv 32 %, per sector [ms] 64.5 108.4 82.1 67.2 55.5 48.3  cv within sector 5 24 8 9 6 5 %
+== data/2026-12-14/xv_none_XV_1.csv: n 6506 (362/s), loop 735 us
+  iq       mean +0.394 sd 0.098  locked to el. angle: pk-pk 0.229, rest sd 0.081
+  id       mean +0.001 sd 0.064  locked to el. angle: pk-pk 0.124, rest sd 0.057
+  velocity mean +1.031 sd 0.376  locked to el. angle: pk-pk 0.802, rest sd 0.292
+  observer angle error [deg el.]: bias +7.1 sd 30.3 p95 |e-bias| 33.4; locked pk-pk 78.5, rest sd 22.5
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 17 32 29 14 7 1 %, peak 2.34 Hz
+  edges: interval cv 36 %, per sector [ms] 107.4 81.2 66.4 53.7 47.0 63.6  cv within sector 33 12 11 7 5 8 %
+== data/2026-12-14/xv_ramp_1.csv: n 6209 (345/s), loop 840 us
+  iq       mean +0.388 sd 0.087  locked to el. angle: pk-pk 0.140, rest sd 0.076
+  id       mean +0.001 sd 0.068  locked to el. angle: pk-pk 0.132, rest sd 0.060
+  velocity mean +1.022 sd 0.350  locked to el. angle: pk-pk 0.771, rest sd 0.273
+  observer angle error [deg el.]: bias +7.3 sd 24.7 p95 |e-bias| 37.4; locked pk-pk 45.2, rest sd 18.8
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 9 17 35 28 10 2 %, peak 2.45 Hz
+  edges: interval cv 42 %, per sector [ms] 112.6 82.1 67.8 54.5 48.2 65.5  cv within sector 46 11 9 6 5 6 %
+== data/2026-12-14/xv_ramp_XV_1.csv: n 6154 (342/s), loop 841 us
+  iq       mean +0.386 sd 0.077  locked to el. angle: pk-pk 0.158, rest sd 0.066
+  id       mean +0.001 sd 0.067  locked to el. angle: pk-pk 0.128, rest sd 0.059
+  velocity mean +1.000 sd 0.284  locked to el. angle: pk-pk 0.863, rest sd 0.190
+  observer angle error [deg el.]: bias +7.4 sd 19.3 p95 |e-bias| 32.5; locked pk-pk 48.6, rest sd 8.1
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 1 6 48 36 7 2 %, peak 2.33 Hz
+  edges: interval cv 32 %, per sector [ms] 55.2 48.2 66.2 111.0 82.6 68.8  cv within sector 6 4 6 22 9 8 %
+== data/2026-12-14/xv_shape_1.csv: n 6005 (334/s), loop 734 us
+  iq       mean -0.042 sd 0.501  locked to el. angle: pk-pk 1.258, rest sd 0.288
+  id       mean +0.002 sd 0.174  locked to el. angle: pk-pk 0.361, rest sd 0.148
+  velocity mean +1.006 sd 3.174  locked to el. angle: pk-pk 7.831, rest sd 1.346
+  observer angle error [deg el.]: bias +146.1 sd 49.6 p95 |e-bias| 77.8; locked pk-pk 113.8, rest sd 19.5
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 0 1 1 3 80 15 %, peak 19.96 Hz
+  edges: interval cv 12 %, per sector [ms] 27.8 22.3 27.8 22.3 27.8 22.2  cv within sector 3 3 3 3 3 3 %
+== data/2026-12-14/xv_shape_XV_1.csv: n 6601 (367/s), loop 850 us
+  iq       mean +0.382 sd 0.071  locked to el. angle: pk-pk 0.124, rest sd 0.064
+  id       mean -0.000 sd 0.065  locked to el. angle: pk-pk 0.114, rest sd 0.059
+  velocity mean +1.022 sd 0.253  locked to el. angle: pk-pk 0.634, rest sd 0.185
+  observer angle error [deg el.]: bias +8.4 sd 14.0 p95 |e-bias| 23.7; locked pk-pk 41.1, rest sd 5.5
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 10 7 40 34 8 2 %, peak 2.33 Hz
+  edges: interval cv 25 %, per sector [ms] 49.1 64.7 96.3 80.0 69.9 56.6  cv within sector 6 9 17 9 11 6 %
+== data/2026-12-14/xv_none_2.csv: n 6150 (341/s), loop 738 us
+  iq       mean +0.384 sd 0.070  locked to el. angle: pk-pk 0.140, rest sd 0.060
+  id       mean +0.000 sd 0.072  locked to el. angle: pk-pk 0.153, rest sd 0.059
+  velocity mean +1.996 sd 0.190  locked to el. angle: pk-pk 0.513, rest sd 0.128
+  observer angle error [deg el.]: bias +7.6 sd 8.2 p95 |e-bias| 14.3; locked pk-pk 25.3, rest sd 3.2
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 1 2 3 42 45 6 %, peak 9.55 Hz
+  edges: interval cv 7 %, per sector [ms] 34.4 31.1 33.1 37.5 36.6 36.9  cv within sector 3 3 3 4 4 3 %
+== data/2026-12-14/xv_none_XV_2.csv: n 6051 (336/s), loop 738 us
+  iq       mean +0.383 sd 0.071  locked to el. angle: pk-pk 0.140, rest sd 0.060
+  id       mean +0.000 sd 0.072  locked to el. angle: pk-pk 0.168, rest sd 0.059
+  velocity mean +1.997 sd 0.198  locked to el. angle: pk-pk 0.534, rest sd 0.133
+  observer angle error [deg el.]: bias +7.8 sd 8.3 p95 |e-bias| 14.3; locked pk-pk 25.6, rest sd 3.3
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 1 1 3 39 49 7 %, peak 9.55 Hz
+  edges: interval cv 7 %, per sector [ms] 36.8 34.4 31.2 33.2 37.4 36.5  cv within sector 3 3 3 3 4 4 %
+== data/2026-12-14/xv_ramp_2.csv: n 5834 (324/s), loop 843 us
+  iq       mean +0.384 sd 0.076  locked to el. angle: pk-pk 0.178, rest sd 0.063
+  id       mean -0.001 sd 0.077  locked to el. angle: pk-pk 0.175, rest sd 0.061
+  velocity mean +1.999 sd 0.202  locked to el. angle: pk-pk 0.553, rest sd 0.134
+  observer angle error [deg el.]: bias +8.1 sd 9.1 p95 |e-bias| 15.8; locked pk-pk 27.5, rest sd 3.6
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 1 2 3 37 50 7 %, peak 9.56 Hz
+  edges: interval cv 7 %, per sector [ms] 30.9 33.1 37.5 36.5 36.9 34.3  cv within sector 3 3 3 4 3 3 %
+== data/2026-12-14/xv_ramp_XV_2.csv: n 6110 (339/s), loop 843 us
+  iq       mean +0.383 sd 0.076  locked to el. angle: pk-pk 0.168, rest sd 0.062
+  id       mean -0.000 sd 0.076  locked to el. angle: pk-pk 0.179, rest sd 0.060
+  velocity mean +2.000 sd 0.200  locked to el. angle: pk-pk 0.559, rest sd 0.132
+  observer angle error [deg el.]: bias +8.0 sd 8.9 p95 |e-bias| 15.6; locked pk-pk 27.1, rest sd 3.5
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 1 1 3 39 49 7 %, peak 9.55 Hz
+  edges: interval cv 7 %, per sector [ms] 30.9 33.1 37.5 36.5 37.0 34.3  cv within sector 3 3 3 4 3 3 %
+== data/2026-12-14/xv_shape_2.csv: n 6013 (334/s), loop 851 us
+  iq       mean +0.382 sd 0.069  locked to el. angle: pk-pk 0.110, rest sd 0.062
+  id       mean -0.000 sd 0.071  locked to el. angle: pk-pk 0.167, rest sd 0.060
+  velocity mean +2.007 sd 0.198  locked to el. angle: pk-pk 0.478, rest sd 0.141
+  observer angle error [deg el.]: bias +7.3 sd 7.1 p95 |e-bias| 12.9; locked pk-pk 22.5, rest sd 3.3
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 2 3 3 39 47 6 %, peak 9.55 Hz
+  edges: interval cv 7 %, per sector [ms] 33.2 36.8 35.8 36.9 34.8 31.4  cv within sector 3 4 4 3 3 3 %
+== data/2026-12-14/xv_shape_XV_2.csv: n 6267 (348/s), loop 852 us
+  iq       mean +0.382 sd 0.072  locked to el. angle: pk-pk 0.130, rest sd 0.064
+  id       mean +0.000 sd 0.072  locked to el. angle: pk-pk 0.152, rest sd 0.061
+  velocity mean +2.009 sd 0.212  locked to el. angle: pk-pk 0.555, rest sd 0.152
+  observer angle error [deg el.]: bias +7.5 sd 7.4 p95 |e-bias| 13.4; locked pk-pk 22.9, rest sd 3.6
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 2 1 3 36 51 7 %, peak 9.55 Hz
+  edges: interval cv 7 %, per sector [ms] 34.6 31.3 33.2 36.9 35.9 36.8  cv within sector 3 3 3 4 4 3 %
+== data/2026-12-14/xv_none_5.csv: n 5882 (327/s), loop 743 us
+  iq       mean +0.414 sd 0.091  locked to el. angle: pk-pk 0.256, rest sd 0.060
+  id       mean +0.000 sd 0.127  locked to el. angle: pk-pk 0.461, rest sd 0.066
+  velocity mean +4.997 sd 0.305  locked to el. angle: pk-pk 1.026, rest sd 0.121
+  observer angle error [deg el.]: bias +6.4 sd 4.1 p95 |e-bias| 8.0; locked pk-pk 14.2, rest sd 2.0
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 0 2 2 3 81 12 %, peak 11.94 Hz
+  edges: interval cv 3 %, per sector [ms] 13.7 13.9 14.3 13.7 14.0 14.2  cv within sector 2 2 2 3 2 2 %
+== data/2026-12-14/xv_none_XV_5.csv: n 5855 (325/s), loop 743 us
+  iq       mean +0.416 sd 0.092  locked to el. angle: pk-pk 0.259, rest sd 0.060
+  id       mean +0.000 sd 0.128  locked to el. angle: pk-pk 0.454, rest sd 0.066
+  velocity mean +4.998 sd 0.306  locked to el. angle: pk-pk 1.019, rest sd 0.126
+  observer angle error [deg el.]: bias +6.4 sd 4.1 p95 |e-bias| 8.1; locked pk-pk 14.1, rest sd 2.0
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 0 2 2 3 81 12 %, peak 11.95 Hz
+  edges: interval cv 3 %, per sector [ms] 13.7 13.9 14.3 13.7 14.0 14.2  cv within sector 3 2 2 3 2 1 %
+== data/2026-12-14/xv_ramp_5.csv: n 5836 (324/s), loop 849 us
+  iq       mean +0.415 sd 0.098  locked to el. angle: pk-pk 0.249, rest sd 0.064
+  id       mean +0.000 sd 0.128  locked to el. angle: pk-pk 0.436, rest sd 0.069
+  velocity mean +4.997 sd 0.306  locked to el. angle: pk-pk 1.011, rest sd 0.124
+  observer angle error [deg el.]: bias +6.8 sd 4.3 p95 |e-bias| 8.5; locked pk-pk 14.8, rest sd 2.1
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 0 1 2 3 82 12 %, peak 11.94 Hz
+  edges: interval cv 3 %, per sector [ms] 14.3 13.7 13.9 14.3 13.7 14.0  cv within sector 2 3 2 2 3 2 %
+== data/2026-12-14/xv_ramp_XV_5.csv: n 5592 (311/s), loop 849 us
+  iq       mean +0.410 sd 0.099  locked to el. angle: pk-pk 0.256, rest sd 0.063
+  id       mean -0.001 sd 0.127  locked to el. angle: pk-pk 0.441, rest sd 0.068
+  velocity mean +4.999 sd 0.312  locked to el. angle: pk-pk 1.017, rest sd 0.129
+  observer angle error [deg el.]: bias +6.8 sd 4.2 p95 |e-bias| 8.6; locked pk-pk 14.8, rest sd 2.1
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 0 2 2 2 81 13 %, peak 11.95 Hz
+  edges: interval cv 3 %, per sector [ms] 14.0 14.3 13.7 13.9 14.3 13.7  cv within sector 2 2 3 2 2 3 %
+== data/2026-12-14/xv_shape_5.csv: n 5683 (316/s), loop 858 us
+  iq       mean +0.413 sd 0.092  locked to el. angle: pk-pk 0.232, rest sd 0.061
+  id       mean +0.000 sd 0.126  locked to el. angle: pk-pk 0.437, rest sd 0.069
+  velocity mean +4.998 sd 0.311  locked to el. angle: pk-pk 1.032, rest sd 0.126
+  observer angle error [deg el.]: bias +6.7 sd 3.9 p95 |e-bias| 8.0; locked pk-pk 13.7, rest sd 2.0
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 0 1 3 3 81 12 %, peak 11.94 Hz
+  edges: interval cv 3 %, per sector [ms] 13.7 13.9 14.3 13.7 14.0 14.3  cv within sector 2 2 2 3 2 2 %
+== data/2026-12-14/xv_shape_XV_5.csv: n 5770 (321/s), loop 858 us
+  iq       mean +0.414 sd 0.092  locked to el. angle: pk-pk 0.230, rest sd 0.061
+  id       mean -0.001 sd 0.126  locked to el. angle: pk-pk 0.444, rest sd 0.069
+  velocity mean +4.999 sd 0.310  locked to el. angle: pk-pk 1.028, rest sd 0.122
+  observer angle error [deg el.]: bias +6.7 sd 3.9 p95 |e-bias| 8.0; locked pk-pk 13.7, rest sd 2.0
+  velocity spectrum 0-0.5/0.5-2/2-5/5-10/10-30/30-150 Hz: 0 1 2 3 82 12 %, peak 11.95 Hz
+  edges: interval cv 3 %, per sector [ms] 14.3 13.7 13.9 14.3 13.6 14.0  cv within sector 2 3 2 2 3 2 %

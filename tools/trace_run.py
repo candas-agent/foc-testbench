@@ -28,6 +28,8 @@ def main():
     p.add_argument("--dt-th", default="0.2", help="compensation threshold DT [A] (< 0: physical shape with knee -DT, "
                    "library with test_native/benchfw/patches/dt-physical-shape.patch only)")
     p.add_argument("--speed", type=float, default=2.0)
+    p.add_argument("--vel-min", type=float, default=-20.0, help="abort below this velocity [rad/s] (default -20)")
+    p.add_argument("--vel-max", type=float, default=20.0, help="abort above this velocity [rad/s] (default 20)")
     p.add_argument("--duration", type=float, default=12.0)
     p.add_argument("--pi", default="0.4/1/0.01", help="velocity PI P/I/Tf")
     p.add_argument("--sensor", default="ST0", help="sensor commands separated by ; (e.g. \"ST1;SV5;SG0,0.5,0.3\")")
@@ -64,7 +66,7 @@ def main():
         try:
             cmd("ME1", 0.0)
             t0 = time.time()
-            k, last_ping = 0, t0
+            k, last_ping, over_i = 0, t0, 0
             while time.time() - t0 < a.duration:
                 k += 1
                 if time.time() - last_ping > 0.5:   # heartbeat (XH1): the board disables the motor if we stop
@@ -80,7 +82,10 @@ def main():
                 # (the virtual bench reads the amplifier rail, ~-10 A, before the first loop after ME1)
                 d["t"] = time.time() - t0
                 rows.append(d)                     # kept (also the aborting read): the file shows the lead-up
-                if abs(d["velocity"]) > 20 or d["fault"] or (d["enabled"] and max(abs(d["ia"]), abs(d["ib"])) > 3.5):
+                # phase current check on two reads in a row: on the board the first read after ME1 can still hold
+                # ia, ib ~ -8 A from before the first loop (iq, id ~0), seen 2 of 14 runs on 6427 (simplefoc-work#7)
+                over_i = over_i + 1 if d["enabled"] and max(abs(d["ia"]), abs(d["ib"])) > 3.5 else 0
+                if not a.vel_min <= d["velocity"] <= a.vel_max or d["fault"] or over_i >= 2:
                     raise RuntimeError(f"abort: {d}")
         except RuntimeError as e:
             aborted = e
