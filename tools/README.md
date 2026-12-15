@@ -60,6 +60,9 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `ab_run.py`: flashes several ELFs in turn (F103), runs the same tool on each, diffs the chosen lines (dev vs branch).
 
 ## Analysis (PC only)
+- `testlog.py N [N…]`: test-log entries citing simplefoc-work#N (`--list`, `--since`, `--branches` for entries not
+  merged into main); `--check`: entries not reported in the issue body (body must cite `test-log <sha>`). Run it
+  before a proposal and at the end of a bench session.
 - `plot_trace.py`, `plot_ab.py`: figures from recordings.
 - `compare_currents.py`, `fold_compare.py`: phase current waveform comparisons.
 - `edge_spacing.py`: hall edge errors and speed / iq per wheel position from a `trace_run.py` recording (board-time edges), #68.
