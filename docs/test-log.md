@@ -2192,3 +2192,15 @@ Ld/Lq .358/.430), `gaina=-0.029 gainb=-0.056` (= env _cal), charac_run.py with t
   Decisive check without power: line-line back-EMF on a scope with the wheel turned by hand (KV and h5 at once).
 - charac_run.py now saves the fluxzero coasts (`<out>_coasts.npz`: t, velocity, iq, id, uq, ud, hall count,
   electrical angle, ia, ib) for a later look at the fit.
+
+## 2026-12-15 morning: #69 6427 back-EMF on the scope (no power, phases unplugged from the board)
+Rigol DS1104Z (fw 00.04.05.SP2) over LAN SCPI from the Vaio (169.254.58.172:5555, link-local on the USB-Ethernet
+adapter), new script tools/bemf_capture.py on the Vaio (not committed yet). Probe grounds on phase C, CH1 A, CH2 B
+(x10), 2 V/div, 1 MSa/s, 0.6 s; wheel turned by hand. Raw: C:\Dev\data\2026-12-15\bemf_1.csv on the Vaio.
+- 6 clean cycles at 6.7-10.3 Hz electrical (0.45-0.7 turn/s), ~2.5 V peak line-line.
+- Line-line peak 0.250-0.258 V/Hz, the same on AC, BC, AB and cycle to cycle -> KV = 4 f / V_peak_ll = **~15.7**
+  (openloop F103 16.87, ESC1 16.91; fluxzero 17.58). Not trusted yet: 2 V/div for 2.5 V peak (8 bit, ~3 % per LSB
+  step of the peak), scope gain and x10 probes unchecked.
+- **h5 0.3-1.6 %** (nearly sinusoidal; h2/h3 = the speed changing within a cycle). With the model's sensitivity
+  (+2.2 % KV at h5 5 %) this is at most +0.8 % on fluxzero: the 5th harmonic does NOT explain the +4 %.
+- Next: same capture at 500 mV/div, faster turn, and the scale checked on a known voltage (scope vs multimeter).
