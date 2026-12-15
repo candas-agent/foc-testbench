@@ -2204,3 +2204,10 @@ adapter), new script tools/bemf_capture.py on the Vaio (not committed yet). Prob
 - **h5 0.3-1.6 %** (nearly sinusoidal; h2/h3 = the speed changing within a cycle). With the model's sensitivity
   (+2.2 % KV at h5 5 %) this is at most +0.8 % on fluxzero: the 5th harmonic does NOT explain the +4 %.
 - Next: same capture at 500 mV/div, faster turn, and the scale checked on a known voltage (scope vs multimeter).
+- Same morning, second capture bemf_2.csv at 1 V/div (one clean cycle, 8.98 Hz): line-line peak AC 2.33, BC 2.32,
+  AB 2.29 V = 0.259 / 0.259 / 0.255 V/Hz; h5 -0.7 / -0.9 / -1.5 %, h7 -0.5 / -0.9 / -0.7 % (flattened tops); raw KV
+  15.44 / 15.46 / 15.68.
+- Scale check on the scope's probe compensation output (3 V nominal, x10 probes): CH1 3.262 V, CH2 3.287 V (+8.7 /
+  +9.6 %). **Corrected KV 16.8 (AC), 16.9 (BC), ~17.1 (AB)** = openloop F103 16.87 / ESC1 16.91. To confirm with a
+  multimeter (the compensation output is not a calibrated reference). KV 16.9 is the motor; fluxzero's 17.58 (+4 %) is
+  not explained by h5 / h7 (about -1 %): cause still open.
