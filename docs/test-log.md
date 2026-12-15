@@ -2307,3 +2307,17 @@ adapter), new script tools/bemf_capture.py on the Vaio (not committed yet). Prob
   +9.6 %). **Corrected KV 16.8 (AC), 16.9 (BC), ~17.1 (AB)** = openloop F103 16.87 / ESC1 16.91. To confirm with a
   multimeter (the compensation output is not a calibrated reference). KV 16.9 is the motor; fluxzero's 17.58 (+4 %) is
   not explained by h5 / h7 (about -1 %): cause still open.
+
+## 2026-12-16: #90 AMC1301 module at no load on the scope; scope found out of calibration, fixed by Self-Cal
+Scope only, nothing sent to the board, no motor, no current. Rigol DS1104Z (fw 00.04.05.SP2, *IDN? OK over LAN
+169.254.58.172:5555), CH1-CH3 on OUT1-OUT3 of the 3-channel AMC1301 module (vendor picture: VIN 2.3-12 V, 5 V here;
+isolated supply and shunt per channel; AMC1301 x8.2 then AD8605 x1 around a 1.65 V reference; typical output offset
++/-1.92 mV), input terminals open (= zero current). Probe ratio x1 on the scope, BW limit off, auto sweep, stopped, RAW read.
+- **Before Self-Cal the scope read wrong and scale-dependent**: 2.40 / 2.68 / 2.61 V at 0.5 V/div, 2.77 / 3.08 / 2.95 V
+  at 1 V/div, while the owner's multimeter read **1.64 V**. Owner ran Utility > Self-Cal (scope unused for 2-3 years).
+- **After Self-Cal**, DC, 50 mV/div offset -1.65 V (5 MSa/s, 12 kpts): mean **1.644 / 1.646 / 1.644 V** (multimeter 1.64;
+  1.620-1.658 V at 0.2-1 V/div, within the 8-bit step). Offset vs 1.65 V: -6 / -4 / -6 mV.
+- Noise, AC coupling 10 mV/div: sd **1.9 / 2.1 / 1.8 mV**, pp **9 / 14 / 9 mV** (DC 50 mV/div: sd 2.9 / 2.0 / 3.6 mV).
+- Conclusion: module OK at no load. Every scope voltage before 2026-12-16 is suspect, including the 2026-12-15 back-EMF
+  KV check (#81: its +9 % scale correction holds only at the scale where it was measured): redo it. The open-loop
+  KV 16.9 (two boards) does not use the scope and stands.
