@@ -41,6 +41,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `campaign.py` ⚡: open loop campaign over modes / speeds / compensation values.
 - `lowspeed_campaign.py` ⚡: low speed comparison (velocity estimates, position ramp, dead-time A/B).
 - `coast_down.py` ⚡: coast-down after ME0 (board-time hall edges) -> tc/J, B/J; J with `--tc`, #68.
+- `bemf_capture.py`: back-EMF of the motor turned by hand (phases unplugged), Rigol DS1104Z over LAN (SCPI port 5555), CH1/CH2 to CSV; `--auto` for a DC scale check. Scope only, nothing sent to the board.
 - `trace_run.py` ⚡: time trace of one velocity run (for `plot_trace.py`); `--sensor "ST1;SV5"` picks the sensor (default ST0).
 - `reenable_test.py` ⚡: current filters after a pause / re-enable.
 - `ff_test.py` ⚡: voltage feed-forward modes (XK), velocity steps.
