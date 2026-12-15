@@ -2164,3 +2164,50 @@ and clears it, the probe reads the copy. `tools/dbg_tear.py`, 5 s each:
 - Same method on both boards: KV F103 16.87 / ESC1 16.91 (-0.2 %), Kt equal, tc -5 %, B -6 %. The F103 KV 17.58-17.86
   and tc 0.170 come from the hall based steps (fluxzero / friction), not from the board voltage scale: KV 16.9 is the
   motor value; the hall step method is the open question (KV +4 %, tc -8 %). L 0.401 vs DE-5000 0.370 (+8 %).
+
+## 2026-12-15: #69 why the F103 hall steps read KV +4 % (virtual bench, no board)
+simfw_f103_combo (Arduino-FOC d0f4aa3 + b691018, drivers 624b912; model = reference motor KV 16.97, R .155,
+Ld/Lq .358/.430), `gaina=-0.029 gainb=-0.056` (= env _cal), charac_run.py with the board arguments (--imax 1.1
+--dt-imax 1.5 --coast-id 0.74), fluxzero with D0.381 DT0.276 (the board's deadtime fit). Board: fluxzero KV 17.58 /
+17.86, openloop 16.87 (ESC1 16.91).
+| model change | fluxzero KV | openloop KV (3 currents, --imax 1.5) |
+|---|---|---|
+| none | 17.00, 16.88 (run to run +-0.7 %) | 16.80 |
+| h5 +0.05 (5th back-EMF harmonic) | 17.37, 17.41 | 16.74 |
+| h5 -0.05 | 16.72 | 16.88 |
+| h5 +0.08 / +0.10 / +0.08 with h7 +0.03 | 17.40 / 17.31 / 17.43 | |
+| h7 +0.05 | 16.89 | |
+| no dead time (tsw -0.625 us, coss 0, D0): h5 0 / h5 +0.05 | 16.97 / 16.99 | |
+| D0 (dead time uncompensated): h5 0 / +0.05 | 16.82 / 17.31 | |
+| tsw 0.6 us (D0.51) / coss 1.5e-8 / D0.30 (under-compensated), h5 0 | 16.90 / 16.93 / 16.91 | |
+- **A 5th back-EMF harmonic biases fluxzero through the dead time** (+2.2 % at h5 +5 %, saturating near +2.5-3 %;
+  none without dead time). The dead time alone, its size or a wrong D do not. Subtracting the deadtime-fit loss per
+  read (as openloop does) does not remove it (17.31 -> 17.26). The 6th harmonic of uq in the coasts cannot measure h5
+  (the 6th ripple of the angle estimate dominates).
+- openloop with the 3 default currents is insensitive (16.74-16.88). With 2 currents (`all`-like --imax 1.1, 0.7 /
+  1.0 A) it reads low: 16.75 (h5 0), 16.56 (h5 0.08, L 0): not a drop-in replacement for fluxzero in `all`.
+- `all` (h5 0 / 0.08): fluxzero KV 16.95 / 17.48, tc 0.180 / 0.182 (true 0.186: the -3 to -5 % residual current gain
+  of the _cal env), B 0.00273 / 0.00428 (+57 % with h5).
+- Board reading: h5 explains up to ~+3 % of the +4 %; the rest is within the board's fluxzero spread (17.58 / 17.86).
+  Decisive check without power: line-line back-EMF on a scope with the wheel turned by hand (KV and h5 at once).
+- charac_run.py now saves the fluxzero coasts (`<out>_coasts.npz`: t, velocity, iq, id, uq, ud, hall count,
+  electrical angle, ia, ib) for a later look at the fit.
+
+## 2026-12-15 morning: #69 6427 back-EMF on the scope (no power, phases unplugged from the board)
+Rigol DS1104Z (fw 00.04.05.SP2) over LAN SCPI from the Vaio (169.254.58.172:5555, link-local on the USB-Ethernet
+adapter), new script tools/bemf_capture.py on the Vaio (not committed yet). Probe grounds on phase C, CH1 A, CH2 B
+(x10), 2 V/div, 1 MSa/s, 0.6 s; wheel turned by hand. Raw: C:\Dev\data\2026-12-15\bemf_1.csv on the Vaio.
+- 6 clean cycles at 6.7-10.3 Hz electrical (0.45-0.7 turn/s), ~2.5 V peak line-line.
+- Line-line peak 0.250-0.258 V/Hz, the same on AC, BC, AB and cycle to cycle -> KV = 4 f / V_peak_ll = **~15.7**
+  (openloop F103 16.87, ESC1 16.91; fluxzero 17.58). Not trusted yet: 2 V/div for 2.5 V peak (8 bit, ~3 % per LSB
+  step of the peak), scope gain and x10 probes unchecked.
+- **h5 0.3-1.6 %** (nearly sinusoidal; h2/h3 = the speed changing within a cycle). With the model's sensitivity
+  (+2.2 % KV at h5 5 %) this is at most +0.8 % on fluxzero: the 5th harmonic does NOT explain the +4 %.
+- Next: same capture at 500 mV/div, faster turn, and the scale checked on a known voltage (scope vs multimeter).
+- Same morning, second capture bemf_2.csv at 1 V/div (one clean cycle, 8.98 Hz): line-line peak AC 2.33, BC 2.32,
+  AB 2.29 V = 0.259 / 0.259 / 0.255 V/Hz; h5 -0.7 / -0.9 / -1.5 %, h7 -0.5 / -0.9 / -0.7 % (flattened tops); raw KV
+  15.44 / 15.46 / 15.68.
+- Scale check on the scope's probe compensation output (3 V nominal, x10 probes): CH1 3.262 V, CH2 3.287 V (+8.7 /
+  +9.6 %). **Corrected KV 16.8 (AC), 16.9 (BC), ~17.1 (AB)** = openloop F103 16.87 / ESC1 16.91. To confirm with a
+  multimeter (the compensation output is not a calibrated reference). KV 16.9 is the motor; fluxzero's 17.58 (+4 %) is
+  not explained by h5 / h7 (about -1 %): cause still open.
