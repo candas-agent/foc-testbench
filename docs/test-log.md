@@ -2446,3 +2446,12 @@ Same build and arguments as 2026-12-15 (simfw_f103_combo, --imax 1.1 --coast-id 
   (+0.6 % on 17.17), Kt 0.4785, zero -0.5 deg el., L 1.43 mH, 363 edges; ME0, no fault, Vbus 26.13 V. Data
   data/2026-12-16/fluxzero4_6427* (0cb9c26). With twice the coasts the gap falls within the method's spread: the
   fluxzero +2.4 to +4.5 % was the PC clock; one run of 8 coasts scatters by ~+-1.5 % (17.51 in `all` above).
+
+## 2026-12-16: #92 fluxzero edge times from the board's edge log (virtual bench, no board)
+charac_run.py fluxzero now reads the board's hall edge log during each coast (interrupt time stamps) and puts the
+edges on the PC time axis of the reads (offset bounded by the reads before / after each counter change); --no-edge-log
+for the old way. Model F103 KV 17.17, reads throttled to 4 ms like the board, 3 runs of 8 coasts, same coasts fitted
+both ways: edge log 17.21 / 17.07 / 17.04, reads only 17.33 / 16.99 / 17.03. Spread about halved (+-0.5 %), mean
+17.11 (-0.4 %). Read rate alone (1 / 1.5 / 3 ms on 15-16/12) did not change the spread: what is left comes from uq
+itself over short coasts (~20 edges), not from the PC; a firmware-side integral of uq at each edge (idea of 16/12)
+would not remove it. Board check of the edge log path: next bench session.
