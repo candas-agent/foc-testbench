@@ -23,11 +23,17 @@ self-calibration carries it (each reading as above, t from the MCU reset, the se
 library calibration, 2 before motor.init, 3 after motor.init, 4 end of the setup, 0 none) after the next reset.
 --startup N: N x (reset, zero reading = start-up error of this build, XZ, zero reading), e.g. on the #84 builds
 dt_f103_6427_cal_predelay / _swdelay (start-up calibration 5 s later; the firmware then answers ~8 s after the reset).
+--xz-only (with --startup, #94): no zero reading, THE MOTOR IS NEVER ENABLED. The start-up error is the shift XZ prints
+(start-up offsets minus offsets recalibrated with the board settled). For a board without its power supply (ESC1 on
+the ST-Link USB only: real current 0, the gate driver is not powered), e.g.
+  python tools/recal_test.py --env esc1_cal94_fix --elf <elf> --port COM8 --startup 10 --xz-only
+--port COMx: commands on a serial port (ESC1: ST-Link virtual COM port) instead of RTT.
 """
 import argparse
 import csv
 import datetime
 import os
+import re
 import statistics as st
 import sys
 import time
@@ -48,12 +54,20 @@ def main():
                    help="N x (reset, start-up reading, XZ, reading): start-up error of the flashed build (F103, XZR)")
     p.add_argument("--points", help="e.g. 1,2,3,4,0: per point XZP<n> (build _recalpt: replay of the calibration at "
                    "point n of the setup after the next reset), reset, start-up reading, XZ, reading")
+    p.add_argument("--xz-only", action="store_true",
+                   help="with --startup: no zero reading (motor never enabled), start-up error = XZ shift")
+    p.add_argument("--port", default="rtt", help="command port: rtt (default) or a serial port (ESC1: COM8)")
     a = p.parse_args()
     elf = a.elf or os.path.join(".pio", "build", a.env, "firmware.elf")
     out = a.out or os.path.join("data", datetime.date.today().isoformat(), "recal_test.csv")
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 
-    st_ = {"mem": None, "port": None, "t_reset": None}
+    if a.xz_only and not a.startup:
+        p.error("--xz-only goes with --startup N")
+    st_ = {"mem": None, "port": None, "t_reset": None, "serial": None}
+    if a.port.lower() != "rtt":
+        import serial
+        st_["serial"] = serial.Serial(a.port, 115200, timeout=0.1)
 
     def attach(wait_s=20.0):
         """(Re)attach to the board and its RTT, retrying while it boots (dbg.magic 0 until the setup is done)."""
@@ -71,7 +85,7 @@ def main():
                 if time.time() > end:
                     raise RuntimeError(f"board not answering after {wait_s} s: {e}")
                 time.sleep(0.2)
-        st_["mem"], st_["port"] = mem, RttPort(mem, timeout=0.1)
+        st_["mem"], st_["port"] = mem, (st_["serial"] or RttPort(mem, timeout=0.1))
         st_["port"].reset_input_buffer()
 
     def cmd(c, t=0.3):
@@ -85,6 +99,8 @@ def main():
 
     def setup_zero():
         cmd("ME0")
+        if a.xz_only:
+            return
         for c in ["VO", "D0", "XF0", "DB0", "MC4", "MT0"]:
             cmd(c)
 
@@ -130,6 +146,8 @@ def main():
             if time.time() > end:
                 raise RuntimeError("firmware not answering commands 20 s after the reset")
             time.sleep(0.5)
+        if st_["mem"].read_dbg()["magic"] == 0:
+            raise RuntimeError("dbg.magic 0 after the reset: wrong ELF")
         print(f"reset: firmware answering after {time.time() - st_['t_reset']:.1f} s", flush=True)
         setup_zero()
 
@@ -170,6 +188,20 @@ def main():
                         row(f"P{pt}", "after XZ", xz("XZ"))
                 finally:
                     cmd("XZP0", 0.5)
+            elif a.startup and a.xz_only:
+                for k in range(a.startup):
+                    reset()
+                    reply = xz("XZ")
+                    m = re.search(r"shifted \[A\]: a (\S+) b (\S+)", reply)
+                    if not m:
+                        raise RuntimeError(f"XZ reply not understood: {reply!r}")
+                    # XZ shift = -(new - start-up offset) * gain: the start-up error is minus the shift
+                    ea, eb = -float(m.group(1)), -float(m.group(2))
+                    t = time.time() - t0
+                    w.writerow([f"S{k}", f"{t:.1f}", f"{time.time() - st_['t_reset']:.1f}", "start-up (XZ shift)",
+                                f"{ea:.5f}", f"{eb:.5f}", "", "", reply])
+                    f.flush()
+                    print(f"S{k:<2d} start-up error ia {ea * 1000:+7.1f} ib {eb * 1000:+7.1f} mA", flush=True)
             elif a.startup:
                 for k in range(a.startup):
                     reset()
@@ -192,7 +224,7 @@ def main():
     finally:
         try:
             cmd("ME0", 0.4)
-            for c in ["DB0.3", "MT2", "MC1", "M0"]:
+            for c in ([] if a.xz_only else ["DB0.3", "MT2", "MC1", "M0"]):
                 cmd(c)
         finally:
             st_["mem"].__exit__(None, None, None)

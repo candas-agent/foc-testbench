@@ -830,7 +830,7 @@ static void trimOffsets() {
 // motor disabled: driver enabled, all phases at 50 %, 2000 reads 1 ms apart, then driver disabled again (#84). Tells
 // whether the offset error seen at 0 V just after start-up comes from the method or from the start-up moment.
 // XZ1: the same, after the ADC self-calibration of the library start-up (HAL_ADCEx_Calibration_Start, timers paused,
-// injected conversions restarted as _driverSyncLowSide does). XZR: MCU reset (motor disabled), for recal_test.py.
+// injected conversions restarted as _driverSyncLowSide does). XZR: MCU reset (motor disabled, all STM32), for recal_test.py.
 #if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
 static void bkpAccess();
 #endif
@@ -848,7 +848,7 @@ static void replayCalibration(const char* arg) {
   }
 #endif
   if (arg[0] == 'R') {
-#if defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+#if defined(ARDUINO_ARCH_STM32) && !defined(BENCH_SIMULATOR)
     bench_io.println(F("XZR: reset"));
     _delay(50);
     NVIC_SystemReset();
