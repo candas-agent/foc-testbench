@@ -68,7 +68,8 @@ class VScope {
     if (u == "*IDN?") return "RIGOL TECHNOLOGIES,DS1104Z-VIRTUAL,SIMFW,00.04.05\n";
     int ch = 0;
     if (sscanf(u.c_str(), ":CHAN%d:", &ch) == 1 && ch >= 1 && ch <= 4) {
-      if (u.find(":SCAL ") != std::string::npos) vdiv_[ch - 1] = arg();
+      if (u.find(":DISP ") != std::string::npos) disp_[ch - 1] = u.find(" ON") != std::string::npos || u.find(" 1") != std::string::npos;
+      else if (u.find(":SCAL ") != std::string::npos) vdiv_[ch - 1] = arg();
       else if (u.find(":OFFS ") != std::string::npos) offs_[ch - 1] = arg();
       else if (u.find(":PROB?") != std::string::npos) return "10\n";
       else if (u.find(":SCAL?") != std::string::npos) { snprintf(b, sizeof b, "%g\n", vdiv_[ch - 1]); return b; }
@@ -83,7 +84,8 @@ class VScope {
     if (u == ":TRIG:STAT?") { const char* s[] = {"RUN", "WAIT", "TD", "STOP"}; return std::string(s[state_]) + "\n"; }
     if (u == ":SING") { state_ = WAIT; arm_t_ = now; return ""; }
     if (u == ":TFOR") { if (state_ == WAIT) { trig_t_ = now; state_ = TD; } return ""; }
-    if (u.rfind(":TRIG:EDG:SOUR CHAN", 0) == 0) { tsrc_ = (int)num(19) - 1; return ""; }
+    if (u.rfind(":TRIG:EDG:SOUR CHAN", 0) == 0) { const int c = (int)num(19) - 1; if (c >= 0 && c < 4 && disp_[c]) tsrc_ = c; return ""; }
+    if (u == ":TRIG:EDG:SOUR?") { snprintf(b, sizeof b, "CHAN%d\n", tsrc_ + 1); return b; }
     if (u == ":RUN") { state_ = RUN; return ""; }
     if (u == ":STOP") { if (state_ != STOP) { state_ = STOP; if (trig_t_ > now - toffs_ - 6 * tdiv_ || trig_t_ < 0) trig_t_ = now - toffs_ - 6 * tdiv_; } return ""; }
     if (u.rfind(":WAV:SOUR CHAN", 0) == 0) { src_ = (int)num(14) - 1; return ""; }
@@ -145,6 +147,7 @@ class VScope {
   double arm_t_ = 0, trig_t_ = -1;
   long mdep_ = 600000, start_ = 1, stop_ = 600000;
   int src_ = 0, tsrc_ = 0;
+  bool disp_[4] = {true, false, false, false};  // a hidden channel is refused as the trigger source (as the DS1104Z)
   State state_ = RUN;
   std::mt19937 rng_{99};
   std::normal_distribution<double> gauss_{0, 1};

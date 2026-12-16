@@ -327,13 +327,18 @@ def run_bench(a):
     print(sc.query("*IDN?"))
     sc.write(":RUN")
     set_vertical(sc, nch, vdiv, offs)
-    for ch in range(nch + 1, 5):
+    for ch in range(nch + 1, 4):
         sc.write(f":CHAN{ch}:DISP OFF")
+    sc.write(":CHAN4:DISP ON")   # the Rigol ignores a trigger source on a hidden channel (bench 2026-12-16)
     # trigger on CH4 (nothing connected, 1 V/div) at 4 V: only :TFOR triggers; trigger at the right edge
     for c in (":CHAN4:SCAL 1", ":CHAN4:OFFS 0", f":ACQ:MDEP {a.mdep}", ":TIM:MODE MAIN", f":TIM:MAIN:SCAL {a.tdiv:g}",
               f":TIM:MAIN:OFFS {-6 * a.tdiv:g}", ":TRIG:MODE EDGE", ":TRIG:EDG:SOUR CHAN4", ":TRIG:EDG:SLOP POS",
               ":TRIG:EDG:LEV 4", ":TRIG:SWE SING"):
         sc.write(c)
+    src = sc.query(":TRIG:EDG:SOUR?")
+    if src.upper() not in ("CHAN4", "CHANNEL4"):
+        sc.close()
+        sys.exit(f"trigger source {src}, not CHAN4: the PWM would trigger the scope before the cut")
     print(f"scope: {nch} channels ({a.wiring} wiring{'' if a.wiring == 'c' else ', ' + a.chans}), {vdiv:g} V/div, "
           f"offset {offs:g} V{' (ranging coast first)' if ranging else ''}, {a.tdiv:g} s/div, forced trigger "
           f"{a.coast:g} s after ME0, probes " + ", ".join(sc.query(f":CHAN{ch}:PROB?") for ch in range(1, nch + 1)),
