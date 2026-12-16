@@ -2442,3 +2442,7 @@ Same build and arguments as 2026-12-15 (simfw_f103_combo, --imax 1.1 --coast-id 
   the model's 17.11-17.65 (few edges per coast, ~20). The rest of the gap is about twice the method's run-to-run
   spread: not resolved, more coasts per run (--coasts 4) would tell.
 - With the reference Kt (17.17: 0.4816) the friction becomes tc 0.177 Nm, B 0.00289.
+- Same afternoon, `fluxzero --coasts 4` (16 coasts, D0.367 DT0.277, same firmware and limits), go typed: **KV 17.28**
+  (+0.6 % on 17.17), Kt 0.4785, zero -0.5 deg el., L 1.43 mH, 363 edges; ME0, no fault, Vbus 26.13 V. Data
+  data/2026-12-16/fluxzero4_6427* (0cb9c26). With twice the coasts the gap falls within the method's spread: the
+  fluxzero +2.4 to +4.5 % was the PC clock; one run of 8 coasts scatters by ~+-1.5 % (17.51 in `all` above).
