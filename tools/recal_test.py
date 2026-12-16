@@ -19,6 +19,8 @@ self-calibration carries it (each reading as above, t from the MCU reset, the se
   A (x2) reset (XZR), XZ as soon as the firmware answers (~4 s), zero reading;
   B      reset, zero reading (start-up error), XZ (~10 s), zero reading;
   C      XZ1 (ADC self-calibration + offsets), zero reading; XZ, zero reading; XZ1, zero reading.
+--points 1,2,3,4,0 (build dt_f103_6427_cal_recalpt): the setup replays the calibration at point n (1 right after the
+library calibration, 2 before motor.init, 3 after motor.init, 4 end of the setup, 0 none) after the next reset.
 --startup N: N x (reset, zero reading = start-up error of this build, XZ, zero reading), e.g. on the #84 builds
 dt_f103_6427_cal_predelay / _swdelay (start-up calibration 5 s later; the firmware then answers ~8 s after the reset).
 """
@@ -44,6 +46,8 @@ def main():
     p.add_argument("--reset", action="store_true", help="reset plan A/B/C (see above) instead of the passes")
     p.add_argument("--startup", type=int, default=0,
                    help="N x (reset, start-up reading, XZ, reading): start-up error of the flashed build (F103, XZR)")
+    p.add_argument("--points", help="e.g. 1,2,3,4,0: per point XZP<n> (build _recalpt: replay of the calibration at "
+                   "point n of the setup after the next reset), reset, start-up reading, XZ, reading")
     a = p.parse_args()
     elf = a.elf or os.path.join(".pio", "build", a.env, "firmware.elf")
     out = a.out or os.path.join("data", datetime.date.today().isoformat(), "recal_test.csv")
@@ -155,7 +159,18 @@ def main():
                 print(f"{step:3s} t {t:6.1f} s (reset +{tr:5.1f} s) {r:12s}: ia {ia * 1000:+7.1f} ib {ib * 1000:+7.1f} mA "
                       f"(+-{se * 1000:.1f} mA, n {n})", flush=True)
 
-            if a.startup:
+            if a.points:
+                try:
+                    for pt in [int(x) for x in a.points.split(",")]:
+                        reply = cmd(f"XZP{pt}", 0.5)
+                        if f"XZP: replay point after the next reset {pt}" not in reply:
+                            raise RuntimeError(f"XZP refused or missing in this firmware: {reply!r}")
+                        reset()
+                        row(f"P{pt}", "start-up")
+                        row(f"P{pt}", "after XZ", xz("XZ"))
+                finally:
+                    cmd("XZP0", 0.5)
+            elif a.startup:
                 for k in range(a.startup):
                     reset()
                     row(f"S{k}", "start-up")

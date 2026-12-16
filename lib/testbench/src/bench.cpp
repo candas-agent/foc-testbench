@@ -836,6 +836,14 @@ static void replayCalibration(const char* arg) {
     bench_io.println(F("XZ: disable the motor first (ME0)"));
     return;
   }
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  if (arg[0] == 'P') {
+    bkpAccess();
+    BKP->DR1 = (uint16_t)atoi(arg + 1);
+    bench_io.print(F("XZP: replay point after the next reset ")); bench_io.println((int)BKP->DR1);
+    return;
+  }
+#endif
   if (arg[0] == 'R') {
 #if defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
     bench_io.println(F("XZR: reset"));
@@ -880,6 +888,25 @@ static void replayCalibration(const char* arg) {
   bench_io.print(-(currentSense.offset_ia - oa) * currentSense.gain_a, 4);
   bench_io.print(F(" b ")); bench_io.println(-(currentSense.offset_ib - ob) * currentSense.gain_b, 4);
 }
+
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+// #84 bisection: XZP<n> stores n in the backup register BKP DR1 (kept through an MCU reset); the setup then replays
+// the offset calibration at point n (1 right after the library calibration, 2 before motor.init, 3 after motor.init,
+// 4 end of setup, 0 none). One firmware for all points: XZP<n> then XZR.
+static void bkpAccess() {
+  __HAL_RCC_PWR_CLK_ENABLE();
+  __HAL_RCC_BKP_CLK_ENABLE();
+  HAL_PWR_EnableBkUpAccess();
+}
+static int recalPoint() { bkpAccess(); return (int)(BKP->DR1 & 0xFF); }
+static void recalAt(int point) {
+  if (recalPoint() != point) return;
+  const bool was = motor.enabled;
+  if (was) motor.disable();
+  replayCalibration("");
+  if (was) motor.enable();
+}
+#endif
 
 // Voltage given to the observer (XV<Ud>,<i0>, board and virtual bench): the commanded Ualpha/Ubeta plus the dead-time
 // compensation the library added minus the commutation loss of the inverter (physical shape, as measured by
@@ -1160,6 +1187,9 @@ void bench_setup() {
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
   if (CS_CALIBRATE_DRIVER_ON) driver.disable();
 #endif
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(1);
+#endif
 #ifdef BENCH_CS_SHUNT_B
   currentSense.gain_b *= CS_SHUNT / BENCH_CS_SHUNT_B;  // phase B sense resistance differs from phase A (board file)
 #endif
@@ -1222,7 +1252,13 @@ void bench_setup() {
   motor.useMonitoring(bench_io);
   motor.monitor_variables = 0;  // nothing streamed by default, read dbg with pyOCD
 
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(2);
+#endif
   motor.init();
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(3);
+#endif
   motor.tuneCurrentController(CURRENT_BANDWIDTH);
   // current sense alignment skipped, sensor alignment known (hall board) or no sensor: the motor does not move here
   motor.initFOC();
@@ -1237,6 +1273,9 @@ void bench_setup() {
   was_enabled = 0;
 #ifdef BENCH_CS_RECAL_END_OF_SETUP
   replayCalibration("");  // #84: offsets calibrated again at the end of the setup (start-up error test / fix)
+#endif
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(4);
 #endif
 
   command.add('M', doMotor, "motor");
