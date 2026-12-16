@@ -30,6 +30,8 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
   that turns scope voltages into a result applies it (bemf_coast.py does); a V/div missing from the file means an
   uncorrected result: say so, or calibrate it first (lab supply + multimeter on the same point, then tips on their
   ground clips). Redo after a Self-Cal or a probe change. Traps: docs/pitfalls.md (Rigol).
+- All calibrations (scope, board Vbus / current readings, reference motor values): docs/calibrations.md; add a
+  line there when one is redone.
 
 ## Boards
 - **GD32F130 split board** (envs `gd32f130`, `gd32*`): 26 V, no ideal diode (energy goes back to the supply: low
