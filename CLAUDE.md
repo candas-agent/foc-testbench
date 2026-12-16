@@ -49,7 +49,9 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
   `gh workflow run build.yml --repo candas-agent/foc-testbench -f envs='["perf_dev_f103","<env>"]'`,
   `gh run watch <id> --exit-status`, `gh run download <id> -D .pio/cloud/<id>`; give the tools `--elf`.
   F103: `.venv/Scripts/pyocd.exe flash -t stm32f103rc <elf>`. Only envs whose libraries are pushed.
-- Pin every library to the exact commit measured. Envs made for one PR can be removed once it is merged: the test
+- Pin every library to the exact commit measured. Bench-only library fixes not yet in `dev` (e.g. #94 calibrateOffsets)
+  go on a `bench/<feature>` branch = the PR branch + the fix commits; update it by merging the PR branch in, never by
+  rebasing (old pins must stay reachable). PR branches stay clean. Envs made for one PR can be removed once it is merged: the test
   log keeps the commits.
 - "Same behaviour" claims: on-target test against dev (docs/equiv-tests.md), the dev build on both sides must give
   100 % identical results. `equiv_pwm_*` firmwares: main supply off only.
