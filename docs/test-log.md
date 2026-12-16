@@ -2345,3 +2345,30 @@ drivers 624b912, `simfw_f103_combo` (F103 profile, reference motor KV 16.97), 2 
   trigger on a hidden CH4, `:TFOR` in single mode; the scope voltage scale (bemf_capture.py --auto at the same V/div
   vs the multimeter).
 
+
+## 2026-12-16: #81 KV from the free coast back-EMF on the board (F103 6427, Rigol)
+
+Board F103 6427, env dt_f103_6427_cal (cloud build 49344078132, flashed 14/12), 26 V (Vbus read 25.9-26.1), wheel free,
+owner at the bench. `tools/bemf_coast.py` at 94e9332 (CH4 displayed: the DS1104Z ignores a trigger source on a hidden
+channel; first try, bemf_coast_2, triggered on the CH1 PWM before the cut), `--ip 169.254.58.173` (the scope took a new
+link-local address after a power cycle), `--repeat 3`, 300 kpts. Probes x10, CH1 yellow = A, CH2 blue = B, CH3 green =
+C, one ground on the supply minus. Spin-up: +-9.94 to +-10.04 rad/s, |iq| 0.37-0.45 A, |uq| 3.67-3.70 V (MLC 1.48 A,
+PI 0.2/0.3). Each coast ~17 crossings, 2 windows, 22.5 -> 6 Hz el. Ranging coast: star point 1.30 V -> 2 V/div, offset -1.3 V.
+CSVs on the Vaio: C:\Dev\data\2026-12-16\bemf_coast_3 (ranging) to _9 (+ _edges.csv).
+
+| coast | KV AC | KV BC | KV AB | h5 / h7 % | star V | scope / hall speed |
+|---|---|---|---|---|---|---|
+| ranging (not counted) | 17.271 | 17.205 | 17.254 | 0.5 / 0.4 | 1.30 | 1.028 |
+| +10 #1 | 17.318 | 17.247 | 17.281 | 0.6 / 0.2 | 1.26 | 0.977 |
+| -10 #1 | 17.386 | 17.368 | 17.395 | 0.6 / 0.3 | 1.32 | 1.044 |
+| +10 #2 | 17.272 | 17.242 | 17.300 | 0.6 / 0.3 | 1.23 | 0.968 |
+| -10 #2 | 17.360 | 17.320 | 17.347 | 0.7 / 0.3 | 1.37 | 1.002 |
+| +10 #3 | 17.340 | 17.297 | 17.317 | 0.7 / 0.3 | 1.30 | 1.009 |
+| -10 #3 | 17.358 | 17.309 | 17.362 | 0.6 / 0.3 | 1.30 | 1.009 |
+
+- **KV 17.32 rpm/V** (AC 17.339 sd 0.036, BC 17.297 sd 0.043, AB 17.334 sd 0.039, 6 coasts). Backward +0.4 % vs forward
+  (17.37 / 17.30). Scope / hall speed 1.001 (sd 0.025): the frequency side is right.
+- vs open loop KV 16.87 / 16.91 (F103 / ESC1, 14/12): **+2.5 %**; vs F103 fluxzero 17.58-17.86: -1.5 to -3 %.
+  h5 0.6-0.7 %, h7 0.3 %: the harmonics do not explain either gap.
+- The scope's vertical scale at 2 V/div offset -1.3 V is not checked against the multimeter yet (Self-Cal 15/12 put it
+  within the 8-bit step at 0.05-1 V/div, x1): next step before concluding.
