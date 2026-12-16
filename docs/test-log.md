@@ -2830,3 +2830,28 @@ found, 10 XZ with all channels at 47.5 cycles, 10 XZ restored. Vbus read 4.28 V 
   the third series): level jumps of ~20 mA (~0.7 count), as burst / random telegraph noise of an amplifier input would
   give. To check with a long zero trace (Allan deviation / level histogram).
 - VDDA 3282.4-3282.7 mV, no consistent correlation (r -0.67..+0.55, both signs).
+
+## 2026-12-17 01:00: upstream PRs simplefoc#583 (`_atan2`) and #524 (`_sin` / `_cos`) on the virtual bench (no board)
+Arduino-FOC dev ae7b3ad, drivers dev 1f67e02, each PR diff applied on dev. Tools: `test_native/nan56` (#56 cases) and the
+new `test_native/pr_check` (x86, ARM hard float and ARM soft float in qemu, g++ 13 -O2).
+
+**#583** (`_atan2`: comparison chain, returns 0 for (0, 0), `a = 1` when |x| = |y|):
+- #56 cases fixed, same output as our variant A: LinearHall at rest (velocity and angle mode, no NaN kept by
+  LPF_angle / PID), MXLEMMING with I = 0 at the first update.
+- Bit-identical to dev on 2 M random normal floats (|x| = |y| and |x| = -|y| included), on x86 and both ARM builds.
+- Side effect: a NaN input no longer gives NaN (`_atan2(NaN, 1)` = 0.785, dev NaN). With LinearHall `init(motor)` and a
+  rotor that does not move (amplitude_ratio NaN, second bug of #56) the angle becomes finite but stays wrong
+  (velocity 0 with the field turning): the bug is hidden, not fixed.
+- Cost on the F103 not measured (needs a board build).
+
+**#524** (`_sin`: `(int)(int32_t)` instead of `(unsigned int)`):
+- dev on ARM (both builds): `_sin(a)` = 0 for every a < 0, `_cos(a)` = 0 for a < -pi/2; angle_openloop (15 pole
+  pairs, 2 V, 2 rad/s) to -0.05 / -0.2 / -1 / -10 rad: wrong vector in 100 % of the loops (|U| down to 0 V, angle
+  error up to 180 deg). On x86 dev works (the conversion wraps): this bug is ARM only.
+- #524 on ARM: max error 1.5e-4 on [-400, 0] like on [0, 400]; angle_openloop correct to all negative targets
+  (|U| = 2.000 V, angle error <= 1.7 deg, same as positive targets). Bit-identical to dev for every angle >= 0 up to
+  2000 rad, and bit-identical between x86 and ARM.
+- Limit moved: the positive range shrinks from ~411 775 rad (dev) to ~205 887 rad (`_sin` ~0 above, ARM), symmetric
+  in negative. In angle_openloop the electrical angle is not normalised (`_electricalAngle` = shaft_angle x pp): with
+  15 pole pairs the vector vanishes after ~13 700 rad of shaft (~2 180 turns, ~1 h 50 at 2 rad/s). dev had the same
+  wall at twice that. Normalising the angle in `setPhaseVoltage` / `angleOpenloop` would remove both.
