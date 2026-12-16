@@ -2432,3 +2432,13 @@ Same build and arguments as 2026-12-15 (simfw_f103_combo, --imax 1.1 --coast-id 
 - Fix: charac_run.py uses time.perf_counter() everywhere (docs/pitfalls.md). Earlier F103 board results that took
   Kt from fluxzero (tc, B, J of 13-14/12) carry the Kt error: e.g. tc 0.170 x 17.58 / 17.17 = 0.174 Nm. openloop
   (means, no time stamps) is not affected; its -1.6 % is #93.
+- Same afternoon, `charac_run all` with the fixed tool (f476312, perf_counter; same firmware, --imax 1.1 --dt-imax 1.5
+  --coast-id 0.74), owner at the bench, go typed: R 0.1855 (fit 0.1966 - 0.0111), Ud 0.367 V, DT 0.277 A;
+  **KV 17.51**, Kt 0.4722, zero -1.5 deg el., L 1.06 mH (177 edges); tc 0.1736 Nm (0.368 A), B 0.00283; J 0.00559;
+  breakaway 0.2116 Nm (1.22 tc). ME0, no fault, Vbus 25.9 V. Read times 2.7-6.2 ms (median ~4), no 15.6 ms steps.
+  Data data/2026-12-16/charac_6427_perf* (8bfc457).
+- KV +2.0 % on the reference 17.17 (was +2.4 to +4.5 %). Spread of the method itself: model runs 17.11-17.23 for 17.17
+  (16.88-17.00 for 16.97 on 15/12); dropping the first 20-80 ms of each coast moves the board result 17.24-17.49 and
+  the model's 17.11-17.65 (few edges per coast, ~20). The rest of the gap is about twice the method's run-to-run
+  spread: not resolved, more coasts per run (--coasts 4) would tell.
+- With the reference Kt (17.17: 0.4816) the friction becomes tc 0.177 Nm, B 0.00289.
