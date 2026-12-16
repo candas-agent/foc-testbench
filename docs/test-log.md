@@ -2409,3 +2409,11 @@ ranged to 5 V/div offset -2.3 V, not calibrated then: raw KV 17.30 (AC 17.285, B
   (forward ~1.004, backward ~0.995: hall offset, not the KV).
 - vs 10 rad/s at 2 V/div corrected 17.11: +0.4 %, within the two calibrations. vs open loop 16.87 / 16.91: +1.6 %.
   Captures C:/Dev/data/2026-12-16/bemf_coast_10..16.csv (+ _edges), Vaio.
+
+## 2026-12-16: #92 fluxzero on the model with the reference KV 17.17 (virtual bench, no board)
+Same build and arguments as 2026-12-15 (simfw_f103_combo, --imax 1.1 --coast-id 0.74, D0.381 DT0.276), `kv=17.17`:
+- reference: fluxzero KV **17.19** (exact); R 0.19 in the model (firmware unchanged): 17.17 (no effect).
+- model bus 25.0 V with the firmware at SUPPLY_VOLTAGE 26: 16.43 (-4.3 %, the voltage ratio): a bus scale error moves
+  fluxzero and openloop alike, so it cannot explain the board's gap between them (fluxzero +2.4 to +4 %, openloop
+  -1.6 %). Earlier on the model: dead time size, a wrong D and h5 at the measured -1 % give at most ~1 %.
+- The gap is specific to the board's hall coasts: next, fluxzero alone on the board with the raw coasts saved.
