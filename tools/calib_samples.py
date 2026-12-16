@@ -32,9 +32,47 @@ def load(path):
                                       "dt_us": float(r["dt_us"]), "a": [], "b": []})
             c["a"].append(int(r["a"]))
             c["b"].append(int(r["b"]))
+            if r.get("vref") not in (None, ""):  # ESC1 BENCH_CALIB_VREF: VDDA from VREFINT per reading [mV]
+                v = int(r["vref"])
+                c.setdefault("vdda", []).append(float(r["vref_cal_mv"]) * float(r["vref_cal"]) / v if v > 0 else np.nan)
     for c in caps.values():
         c["a"], c["b"] = np.array(c["a"], float), np.array(c["b"], float)
+        if "vdda" in c:
+            c["vdda"] = np.array(c["vdda"])
     return caps
+
+
+def vdda_report(caps, conv, ref):
+    """VDDA (VREFINT) against the offsets: per capture mean / sd [mV], and the correlation of the capture means and of
+    the 50-reading block means with the offset readings. A ratiometric offset (amplifier mid-point from VDDA) does not
+    move in counts when VDDA moves; an absolute one moves by -counts x dVDDA / VDDA."""
+    keys = [k for k in caps if "vdda" in caps[k]]
+    if not keys:
+        return
+    print("\nVDDA from VREFINT (mV) and offsets (mA, as above)")
+    for k in keys:
+        v = caps[k]["vdda"]
+        ok = np.isfinite(v)
+        line = f"{k[0]:5s} {k[1]:8s} VDDA {np.nanmean(v):7.1f} sd {np.nanstd(v):5.2f} failed {int((~ok).sum())}"
+        for x in ("a", "b"):
+            y = caps[k][x] * conv[k][x]
+            nb = len(y) // 50
+            by = y[:nb * 50].reshape(nb, 50).mean(axis=1)
+            bv = np.array([np.nanmean(v[i * 50:(i + 1) * 50]) for i in range(nb)])
+            r = np.corrcoef(by, bv)[0, 1] if np.nanstd(bv) > 0 else float("nan")
+            line += f" | {x} blocks r {r:+.2f}"
+        print(line)
+    for kind in ("start-up", "XZ"):
+        ks = [k for k in keys if k[1] == kind]
+        if len(ks) < 3:
+            continue
+        mv = np.array([np.nanmean(caps[k]["vdda"]) for k in ks])
+        for x in ("a", "b"):
+            my = np.array([caps[k][x].mean() * conv[k][x] - ref[x] for k in ks])
+            r = np.corrcoef(mv, my)[0, 1]
+            slope = np.polyfit(mv, my, 1)[0] if mv.std() > 0 else float("nan")
+            print(f"{kind:8s} {x}: capture means VDDA sd {mv.std(ddof=1):.2f} mV, offset vs VDDA r {r:+.2f}, "
+                  f"slope {slope:+.1f} mA/mV")
 
 
 def stats(x, t, ref):
@@ -84,6 +122,7 @@ def main():
             print(f"phase {x} {kind:8s}: {len(L)} captures, means sd {m.std(ddof=1):.1f} mA (noise alone {exp:.1f}), "
                   f"range {m.min():+.1f}..{m.max():+.1f}, outliers per capture {np.mean([s['out'] for s in L]):.1f}, "
                   f"first-last 200 {np.mean([s['first'] - s['last'] for s in L]):+.1f} mA")
+    vdda_report(caps, conv, ref)
     if a.plot:
         import matplotlib
         matplotlib.use("Agg")

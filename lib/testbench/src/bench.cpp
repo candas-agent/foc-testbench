@@ -223,6 +223,32 @@ volatile uint32_t cal_t_us[2] = {0, 0};
 float cal_info[4] = {0, 0, 0, 0};
 }
 static int cal_source = 0;  // 0: library start-up calibration, 1: XZ replay
+#ifdef BENCH_HAS_CALIB_VREF
+extern "C" {
+int16_t cal_vref[CAL_SAMPLES];
+uint16_t cal_vref_info[2] = {0, 0};
+}
+// one VREFINT conversion on ADC1 (channel 18), injected group, software start: the regular sequence of the current
+// sense (TIM1 TRGO + DMA) is not touched; an injected conversion preempts a regular one, which then restarts
+static int16_t readVrefint(bool first) {
+  if (first) {
+    ADC12_COMMON->CCR |= ADC_CCR_VREFEN;
+    delayMicroseconds(20);  // VREFINT start-up
+    ADC1->SMPR2 = (ADC1->SMPR2 & ~ADC_SMPR2_SMP18) | (4u << ADC_SMPR2_SMP18_Pos);  // 47.5 cycles (>= 4 us)
+    cal_vref_info[0] = *VREFINT_CAL_ADDR;
+    cal_vref_info[1] = VREFINT_CAL_VREF;
+  }
+  if (ADC1->CR & ADC_CR_JADSTART) return -1;
+  ADC1->JSQR = (18u << ADC_JSQR_JSQ1_Pos);  // 1 conversion, channel 18, software trigger (JEXTEN 0)
+  ADC1->ISR = ADC_ISR_JEOC | ADC_ISR_JEOS;
+  ADC1->CR |= ADC_CR_JADSTART;
+  const uint32_t t0 = micros();
+  while (!(ADC1->ISR & ADC_ISR_JEOC)) if (micros() - t0 > 200) return -2;
+  const int16_t v = (int16_t)ADC1->JDR1;
+  ADC1->ISR = ADC_ISR_JEOC | ADC_ISR_JEOS;
+  return v;
+}
+#endif
 // called for every reading of LowsideCurrentSense::calibrateOffsets (library hook) and of XZ
 void simplefoc_calibration_sample(int i, float va, float vb, float vc) {
   (void)vc;
@@ -235,6 +261,9 @@ void simplefoc_calibration_sample(int i, float va, float vb, float vc) {
   if (i < CAL_SAMPLES) {
     cal_buf[2 * i] = (int16_t)lroundf(va / lsb);
     cal_buf[2 * i + 1] = (int16_t)lroundf(vb / lsb);
+#ifdef BENCH_HAS_CALIB_VREF
+    cal_vref[i] = readVrefint(i == 0);
+#endif
     cal_n = i + 1;
     cal_t_us[1] = _micros();
     if (i == CAL_SAMPLES - 1) cal_seq = cal_seq + 1;

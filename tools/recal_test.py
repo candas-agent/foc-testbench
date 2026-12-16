@@ -74,7 +74,8 @@ def main():
     if a.samples:
         samples_out = open(os.path.splitext(out)[0] + "_samples.csv", "w", newline="")
         sw = csv.writer(samples_out)
-        sw.writerow(["step", "capture", "seq", "source", "lsb_v", "gain_a", "gain_b", "dt_us", "k", "a", "b"])
+        sw.writerow(["step", "capture", "seq", "source", "lsb_v", "gain_a", "gain_b", "dt_us", "k", "a", "b",
+                     "vref", "vref_cal", "vref_cal_mv"])
 
     def capture(kind):
         """raw readings of the calibration that just ran (start-up after a reset, or XZ)"""
@@ -87,15 +88,21 @@ def main():
             raise RuntimeError(f"calibration readings from source {c['source']}, expected {kind}")
         st_["cal_seq"] = c["seq"]
         dt = (c["t_us"][1] - c["t_us"][0]) & 0xFFFFFFFF
+        vr = c.get("vref", [""] * len(c["a"]))
         for k, (va, vb) in enumerate(zip(c["a"], c["b"])):
             sw.writerow([st_["step"], kind, c["seq"], c["source"], f"{c['lsb']:.9g}", f"{c['gain_a']:.6g}",
-                         f"{c['gain_b']:.6g}", dt, k, va, vb])
+                         f"{c['gain_b']:.6g}", dt, k, va, vb, vr[k], c.get("vref_cal", ""), c.get("vref_cal_mv", "")])
         samples_out.flush()
         mpc = 1000 * c["lsb"]
         mean_a, mean_b = st.mean(c["a"]), st.mean(c["b"])
         print(f"  {kind} readings: n {c['n']} in {dt / 1e6:.2f} s, mean a {mean_a:.2f} b {mean_b:.2f} counts, "
               f"sd a {st.pstdev(c['a']) * mpc * abs(c['gain_a']):.0f} b {st.pstdev(c['b']) * mpc * abs(c['gain_b']):.0f} mA",
               flush=True)
+        if c.get("vref"):
+            v = [x for x in c["vref"] if x > 0]
+            vdda = [c["vref_cal_mv"] * c["vref_cal"] / x for x in v]
+            print(f"  {kind} VDDA (VREFINT): {st.mean(vdda):.1f} mV, sd {st.pstdev(vdda):.2f} mV, "
+                  f"{len(c['vref']) - len(v)} failed reads", flush=True)
     if a.port.lower() != "rtt":
         import serial
         st_["serial"] = serial.Serial(a.port, 115200, timeout=0.1)

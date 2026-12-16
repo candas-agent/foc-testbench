@@ -122,6 +122,16 @@ extern volatile uint32_t cal_t_us[2];
 extern float cal_info[4];
 }
 void simplefoc_calibration_sample(int i, float va, float vb, float vc);
+#if defined(BENCH_CALIB_VREF) && defined(STM32G4xx) && !defined(BENCH_SIMULATOR)
+// ESC1 (#84): the internal reference VREFINT read with each calibration reading (ADC1 injected group, software start;
+// the library uses the regular group + DMA on this board): cal_vref = ADC counts, cal_vref_info = {VREFINT_CAL
+// factory counts, its VDDA [mV]}; VDDA = cal_vref_info[1] * cal_vref_info[0] / cal_vref
+#define BENCH_HAS_CALIB_VREF
+extern "C" {
+extern int16_t cal_vref[CAL_SAMPLES];
+extern uint16_t cal_vref_info[2];
+}
+#endif
 #endif
 extern "C" {
 extern Sample rec_buf[RECORD_SAMPLES];

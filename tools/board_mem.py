@@ -97,7 +97,7 @@ class BoardMemory:
         else:
             # _SEGGER_RTT: RTT control block, only in the firmware built with BENCH_USE_RTT (GD32 board)
             self.sym = elf_symbols(elf_path, ["dbg", "rec_buf", "rec_n", "rec_running"], optional=["_SEGGER_RTT", "dbg_snap", "dbg_snap_req", "hall_edges", "hall_edge_n", "obs_log", "obs_log_n", "vbus_rt",
-                                                "cal_buf", "cal_n", "cal_seq", "cal_t_us", "cal_info"])
+                                                "cal_buf", "cal_n", "cal_seq", "cal_t_us", "cal_info", "cal_vref", "cal_vref_info"])
         expected = struct.calcsize(DBG_FORMAT)
         self.dbg_v6 = self.sym["dbg"][1] == struct.calcsize(DBG_FORMAT_V6)
         if self.dbg_v6: expected = struct.calcsize(DBG_FORMAT_V6)
@@ -254,8 +254,12 @@ class BoardMemory:
         lsb, ga, gb, src = struct.unpack("<4f", self._read(self.sym["cal_info"][0], 16))
         t = struct.unpack("<2I", self._read(self.sym["cal_t_us"][0], 8))
         raw = struct.unpack(f"<{2 * n}h", self._read(self.sym["cal_buf"][0], 4 * n)) if n else ()
-        return {"seq": seq, "n": n, "source": int(src), "lsb": lsb, "gain_a": ga, "gain_b": gb, "t_us": t,
-                "a": list(raw[0::2]), "b": list(raw[1::2])}
+        out = {"seq": seq, "n": n, "source": int(src), "lsb": lsb, "gain_a": ga, "gain_b": gb, "t_us": t,
+               "a": list(raw[0::2]), "b": list(raw[1::2])}
+        if "cal_vref" in self.sym:  # ESC1 build with BENCH_CALIB_VREF: VREFINT counts per reading
+            out["vref"] = list(struct.unpack(f"<{n}h", self._read(self.sym["cal_vref"][0], 2 * n))) if n else []
+            out["vref_cal"], out["vref_cal_mv"] = struct.unpack("<2H", self._read(self.sym["cal_vref_info"][0], 4))
+        return out
 
     def recording_done(self):
         return self.read_u32("rec_running") == 0 and self.read_u32("rec_n") > 0
