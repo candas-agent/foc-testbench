@@ -2460,3 +2460,29 @@ flash, so ~1.5 min after the start-up calibration). Owner at the bench, go typed
   self-calibration, first seconds of PWM / gate drivers, ...).
 - The "before" readings slide towards negative over the passes (0 -> -12 mA on ia in 60 s): warming by the enabled
   readings (~5 s each), not separated.
+
+## 2026-12-16 afternoon: #84 start-up offset error after an MCU reset only, ADC self-calibration replay (F103 6427, 26 V)
+dt_f103_6427_cal e171fa4 (cloud 49798762122): new `XZ1` (HAL_ADCEx_Calibration_Start with timers paused, injected
+restarted, then the XZ offsets) and `XZR` (NVIC_SystemReset, motor disabled); `recal_test.py --reset`. 26 V on
+throughout (no power cycle), owner at the bench, go typed. Firmware answers ~3.1 s after XZR. Raw on the Vaio:
+`C:\Dev\foc-testbench\data\2026-12-16\recal_test_reset.csv`. Times from the reset; XZ runs right before the reading,
+2 s long; each reading = 1 s + 4 s at 0 V enabled; +-1.7 mA per reading.
+
+| step | XZ shift a / b [mA] | reading ia / ib [mA] (t from reset) |
+|---|---|---|
+| A0: reset, XZ at ~3.5 s | +26.7 / +27.8 | -1.0 / +1.6 (13.6 s) |
+| A1: reset, XZ at ~3.5 s | +29.6 / +27.7 | -5.5 / -3.2 (13.8 s) |
+| B: reset, start-up reading | - | -31.7 / -24.1 (10.6 s) |
+| B: XZ | +23.4 / +24.4 | -10.1 / -3.6 (18.9 s) |
+| C: XZ1 (ADC cal + offsets) | +16.4 / +12.6 (HAL 0) | +6.5 / +6.5 (27.3 s) |
+| C: XZ | -3.8 / -2.2 | +2.1 / +4.0 (35.7 s) |
+| C: XZ1 | -4.2 / -5.6 (HAL 0) | -3.1 / -1.3 (44.0 s) |
+
+- **A reset alone brings the error back** (-32 / -24 mA at 10.6 s, XZ at ~3.5 s shifts +27 / +28 mA): it is tied to
+  the MCU reset, not to powering the board.
+- **Most of it is gone by ~4-6 s after the reset**: a calibration there leaves ~0 / -5 mA. The start-up calibration
+  (1-3 s after reset) sees a zero ~30 mA higher (raw ADC) than a few seconds later.
+- A smaller part (~10-15 mA) keeps moving for ~20-25 s (B, first XZ1), then the offsets stay within +-5 mA. Possibly
+  driven by the 0 V readings themselves (switching), not separated.
+- **The ADC self-calibration plays no visible role**: XZ1 (HAL status 0) moves the offsets like XZ at the same time.
+- Next: start-up calibration delayed (e.g. 5 s after reset) to see whether the error goes away without XZ.
