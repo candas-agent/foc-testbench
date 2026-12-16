@@ -115,6 +115,17 @@ def main():
             pass
         time.sleep(0.3)
         attach()
+        # dbg.magic is set before the end of the setup (a build may still be busy, e.g. _recalend): wait for a reply
+        end = time.time() + 20.0
+        while True:
+            try:
+                if "timeout" in cmd("X", 0.5):  # X alone prints the safety settings
+                    break
+            except TimeoutError:
+                pass
+            if time.time() > end:
+                raise RuntimeError("firmware not answering commands 20 s after the reset")
+            time.sleep(0.5)
         print(f"reset: firmware answering after {time.time() - st_['t_reset']:.1f} s", flush=True)
         setup_zero()
 
