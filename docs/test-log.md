@@ -2486,3 +2486,21 @@ throughout (no power cycle), owner at the bench, go typed. Firmware answers ~3.1
   driven by the 0 V readings themselves (switching), not separated.
 - **The ADC self-calibration plays no visible role**: XZ1 (HAL status 0) moves the offsets like XZ at the same time.
 - Next: start-up calibration delayed (e.g. 5 s after reset) to see whether the error goes away without XZ.
+
+## 2026-12-16 afternoon: #84 start-up offset error, builds with a changed start-up (F103 6427, 26 V)
+Owner at the bench, one go line per build. `recal_test.py --startup 3` (each: XZR reset, 0 V reading = start-up error,
+XZ, 0 V reading; +-1.7 mA per reading). Raw on the Vaio: `C:\Dev\foc-testbench\data\2026-12-16\recal_startup_*.csv`.
+
+| build (commit, cloud run) | start-up change | start-up ia / ib [mA] (3 resets) | XZ shift a / b [mA] |
+|---|---|---|---|
+| _predelay (67d70ee, 49800586556) | MCU idle 5 s before driver / ADC init | -27..-39 / -28..-31 | +33..+44 / +34..+42 |
+| _swdelay (67d70ee, 49800586556) | driver switching 50 % for 5 s before ADC init | -35..-43 / -27..-35 | +33..+45 / +29..+32 |
+| _novbus (144a14a, 49802411534) | no run time Vbus regular conversion on ADC1 | -32..-41 / -30..-32 | +33..+44 / +30..+41 |
+| **_recalend** (261b45c, 49803317112) | offsets calibrated again (as XZ) at the end of the setup | **-4..+1 / -3..+3** | **0..+2 / -3..+2** |
+
+- Not the time since reset, not the gate drivers / PWM start, not the run time regular conversion.
+- **A second calibration at the end of the setup removes the error.** So something between the library calibration
+  (in `currentSense.init()`) and the end of the setup changes the zero by ~30 mA on both phases: `motor.init()` (driver
+  enabled ~1 s at 0 %), `initFOC()`, sensor init... Not found in the code yet; next: bisect by moving the replay.
+- `recal_test.py` fixed (cbbd541): after a reset it waits for a command reply (the first _recalend try stopped before
+  any motor command because dbg.magic is set before the end of the setup).
