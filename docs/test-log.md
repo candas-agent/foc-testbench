@@ -2417,3 +2417,18 @@ Same build and arguments as 2026-12-15 (simfw_f103_combo, --imax 1.1 --coast-id 
   fluxzero and openloop alike, so it cannot explain the board's gap between them (fluxzero +2.4 to +4 %, openloop
   -1.6 %). Earlier on the model: dead time size, a wrong D and h5 at the measured -1 % give at most ~1 %.
 - The gap is specific to the board's hall coasts: next, fluxzero alone on the board with the raw coasts saved.
+
+## 2026-12-16: #92 cause of the fluxzero KV gap found: Windows time stamps (board 6427, 26 V, owner at the bench)
+- Board: dt_f103_6427_cal 3e4ebd2 reflashed (cloud 49344078132, magic 0xf0cdb007, Vbus 26.16 V), `fluxzero --imax 1.1
+  --coast-id 0.74 --setup D0.381,DT0.276`, tools/charac_run.py of 9ae6039: **KV 17.94**, Kt 0.4610, zero -1.4 deg el.,
+  L 1.83 mH, 182 edges; ME0, no fault. Data data/2026-12-16/fluxzero_6427{.json,_coasts.npz} (69838e2).
+- The read times of the coasts move in 15.6 ms steps (78 of 105 intervals are 0, the rest 15.6 ms): `time.time()` on
+  Windows. The fit integrates uq over these times and places the hall edges with them.
+- Same 15.6 ms rounding applied to model coasts (kv 17.17, reads every 1, 1.5 or 3 ms): KV 17.1-17.2 -> **17.6-19.2**
+  depending on the phase of the clock; spreading the reads of each tick evenly brings them back to 16.7-17.6.
+- Board coasts with the reads spread evenly over each tick: **KV 17.13** (reference 17.17, #81). The fluxzero gap
+  (+2.4 to +4.5 %, run to run 17.58 / 17.86 / 17.94) is this clock, not the method nor the board.
+- Not tested and not needed: read rate (model with 1.5 / 3 ms reads: 17.11-17.23).
+- Fix: charac_run.py uses time.perf_counter() everywhere (docs/pitfalls.md). Earlier F103 board results that took
+  Kt from fluxzero (tc, B, J of 13-14/12) carry the Kt error: e.g. tc 0.170 x 17.58 / 17.17 = 0.174 Nm. openloop
+  (means, no time stamps) is not affected; its -1.6 % is #93.

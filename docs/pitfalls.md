@@ -66,6 +66,11 @@ Traps that cost time on this bench, with the way around them. One line each; det
 - `python` is not on the PATH: use `.venv/Scripts/python.exe` (bench) or `~/.platformio/penv/Scripts/python.exe`.
 - `python -I` ignores `PYTHONIOENCODING`: call `sys.stdout.reconfigure(encoding="utf-8")` before printing accents.
 
+- `time.time()` on the Vaio (Windows) moves in 15.6 ms steps: several dbg reads (~3 ms apart) get the same time.
+  Time stamps used as data (integrals, edge times, rates) must come from `time.perf_counter()`. charac_run.py
+  fluxzero read KV +2.4 to +4.5 % because of it (Candas1/simplefoc-work#92, fixed 2026-12-16); deadlines and waits
+  are fine either way.
+
 ## Phoque2 build
 - simplefoc/Arduino-FOC-drivers dev has `phoque2a` (other pinout), not `phoque2`: use the Moddingear drivers fork dev.
 - The Phoque current sense needs `current_sense/hardware_specific/stm32/stm32_handle_types.h`, only in the Moddingear
