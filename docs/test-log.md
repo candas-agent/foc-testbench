@@ -2455,3 +2455,12 @@ both ways: edge log 17.21 / 17.07 / 17.04, reads only 17.33 / 16.99 / 17.03. Spr
 17.11 (-0.4 %). Read rate alone (1 / 1.5 / 3 ms on 15-16/12) did not change the spread: what is left comes from uq
 itself over short coasts (~20 edges), probably not from the PC; a firmware-side integral of uq at each edge (idea of 16/12)
 would likely gain little. Board check of the edge log path: next bench session.
+- Board check of the edge log (same afternoon, `fluxzero --coasts 4`, go typed, data fluxzero_log_6427* 0a50401):
+  tool printed KV 17.44, but the strict offset bound failed on several coasts (read latency jitter ~0.5 ms, one stray
+  edge ~100 ms off on 3 coasts) and fell back to the reads. edge_offset now takes the median of the bounds' middles.
+  Same coasts refitted: **edge log 17.59 (+2.4 %)**, reads only 17.49. Model with the median offset: 17.13 / 17.12 /
+  17.09 (edge log) against 17.33 / 16.99 / 17.03 (reads), true 17.17: the edge log removes nearly all the spread.
+- So the board keeps a real fluxzero bias of about +2 % (17.28 of the earlier 16-coast run was the reads' scatter).
+  Hall sectors from the board edge log (cubic fit per coast): within +-1.4 deg el., as on the model: not the cause.
+  Open: fluxzero +2.4 % and openloop -1.6 % on the board straddle the scope reference, on the model they agree within
+  0.7 %. Next: openloop and fluxzero in one session, and the bus voltage at the inverter under load.

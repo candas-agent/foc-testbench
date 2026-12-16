@@ -406,16 +406,18 @@ def edges(r, a):
 
 def edge_offset(r):
     """offset from the board's edge times to the PC times of the reads: each edge happened after the last read that
-    did not see its counter value and before the first read that did, which bounds the offset; the middle of the
-    tightest bounds (the board clock drifts by ~1e-4 at most: 30 us over a coast). None if the bounds disagree."""
+    did not see its counter value and before the first read that did, which bounds the offset (to ~1 ms on the F103).
+    The median of these bounds' middles: the read latency jitters by ~0.5 ms, so the bounds of all edges do not
+    always overlap, and a stray edge (bounce, step back) can be 100 ms off (board 6427, 16/12). None if no edge is
+    bounded."""
     n, t = r["hall_count"], r["t"]
-    lo, hi = -np.inf, np.inf
     s = np.sign(r["edge_n"][-1] - r["edge_n"][0]) or 1
+    mid = []
     for tb, c in zip(r["edge_t"], r["edge_n"]):
         seen = np.nonzero(s * (n - c) >= 0)[0]
-        if not len(seen) or seen[0] == 0: continue
-        lo, hi = max(lo, t[seen[0] - 1] - tb), min(hi, t[seen[0]] - tb)
-    return (lo + hi) / 2 if lo <= hi and np.isfinite(lo) and np.isfinite(hi) else None
+        if len(seen) and seen[0] > 0:
+            mid.append((t[seen[0] - 1] + t[seen[0]]) / 2 - tb)
+    return float(np.median(mid)) if mid else None
 
 
 def cumint(t, y):
