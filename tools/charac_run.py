@@ -94,6 +94,8 @@ class Bench:
             # older ones the plain read (openloop then fits the lag between the currents and the voltage / angle)
             d = (self.mem.read_dbg_snapshot() if self.mem.has_snapshot else None) or self.mem.read_dbg()
             self.torn += d["torn"]
+            vb = self.mem.read_vbus_rt()
+            if vb is not None: d["vbus_rt"] = vb
             d["t"] = time.perf_counter()   # not time.time(): 15.6 ms steps on Windows (fluxzero KV +4 %, #92)
             if d["fault"] or (not d["enabled"] and time.perf_counter() > self.grace_until):
                 raise RuntimeError(f"run stopped by the board (fault {d['fault']}, enabled {d['enabled']})")
@@ -353,12 +355,15 @@ def coasts(b, a):
                     # not brake (M0 alone: a 1.5 A step, 2.2 A on one phase on the model) nor push (MC0 alone: the
                     # 9 rad/s target read as amps). id rises at the steady speed
                     b.cmd(f"XJ{idv:g}", 0.0); b.wait(0.3, vmax=a.vmax)
+                    log = bool(b.mem.hall_edge_capacity) and not a.no_edge_log
+                    if log: b.mem.read_hall_edges()   # starting point of the board's edge log
                     for c in ("MVP0", "MVI0", "M0", "MC0"):
                         b.cmd(c, 0.0)
-                    rows, t_end = [], time.perf_counter() + 10
+                    rows, ev, t_end = [], [], time.perf_counter() + 10
                     while time.perf_counter() < t_end:
                         r = b.sample(0.02, vmax=a.vmax)
                         rows += r
+                        if log: ev += b.mem.read_hall_edges()
                         if abs(mean(r, "velocity")) < a.coast_stop: break
                     # id off before the stop: near standstill the interpolated hall angle runs ahead of the rotor, id
                     # then pulls the rotor like a static vector (the GD32 model swung back to 1.4 rad/s, 2.2 A)
@@ -367,26 +372,56 @@ def coasts(b, a):
                     b.cmd("XJ0", 0.0); b.cmd("ME0", 0.05); b.cmd("M0", 0.05)
                     vp, vi = a.friction_pi.split("/"); b.cmd(f"MVP{vp}", 0.05); b.cmd(f"MVI{vi}", 0.05)
                 t = np.array([x["t"] for x in rows]); t -= t[0]
-                run = {k_: np.array([x[k_] for x in rows], float) for k_ in ("velocity", "iq", "id", "uq", "ud", "hall_count", "electrical_angle", "ia", "ib")}
-                run.update(t=t, sign=sgn, id_target=idv)
+                run = {k_: np.array([x[k_] for x in rows], float) for k_ in ("velocity", "iq", "id", "uq", "ud", "hall_count", "electrical_angle", "ia", "ib", "vbus_rt") if k_ in rows[0]}
+                run.update(t=t, sign=sgn, id_target=idv, t_pc0=rows[0]["t"])
+                if ev:   # board time of each hall edge [s, from its first edge] and its counter
+                    run.update(edge_t=((np.array([e[0] for e in ev], float) - ev[0][0]) % 2 ** 32) * 1e-6,
+                               edge_n=np.array([e[1] for e in ev], float))
                 runs.append(run)
                 te, th, _ = edges(run, a)
                 print(f"  coast {v:+g} rad/s, id {idv:+g} A: {len(t)} reads, {len(te)} hall edges in {te[-1] if len(te) else 0:.2f} s, "
-                      f"iq {np.mean(run['iq']):+.3f} A (sd {np.std(run['iq']):.3f}), id {np.mean(run['id']):+.3f} A", flush=True)
+                      f"iq {np.mean(run['iq']):+.3f} A (sd {np.std(run['iq']):.3f}), id {np.mean(run['id']):+.3f} A"
+                      + (f", Vbus {np.mean(run['vbus_rt']):.2f} V ({np.min(run['vbus_rt']):.2f}-{np.max(run['vbus_rt']):.2f})" if "vbus_rt" in run else ""), flush=True)
     return runs
 
 
 def edges(r, a):
-    """hall edges of one coast: time (between the two reads around the change of the counter), mechanical angle
-    [rad], and the reads up to that edge. The hall counter is exact (no lag), the velocity estimate is not: it lags
-    by half an edge period or more while the wheel slows down (0.4 to 0.8 rad/s on the F103 model, KV -16 %)"""
+    """hall edges of one coast: time, mechanical angle [rad], and the reads up to that edge. The hall counter is
+    exact (no lag), the velocity estimate is not: it lags by half an edge period or more while the wheel slows down
+    (0.4 to 0.8 rad/s on the F103 model, KV -16 %). Edge time: from the board's edge log when the coast has one
+    (time stamped in the interrupt, put on the PC time axis of the reads by edge_offset), else between the two reads
+    around the change of the counter (reads ~4 ms apart on the F103 for edges ~8 ms apart at 9 rad/s)."""
     n, t = r["hall_count"], r["t"]
     k = np.nonzero(np.diff(n))[0] + 1
     d = np.diff(n)[k - 1]
     k = k[np.cumprod(np.sign(d) == np.sign(d[0])).astype(bool)] if len(k) else k   # up to the first step back
     te = (t[k - 1] + t[k]) / 2
     th = np.abs(n[k] - n[0]) * 2 * math.pi / (6 * a.pp) * r["sign"]   # (the counter may count backwards)
+    if "edge_t" in r and len(r["edge_t"]) and len(k):
+        off = edge_offset(r)
+        if off is not None:   # the same edges (counter values) with their board times
+            tb = {}   # first edge of each counter value (near standstill the counter steps back and forth)
+            for c, t_ in zip(r["edge_n"].astype(int), r["edge_t"] + off): tb.setdefault(c, t_)
+            keep = np.array([int(n[j]) in tb for j in k], bool)
+            k, th = k[keep], th[keep]
+            te = np.array([tb[int(n[j])] for j in k])
     return te, th, k
+
+
+def edge_offset(r):
+    """offset from the board's edge times to the PC times of the reads: each edge happened after the last read that
+    did not see its counter value and before the first read that did, which bounds the offset (to ~1 ms on the F103).
+    The median of these bounds' middles: the read latency jitters by ~0.5 ms, so the bounds of all edges do not
+    always overlap, and a stray edge (bounce, step back) can be 100 ms off (board 6427, 16/12). None if no edge is
+    bounded."""
+    n, t = r["hall_count"], r["t"]
+    s = np.sign(r["edge_n"][-1] - r["edge_n"][0]) or 1
+    mid = []
+    for tb, c in zip(r["edge_t"], r["edge_n"]):
+        seen = np.nonzero(s * (n - c) >= 0)[0]
+        if len(seen) and seen[0] > 0:
+            mid.append((t[seen[0] - 1] + t[seen[0]]) / 2 - tb)
+    return float(np.median(mid)) if mid else None
 
 
 def cumint(t, y):
@@ -703,12 +738,14 @@ def openloop(b, a, dt):
                 for I in currents:
                     b.cmd(f"MLC{I:.3f}", 0.05)
                     b.wait(a.ol_settle)
-                    p = ol_point(b.sample(a.ol_dwell), a, dt, I, w)
+                    rows_ = b.sample(a.ol_dwell)
+                    p = ol_point(rows_, a, dt, I, w)
+                    if "vbus_rt" in rows_[0]: p["vbus_rt"] = float(np.mean([x["vbus_rt"] for x in rows_]))
                     pts.append(p)
                     e = np.abs(p["e0"])
                     print(f"  {w:+.1f} rad/s, {I:.2f} A: i d {p['i_mean'].real:+.3f} q {p['i_mean'].imag:+.3f} A, "
                           f"u d {p['v_mean'].real:+.3f} q {p['v_mean'].imag:+.3f} V, |E| (L 0) {np.mean(e):.3f} V "
-                          f"sd {np.std(e):.3f} ({p['n']} reads)", flush=True)
+                          f"sd {np.std(e):.3f} ({p['n']} reads)" + (f", Vbus {p['vbus_rt']:.2f} V" if "vbus_rt" in p else ""), flush=True)
                 # back to standstill with the vector on (a disable at speed would let the wheel coast)
                 b.cmd(f"MLC{currents[0]:.3f}", 0.05)
                 for k in range(n - 1, -1, -1):
@@ -742,6 +779,7 @@ def main():
     p.add_argument("--coast-speed", type=float, default=9.0, help="speed before each coast [rad/s] (VELOCITY_LIMIT 10)")
     p.add_argument("--coast-stop", type=float, default=1.5, help="end of a coast (id off) [rad/s]")
     p.add_argument("--coasts", type=int, default=2, help="coasts per direction and id sign")
+    p.add_argument("--no-edge-log", action="store_true", help="fluxzero: edge times from the reads, not the board's edge log")
     p.add_argument("--coast-id", type=float, default=1.0, help="d current during the coasts [A] (no torque), within --imax")
     p.add_argument("--l-steps", type=int, default=8, help="inductance: steps up and down")
     p.add_argument("--fr-time", type=float, default=4.0, help="friction: averaging time per speed [s]")
@@ -837,7 +875,8 @@ def main():
         json.dump(res, f, indent=1)
     if runs:   # raw coasts of fluxzero, for a later look at the fit (one key per signal and coast)
         np.savez(os.path.splitext(a.out)[0] + "_coasts.npz",
-                 **{f"{k}{j}": r[k] for j, r in enumerate(runs) for k in ("t", "velocity", "iq", "id", "uq", "ud", "hall_count", "electrical_angle", "ia", "ib")},
+                 **{f"{k}{j}": r[k] for j, r in enumerate(runs) for k in ("t", "velocity", "iq", "id", "uq", "ud", "hall_count",
+                                                                          "electrical_angle", "ia", "ib", "vbus_rt", "edge_t", "edge_n") if k in r},
                  sign=[r["sign"] for r in runs], id_target=[r["id_target"] for r in runs])
     print(f"results: {a.out}")
 

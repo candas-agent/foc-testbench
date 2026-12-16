@@ -1,0 +1,20 @@
+fluxzero: coasts at iq 0, id +-0.74 A from +-9 rad/s
+  coast +9 rad/s, id +0.74 A: 92 reads, 26 hall edges in 0.40 s, iq +0.075 A (sd 0.096), id +0.737 A
+  coast +9 rad/s, id -0.74 A: 72 reads, 20 hall edges in 0.25 s, iq +0.098 A (sd 0.089), id -0.749 A
+  coast -9 rad/s, id +0.74 A: 86 reads, 23 hall edges in 0.35 s, iq -0.079 A (sd 0.104), id +0.724 A
+  coast -9 rad/s, id -0.74 A: 77 reads, 22 hall edges in 0.27 s, iq -0.083 A (sd 0.099), id -0.748 A
+  coast +9 rad/s, id +0.74 A: 91 reads, 25 hall edges in 0.33 s, iq +0.077 A (sd 0.098), id +0.736 A
+  coast +9 rad/s, id -0.74 A: 82 reads, 20 hall edges in 0.27 s, iq +0.082 A (sd 0.103), id -0.734 A
+  coast -9 rad/s, id +0.74 A: 87 reads, 23 hall edges in 0.34 s, iq -0.087 A (sd 0.096), id +0.724 A
+  coast -9 rad/s, id -0.74 A: 86 reads, 23 hall edges in 0.29 s, iq -0.074 A (sd 0.105), id -0.733 A
+  coast +9 rad/s, id +0.74 A: 96 reads, 25 hall edges in 0.36 s, iq +0.074 A (sd 0.102), id +0.735 A
+  coast +9 rad/s, id -0.74 A: 71 reads, 19 hall edges in 0.24 s, iq +0.089 A (sd 0.097), id -0.739 A
+  coast -9 rad/s, id +0.74 A: 94 reads, 23 hall edges in 0.31 s, iq -0.087 A (sd 0.096), id +0.735 A
+  coast -9 rad/s, id -0.74 A: 82 reads, 22 hall edges in 0.28 s, iq -0.085 A (sd 0.114), id -0.746 A
+  coast +9 rad/s, id +0.74 A: 100 reads, 25 hall edges in 0.36 s, iq +0.070 A (sd 0.101), id +0.729 A
+  coast +9 rad/s, id -0.74 A: 81 reads, 20 hall edges in 0.25 s, iq +0.097 A (sd 0.105), id -0.736 A
+  coast -9 rad/s, id +0.74 A: 83 reads, 23 hall edges in 0.32 s, iq -0.069 A (sd 0.094), id +0.723 A
+  coast -9 rad/s, id -0.74 A: 76 reads, 22 hall edges in 0.27 s, iq -0.099 A (sd 0.104), id -0.742 A
+fluxzero: KV 17.44, Kt 0.4743 Nm/A, zero error -1.0 deg el., zero 2.0900 -> MSE2.1071, L 1.557 mH (not checked) (361 edges)
+summary: KV 17.44, Kt 0.4743 Nm/A, zero error -1.0 deg el. (hall coasts)
+results: C:/Dev/data/2026-12-16/fluxzero_log_6427.json

@@ -2584,3 +2584,31 @@ Same build and arguments as 2026-12-15 (simfw_f103_combo, --imax 1.1 --coast-id 
   (+0.6 % on 17.17), Kt 0.4785, zero -0.5 deg el., L 1.43 mH, 363 edges; ME0, no fault, Vbus 26.13 V. Data
   data/2026-12-16/fluxzero4_6427* (0cb9c26). With twice the coasts the gap falls within the method's spread: the
   fluxzero +2.4 to +4.5 % was the PC clock; one run of 8 coasts scatters by ~+-1.5 % (17.51 in `all` above).
+
+## 2026-12-16: #92 fluxzero edge times from the board's edge log (virtual bench, no board)
+charac_run.py fluxzero now reads the board's hall edge log during each coast (interrupt time stamps) and puts the
+edges on the PC time axis of the reads (offset bounded by the reads before / after each counter change); --no-edge-log
+for the old way. Model F103 KV 17.17, reads throttled to 4 ms like the board, 3 runs of 8 coasts, same coasts fitted
+both ways: edge log 17.21 / 17.07 / 17.04, reads only 17.33 / 16.99 / 17.03. Spread about halved (+-0.5 %), mean
+17.11 (-0.4 %). Read rate alone (1 / 1.5 / 3 ms on 15-16/12) did not change the spread: what is left comes from uq
+itself over short coasts (~20 edges), probably not from the PC; a firmware-side integral of uq at each edge (idea of 16/12)
+would likely gain little. Board check of the edge log path: next bench session.
+- Board check of the edge log (same afternoon, `fluxzero --coasts 4`, go typed, data fluxzero_log_6427* 0a50401):
+  tool printed KV 17.44, but the strict offset bound failed on several coasts (read latency jitter ~0.5 ms, one stray
+  edge ~100 ms off on 3 coasts) and fell back to the reads. edge_offset now takes the median of the bounds' middles.
+  Same coasts refitted: **edge log 17.59 (+2.4 %)**, reads only 17.49. Model with the median offset: 17.13 / 17.12 /
+  17.09 (edge log) against 17.33 / 16.99 / 17.03 (reads), true 17.17: the edge log removes nearly all the spread.
+- So the board keeps a real fluxzero bias of about +2 % (17.28 of the earlier 16-coast run was the reads' scatter).
+  Hall sectors from the board edge log (cubic fit per coast): within +-1.4 deg el., as on the model: not the cause.
+  Open: fluxzero +2.4 % and openloop -1.6 % on the board straddle the scope reference, on the model they agree within
+  0.7 %. Next: openloop and fluxzero in one session, and the bus voltage at the inverter under load.
+- **Correction (same evening, no board)**: the "stray edge ~100 ms off" came from the tool. Near standstill at the end
+  of a coast the hall counter steps back and forth, so one counter value appears several times in the log; edges()
+  kept the last time stamp of each value. It now keeps the first (`setdefault`). Same coasts refitted: board
+  **edge log 17.14 (-0.2 % on 17.17)**, reads only 17.49; model 1 ms reads 17.06-17.10, 4 ms reads 17.09-17.13.
+  So there is **no board-side fluxzero bias**: the +2.4 % above was this bug. fluxzero with the edge log measures the
+  motor KV within the reference's +-0.7 %. #92's cause: PC clock (time.time 15.6 ms steps) and read time scatter,
+  both removed by the edge log. The openloop -1.6 % stays open (#93).
+- charac_run also reads the firmware's run-time bus voltage (`vbus_rt`, PC2 every 20 ms, calibrated) over SWD during
+  fluxzero coasts and openloop points (printed, saved in the npz). The duty cycle still uses the fixed
+  SUPPLY_VOLTAGE 26 V, so a sagging bus would scale the voltage seen by the motor: now visible in the logs.
