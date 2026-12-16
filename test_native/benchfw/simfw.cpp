@@ -24,6 +24,7 @@
 #include <cerrno>
 #endif
 #include "plant.h"
+#include "vscope.h"
 #include "bench.h"
 #include "drivers/hardware_api.h"
 #include "current_sense/hardware_api.h"
@@ -222,7 +223,9 @@ static Cfg cfg = {
     // console: time stamps on the firmware output, echo of the script commands
     {"stamp", 1}, {"echo", 1},
     // serve=<TCP port>: real time server for the Python tools (BENCH_SIM=127.0.0.1:<port>), speed = sim / wall time
-    {"serve", 0}, {"speed", 1}};
+    {"serve", 0}, {"speed", 1},
+    // scpi=<TCP port> (with serve): virtual Rigol scope, motor line-line voltages (vscope.h); its noise [V rms]
+    {"scpi", 0}, {"scope_noise", 0.01}};
 
 static Plant* g_plant = nullptr;
 #ifdef BOARD_SIM
@@ -407,6 +410,8 @@ static void traceRow() {
 }
 
 // one firmware loop: loop() then the time it takes on the MCU
+static VScope* g_vscope = nullptr;  // serve mode with scpi=<port>
+
 static void step() {
   g_us_call = cfg["us_call"]; g_loop_used = 0; g_in_loop = true;
   loop();
@@ -421,6 +426,7 @@ static void step() {
   }
   us -= g_loop_used;                            // time already spent inside the loop (us_call)
   if (us > 0) g_plant->advance(us * 1e-6);
+  if (g_vscope) g_vscope->record(*g_plant);
   if (g_trace && g_plant->time() >= g_trace_next) { traceRow(); g_trace_next += g_trace_dt; }
 }
 
@@ -594,6 +600,20 @@ static int serve(int port) {
   if (bind(ls, (sockaddr*)&a, sizeof a) || listen(ls, 1)) { perror("bind"); return 1; }
   fcntl(ls, F_SETFL, O_NONBLOCK);
   printf("# serving on 127.0.0.1:%d (BENCH_SIM=127.0.0.1:%d), Ctrl-C to stop\n", port, port);
+  // virtual scope (vscope.h): its own port, one client, SCPI lines
+  int sls = -1, scl = -1;
+  std::string srx;
+  if (cfg["scpi"] > 0) {
+    static VScope vs(cfg["scope_noise"]);
+    g_vscope = &vs;
+    sls = socket(AF_INET, SOCK_STREAM, 0);
+    setsockopt(sls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    sockaddr_in sa{};
+    sa.sin_family = AF_INET; sa.sin_port = htons((int)cfg["scpi"]); sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (bind(sls, (sockaddr*)&sa, sizeof sa) || listen(sls, 1)) { perror("bind scpi"); return 1; }
+    fcntl(sls, F_SETFL, O_NONBLOCK);
+    printf("# virtual scope on 127.0.0.1:%d (--ip 127.0.0.1 --scope-port %d)\n", (int)cfg["scpi"], (int)cfg["scpi"]);
+  }
   fflush(stdout);
   int cl = -1;
   std::string rx;
@@ -606,6 +626,25 @@ static int serve(int port) {
     double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - w0).count() * speed;
     if (g_plant->time() - s0 > wall) std::this_thread::sleep_for(std::chrono::microseconds(200));
     else step();
+    if (sls >= 0) {
+      if (scl < 0) { scl = accept(sls, nullptr, nullptr); if (scl >= 0) { fcntl(scl, F_SETFL, O_NONBLOCK); srx.clear(); } }
+      else {
+        char sb[4096];
+        ssize_t n = recv(scl, sb, sizeof sb, 0);
+        if (n == 0) { close(scl); scl = -1; }
+        else if (n > 0) srx.append(sb, n);
+        size_t k;
+        while (scl >= 0 && (k = srx.find('\n')) != std::string::npos) {
+          std::string r = g_vscope->handle(srx.substr(0, k), g_plant->time());
+          srx.erase(0, k + 1);
+          for (size_t sent = 0; sent < r.size();) {
+            ssize_t m = send(scl, r.data() + sent, r.size() - sent, MSG_NOSIGNAL);
+            if (m > 0) sent += m;
+            else if (m < 0 && errno != EAGAIN) break;
+          }
+        }
+      }
+    }
     if (cl < 0) {
       cl = accept(ls, nullptr, nullptr);
       if (cl >= 0) { fcntl(cl, F_SETFL, O_NONBLOCK); rx.clear(); out_pos = SimSerial::out_log.size(); printf("# client connected\n"); fflush(stdout); }

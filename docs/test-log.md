@@ -2321,3 +2321,22 @@ isolated supply and shunt per channel; AMC1301 x8.2 then AD8605 x1 around a 1.65
 - Conclusion: module OK at no load. Every scope voltage before 2026-12-16 is suspect, including the 2026-12-15 back-EMF
   KV check (#81: its +9 % scale correction holds only at the scale where it was measured): redo it. The open-loop
   KV 16.9 (two boards) does not use the scope and stands.
+
+## 2026-12-16: #81 KV from a free coast back-EMF, script on the virtual bench (no board)
+
+New tool `tools/bemf_coast.py` (board + Rigol) and a virtual Rigol in simfw (`scpi=<port>`, `test_native/benchfw/vscope.h`).
+Sequence per run: velocity mode to 10 rad/s (MLC 1.5 A, XH1), scope armed (single, trigger on unused CH4, trigger at
+the right edge, 12 x 50 ms), ME0, `:TFOR` 0.45 s later: the capture holds 0.15 s of PWM then the whole coast. Analysis:
+last PWM edge + 5 ms, zero crossings of AC / BC / AB (one per 60 deg el.) -> angle and speed, per electrical cycle
+least squares v = we (fundamental + h5 + h7) + c -> KV = 60 / (2 pi pp K). Library: combo (d0f4aa3 + b691018),
+drivers 624b912, `simfw_f103_combo` (F103 profile, reference motor KV 16.97), 2 runs per direction.
+- A free coast from 10 rad/s lasts ~0.22 s: **~3.5 electrical cycles** (23 -> 5.5 Hz, 18-19 crossings, 2-3 windows);
+  from 8 rad/s ~2 cycles (dry friction tc/J ~32 rad/s^2; the turns grow with the square of the speed).
+- Model KV 16.97, scope noise 0.01 V: KV **16.970 / 16.973 / 16.970** (AC / BC / AB, sd 0.002-0.005 over 4 coasts).
+- h5 +5 %, h7 -2 %, noise 0.05 V: KV **16.973 / 16.970 / 16.972**, h5 read 5.0 %, h7 2.0 %: the harmonics do not bias it.
+- Hall cross-check (board-time edges vs scope speed, best offset): ratio 1.0036 (sd 0.0007) and 1.0055 (sd 0.0020),
+  rms 0.1-0.2 %: within the hall edge errors of the F103 model.
+- Not checked by the sim (board only): the real Rigol's `:TIM:MAIN:OFFS` sign (-6 div = trigger at the right edge),
+  trigger on a hidden CH4, `:TFOR` in single mode; the scope voltage scale (bemf_capture.py --auto at the same V/div
+  vs the multimeter).
+
