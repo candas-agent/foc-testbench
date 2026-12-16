@@ -76,6 +76,7 @@ class Plant {
   void setPhaseEnable(int mask) { pend_en = mask & 7; }  // bit x: phase x switching (0: both MOSFETs off)
   bool enabled() const { return en != 0; }
   bool phaseEnabled(int x) const { return en >> x & 1; }
+  double duty(int x) const { return D[x]; }    // duty applied in the current period (0..1)
   // PWM frequency and dead time as configured by the driver (takes effect at the next period)
   void configure(double fpwm, double td) { P.fpwm = fpwm; P.td = td; Ts = 1.0 / fpwm; tdf = (P.td + P.tsw) / Ts; }
   void retime() { tdf = (P.td + P.tsw) / Ts; }  // after a change of P.tsw

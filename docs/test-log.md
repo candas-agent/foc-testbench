@@ -2321,3 +2321,65 @@ isolated supply and shunt per channel; AMC1301 x8.2 then AD8605 x1 around a 1.65
 - Conclusion: module OK at no load. Every scope voltage before 2026-12-16 is suspect, including the 2026-12-15 back-EMF
   KV check (#81: its +9 % scale correction holds only at the scale where it was measured): redo it. The open-loop
   KV 16.9 (two boards) does not use the scope and stands.
+
+## 2026-12-16: #81 KV from a free coast back-EMF, script on the virtual bench (no board)
+
+New tool `tools/bemf_coast.py` (board + Rigol) and a virtual Rigol in simfw (`scpi=<port>`, `test_native/benchfw/vscope.h`).
+Sequence per run: velocity mode to 10 rad/s (MLC 1.5 A, XH1), scope armed (single, trigger on unused CH4, trigger at
+the right edge, 12 x 50 ms), ME0, `:TFOR` 0.45 s later: the capture holds 0.15 s of PWM then the whole coast. Analysis:
+last PWM edge + 5 ms, zero crossings of AC / BC / AB (one per 60 deg el.) -> angle and speed, per electrical cycle
+least squares v = we (fundamental + h5 + h7) + c -> KV = 60 / (2 pi pp K). Library: combo (d0f4aa3 + b691018),
+drivers 624b912, `simfw_f103_combo` (F103 profile, reference motor KV 16.97), 2 runs per direction.
+- A free coast from 10 rad/s lasts ~0.22 s: **~3.5 electrical cycles** (23 -> 5.5 Hz, 18-19 crossings, 2-3 windows);
+  from 8 rad/s ~2 cycles (dry friction tc/J ~32 rad/s^2; the turns grow with the square of the speed).
+- Model KV 16.97, scope noise 0.01 V: KV **16.970 / 16.973 / 16.970** (AC / BC / AB, sd 0.002-0.005 over 4 coasts).
+- h5 +5 %, h7 -2 %, noise 0.05 V: KV **16.973 / 16.970 / 16.972**, h5 read 5.0 %, h7 2.0 %: the harmonics do not bias it.
+- Hall cross-check (board-time edges vs scope speed, best offset): ratio 1.0036 (sd 0.0007) and 1.0055 (sd 0.0020),
+  rms 0.1-0.2 %: within the hall edge errors of the F103 model.
+- Bench wiring (owner, 16/12): probes on the phases to the board ground (a probe ground on a phase would earth it
+  while the board drives): CH1 yellow = A, CH2 blue = B, CH3 green = C, one ground clip. Script and virtual scope
+  changed to phases to ground (lines by difference, ranging coast first for the unknown star point). Sim, star point
+  11.3 V, h5 3 %, noise 0.03 V: ranging coast found 11.30 V -> 2 V/div; KV **16.969 / 16.973 / 16.978**, hall ratio
+  1.0006 (sd 0.004). AB only (two channels): 16.99 on one coast.
+- Not checked by the sim (board only): the real Rigol's `:TIM:MAIN:OFFS` sign (-6 div = trigger at the right edge),
+  trigger on a hidden CH4, `:TFOR` in single mode; the scope voltage scale (bemf_capture.py --auto at the same V/div
+  vs the multimeter).
+
+
+## 2026-12-16: #81 KV from the free coast back-EMF on the board (F103 6427, Rigol)
+
+Board F103 6427, env dt_f103_6427_cal (cloud build 49344078132, flashed 14/12), 26 V (Vbus read 25.9-26.1), wheel free,
+owner at the bench. `tools/bemf_coast.py` at 94e9332 (CH4 displayed: the DS1104Z ignores a trigger source on a hidden
+channel; first try, bemf_coast_2, triggered on the CH1 PWM before the cut), `--ip 169.254.58.173` (the scope took a new
+link-local address after a power cycle), `--repeat 3`, 300 kpts. Probes x10, CH1 yellow = A, CH2 blue = B, CH3 green =
+C, one ground on the supply minus. Spin-up: +-9.94 to +-10.04 rad/s, |iq| 0.37-0.45 A, |uq| 3.67-3.70 V (MLC 1.48 A,
+PI 0.2/0.3). Each coast ~17 crossings, 2 windows, 22.5 -> 6 Hz el. Ranging coast: star point 1.30 V -> 2 V/div, offset -1.3 V.
+CSVs on the Vaio: C:\Dev\data\2026-12-16\bemf_coast_3 (ranging) to _9 (+ _edges.csv).
+
+| coast | KV AC | KV BC | KV AB | h5 / h7 % | star V | scope / hall speed |
+|---|---|---|---|---|---|---|
+| ranging (not counted) | 17.271 | 17.205 | 17.254 | 0.5 / 0.4 | 1.30 | 1.028 |
+| +10 #1 | 17.318 | 17.247 | 17.281 | 0.6 / 0.2 | 1.26 | 0.977 |
+| -10 #1 | 17.386 | 17.368 | 17.395 | 0.6 / 0.3 | 1.32 | 1.044 |
+| +10 #2 | 17.272 | 17.242 | 17.300 | 0.6 / 0.3 | 1.23 | 0.968 |
+| -10 #2 | 17.360 | 17.320 | 17.347 | 0.7 / 0.3 | 1.37 | 1.002 |
+| +10 #3 | 17.340 | 17.297 | 17.317 | 0.7 / 0.3 | 1.30 | 1.009 |
+| -10 #3 | 17.358 | 17.309 | 17.362 | 0.6 / 0.3 | 1.30 | 1.009 |
+
+- **KV 17.32 rpm/V** (AC 17.339 sd 0.036, BC 17.297 sd 0.043, AB 17.334 sd 0.039, 6 coasts). Backward +0.4 % vs forward
+  (17.37 / 17.30). Scope / hall speed 1.001 (sd 0.025): the frequency side is right.
+- vs open loop KV 16.87 / 16.91 (F103 / ESC1, 14/12): **+2.5 %**; vs F103 fluxzero 17.58-17.86: -1.5 to -3 %.
+  h5 0.6-0.7 %, h7 0.3 %: the harmonics do not explain either gap.
+- The scope's vertical scale at 2 V/div offset -1.3 V is not checked against the multimeter yet (Self-Cal 15/12 put it
+  within the 8-bit step at 0.05-1 V/div, x1): next step before concluding.
+
+## 2026-12-16: #81 scope gain check for the back-EMF KV (Rigol DS1104Z, scope only)
+
+Probes x10 on the lab supply set to 8 V (owner's multimeter **8.05 V**), then on the probe-compensation output (1 kHz
+square, multimeter DC 1.47 V = mean, duty 0.500). Means of 3 captures (identical within 0.5 mV), 300 kpts.
+- At the coast setting (2 V/div, offset -1.3 V): CH1 7.949 V (0.987), CH2 7.960 V (0.989), CH3 7.857 V (0.976).
+  With the 0 V level of the compensation square: gain **0.987 / 0.989 / 0.988**, offset 0 / 0 / -0.10 V (one step).
+- 5 V/div offset 0: 0.978 (CH1, noisier) / 0.995 / 0.998. 1 V/div on the 1.47 V mean: 0.996 / 0.997 / 0.985.
+- The scope reads the coast voltages 1.2 % low, so the back-EMF KV reads 1.2 % high (offsets cancel: the fit has a
+  constant and the lines are differences): **corrected KV 17.32 x 0.988 = 17.11 rpm/V**, +1.3 % over the open loop
+  16.87 / 16.91 (multimeter ~0.5 %, scope gain known to ~0.3 %).

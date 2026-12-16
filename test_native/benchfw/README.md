@@ -86,6 +86,14 @@ real `LowsideCurrentSense::calibrateOffsets()` (driver enabled, `CS_CALIBRATE_DR
 With `BENCH_SIM` set, `--port rtt` reaches the simulator's serial port whatever the board (`--env esc1` with
 `simfw_esc1`).
 
+Virtual scope: `scpi=<port>` (with `serve`) adds a Rigol DS1000Z on that port, the SCPI subset of `tools/bemf_capture.py`
+and `tools/bemf_coast.py` (`--ip 127.0.0.1 --scope-port <port>`): CH1, CH2, CH3 = phases A, B, C to the board ground,
+star point (`scope_vn`, default half the bus) + the model's back-EMF (fundamental + h5 + h7) while the phases float, the PWM edges while driven (no dead time, no ringing),
+body-diode clamps while a current decays; 8 bit, `scope_noise` V rms (default 0.01). Details in `vscope.h`.
+
+    ./simfw_f103_combo serve=5555 scpi=5556 h5=0.05
+    BENCH_SIM=127.0.0.1:5555 python tools/bemf_coast.py --ip 127.0.0.1 --scope-port 5556 --repeat 2 --outdir /tmp/bc
+
 `tools/board_mem.py`: with `BENCH_SIM` set, `BoardMemory` reads `dbg`, `rec_buf`, ... from the simulator and
 `RttPort` sends the commands to it (no probe, no ELF). The server runs in real time (the tools time their runs with
 the wall clock; `speed=` changes the ratio). Tools that use pyOCD directly (registers, equiv tests) do not work.

@@ -23,7 +23,7 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
   (characteriseMotor) is blocking, the overcurrent cut does not run: ask first.
 - What moves the motor: `ME1`, `DC`, `SA`, `V<rad/s>`, `pio test -f test_motor`, and the tools campaign.py,
   ol_run.py, zero_torque.py, hall_calib.py, lowspeed_campaign.py, perf_run.py, reenable_test.py, trace_run.py,
-  bug_repro.py, ff_test.py, trap_test.py, xa_learn.py, adc_noise.py, static_vector.py (bench_cmd.py with those commands). `test_static` flashes the board.
+  bug_repro.py, ff_test.py, trap_test.py, xa_learn.py, adc_noise.py, static_vector.py, coast_down.py, bemf_coast.py (bench_cmd.py with those commands). `test_static` flashes the board.
 
 ## Boards
 - **GD32F130 split board** (envs `gd32f130`, `gd32*`): 26 V, no ideal diode (energy goes back to the supply: low
