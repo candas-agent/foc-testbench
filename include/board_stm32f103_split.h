@@ -42,7 +42,9 @@
 // Bus voltage: not read at start-up (VBUS_PIN), but at run time every 20 ms through SimpleFOC dev's
 // _readRegularADCVoltage() (regular conversion on the current sense ADC). PC2 = ADC12_IN12 and gain 33 from the
 // commented VBAT / BATTERY_GAIN of defines_1-0.h: to check against the real supply voltage.
+#ifndef BENCH_NO_VBUS_RUNTIME  // #84: no regular conversion on the current sense ADC (start-up offset error test)
 #define BENCH_VBUS_RUNTIME_PIN  PC2
+#endif
 // gain 33 (EFeru default BAT_CALIB 3970/1492) read 29.2-29.5 V motor stopped for 26.0 V on the supply display
 // (STM32F103 board, 2026-11-19): 33 * 26.0 / 29.3 = 29.3
 #ifdef BENCH_6427_CS_CAL
