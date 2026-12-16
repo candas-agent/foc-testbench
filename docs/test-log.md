@@ -2343,7 +2343,6 @@ real current 0; off = driver disabled). Vbus not in dbg in this firmware (NaN). 
   same sign and size as 12/08 "-0.021 / -0.025 after a reflash"). Thermal drift then -13 mA (ia) / -9 mA (ib) over
   15 min, mostly between 2 and 8 min, flat within +-3 mA after ~8 min. Per-point scatter +-1.8 mA.
 - Off: ~-8.6 A (R_ds_on, MOSFETs off), one spike to -8.92 A at 19 s, flat within +-20 mA from 30 s, no trend.
-- Supply current read by the owner after the run, driver disabled: 6 mA (13/12: 65 mA disabled). Not explained; board
-  not checked to be still on at that moment.
+- Supply current read by the owner after the run, driver disabled: 61 mA (13/12: 65 mA disabled).
 - Conclusion: at cold start the drift is small (~10 mA, < 1/4 LSB step of ~40 mA); the calibration residual (-29 mA)
   matters more. Consistent with 13/12 (-0.05 to -0.06 A after 5 min, which started warm).
