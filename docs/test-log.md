@@ -2810,3 +2810,23 @@ DMA). Same tool and protocol as the entry above; raw on the Vaio `data/2026-12-1
 - The ADC converts VREFINT stable to 0.05 mV between captures while the current channels wander by ~0.4 count
   (6-10 mA / ~29 mA per count = 0.2-0.35 count): the slow wander comes before the ADC, i.e. the current sense amplifiers (G431 internal
   OPAMPs in PGA mode) or their mid-point bias, not the ADC or its reference.
+
+## 2026-12-17 00:05: #84 ADC sample time of the current channels, ESC1 on USB only (no reflash, motor never enabled)
+`tools/adc_smp_test.py` (a7b5661) on esc1_cs (cloud 49924438459, VREF reads): SMPR of ADC1 / ADC2 written through the
+probe (as found: ADC1 SMPR1 0x20020 SMPR2 0x4000020, ADC2 0 / 0, i.e. current channels 2.5 cycles), A-B-A: 10 XZ as
+found, 10 XZ with all channels at 47.5 cycles, 10 XZ restored. Vbus read 4.28 V (USB only). Raw on the Vaio:
+`data/2026-12-17/adc_smp_esc1.csv`, `.png`.
+
+| capture means [mA] | as found | 47.5 cycles | as found again |
+|---|---|---|---|
+| a: sd / range | 11.0 / -62..-33 | 6.3 / +83..+104 | 5.9 / -58..-36 |
+| b: sd / range | 5.1 / -37..-21 | 3.4 / +56..+65 | 4.4 / -37..-24 |
+
+- 47.5 cycles moves the zero by -5 counts (a, ~+145 mA) and -3 counts (b, ~+90 mA), back when restored: at 2.5 cycles
+  the sampled value is not settled (calibration and running use the same setting, so this cancels).
+- Scatter of the means: slightly lower at 47.5 cycles but within the run-to-run spread of the as-found setting
+  (a 11.0 then 5.9): no clear gain; the sample time is not the main cause. Reading sd unchanged (32-35 mA), no outliers.
+- Phase a "as found" shows a step rather than a drift: -55..-62 mA for XZ 0-6, then -33..-38 for 7-9 (and ~-42 in
+  the third series): level jumps of ~20 mA (~0.7 count), as burst / random telegraph noise of an amplifier input would
+  give. To check with a long zero trace (Allan deviation / level histogram).
+- VDDA 3282.4-3282.7 mV, no consistent correlation (r -0.67..+0.55, both signs).
