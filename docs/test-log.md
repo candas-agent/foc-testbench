@@ -2620,3 +2620,44 @@ Arduino-FOC bench/deadtime-compensation-dev 5cfdabf = d0f4aa3 + `_delay(10)` bef
 `data/2026-12-16/cal94_f103_fix.csv`.
 - start-up error ia / ib [mA]: +4.2 / +1.6, +2.2 / +0.5, +1.4 / +2.0, -5.6 / -5.1, -0.4 / -0.9
 - ia mean **+0.4** (sd 3.7), ib mean **-0.4** (sd 2.9); without the fix -27 to -43 mA. Final form confirmed on the F103.
+
+## 2026-12-16 late afternoon: #67 hall table and running hall edges of the F103 6427 with the calibrateOffsets fix (26 V)
+Owner at the bench, one go per test. `dt_f103_6427_cal` from cloud 49834752814 (foc-testbench e1cee90, Arduino-FOC
+bench/deadtime-compensation-dev 5cfdabf with the #94 fix), already flashed (magic checked), tools of 832b36b. Same
+real current as the 13/12 table (1.5 A on the uncalibrated dt_f103 = ~1.1 A real). Raw on the Vaio:
+`data/2026-12-16/hall_calib_6427_fix.csv`, `trace_6427fix_p2` / `_m2` (+ `_edges.csv`).
+- **hall_calib.py** `--current 1.1` (Vbus 25.91 V, 24 transitions each way, halls A B C toggle, no fault):
+  lower edge `{0, 206.9f, 331.5f, 268.0f, 89.4f, 148.8f, 28.4f, 0}`, width `{0, 61.1f, 56.9f, 63.4f, 59.4f, 58.2f,
+  61.0f, 0}` (13/12: 204.9 / 333.1 / 271.0 / 87.6 / 143.0 / 30.5, widths 66.1 / 57.4 / 62.1 / 55.3 / 61.9 / 57.1).
+  Grid offset 28.8 deg (28.4), **max edge error vs grid 2.7 deg el. (was 5.4)**, edge 1-3 spread 2.8 / 3.6 deg fwd /
+  bwd (was 14). Forward - backward +42..+45 deg on every edge (rotor lag + hysteresis).
+- **trace_run.py** `--dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --speed +-2 --duration 20` (ST0, as 13/12) +
+  `edge_spacing.py`: edge errors 0..5 [deg el.] +2 rad/s **+0.0 -0.4 +1.6 +0.7 -1.5 -0.6** (514 edges, sd 1.5-2.1),
+  -2 rad/s **-0.3 -0.0 +2.1 +0.4 -1.6 -0.7** (512 edges, sd 1.5-2.0); 13/12: -2.8 +2.6 +6.8 +3.0 -3.7 -5.9. Max 6.8 ->
+  2.1 deg, same shape both ways (remaining ~+-2 deg = hall placement, consistent with the edge-log +-1.4 deg).
+  Speed per mechanical position pk-pk 2.9 % (+2) / 5.0 % (-2), one bump per wheel turn: mechanical.
+- Conclusion: the once-per-electrical-turn ripple of 13/12 (and the irregular hall_calib table) came from the
+  start-up current offset error; with the #94 fix both the drag table and the running edges are within ~2-3 deg of
+  the 60 deg grid. The firmware table BENCH_HALL_TABLE (6427) still holds the 13/12 values.
+
+## 2026-12-16 evening: #67 hall angle source at +-2 rad/s: ideal grid vs measured tables (F103 6427, 26 V)
+Owner at the bench, one go per step. `dt_f103_6427_cal` (cloud 49834752814) for ST2 (table code, ideal 60 deg grid
+offset 28) and ST1 (13/12 table); then `dt_f103_6427_cal_t16` (cloud 49844857169, 16/12 table above) for ST1 and a
+repeat of ST2. Both with the #94 fix. `trace_run.py --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --speed +-2 --duration 20`,
+`ripple_stats.py` (after 2 s), `edge_spacing.py`. Vbus 26.1 V, no fault. Raw on the Vaio:
+`data/2026-12-16/cmp_{grid,t13,t16}_{p2,m2}`, `cmp_grid2_p2` (+ `_edges.csv`); ST0 = runs of the entry above.
+
+| run | iq mean [A] | iq sd | velocity sd [rad/s] | max edge error [deg el.] |
+|---|---|---|---|---|
+| ST0 (smoothing) +2 / -2 | +0.379 / -0.375 | 0.052 / 0.055 | 0.063 / 0.072 | 1.6 / 2.1 |
+| ST2 grid +2 / -2 | +0.377 / -0.376 | 0.053 / 0.056 | 0.061 / 0.067 | 1.5 / 1.6 |
+| ST1 table 13/12 +2 / -2 | +0.378 / -0.378 | 0.052 / 0.055 | 0.061 / 0.070 | 1.5 / 1.8 |
+| ST1 table 16/12 +2 / -2 | +0.379 / -0.375 | 0.052 / 0.056 | 0.060 / 0.066 | 1.4 / 1.4 |
+| ST2 grid again +2 | +0.379 | 0.053 | 0.064 | 1.5 |
+
+- **No measurable difference** between the ideal grid and either measured table: the spread between sources is below
+  the repeatability of one source (grid +2 twice: velocity sd 0.061 / 0.064). With the #94 fix the hall table brings
+  nothing on this motor at 2 rad/s; the remaining ripple is current noise / regulation, not the hall angle.
+- Velocity sd 0.06-0.07 rad/s (13/12 trace, same settings, ST0: 0.16) and iq sd 0.052-0.056 A real (13/12: 0.075 read
+  = ~0.056 real): the #94 fix mostly removed the speed ripple, not the iq noise.
+- Board left on dt_f103_6427_cal_t16.
