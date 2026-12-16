@@ -2372,3 +2372,14 @@ CSVs on the Vaio: C:\Dev\data\2026-12-16\bemf_coast_3 (ranging) to _9 (+ _edges.
   h5 0.6-0.7 %, h7 0.3 %: the harmonics do not explain either gap.
 - The scope's vertical scale at 2 V/div offset -1.3 V is not checked against the multimeter yet (Self-Cal 15/12 put it
   within the 8-bit step at 0.05-1 V/div, x1): next step before concluding.
+
+## 2026-12-16: #81 scope gain check for the back-EMF KV (Rigol DS1104Z, scope only)
+
+Probes x10 on the lab supply set to 8 V (owner's multimeter **8.05 V**), then on the probe-compensation output (1 kHz
+square, multimeter DC 1.47 V = mean, duty 0.500). Means of 3 captures (identical within 0.5 mV), 300 kpts.
+- At the coast setting (2 V/div, offset -1.3 V): CH1 7.949 V (0.987), CH2 7.960 V (0.989), CH3 7.857 V (0.976).
+  With the 0 V level of the compensation square: gain **0.987 / 0.989 / 0.988**, offset 0 / 0 / -0.10 V (one step).
+- 5 V/div offset 0: 0.978 (CH1, noisier) / 0.995 / 0.998. 1 V/div on the 1.47 V mean: 0.996 / 0.997 / 0.985.
+- The scope reads the coast voltages 1.2 % low, so the back-EMF KV reads 1.2 % high (offsets cancel: the fit has a
+  constant and the lines are differences): **corrected KV 17.32 x 0.988 = 17.11 rpm/V**, +1.3 % over the open loop
+  16.87 / 16.91 (multimeter ~0.5 %, scope gain known to ~0.3 %).
