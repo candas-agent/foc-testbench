@@ -1,0 +1,47 @@
+﻿deadtime: static vector, compensation off during the measurement
+  offsets re-centred (XO): a -0.0291 b -0.0271 A
+  amplitude for 1.5 A: 0.77 V (rotor pulled in at 0.57 V)
+deadtime: R 0.1966 Ohm (motor + one MOSFET per phase), motor 0.1855 Ohm (R_ds_on 0.0111), Ud 0.367 V (D), knee i0 0.126 A -> DT 0.277 A (linear ramp, 2.2 x i0), 72 points
+fluxzero: coasts at iq 0, id +-0.74 A from +-9 rad/s
+  coast +9 rad/s, id +0.74 A: 111 reads, 24 hall edges in 0.34 s, iq +0.062 A (sd 0.104), id +0.732 A
+  coast +9 rad/s, id -0.74 A: 79 reads, 19 hall edges in 0.24 s, iq +0.083 A (sd 0.090), id -0.744 A
+  coast -9 rad/s, id +0.74 A: 107 reads, 22 hall edges in 0.30 s, iq -0.069 A (sd 0.085), id +0.730 A
+  coast -9 rad/s, id -0.74 A: 92 reads, 23 hall edges in 0.30 s, iq -0.081 A (sd 0.091), id -0.753 A
+  coast +9 rad/s, id +0.74 A: 108 reads, 24 hall edges in 0.34 s, iq +0.061 A (sd 0.098), id +0.737 A
+  coast +9 rad/s, id -0.74 A: 83 reads, 20 hall edges in 0.26 s, iq +0.081 A (sd 0.094), id -0.728 A
+  coast -9 rad/s, id +0.74 A: 87 reads, 23 hall edges in 0.34 s, iq -0.083 A (sd 0.098), id +0.733 A
+  coast -9 rad/s, id -0.74 A: 91 reads, 22 hall edges in 0.27 s, iq -0.081 A (sd 0.079), id -0.757 A
+fluxzero: KV 17.51, Kt 0.4722 Nm/A, zero error -1.5 deg el., zero 2.0900 -> MSE2.1166, L 1.059 mH (not checked) (177 edges)
+friction: steady speeds in velocity mode
+  +2 rad/s: 1.99 rad/s (sd 0.07), iq +0.3807 A
+  +4 rad/s: 3.99 rad/s (sd 0.08), iq +0.3945 A
+  +6 rad/s: 5.99 rad/s (sd 0.10), iq +0.4071 A
+  +8 rad/s: 8.00 rad/s (sd 0.11), iq +0.4157 A
+  -2 rad/s: 2.00 rad/s (sd 0.08), iq -0.3776 A
+  -4 rad/s: 4.00 rad/s (sd 0.09), iq -0.3902 A
+  -6 rad/s: 5.99 rad/s (sd 0.10), iq -0.4031 A
+  -8 rad/s: 8.00 rad/s (sd 0.11), iq -0.4138 A
+  +8 rad/s: 7.99 rad/s (sd 0.11), iq +0.4136 A
+  +6 rad/s: 6.00 rad/s (sd 0.10), iq +0.4050 A
+  +4 rad/s: 3.99 rad/s (sd 0.09), iq +0.3963 A
+  +2 rad/s: 2.00 rad/s (sd 0.08), iq +0.3788 A
+  -8 rad/s: 7.99 rad/s (sd 0.11), iq -0.4156 A
+  -6 rad/s: 6.00 rad/s (sd 0.11), iq -0.4033 A
+  -4 rad/s: 3.99 rad/s (sd 0.09), iq -0.3898 A
+  -2 rad/s: 1.99 rad/s (sd 0.09), iq -0.3775 A
+friction: tc 0.1736 Nm (0.368 A), B 0.00283 Nm s/rad
+inertia: free coasts (ME0) from +-9 rad/s
+  free coast +9 rad/s: 17 edges in 0.22 s
+  free coast -9 rad/s: 19 edges in 0.22 s
+  free coast +9 rad/s: 20 edges in 0.24 s
+  free coast -9 rad/s: 20 edges in 0.23 s
+  (a, b free: tc/J 33.42, B/J 0.095 -> J 0.00520, B 0.00049)
+inertia: tc/J 31.09 1/s^2 -> J 0.00559 kg m^2 (per coast 0.00555, 0.00557, 0.00560, 0.00559)
+breakaway: torque ramps at standstill (x4)
+  +: 0.494 A
+  -: 0.446 A
+  +: 0.450 A
+  -: 0.407 A
+breakaway: 0.448 A = 0.2116 Nm (1.22 x tc; ramps 0.407 ... 0.494 A)
+summary: R 0.1855 Ohm, D 0.367 V, DT 0.277 A; KV 17.51, Kt 0.4722 Nm/A, zero error -1.5 deg el. (hall coasts); tc 0.1736 Nm, B 0.00283 Nm s/rad; J 0.00559 kg m^2; breakaway 0.2116 Nm
+results: C:\Dev\data\2026-12-16\charac_6427_perf.json

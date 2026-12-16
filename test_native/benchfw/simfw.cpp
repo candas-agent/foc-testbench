@@ -80,12 +80,12 @@ void loop();
 #define SIM_LOOP_OBS_US 500  // observer not measured on this board (off by default)
 // 2026-12-14 (#69): motor set to the reference measured without the F103 board: R, Ld, Lq with a DE-5000 LCR meter
 // (DCR 0.31 Ohm line-line on the three pairs; Ls 715-860 uH line-line with the rotor position), KV and friction
-// with the ESC1 (known shunts, charac_run.py openloop; tc and B scaled by its R reading, 5 % low). On this motor the
-// F103 board reads KV 17.86 and R (fit) 0.191 where this model gives 16.92 and 0.174: a board-side voltage scale (~5 %,
-// F103 or ESC1, to be settled with a scope) and resistance (+10 %) not modelled yet. The previous fit on the F103
+// with the ESC1 (known shunts, charac_run.py openloop; tc and B scaled by its R reading, 5 % low); 2026-12-16: KV from
+// the scope (#81). The F103 board's KV 17.6-17.9 was a PC clock fault of charac_run (15.6 ms steps on Windows, #92:
+// 17.51 once fixed); its R (fit) 0.191-0.197 against 0.174 on this model is a board-side gap not modelled yet. The previous fit on the F103
 // readings: R 0.169, KV 17.84, L 0.369 both axes, J 0.00551, tc 0.1764, B 0.00323.
 #define SIM_R 0.155
-#define SIM_KV 16.97
+#define SIM_KV 17.17  // back-EMF on a calibrated scope, wheel coasting (#81, 2026-12-16; openloop F103 / ESC1: 16.87 / 16.91, #93)
 #define SIM_LD 0.358e-3
 #define SIM_LQ 0.430e-3
 #define SIM_TSW 0.25e-6

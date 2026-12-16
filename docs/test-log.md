@@ -2547,3 +2547,40 @@ still, motor never enabled). Raw on the Vaio: `data/2026-12-16/cal94_esc1_{base,
 - Fix effect (base - fix): 39 / 33 mA under 12 V, 39 / 38 mA on USB: the same one-LSB bias with and without switching.
   Left under 12 V: about -8 mA start-up vs settled (USB -3 / -5), not explained (switching, warm-up, or the driver
   re-enable effect of #84); goes with the reset-to-reset scatter topic, not with this fix. esc1_cal94_fix left flashed.
+
+## 2026-12-16: #92 fluxzero on the model with the reference KV 17.17 (virtual bench, no board)
+Same build and arguments as 2026-12-15 (simfw_f103_combo, --imax 1.1 --coast-id 0.74, D0.381 DT0.276), `kv=17.17`:
+- reference: fluxzero KV **17.19** (exact); R 0.19 in the model (firmware unchanged): 17.17 (no effect).
+- model bus 25.0 V with the firmware at SUPPLY_VOLTAGE 26: 16.43 (-4.3 %, the voltage ratio): a bus scale error moves
+  fluxzero and openloop alike, so it cannot explain the board's gap between them (fluxzero +2.4 to +4 %, openloop
+  -1.6 %). Earlier on the model: dead time size, a wrong D and h5 at the measured -1 % give at most ~1 %.
+- The gap is specific to the board's hall coasts: next, fluxzero alone on the board with the raw coasts saved.
+
+## 2026-12-16: #92 cause of the fluxzero KV gap found: Windows time stamps (board 6427, 26 V, owner at the bench)
+- Board: dt_f103_6427_cal 3e4ebd2 reflashed (cloud 49344078132, magic 0xf0cdb007, Vbus 26.16 V), `fluxzero --imax 1.1
+  --coast-id 0.74 --setup D0.381,DT0.276`, tools/charac_run.py of 9ae6039: **KV 17.94**, Kt 0.4610, zero -1.4 deg el.,
+  L 1.83 mH, 182 edges; ME0, no fault. Data data/2026-12-16/fluxzero_6427{.json,_coasts.npz} (69838e2).
+- The read times of the coasts move in 15.6 ms steps (78 of 105 intervals are 0, the rest 15.6 ms): `time.time()` on
+  Windows. The fit integrates uq over these times and places the hall edges with them.
+- Same 15.6 ms rounding applied to model coasts (kv 17.17, reads every 1, 1.5 or 3 ms): KV 17.1-17.2 -> **17.6-19.2**
+  depending on the phase of the clock; spreading the reads of each tick evenly brings them back to 16.7-17.6.
+- Board coasts with the reads spread evenly over each tick: **KV 17.13** (reference 17.17, #81). The fluxzero gap
+  (+2.4 to +4.5 %, run to run 17.58 / 17.86 / 17.94) is this clock, not the method nor the board.
+- Not tested and not needed: read rate (model with 1.5 / 3 ms reads: 17.11-17.23).
+- Fix: charac_run.py uses time.perf_counter() everywhere (docs/pitfalls.md). Earlier F103 board results that took
+  Kt from fluxzero (tc, B, J of 13-14/12) carry the Kt error: e.g. tc 0.170 x 17.58 / 17.17 = 0.174 Nm. openloop
+  (means, no time stamps) is not affected; its -1.6 % is #93.
+- Same afternoon, `charac_run all` with the fixed tool (f476312, perf_counter; same firmware, --imax 1.1 --dt-imax 1.5
+  --coast-id 0.74), owner at the bench, go typed: R 0.1855 (fit 0.1966 - 0.0111), Ud 0.367 V, DT 0.277 A;
+  **KV 17.51**, Kt 0.4722, zero -1.5 deg el., L 1.06 mH (177 edges); tc 0.1736 Nm (0.368 A), B 0.00283; J 0.00559;
+  breakaway 0.2116 Nm (1.22 tc). ME0, no fault, Vbus 25.9 V. Read times 2.7-6.2 ms (median ~4), no 15.6 ms steps.
+  Data data/2026-12-16/charac_6427_perf* (8bfc457).
+- KV +2.0 % on the reference 17.17 (was +2.4 to +4.5 %). Spread of the method itself: model runs 17.11-17.23 for 17.17
+  (16.88-17.00 for 16.97 on 15/12); dropping the first 20-80 ms of each coast moves the board result 17.24-17.49 and
+  the model's 17.11-17.65 (few edges per coast, ~20). The rest of the gap is about twice the method's run-to-run
+  spread: not resolved, more coasts per run (--coasts 4) would tell.
+- With the reference Kt (17.17: 0.4816) the friction becomes tc 0.177 Nm, B 0.00289.
+- Same afternoon, `fluxzero --coasts 4` (16 coasts, D0.367 DT0.277, same firmware and limits), go typed: **KV 17.28**
+  (+0.6 % on 17.17), Kt 0.4785, zero -0.5 deg el., L 1.43 mH, 363 edges; ME0, no fault, Vbus 26.13 V. Data
+  data/2026-12-16/fluxzero4_6427* (0cb9c26). With twice the coasts the gap falls within the method's spread: the
+  fluxzero +2.4 to +4.5 % was the PC clock; one run of 8 coasts scatters by ~+-1.5 % (17.51 in `all` above).
