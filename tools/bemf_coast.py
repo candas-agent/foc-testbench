@@ -29,7 +29,10 @@ Analysis (also offline on saved captures, --csv, and on bemf_capture.py hand-tur
     (a KV that moves with the speed points at the scope or the probes, not the motor);
   - halls: we / pp from the scope against the hall speed (best time offset): ratio ~1 checks the scope timebase and
     the crossing logic.
-The scope's voltage scale is not checked here: bemf_capture.py --auto against a multimeter, at the same V/div.
+Scope scale: the DS1104Z reads within +-3 % of full scale (datasheet); the captures (CSV, raw) are corrected with
+tools/rigol_cal.json (gain / offset per channel at the V/div used, measured against a multimeter; 2 V/div: gain 0.988,
+the KV read 1.2 % high without it). A V/div without an entry is used as read (warning). Redo the calibration after a
+Self-Cal or a probe change (DC source of ~4 div at the same V/div and offset, multimeter on the same point).
 
   python tools/bemf_coast.py --env dt_f103_6427_cal --elf <elf> [--speed 8] [--dirs 1,-1] [--repeat 3]
   python tools/bemf_coast.py --csv C:/Dev/data/<date>/bemf_coast_1.csv [--edges ..._edges.csv]   (analysis only)
@@ -285,6 +288,24 @@ def summary(results):
     return out
 
 
+# ------------------------------------------------------------------------------------------------ scope calibration
+CAL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rigol_cal.json")
+
+
+def apply_cal(chs, vdiv, path=CAL_FILE):
+    """true = (read - offset) / gain per channel, from rigol_cal.json at this V/div (key "%g" % vdiv). Returns the
+    corrected channels and the calibration used (None: no entry, the channels are returned as read)."""
+    if not path or not os.path.exists(path):
+        return chs, None
+    with open(path) as f:
+        cal = json.load(f).get("%g" % vdiv)
+    if not cal:
+        print(f"   no scope calibration at {vdiv:g} V/div in {os.path.basename(path)}: voltages as read "
+              f"(Rigol DC gain +-3 % of full scale)", flush=True)
+        return chs, None
+    return [(c - cal["offset"][i]) / cal["gain"][i] for i, c in enumerate(chs)], cal
+
+
 # ------------------------------------------------------------------------------------------------ bench
 def pick_vdiv(vpk):
     """smallest 1-2-5 V/div that holds +-vpk within 3.6 divisions"""
@@ -424,6 +445,7 @@ def run_bench(a):
                                header="t_s,hall_count", comments="", fmt=["%.6f", "%.0f"])
                     files.append(path)
                     label = f"{v:+5.1f} rad/s " + ("ranging" if k == 0 else f"#{k}") + ": "
+                    chs, cal = apply_cal(chs, vdiv, None if a.no_cal else CAL_FILE)
                     try:
                         r = analyze(t, chs, a.wiring, a.chans, a.pp, a.fmin, a.cycles,
                                     (te, ce) if len(te) else None, a.guard)
@@ -432,7 +454,7 @@ def run_bench(a):
                         if k == 0:
                             raise RuntimeError("ranging coast not usable: check the wiring, or give --vdiv and --offs")
                         continue
-                    r.update(speed=v, run=k, file=path, vdiv=vdiv, offs=offs)
+                    r.update(speed=v, run=k, file=path, vdiv=vdiv, offs=offs, scope_cal=cal)
                     report(r, label)
                     if k == 0 or (ranging and a.wiring != "c"):   # follow the star point and the amplitude
                         vdiv, offs = pick_vdiv(r["ch_peak"] * 1.15), -round(r["star"], 1)
@@ -482,6 +504,8 @@ def main():
     p.add_argument("--chans", default="A,B,C", help="phase on CH1, CH2[, CH3] (ground wiring)")
     p.add_argument("--vdiv", type=float, help="V/div (default: ranging coast first)")
     p.add_argument("--offs", type=float, help="vertical offset [V] (ground wiring: minus the star point)")
+    p.add_argument("--no-cal", action="store_true", help="ignore tools/rigol_cal.json (scope gain / offset per V/div)")
+    p.add_argument("--cal-vdiv", type=float, help="--csv: V/div of the captures, to apply rigol_cal.json")
     p.add_argument("--tdiv", type=float, default=0.05, help="s/div (12 div: --coast + ~0.1 s of drive)")
     p.add_argument("--coast", type=float, default=0.45, help="ME0 to the forced trigger [s]")
     p.add_argument("--mdep", default="300000", help="memory depth (3 channels: 3000/30000/300000/3000000)")
@@ -496,6 +520,8 @@ def main():
         results = []
         for k, path in enumerate(a.csv):
             t, v1 = load_csv(path)
+            if a.cal_vdiv and not a.no_cal:
+                v1, _ = apply_cal(v1, a.cal_vdiv)
             ep = a.edges[k] if a.edges and k < len(a.edges) else path[:-4] + "_edges.csv"
             edges = load_edges(ep) if os.path.exists(ep) else None
             r = analyze(t, v1, a.wiring, a.chans, a.pp, a.fmin, a.cycles, edges, a.guard)

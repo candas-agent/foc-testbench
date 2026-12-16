@@ -11,6 +11,13 @@ Traps that cost time on this bench, with the way around them. One line each; det
 - **GD32E230K8 board (#39): SWD does not answer** (original firmware probably disables it), and `catch_halt.py`
   cannot work on the ST-Link 3.3 V: plugging the board 3.3 V resets the ST-Link (inrush, USB disconnect sound),
   so the probe is never ready when the MCU starts. Use a separate 3.3 V supply, NRST (QFN32 pin 4) or BOOT0 (pin 31).
+- **Rigol DS1104Z** (LAN, SCPI port 5555, #81): reads ~1.2 % low at 2 V/div with the x10 probes (within its +-3 % of
+  full scale; CH3 also -0.1 V offset): per channel gain / offset in tools/rigol_cal.json, applied by bemf_coast.py; redo
+  after a Self-Cal or a probe change. Ran uncalibrated for years until the Self-Cal of 2026-12-15 (range-dependent DC
+  errors before). It refuses a hidden channel as the trigger source (keeps the old one: keep CH4 displayed). Its
+  link-local address changes after a power cycle (.172 -> .173): find it again before blaming the tool. A SCPI query
+  left waiting after a client timeout froze it until a power cycle (Run did not help). Probe ratio x1 / x10 is a switch
+  on each probe and a setting on the scope: check both.
 - **pyOCD hangs when the Rigol is on USB** (WinUSB, probe enumeration): pin_scan.py and other pyOCD tools block.
   Unplug the Rigol USB, or write the variables with OpenOCD `mww`.
 - **Scope ground**: the GND pin of the split board serial connector is not a clean ground for the scope (1.8 V of
