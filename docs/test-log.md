@@ -2691,3 +2691,13 @@ of `lowspeed_campaign.py` (FWD_SEQ 2,6,4,5,1,3) checked against today's table: m
 - **1 rad/s is clean with the #94 fix**, SV2 = SV5 (old motor / old table, 18-20/11: ~12 stalls per pass with the
   same soft PI; not a strict comparison). XA and SV5 were working around the start-up offset error; nothing left to
   correct at 1 rad/s on this board.
+
+**+-0.5 rad/s, no XA** (same settings, `--targets 0.5:20,-0.5:20`, 3 passes, one launch per config; raw
+`ls05_noxa_T2.csv`, `ls05_noxa_T5.csv` + `_edges.csv`):
+- T2 (SV2): 4-9 stalls per pass (~6), true v 0.43, longest stop 1.5-3.3 s.
+- T5 (SV5): 6-9 stalls per pass, true v 0.36. First pass at -0.5: the wheel never advanced, oscillating in place for
+  20 s (744 reversals, iq sd 0.55 A), no safety cut; passes 2-3 ran normally.
+- `stall_map.py`: 61-87 % of the stalls on the slowest 10 % of positions; SV2 backward, same positions in both halves
+  (correlation 0.89) → position-bound (mechanical friction / cogging suspected, not measured).
+- **Floor with the soft PI: between 0.5 and 1 rad/s.** SV5 no better than SV2 at 0.5 (one oscillation case). Board
+  left on dt_f103_6427_cal, motor off.
