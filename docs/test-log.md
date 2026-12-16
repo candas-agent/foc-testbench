@@ -2612,3 +2612,11 @@ would likely gain little. Board check of the edge log path: next bench session.
 - charac_run also reads the firmware's run-time bus voltage (`vbus_rt`, PC2 every 20 ms, calibrated) over SWD during
   fluxzero coasts and openloop points (printed, saved in the npz). The duty cycle still uses the fixed
   SUPPLY_VOLTAGE 26 V, so a sagging bus would scale the voltage seen by the motor: now visible in the logs.
+
+## 2026-12-16 late afternoon: #94 final calibrateOffsets fix on the F103 6427 (26 V)
+Owner at the bench, go for recal_test #94 F103. `dt_f103_6427_cal` from cloud 49834752814 (foc-testbench e1cee90,
+Arduino-FOC bench/deadtime-compensation-dev 5cfdabf = d0f4aa3 + `_delay(10)` before the calibration loop), Vbus read
+26.11 V, `recal_test.py --startup 5 --xz-only` (XZR reset, then XZ; motor never enabled). Raw on the Vaio:
+`data/2026-12-16/cal94_f103_fix.csv`.
+- start-up error ia / ib [mA]: +4.2 / +1.6, +2.2 / +0.5, +1.4 / +2.0, -5.6 / -5.1, -0.4 / -0.9
+- ia mean **+0.4** (sd 3.7), ib mean **-0.4** (sd 2.9); without the fix -27 to -43 mA. Final form confirmed on the F103.
