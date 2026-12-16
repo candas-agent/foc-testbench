@@ -823,6 +823,35 @@ static void trimOffsets() {
   bench_io.print(F(" b ")); bench_io.println(sb, 4);
 }
 
+// XZ: replay the library start-up calibration (LowsideCurrentSense::calibrateOffsets, private, copied here) with the
+// motor disabled: driver enabled, all phases at 50 %, 2000 reads 1 ms apart, then driver disabled again (#84). Tells
+// whether the offset error seen at 0 V just after start-up comes from the method or from the start-up moment.
+static void replayCalibration() {
+  if (motor.enabled) {
+    bench_io.println(F("XZ: disable the motor first (ME0)"));
+    return;
+  }
+  const float oa = currentSense.offset_ia, ob = currentSense.offset_ib;
+  driver.enable();
+  driver.setPwm(driver.voltage_limit / 2, driver.voltage_limit / 2, driver.voltage_limit / 2);
+  const int n = 2000;
+  float sa = 0, sb = 0;
+  for (int k = 0; k < n; k++) {
+    _startADC3PinConversionLowSide();
+    sa += _readADCVoltageLowSide(currentSense.pinA, currentSense.params);
+    sb += _readADCVoltageLowSide(currentSense.pinB, currentSense.params);
+    _delay(1);
+  }
+  driver.setPwm(0, 0, 0);
+  driver.disable();
+  currentSense.offset_ia = sa / n;
+  currentSense.offset_ib = sb / n;
+  // i = (v - offset) * gain: the measured currents move by -(new - old) * gain
+  bench_io.print(F("XZ: offsets recalibrated, measured currents shifted [A]: a "));
+  bench_io.print(-(currentSense.offset_ia - oa) * currentSense.gain_a, 4);
+  bench_io.print(F(" b ")); bench_io.println(-(currentSense.offset_ib - ob) * currentSense.gain_b, 4);
+}
+
 // Voltage given to the observer (XV<Ud>,<i0>, board and virtual bench): the commanded Ualpha/Ubeta plus the dead-time
 // compensation the library added minus the commutation loss of the inverter (physical shape, as measured by
 // tools/charac_run.py: Ud (1 - i0 / (2|i|)) above i0, Ud |i| / (2 i0) below), per phase from the current setpoint.
@@ -1024,6 +1053,7 @@ static void doSafety(char* cmd) {
 #if defined(STM32F1xx)
     case 'N': adcSettings(cmd + 1); return;  // XN<pre>,<smp>: ADC clock and injected sample time (F103), XN: print
 #endif
+    case 'Z': replayCalibration(); return;  // XZ: replay the library start-up offset calibration (motor disabled)
 #ifdef BENCH_PROFILE
     case 'P': prof_print(bench_io); return;   // XP: loop profile
 #ifdef BENCH_MICROBENCH
