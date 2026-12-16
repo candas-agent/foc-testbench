@@ -33,4 +33,8 @@
 #endif
 
 // Recorder (R command): samples stored in RAM, 16 bytes each
+#ifdef BENCH_CALIB_SAMPLES
+#define RECORD_SAMPLES      400   // room for cal_buf (8 KB, #84) in the 32 KB of RAM
+#else
 #define RECORD_SAMPLES      800
+#endif

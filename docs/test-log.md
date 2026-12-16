@@ -2738,3 +2738,95 @@ Same protocol on both: `trace_run.py --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --s
 - Back-EMF h5 0.6 % / h7 0.3 % (scope, #81): id h6 changes by < 0.003 A, not added.
 - Current gains not changed: 16/12 multimeter gives 0.398 / 0.437 against 0.351 / 0.429 (A within the meter's +-2 % +
   intercept).
+
+## 2026-12-16 late evening: #94 / #77 speed before / after the calibrateOffsets fix, sources of the remaining ripple (no board)
+Board traces (raw on the Vaio, same protocol both days: `trace_run.py --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 (real)
+--speed +-2 --duration 20`, ST0, stats after 2 s): before `data/2026-12-13/trace_6427_{2,-2}.csv` (dt_f103_6427),
+after `data/2026-12-16/trace_6427fix_{p2,m2}` (dt_f103_6427_cal, #94 fix). Plot for Candas: velocity vs time and mean
+velocity per electrical angle (project files `issue-94/vitesse_avant_apres.png`, English `speed_before_after_en.png`).
+- Velocity sd 0.162 / 0.161 -> 0.063 / 0.072 rad/s; locked to the electrical angle pk-pk 0.43 / 0.43 -> 0.13 / 0.15.
+- Measured iq (13/12 scaled x0.72 to real amps): sd 0.054 / 0.055 -> 0.052 / 0.055, locked pk-pk 0.088 / 0.076 ->
+  0.056 / 0.071. The PI regulates the measured current, so the offset error shows in the speed, not in the measured iq.
+- Remaining board ripple (16/12): spectrum share 1x electrical (4.8 Hz) 14 / 20 %, 2x (9.6 Hz) 16 / 6 %, once per
+  wheel turn (0.32 Hz) 8 / 23 %, the rest broadband.
+
+Sources on the model (simfw_f103_cal: BENCH_BOARD_6427 + BENCH_6427_CS_CAL, Arduino-FOC 5cfdabf, drivers 1f67e02,
+script mode with the same commands, trace 2.7 ms, 3 seeds x 2 directions, means; `true` = true wheel speed sd):
+
+| case | sd +2 / -2 [rad/s] | true sd | el. locked pk-pk | rest sd |
+|---|---|---|---|---|
+| board | 0.063 / 0.072 | - | 0.135 / 0.149 | 0.051 / 0.058 |
+| model profile (noise .085, hjit 1, cog .004, offs -.01, hall errors) | 0.066 / 0.066 | 0.055 | 0.122 / 0.144 | 0.055 |
+| noise 0 | 0.063 / 0.063 | 0.051 | 0.134 / 0.147 | 0.048 |
+| hjit 0 | 0.053 / 0.052 | 0.054 | 0.128 / 0.132 | 0.038 |
+| cog 0 | 0.065 / 0.062 | 0.052 | 0.133 / 0.138 | 0.050 |
+| offsets 0 | 0.060 / 0.059 | 0.043 | 0.075 / 0.083 | 0.055 |
+| static hall edge errors 0 | 0.065 / 0.063 | 0.056 | 0.105 / 0.112 | 0.055 |
+| gains 0.398 / 0.437 (16/12 meter: A/B mismatch 2.6 %) | 0.069 / 0.066 | 0.055 | 0.135 / 0.132 | 0.056 |
+| all of the above 0 | 0.010 / 0.010 | 0.012 | 0.016 | 0.009 |
+| current noise only | 0.029 | 0.032 | 0.018 | 0.029 |
+| gain mismatch only | 0.010 / 0.011 | 0.012 | 0.016 / 0.020 | 0.010 |
+
+- Hall edge jitter is the largest term of the *measured* velocity (removing it: 0.066 -> 0.053) but does not move the
+  wheel (true sd unchanged 0.054): it is estimate noise. The true wheel ripple (~0.055) comes from the remaining
+  offset (-10 mA read, i.e. the drift after start-up: true sd 0.055 -> 0.043, takes the electrical pk-pk from 0.12 to
+  0.08), the current noise (~0.03 alone) and the once per wheel turn torque (small in sd, the 0.32 Hz line).
+- The 2.6 % A/B gain mismatch of the multimeter check changes nothing (2x share 0.06-0.10 with or without). The
+  board's 2x electrical line at +2 rad/s (16 %, model 6 %) is not explained by the gain mismatch; not found.
+- Model contributions are those of the fitted profile (the -10 mA offset and the jitter were fitted to the board's
+  ripple, not measured independently). Scripts: project files `issue-94/scripts/` (run.sh, cases.sh, ana.py, agg.py).
+
+## 2026-12-16 23:40: #84 raw readings of the offset calibrations, ESC1 on USB only (12 V off, motor never enabled)
+New: `BENCH_CALIB_SAMPLES` (cal_buf: the 2000 raw readings of each calibration, start-up through the library hook
+`SIMPLEFOC_CALIBRATION_HOOK` of candas-agent/Arduino-FOC 45b0d4d = 5cfdabf + hook, and XZ), `recal_test.py --samples`,
+`tools/calib_samples.py`. XZ now waits 10 ms before its first reading like the library since #94 (virtual bench: its
+first reading was the last conversion with the MOSFETs off, +7 A, +3.7 mA on the mean). Env `esc1_cs` (cloud
+49922362970; recorder 400 samples for RAM), flashed on the ESC1 (Vaio, OpenOCD, magic ok). Candas confirmed USB only.
+`recal_test.py --env esc1_cs --port COM8 --startup 10 --xz-only --samples`. Raw on the Vaio:
+`data/2026-12-16/calsamp_esc1_usb.csv`, `_samples.csv`, `.png`.
+- Start-up error (minus the XZ shift): ia -15.6 .. +13.7 mA, ib -9.7 .. +10.0 (10 resets).
+- Single readings: sd 34-37 mA (a) / 32-33 (b), lag-1 (1 ms) autocorrelation 0.00-0.10, **no outlier** (1 reading
+  beyond 5 sd in 20000; no 0 V first reading).
+- **Means of the captures: sd 5.8 / 5.2 mA at start-up, 7.2 / 8.7 mA for XZ (settled board), against 0.8 / 0.7 mA
+  for independent readings.** Start-up and XZ scatter alike: nothing specific to the start-up moment on USB.
+- Within a capture, first vs last 200 readings mostly within the +-5 mA of their noise; a few captures drift during
+  the 2 s (start-up S7 a 0 -> +26 mA, slope +17 mA/s; S9 a +16; S1 a +16).
+- Conclusion: the calibration-to-calibration scatter is not outliers but a slow (seconds) wander of all the
+  readings, a low-frequency noise of the measuring chain itself (gate driver unpowered: op-amp / ADC / reference).
+  Averaging 2000 readings over 2 s cannot go below it (~+-6-8 mA on the ESC1). Next if wanted: same capture under 12 V
+  and on the F103 (env dt_f103_6427_cal_cs, built), and a long zero trace (Allan deviation) to see the noise vs time.
+
+## 2026-12-16 23:55: #84 same capture with VREFINT read at each reading, ESC1 on USB only (12 V off, motor never enabled)
+`esc1_cs` with `BENCH_CALIB_VREF` (cloud 49924438459, foc-testbench 2a40bd2): VREFINT on ADC1 injected group, software
+start, 47.5 cycles, once per calibration reading (the library converts the currents in the regular group, TIM1 TRGO +
+DMA). Same tool and protocol as the entry above; raw on the Vaio `data/2026-12-16/calsamp_esc1_usb_vref*`.
+- The VREFINT reads do not disturb the currents: means 2527.5-2528.4 / 2539.0-2539.7 counts and reading sd 34-36 / 32-33
+  mA, as without (2527.5-2528.6 / 2538.8-2540.0, 34-37 / 32-33). Start-up calibration now takes 6.9-7.5 s instead of
+  2.0 s (each start-up VREFINT read waits ~2.5 ms, not understood; XZ stays 2.00 s).
+- Offsets: capture means sd 6.9 / 6.4 mA (start-up), 10.0 / 6.5 (XZ), noise alone 0.8 / 0.7: same scatter as before.
+- **VDDA 3282.4-3282.8 mV, sd of the capture means 0.04-0.05 mV** (single reads sd 1.2 mV). A non-ratiometric offset
+  of ~2530 counts would move by 2530 x 0.05 / 3283 = 0.04 count (~1 mA at ~29 mA per count): VDDA cannot explain 6-10 mA. Offset vs VDDA
+  correlations weak and of both signs (capture means r -0.42..+0.43 on 10 points, 50-reading blocks |r| <= 0.41).
+- The ADC converts VREFINT stable to 0.05 mV between captures while the current channels wander by ~0.4 count
+  (6-10 mA / ~29 mA per count = 0.2-0.35 count): the slow wander comes before the ADC, i.e. the current sense amplifiers (G431 internal
+  OPAMPs in PGA mode) or their mid-point bias, not the ADC or its reference.
+
+## 2026-12-17 00:05: #84 ADC sample time of the current channels, ESC1 on USB only (no reflash, motor never enabled)
+`tools/adc_smp_test.py` (a7b5661) on esc1_cs (cloud 49924438459, VREF reads): SMPR of ADC1 / ADC2 written through the
+probe (as found: ADC1 SMPR1 0x20020 SMPR2 0x4000020, ADC2 0 / 0, i.e. current channels 2.5 cycles), A-B-A: 10 XZ as
+found, 10 XZ with all channels at 47.5 cycles, 10 XZ restored. Vbus read 4.28 V (USB only). Raw on the Vaio:
+`data/2026-12-17/adc_smp_esc1.csv`, `.png`.
+
+| capture means [mA] | as found | 47.5 cycles | as found again |
+|---|---|---|---|
+| a: sd / range | 11.0 / -62..-33 | 6.3 / +83..+104 | 5.9 / -58..-36 |
+| b: sd / range | 5.1 / -37..-21 | 3.4 / +56..+65 | 4.4 / -37..-24 |
+
+- 47.5 cycles moves the zero by -5 counts (a, ~+145 mA) and -3 counts (b, ~+90 mA), back when restored: at 2.5 cycles
+  the sampled value is not settled (calibration and running use the same setting, so this cancels).
+- Scatter of the means: slightly lower at 47.5 cycles but within the run-to-run spread of the as-found setting
+  (a 11.0 then 5.9): no clear gain; the sample time is not the main cause. Reading sd unchanged (32-35 mA), no outliers.
+- Phase a "as found" shows a step rather than a drift: -55..-62 mA for XZ 0-6, then -33..-38 for 7-9 (and ~-42 in
+  the third series): level jumps of ~20 mA (~0.7 count), as burst / random telegraph noise of an amplifier input would
+  give. To check with a long zero trace (Allan deviation / level histogram).
+- VDDA 3282.4-3282.7 mV, no consistent correlation (r -0.67..+0.55, both signs).

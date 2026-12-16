@@ -213,6 +213,63 @@ Sample rec_buf[RECORD_SAMPLES];
 volatile int32_t rec_n = 0;
 volatile int32_t rec_running = 0;
 }
+
+#ifdef BENCH_CALIB_SAMPLES
+extern "C" {
+int16_t cal_buf[2 * CAL_SAMPLES];
+volatile int32_t cal_n = 0;
+volatile int32_t cal_seq = 0;
+volatile uint32_t cal_t_us[2] = {0, 0};
+float cal_info[4] = {0, 0, 0, 0};
+}
+static int cal_source = 0;  // 0: library start-up calibration, 1: XZ replay
+#ifdef BENCH_HAS_CALIB_VREF
+extern "C" {
+int16_t cal_vref[CAL_SAMPLES];
+uint16_t cal_vref_info[2] = {0, 0};
+}
+// one VREFINT conversion on ADC1 (channel 18), injected group, software start: the regular sequence of the current
+// sense (TIM1 TRGO + DMA) is not touched; an injected conversion preempts a regular one, which then restarts
+static int16_t readVrefint(bool first) {
+  if (first) {
+    ADC12_COMMON->CCR |= ADC_CCR_VREFEN;
+    delayMicroseconds(20);  // VREFINT start-up
+    ADC1->SMPR2 = (ADC1->SMPR2 & ~ADC_SMPR2_SMP18) | (4u << ADC_SMPR2_SMP18_Pos);  // 47.5 cycles (>= 4 us)
+    cal_vref_info[0] = *VREFINT_CAL_ADDR;
+    cal_vref_info[1] = VREFINT_CAL_VREF;
+  }
+  if (ADC1->CR & ADC_CR_JADSTART) return -1;
+  ADC1->JSQR = (18u << ADC_JSQR_JSQ1_Pos);  // 1 conversion, channel 18, software trigger (JEXTEN 0)
+  ADC1->ISR = ADC_ISR_JEOC | ADC_ISR_JEOS;
+  ADC1->CR |= ADC_CR_JADSTART;
+  const uint32_t t0 = micros();
+  while (!(ADC1->ISR & ADC_ISR_JEOC)) if (micros() - t0 > 200) return -2;
+  const int16_t v = (int16_t)ADC1->JDR1;
+  ADC1->ISR = ADC_ISR_JEOC | ADC_ISR_JEOS;
+  return v;
+}
+#endif
+// called for every reading of LowsideCurrentSense::calibrateOffsets (library hook) and of XZ
+void simplefoc_calibration_sample(int i, float va, float vb, float vc) {
+  (void)vc;
+  const float lsb = 3.3f / 4096.0f;  // 12 bit ADC on 3.3 V (STM32F1, G4, simulator): readings are counts x lsb
+  if (i == 0) {
+    cal_n = 0;
+    cal_t_us[0] = _micros();
+    cal_info[0] = lsb; cal_info[1] = currentSense.gain_a; cal_info[2] = currentSense.gain_b; cal_info[3] = cal_source;
+  }
+  if (i < CAL_SAMPLES) {
+    cal_buf[2 * i] = (int16_t)lroundf(va / lsb);
+    cal_buf[2 * i + 1] = (int16_t)lroundf(vb / lsb);
+#ifdef BENCH_HAS_CALIB_VREF
+    cal_vref[i] = readVrefint(i == 0);
+#endif
+    cal_n = i + 1;
+    cal_t_us[1] = _micros();
+    if (i == CAL_SAMPLES - 1) cal_seq = cal_seq + 1;
+  }
+}
+#endif
 static bool rec_auto_dump = false;
 static uint32_t rec_period_us = 0, rec_t0 = 0, rec_last = 0;
 
@@ -876,12 +933,27 @@ static void replayCalibration(const char* arg) {
   driver.setPwm(driver.voltage_limit / 2, driver.voltage_limit / 2, driver.voltage_limit / 2);
   const int n = 2000;
   float sa = 0, sb = 0;
+  // as the library since #94: wait for the first conversion with the driver enabled (before it, the first reading is
+  // the last conversion with the MOSFETs off; seen on the virtual bench with BENCH_CALIB_SAMPLES: 1 reading at +7 A,
+  // +3.7 mA on the mean)
+  _delay(10);
+#ifdef BENCH_CALIB_SAMPLES
+  cal_source = 1;
+#endif
   for (int k = 0; k < n; k++) {
     _startADC3PinConversionLowSide();
-    sa += _readADCVoltageLowSide(currentSense.pinA, currentSense.params);
-    sb += _readADCVoltageLowSide(currentSense.pinB, currentSense.params);
+    const float va = _readADCVoltageLowSide(currentSense.pinA, currentSense.params);
+    const float vb = _readADCVoltageLowSide(currentSense.pinB, currentSense.params);
+    sa += va;
+    sb += vb;
+#ifdef BENCH_CALIB_SAMPLES
+    simplefoc_calibration_sample(k, va, vb, 0);
+#endif
     _delay(1);
   }
+#ifdef BENCH_CALIB_SAMPLES
+  cal_source = 0;
+#endif
   driver.setPwm(0, 0, 0);
   driver.disable();
   currentSense.offset_ia = sa / n;

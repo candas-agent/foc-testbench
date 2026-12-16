@@ -554,7 +554,7 @@ static void startFirmware() {
 // ---------------------------------------------------------------- server for the Python tools (tools/board_mem.py)
 // One client at a time, text protocol, one request line -> one reply line:
 //   S                      symbols: "name size ..." (dbg, rec_buf, rec_n, rec_running, hall_edges, hall_edge_n,
-//                          obs_log, obs_log_n)
+//                          obs_log, obs_log_n, cal_buf, cal_n, cal_seq, cal_t_us, cal_info)
 //   M <name> <off> <size>  memory of a firmware variable, hex
 //   W <hex>                bytes to the serial input (commands)          -> "ok"
 //   O                      serial output since the last O, hex
@@ -568,6 +568,13 @@ static std::vector<Sym> symbols() {
   std::vector<Sym> v = {{"dbg", &dbg, sizeof dbg}, {"dbg_snap", &dbg_snap, sizeof dbg_snap},
                         {"dbg_snap_req", &dbg_snap_req, sizeof dbg_snap_req}, {"rec_buf", rec_buf, sizeof rec_buf},
                         {"rec_n", &rec_n, sizeof rec_n}, {"rec_running", &rec_running, sizeof rec_running}};
+#ifdef BENCH_CALIB_SAMPLES
+  v.push_back({"cal_buf", cal_buf, sizeof cal_buf});
+  v.push_back({"cal_n", &cal_n, sizeof cal_n});
+  v.push_back({"cal_seq", &cal_seq, sizeof cal_seq});
+  v.push_back({"cal_t_us", cal_t_us, sizeof cal_t_us});
+  v.push_back({"cal_info", cal_info, sizeof cal_info});
+#endif
 #ifdef HALL_EDGE_N
   v.push_back({"hall_edges", hall_edges, sizeof hall_edges});
   v.push_back({"hall_edge_n", &hall_edge_n, sizeof hall_edge_n});
