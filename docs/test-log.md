@@ -2775,3 +2775,23 @@ script mode with the same commands, trace 2.7 ms, 3 seeds x 2 directions, means;
   board's 2x electrical line at +2 rad/s (16 %, model 6 %) is not explained by the gain mismatch; not found.
 - Model contributions are those of the fitted profile (the -10 mA offset and the jitter were fitted to the board's
   ripple, not measured independently). Scripts: project files `issue-94/scripts/` (run.sh, cases.sh, ana.py, agg.py).
+
+## 2026-12-16 23:40: #84 raw readings of the offset calibrations, ESC1 on USB only (12 V off, motor never enabled)
+New: `BENCH_CALIB_SAMPLES` (cal_buf: the 2000 raw readings of each calibration, start-up through the library hook
+`SIMPLEFOC_CALIBRATION_HOOK` of candas-agent/Arduino-FOC 45b0d4d = 5cfdabf + hook, and XZ), `recal_test.py --samples`,
+`tools/calib_samples.py`. XZ now waits 10 ms before its first reading like the library since #94 (virtual bench: its
+first reading was the last conversion with the MOSFETs off, +7 A, +3.7 mA on the mean). Env `esc1_cs` (cloud
+49922362970; recorder 400 samples for RAM), flashed on the ESC1 (Vaio, OpenOCD, magic ok). Candas confirmed USB only.
+`recal_test.py --env esc1_cs --port COM8 --startup 10 --xz-only --samples`. Raw on the Vaio:
+`data/2026-12-16/calsamp_esc1_usb.csv`, `_samples.csv`, `.png`.
+- Start-up error (minus the XZ shift): ia -15.6 .. +13.7 mA, ib -9.7 .. +10.0 (10 resets).
+- Single readings: sd 34-37 mA (a) / 32-33 (b), lag-1 (1 ms) autocorrelation 0.00-0.10, **no outlier** (1 reading
+  beyond 5 sd in 20000; no 0 V first reading).
+- **Means of the captures: sd 5.8 / 5.2 mA at start-up, 7.2 / 8.7 mA for XZ (settled board), against 0.8 / 0.7 mA
+  for independent readings.** Start-up and XZ scatter alike: nothing specific to the start-up moment on USB.
+- Within a capture, first vs last 200 readings mostly within the +-5 mA of their noise; a few captures drift during
+  the 2 s (start-up S7 a 0 -> +26 mA, slope +17 mA/s; S9 a +16; S1 a +16).
+- Conclusion: the calibration-to-calibration scatter is not outliers but a slow (seconds) wander of all the
+  readings, a low-frequency noise of the measuring chain itself (gate driver unpowered: op-amp / ADC / reference).
+  Averaging 2000 readings over 2 s cannot go below it (~+-6-8 mA on the ESC1). Next if wanted: same capture under 12 V
+  and on the F103 (env dt_f103_6427_cal_cs, built), and a long zero trace (Allan deviation) to see the noise vs time.
