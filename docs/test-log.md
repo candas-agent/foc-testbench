@@ -2434,3 +2434,29 @@ real current 0; off = driver disabled). Vbus not in dbg in this firmware (NaN). 
 - Supply current read by the owner after the run, driver disabled: 61 mA (13/12: 65 mA disabled).
 - Conclusion: at cold start the drift is small (~10 mA, < 1/4 LSB step of ~40 mA); the calibration residual (-29 mA)
   matters more. Consistent with 13/12 (-0.05 to -0.06 A after 5 min, which started warm).
+
+## 2026-12-16 afternoon: #84 origin of the start-up offset error (XZ replay of the calibration, F103 6427, 26 V)
+New bench command `XZ` (replays LowsideCurrentSense::calibrateOffsets with the motor disabled: driver enabled, 3 phases
+at 50 %, 2000 reads 1 ms apart) and `tools/recal_test.py` (0 V reading before / after XZ, 5 passes, 4 s each), checked
+on the virtual bench (simfw f103, d0f4aa3 + drivers 1f67e02). Board: dt_f103_6427_cal 7bca4f2 (cloud 49796161653),
+flashed 13:30:09 under 26 V (bus switched on ~13:29, board warm from the morning), test 13:31:52 (~100 s after the
+flash, so ~1.5 min after the start-up calibration). Owner at the bench, go typed. Raw on the Vaio:
+`C:\Dev\foc-testbench\data\2026-12-16\recal_test.csv`.
+
+| pass | before ia / ib [mA] | XZ shift a / b [mA] | after ia / ib [mA] |
+|---|---|---|---|
+| 0 | -33.2 / -30.9 | +34.4 / +34.6 | +2.6 / +5.5 |
+| 1 | +1.1 / +2.3 | -2.0 / -2.5 | -0.6 / +3.1 |
+| 2 | -2.7 / -0.7 | +0.3 / -0.7 | -3.9 / -1.9 |
+| 3 | -3.6 / -3.5 | -0.5 / +0.1 | -9.5 / -3.5 |
+| 4 | -11.7 / -6.1 | +15.7 / +1.4 | +7.3 / -4.5 |
+
+(+-1.7 mA per reading.)
+- **The start-up error (-33 / -31 mA, as this morning's -29) is not the method**: the same calibration replayed later
+  removes it (+34 mA on both phases, first XZ) and leaves the 0 V reading within +-10 mA; later XZ move 0-2 mA
+  (pass 4 ia 16 mA).
+- So something differs 1-3 s after the MCU reset, not after the board power-on: here the bus and board had been on
+  ~40 s before the flash reset, and this morning's cold start gave the same error. Not found yet (ADC right after its
+  self-calibration, first seconds of PWM / gate drivers, ...).
+- The "before" readings slide towards negative over the passes (0 -> -12 mA on ia in 60 s): warming by the enabled
+  readings (~5 s each), not separated.
