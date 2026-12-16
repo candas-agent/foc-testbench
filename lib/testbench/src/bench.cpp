@@ -1235,6 +1235,9 @@ void bench_setup() {
   // start disabled: in open loop the voltage/current is applied even at target 0 (heating)
   motor.disable();
   was_enabled = 0;
+#ifdef BENCH_CS_RECAL_END_OF_SETUP
+  replayCalibration("");  // #84: offsets calibrated again at the end of the setup (start-up error test / fix)
+#endif
 
   command.add('M', doMotor, "motor");
   command.add('D', doDeadtime, "deadtime comp");
