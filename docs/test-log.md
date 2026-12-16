@@ -2661,3 +2661,33 @@ repeat of ST2. Both with the #94 fix. `trace_run.py --dt 0.409 --pi 0.2/0.3/0.01
 - Velocity sd 0.06-0.07 rad/s (13/12 trace, same settings, ST0: 0.16) and iq sd 0.052-0.056 A real (13/12: 0.075 read
   = ~0.056 real): the #94 fix mostly removed the speed ripple, not the iq noise.
 - Board left on dt_f103_6427_cal_t16.
+
+## 2026-12-16 evening: #67 / #86 low speed redone with the calibrateOffsets fix (F103 6427, 26 V)
+Owner at the bench, one go per test. `dt_f103_6427_cal` (cloud 49834752814: #94 fix, 13/12 hall table, SV5 fixes
+eb35fdc / a950826) reflashed over `_t16` to compare with the 13/12 SV5 results. Vbus 26.1 V, no fault. Hall order
+of `lowspeed_campaign.py` (FWD_SEQ 2,6,4,5,1,3) checked against today's table: matches the 6427. Raw on the Vaio:
+`data/2026-12-16/xa_learn_test1.csv`, `ls_noxa_T2.csv`, `ls_noxa_T5.csv` (+ `_edges.csv`).
+
+**XA learning** (`xa_learn.py --zero`, 2 rad/s, PI 0.2/0.3/0.01, D 0.38, ST1 SV5, XA20,1, 3 x 22 s):
+- 0 V noise sd: a 66 / b 57 mA (13/12: 91 / 76). iq sd turning: 0.065 / 0.066 / 0.068 A (13/12: 0.09), barely above
+  the 0 V noise. Estimated velocity sd 0.21 / 0.20 / 0.22 rad/s (13/12: 0.27-0.34).
+- Shift after each run [A]: a +0.002 / -0.022 / -0.041, b -0.040 / -0.043 / -0.025: magnitude ~0.045 A, direction
+  turning ~30 deg per run → **no convergence**, the correlation finds no stable offset (nothing left above the noise).
+  13/12 did not converge either (a +0.037, b +0.100, at the 0.1 A limit; the +0.009 / -0.002 quoted in #86 is not
+  that run).
+
+**+-1 rad/s, no XA** (software reset first; `lowspeed_campaign.py --configs T2|T5 --dt 0.38 --pi 0.2/0.3/0.01
+--targets 1:15,-1:15`, 3 passes, one launch per config: the tool then only ran the first --configs entry, fixed in
+2a73b06):
+
+| config | target | stalls (3 passes) | edge cv | true v [rad/s] | iq sd [A] |
+|---|---|---|---|---|---|
+| T2 (SV2) | +1 | 1 (0.39 s hole 1 s after the first enable) | 14-15 % | 0.97 | 0.05-0.08 |
+| T2 (SV2) | -1 | 0 | 13-21 % | 1.02 | 0.05-0.08 |
+| T5 (SV5) | +1 | 0 | 16-20 % | 1.00 | 0.05-0.08 |
+| T5 (SV5) | -1 | 0 | 16-20 % | 1.00 | 0.05-0.08 |
+
+- `stall_map.py`: no repeating slow position; slowest edges 1.3-1.5x nominal, no stall.
+- **1 rad/s is clean with the #94 fix**, SV2 = SV5 (old motor / old table, 18-20/11: ~12 stalls per pass with the
+  same soft PI; not a strict comparison). XA and SV5 were working around the start-up offset error; nothing left to
+  correct at 1 rad/s on this board.
