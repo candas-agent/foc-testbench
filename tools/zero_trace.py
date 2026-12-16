@@ -75,6 +75,7 @@ def main():
                 time.sleep(0.02)
             if "timeout" not in txt:
                 raise RuntimeError(f"firmware not answering commands: {txt!r}")
+            mem._write(sym["zt_magic"][0], struct.pack("<I", 0))  # stays 0 if the reset does not happen
             port.write(b"XZR\n")
             t_reset = time.time()
             # the reply may be lost in the reset: no check here, zt_magic (cleared at boot) tells whether it restarted
