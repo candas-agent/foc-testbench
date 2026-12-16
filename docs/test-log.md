@@ -2410,6 +2410,144 @@ ranged to 5 V/div offset -2.3 V, not calibrated then: raw KV 17.30 (AC 17.285, B
 - vs 10 rad/s at 2 V/div corrected 17.11: +0.4 %, within the two calibrations. vs open loop 16.87 / 16.91: +1.6 %.
   Captures C:/Dev/data/2026-12-16/bemf_coast_10..16.csv (+ _edges), Vaio.
 
+## 2026-12-16: #84 step 1+3, current sense offset drift from a true cold start (F103 6427, 26 V)
+Board 6427 off since the day before (cold), MCU unpowered too (no 3.3 V from the ST-Link), so the firmware's start-up
+offset calibration ran with the bus present (no SWD reset). dt_f103_6427_cal 3e4ebd2 (cloud 49344078132), flash compared
+with the ELF (13.6 kB identical). Owner at the bench, go typed for this test. Power-on 09:56:46 (UTC+1), board seen 0.3 s
+later, first point 6-12 s. `offset_drift.py --mode both --minutes 15 --period 15` (zero = motor enabled at 0 V open loop,
+real current 0; off = driver disabled). Vbus not in dbg in this firmware (NaN). Raw on the Vaio (not committed):
+`C:\Dev\foc-testbench\data\2026-12-16\offset_drift_cold_both.csv`.
+
+| t | ia zero | ib zero | ia off | ib off [mA] |
+|---|---|---|---|---|
+| 6-12 s | -29.2 | -29.0 | -8556 | -8080 |
+| 1 min | -27.4 | -27.5 | -8630 | -8148 |
+| 2 min | -28.4 | -31.2 | -8631 | -8144 |
+| 5 min | -36.0 | -35.8 | -8618 | -8148 |
+| 10 min | -39.4 | -37.7 | -8625 | -8149 |
+| 15 min | -42.4 | -37.9 | -8598 | -8130 |
+
+- Zero: the offset error is already -29 mA on both phases right after the start-up calibration (calibration residual,
+  same sign and size as 12/08 "-0.021 / -0.025 after a reflash"). Thermal drift then -13 mA (ia) / -9 mA (ib) over
+  15 min, mostly between 2 and 8 min, flat within +-3 mA after ~8 min. Per-point scatter +-1.8 mA.
+- Off: ~-8.6 A (R_ds_on, MOSFETs off), one spike to -8.92 A at 19 s, flat within +-20 mA from 30 s, no trend.
+- Supply current read by the owner after the run, driver disabled: 61 mA (13/12: 65 mA disabled).
+- Conclusion: at cold start the drift is small (~10 mA, < 1/4 LSB step of ~40 mA); the calibration residual (-29 mA)
+  matters more. Consistent with 13/12 (-0.05 to -0.06 A after 5 min, which started warm).
+
+## 2026-12-16 afternoon: #84 origin of the start-up offset error (XZ replay of the calibration, F103 6427, 26 V)
+New bench command `XZ` (replays LowsideCurrentSense::calibrateOffsets with the motor disabled: driver enabled, 3 phases
+at 50 %, 2000 reads 1 ms apart) and `tools/recal_test.py` (0 V reading before / after XZ, 5 passes, 4 s each), checked
+on the virtual bench (simfw f103, d0f4aa3 + drivers 1f67e02). Board: dt_f103_6427_cal 7bca4f2 (cloud 49796161653),
+flashed 13:30:09 under 26 V (bus switched on ~13:29, board warm from the morning), test 13:31:52 (~100 s after the
+flash, so ~1.5 min after the start-up calibration). Owner at the bench, go typed. Raw on the Vaio:
+`C:\Dev\foc-testbench\data\2026-12-16\recal_test.csv`.
+
+| pass | before ia / ib [mA] | XZ shift a / b [mA] | after ia / ib [mA] |
+|---|---|---|---|
+| 0 | -33.2 / -30.9 | +34.4 / +34.6 | +2.6 / +5.5 |
+| 1 | +1.1 / +2.3 | -2.0 / -2.5 | -0.6 / +3.1 |
+| 2 | -2.7 / -0.7 | +0.3 / -0.7 | -3.9 / -1.9 |
+| 3 | -3.6 / -3.5 | -0.5 / +0.1 | -9.5 / -3.5 |
+| 4 | -11.7 / -6.1 | +15.7 / +1.4 | +7.3 / -4.5 |
+
+(+-1.7 mA per reading.)
+- **The start-up error (-33 / -31 mA, as this morning's -29) is not the method**: the same calibration replayed later
+  removes it (+34 mA on both phases, first XZ) and leaves the 0 V reading within +-10 mA; later XZ move 0-2 mA
+  (pass 4 ia 16 mA).
+- So something differs 1-3 s after the MCU reset, not after the board power-on: here the bus and board had been on
+  ~40 s before the flash reset, and this morning's cold start gave the same error. Not found yet (ADC right after its
+  self-calibration, first seconds of PWM / gate drivers, ...).
+- The "before" readings slide towards negative over the passes (0 -> -12 mA on ia in 60 s): warming by the enabled
+  readings (~5 s each), not separated.
+
+## 2026-12-16 afternoon: #84 start-up offset error after an MCU reset only, ADC self-calibration replay (F103 6427, 26 V)
+dt_f103_6427_cal e171fa4 (cloud 49798762122): new `XZ1` (HAL_ADCEx_Calibration_Start with timers paused, injected
+restarted, then the XZ offsets) and `XZR` (NVIC_SystemReset, motor disabled); `recal_test.py --reset`. 26 V on
+throughout (no power cycle), owner at the bench, go typed. Firmware answers ~3.1 s after XZR. Raw on the Vaio:
+`C:\Dev\foc-testbench\data\2026-12-16\recal_test_reset.csv`. Times from the reset; XZ runs right before the reading,
+2 s long; each reading = 1 s + 4 s at 0 V enabled; +-1.7 mA per reading.
+
+| step | XZ shift a / b [mA] | reading ia / ib [mA] (t from reset) |
+|---|---|---|
+| A0: reset, XZ at ~3.5 s | +26.7 / +27.8 | -1.0 / +1.6 (13.6 s) |
+| A1: reset, XZ at ~3.5 s | +29.6 / +27.7 | -5.5 / -3.2 (13.8 s) |
+| B: reset, start-up reading | - | -31.7 / -24.1 (10.6 s) |
+| B: XZ | +23.4 / +24.4 | -10.1 / -3.6 (18.9 s) |
+| C: XZ1 (ADC cal + offsets) | +16.4 / +12.6 (HAL 0) | +6.5 / +6.5 (27.3 s) |
+| C: XZ | -3.8 / -2.2 | +2.1 / +4.0 (35.7 s) |
+| C: XZ1 | -4.2 / -5.6 (HAL 0) | -3.1 / -1.3 (44.0 s) |
+
+- **A reset alone brings the error back** (-32 / -24 mA at 10.6 s, XZ at ~3.5 s shifts +27 / +28 mA): it is tied to
+  the MCU reset, not to powering the board.
+- **Most of it is gone by ~4-6 s after the reset**: a calibration there leaves ~0 / -5 mA. The start-up calibration
+  (1-3 s after reset) sees a zero ~30 mA higher (raw ADC) than a few seconds later.
+- A smaller part (~10-15 mA) keeps moving for ~20-25 s (B, first XZ1), then the offsets stay within +-5 mA. Possibly
+  driven by the 0 V readings themselves (switching), not separated.
+- **The ADC self-calibration plays no visible role**: XZ1 (HAL status 0) moves the offsets like XZ at the same time.
+- Next: start-up calibration delayed (e.g. 5 s after reset) to see whether the error goes away without XZ.
+
+## 2026-12-16 afternoon: #84 start-up offset error, builds with a changed start-up (F103 6427, 26 V)
+Owner at the bench, one go line per build. `recal_test.py --startup 3` (each: XZR reset, 0 V reading = start-up error,
+XZ, 0 V reading; +-1.7 mA per reading). Raw on the Vaio: `C:\Dev\foc-testbench\data\2026-12-16\recal_startup_*.csv`.
+
+| build (commit, cloud run) | start-up change | start-up ia / ib [mA] (3 resets) | XZ shift a / b [mA] |
+|---|---|---|---|
+| _predelay (67d70ee, 49800586556) | MCU idle 5 s before driver / ADC init | -27..-39 / -28..-31 | +33..+44 / +34..+42 |
+| _swdelay (67d70ee, 49800586556) | driver switching 50 % for 5 s before ADC init | -35..-43 / -27..-35 | +33..+45 / +29..+32 |
+| _novbus (144a14a, 49802411534) | no run time Vbus regular conversion on ADC1 | -32..-41 / -30..-32 | +33..+44 / +30..+41 |
+| **_recalend** (261b45c, 49803317112) | offsets calibrated again (as XZ) at the end of the setup | **-4..+1 / -3..+3** | **0..+2 / -3..+2** |
+
+- Not the time since reset, not the gate drivers / PWM start, not the run time regular conversion.
+- **A second calibration at the end of the setup removes the error.** So something between the library calibration
+  (in `currentSense.init()`) and the end of the setup changes the zero by ~30 mA on both phases: `motor.init()` (driver
+  enabled ~1 s at 0 %), `initFOC()`, sensor init... Not found in the code yet; next: bisect by moving the replay.
+- `recal_test.py` fixed (cbbd541): after a reset it waits for a command reply (the first _recalend try stopped before
+  any motor command because dbg.magic is set before the end of the setup).
+
+## 2026-12-16 afternoon: #84 cause found: the library calibration's first read is 0 V (F103 6427, 26 V)
+Owner at the bench, campaign go for recal_test / reflashes, separate go for zero_trace and libfix. Raw on the Vaio:
+`C:\Dev\foc-testbench\data\2026-12-16\recal_points*.csv`, `zero_trace_*.csv`, `recal_startup_libfix.csv`.
+- **Bisection** (`dt_f103_6427_cal_recalpt`, cbf972a / 3fc8d34, `XZP<n>` in BKP DR1 + XZR, `recal_test.py --points`),
+  start-up error ia / ib [mA] with the calibration replayed at point n: none -30 / -29, -28 / -25; 1 (right after the
+  library calibration) +35 / +36, +35 / +33, +32 / +32; 5 (after observer.init) +12 / +12; 6 (after hall.init) -2 / +1;
+  7 (after hall interrupts) -5 / -1; 2 (before motor.init) +2 / +2, +11 / +13; 3 (after motor.init) +2 / +2; 4 (end)
+  -7 / -5. Not one code step: a replay within a few ms of the driver disable / enable (points 1, 5, 2) comes out high
+  (not explained, a few off-state reads after the enable?), later ones ~0.
+- **Zero trace** (`dt_f103_6427_cal_zerotrace`, 9cd05e1, `tools/zero_trace.py` 490e7ac): reading with the library
+  offsets, 100 ms chunks over 12 s right after the library calibration, driver at 50 %, motor disabled: **-30 mA flat
+  from the first 0.5 s** (4 runs, -27 to -36 mA; with or without SWD activity during the trace). The zero does not move:
+  the library calibration itself is wrong.
+- **Cause**: `LowsideCurrentSense::calibrateOffsets()` reads before waiting; right after `_driverSyncLowSide` the first
+  injected conversion is not done, `_readADCVoltageLowSide` returns `adc_val[]` (initialised to 0, all STM32 families)
+  or JDR (0): one 0 V read among 2000 = 1.65 V / 2000 = 0.8 mV, ~1 LSB, ~30 mA with the 6427 gain, same on both phases.
+- **Fix** (Arduino-FOC fork candas-agent claude/project-thread-i7z6kj, d0f4aa3 + 8ff17e1: `_delay(1)` before each read
+  instead of after), env `dt_f103_6427_cal_libfix` (92e5370, cloud 49810135126), `recal_test.py --startup 3`: start-up
+  error **-2 / +3, +8 / +3, 0 / +2 mA** (was -27..-43), XZ shift <= 10 mA (was 23-44). Left: +-10 mA scatter from one
+  calibration to the next (also seen after XZ).
+
+## 2026-12-16 afternoon: #94 calibrateOffsets first read, A/B on the ESC1 (USB only, 12 V off)
+Owner go for recal_test #94 (ESC1 on the ST-Link USB, 12 V off, motor never enabled). Cloud build 49814111321
+(foc-testbench d0ff019): `esc1_cal94_base` (= esc1_vbus, Arduino-FOC d0f4aa3) and `esc1_cal94_fix` (d0f4aa3 + 920f5d0,
+one `_delay(10)` before the calibration loop, candas-agent claude/project-thread-6ukxhe). `recal_test.py --port COM8
+--startup 10 --xz-only`: XZR reset, then XZ (same calibration with the board settled); start-up error = minus the XZ
+shift. Raw on the Vaio: `data/2026-12-16/cal94_esc1_base.csv`, `cal94_esc1_fix.csv`.
+- **base**: ia **-42.3 mA** (-58.2..-26.0, sd 11.4), ib **-42.8 mA** (-53.8..-33.7, sd 6.3)
+- **fix**: ia **-3.4 mA** (-14.1..+8.4, sd 8.5), ib **-5.2 mA** (-19.5..+6.3, sd 6.5)
+- The bias goes away on the G431 at 170 MHz too (F103 at 64 MHz: -30 mA -> ~0): MCU speed does not protect, the first
+  read comes a few us after the timers restart, before the first PWM-triggered conversion. Left: reset-to-reset
+  scatter, sd ~7-9 mA (F103 +-10 mA). esc1_cal94_fix left flashed.
+
+## 2026-12-16 afternoon: #94 calibrateOffsets first read, ESC1 A/B under 12 V (motor connected, wheel still)
+Same builds and tool as the USB run above (cloud 49814111321, `recal_test.py --port COM8 --startup 10 --xz-only`),
+owner at the bench, one go per build, 12 V / 1 A limit, Vbus read 12.10-12.14 V, another motor than the 6427 (wheel
+still, motor never enabled). Raw on the Vaio: `data/2026-12-16/cal94_esc1_{base,fix}_12V.csv`.
+- **base**: ia **-47.1 mA** (-65.3..-28.9, sd 10.1), ib **-42.0 mA** (-47.4..-37.9, sd 3.3)
+- **fix**: ia **-8.3 mA** (-16.9..+8.2, sd 8.5), ib **-8.6 mA** (-17.1..+0.3, sd 6.5)
+- Fix effect (base - fix): 39 / 33 mA under 12 V, 39 / 38 mA on USB: the same one-LSB bias with and without switching.
+  Left under 12 V: about -8 mA start-up vs settled (USB -3 / -5), not explained (switching, warm-up, or the driver
+  re-enable effect of #84); goes with the reset-to-reset scatter topic, not with this fix. esc1_cal94_fix left flashed.
+
 ## 2026-12-16: #92 fluxzero on the model with the reference KV 17.17 (virtual bench, no board)
 Same build and arguments as 2026-12-15 (simfw_f103_combo, --imax 1.1 --coast-id 0.74, D0.381 DT0.276), `kv=17.17`:
 - reference: fluxzero KV **17.19** (exact); R 0.19 in the model (firmware unchanged): 17.17 (no effect).

@@ -1,6 +1,9 @@
 #include <string.h>
 #include "bench.h"
 #include "profile.h"
+#if defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+#include "current_sense/hardware_specific/stm32/stm32_mcu.h"
+#endif
 
 #ifdef BENCH_USE_RTT
 #include <RTTStream.h>
@@ -823,6 +826,91 @@ static void trimOffsets() {
   bench_io.print(F(" b ")); bench_io.println(sb, 4);
 }
 
+// XZ: replay the library start-up calibration (LowsideCurrentSense::calibrateOffsets, private, copied here) with the
+// motor disabled: driver enabled, all phases at 50 %, 2000 reads 1 ms apart, then driver disabled again (#84). Tells
+// whether the offset error seen at 0 V just after start-up comes from the method or from the start-up moment.
+// XZ1: the same, after the ADC self-calibration of the library start-up (HAL_ADCEx_Calibration_Start, timers paused,
+// injected conversions restarted as _driverSyncLowSide does). XZR: MCU reset (motor disabled, all STM32), for recal_test.py.
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+static void bkpAccess();
+#endif
+static void replayCalibration(const char* arg) {
+  if (motor.enabled) {
+    bench_io.println(F("XZ: disable the motor first (ME0)"));
+    return;
+  }
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  if (arg[0] == 'P') {
+    bkpAccess();
+    BKP->DR1 = (uint16_t)atoi(arg + 1);
+    bench_io.print(F("XZP: replay point after the next reset ")); bench_io.println((int)BKP->DR1);
+    return;
+  }
+#endif
+  if (arg[0] == 'R') {
+#if defined(ARDUINO_ARCH_STM32) && !defined(BENCH_SIMULATOR)
+    bench_io.println(F("XZR: reset"));
+    _delay(50);
+    NVIC_SystemReset();
+#else
+    bench_io.println(F("XZR: not in this build"));
+    return;
+#endif
+  }
+  if (arg[0] == '1') {
+#if defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+    ADC_HandleTypeDef* h = ((Stm32CurrentSenseParams*)currentSense.params)->adc_handle;
+    const bool it = h->Instance->CR1 & ADC_CR1_JEOCIE;
+    stm32_pause((STM32DriverParams*)driver.params);
+    const int st = HAL_ADCEx_Calibration_Start(h);
+    const int st2 = it ? HAL_ADCEx_InjectedStart_IT(h) : HAL_ADCEx_InjectedStart(h);
+    stm32_resume((STM32DriverParams*)driver.params);
+    bench_io.print(F("XZ1: ADC self-calibration status ")); bench_io.print(st);
+    bench_io.print(F(", injected restart ")); bench_io.println(st2);
+#else
+    bench_io.println(F("XZ1: no ADC self-calibration in this build, offsets only"));
+#endif
+  }
+  const float oa = currentSense.offset_ia, ob = currentSense.offset_ib;
+  driver.enable();
+  driver.setPwm(driver.voltage_limit / 2, driver.voltage_limit / 2, driver.voltage_limit / 2);
+  const int n = 2000;
+  float sa = 0, sb = 0;
+  for (int k = 0; k < n; k++) {
+    _startADC3PinConversionLowSide();
+    sa += _readADCVoltageLowSide(currentSense.pinA, currentSense.params);
+    sb += _readADCVoltageLowSide(currentSense.pinB, currentSense.params);
+    _delay(1);
+  }
+  driver.setPwm(0, 0, 0);
+  driver.disable();
+  currentSense.offset_ia = sa / n;
+  currentSense.offset_ib = sb / n;
+  // i = (v - offset) * gain: the measured currents move by -(new - old) * gain
+  bench_io.print(F("XZ: offsets recalibrated, measured currents shifted [A]: a "));
+  bench_io.print(-(currentSense.offset_ia - oa) * currentSense.gain_a, 4);
+  bench_io.print(F(" b ")); bench_io.println(-(currentSense.offset_ib - ob) * currentSense.gain_b, 4);
+}
+
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+// #84 bisection: XZP<n> stores n in the backup register BKP DR1 (kept through an MCU reset); the setup then replays
+// the offset calibration at point n (1 right after the library calibration, 5 after observer.init, 6 after hall.init,
+// 7 after the hall interrupts, 2 before motor.init, 3 after motor.init, 4 end of setup, 0 none). One firmware for all points: XZP<n> then XZR.
+static void bkpAccess() {
+  __HAL_RCC_PWR_CLK_ENABLE();
+  __HAL_RCC_BKP_CLK_ENABLE();
+  HAL_PWR_EnableBkUpAccess();
+}
+static int recalPoint() { bkpAccess(); return (int)(BKP->DR1 & 0xFF); }
+static void recalAt(int point) {
+  if (recalPoint() != point) return;
+  const bool was = motor.enabled;
+  if (was) motor.disable();
+  replayCalibration("");
+  if (was) motor.enable();
+}
+#endif
+
 // Voltage given to the observer (XV<Ud>,<i0>, board and virtual bench): the commanded Ualpha/Ubeta plus the dead-time
 // compensation the library added minus the commutation loss of the inverter (physical shape, as measured by
 // tools/charac_run.py: Ud (1 - i0 / (2|i|)) above i0, Ud |i| / (2 i0) below), per phase from the current setpoint.
@@ -1024,6 +1112,7 @@ static void doSafety(char* cmd) {
 #if defined(STM32F1xx)
     case 'N': adcSettings(cmd + 1); return;  // XN<pre>,<smp>: ADC clock and injected sample time (F103), XN: print
 #endif
+    case 'Z': replayCalibration(cmd + 1); return;  // XZ / XZ1 / XZR: replay the start-up offset calibration (motor disabled)
 #ifdef BENCH_PROFILE
     case 'P': prof_print(bench_io); return;   // XP: loop profile
 #ifdef BENCH_MICROBENCH
@@ -1051,6 +1140,34 @@ static void doRecord(char* cmd) {
 }
 
 // ---------------------------------------------------------------------------
+#ifdef BENCH_CS_ZERO_TRACE
+// #84: zero of the current sense right after the library calibration, driver at 50 % (0 V), motor disabled, in
+// ZT_N chunks of 100 reads 1 ms apart (100 ms each). zt_a/zt_b: reading [A] each chunk would give with the library
+// offsets ((v - offset) * gain), i.e. the start-up error if the zero stayed there. Read over SWD by tools/zero_trace.py.
+#define ZT_N 120
+float zt_a[ZT_N], zt_b[ZT_N];
+volatile uint32_t zt_magic = 0;  // 0x2E7A0001 once the trace is complete
+static void zeroTrace() {
+  zt_magic = 0;
+  driver.enable();
+  driver.setPwm(driver.voltage_limit / 2, driver.voltage_limit / 2, driver.voltage_limit / 2);
+  for (int k = 0; k < ZT_N; k++) {
+    float sa = 0, sb = 0;
+    for (int j = 0; j < 100; j++) {
+      _startADC3PinConversionLowSide();
+      sa += _readADCVoltageLowSide(currentSense.pinA, currentSense.params);
+      sb += _readADCVoltageLowSide(currentSense.pinB, currentSense.params);
+      _delay(1);
+    }
+    zt_a[k] = (sa / 100 - currentSense.offset_ia) * currentSense.gain_a;
+    zt_b[k] = (sb / 100 - currentSense.offset_ib) * currentSense.gain_b;
+  }
+  driver.setPwm(0, 0, 0);
+  driver.disable();
+  zt_magic = 0x2E7A0001;
+}
+#endif
+
 void bench_setup() {
 #if defined(BOARD_SIM) && defined(HALL_A_PIN)
   hall.cpr = POLE_PAIRS * 6;  // simulated board: pole pairs set by the simulation after the static construction
@@ -1076,8 +1193,17 @@ void bench_setup() {
 #ifdef DRIVER_VOLTAGE_LIMIT_RATIO
   driver.voltage_limit = SUPPLY_VOLTAGE * DRIVER_VOLTAGE_LIMIT_RATIO;
 #endif
+#ifdef BENCH_CS_PRE_DELAY_MS
+  _delay(BENCH_CS_PRE_DELAY_MS);  // #84: MCU idle before the driver / ADC start (start-up offset error vs time since reset)
+#endif
   driver.init();
   motor.linkDriver(&driver);
+#ifdef BENCH_CS_SWITCH_DELAY_MS
+  // #84: driver switching at 50 % (0 V) before the ADC init and the offset calibration (gate drivers, bootstrap, PWM)
+  driver.enable();
+  driver.setPwm(driver.voltage_limit / 2, driver.voltage_limit / 2, driver.voltage_limit / 2);
+  _delay(BENCH_CS_SWITCH_DELAY_MS);
+#endif
 
   // current sense: the phases are wired to known pins, no alignment needed
   currentSense.linkDriver(&driver);
@@ -1091,6 +1217,12 @@ void bench_setup() {
   currentSense.init();
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
   if (CS_CALIBRATE_DRIVER_ON) driver.disable();
+#endif
+#ifdef BENCH_CS_ZERO_TRACE
+  zeroTrace();
+#endif
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(1);
 #endif
 #ifdef BENCH_CS_SHUNT_B
   currentSense.gain_b *= CS_SHUNT / BENCH_CS_SHUNT_B;  // phase B sense resistance differs from phase A (board file)
@@ -1125,10 +1257,19 @@ void bench_setup() {
 #endif
   // observer in parallel (not linked): no alignment needed, angle of the flux = rotor d axis
   observer.init();
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(5);
+#endif
 #ifdef HALL_A_PIN
   // hall sensors linked at start-up with the known alignment: initFOC does not move the motor
   hall.init();
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(6);
+#endif
   hall.enableInterrupts(hallA, hallB, hallC);
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(7);
+#endif
 #if defined(HALL_EDGE_N) && defined(BENCH_HALL_TABLE_LOWER)
   hall_table.onObsEdge = obsLog;
 #endif
@@ -1154,7 +1295,13 @@ void bench_setup() {
   motor.useMonitoring(bench_io);
   motor.monitor_variables = 0;  // nothing streamed by default, read dbg with pyOCD
 
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(2);
+#endif
   motor.init();
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(3);
+#endif
   motor.tuneCurrentController(CURRENT_BANDWIDTH);
   // current sense alignment skipped, sensor alignment known (hall board) or no sensor: the motor does not move here
   motor.initFOC();
@@ -1167,6 +1314,12 @@ void bench_setup() {
   // start disabled: in open loop the voltage/current is applied even at target 0 (heating)
   motor.disable();
   was_enabled = 0;
+#ifdef BENCH_CS_RECAL_END_OF_SETUP
+  replayCalibration("");  // #84: offsets calibrated again at the end of the setup (start-up error test / fix)
+#endif
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(4);
+#endif
 
   command.add('M', doMotor, "motor");
   command.add('D', doDeadtime, "deadtime comp");
