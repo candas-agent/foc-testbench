@@ -51,7 +51,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `offset_trim.py` ⚡ (0 V) / `offset_ripple.py` ⚡: current sense offsets.
 - `adc_noise.py` ⚡ (0 V): F103 current noise and offset per ADC clock / injected sample time (bench command `XN`), #67 step 4.
 - `offset_drift.py` (⚡ 0 V with `--mode zero/both`): offset drift after a cold start, reads only (no XO).
-- `recal_test.py` ⚡ (0 V): replays the start-up offset calibration later (bench command `XZ`, motor disabled) and reads the 0 V error before / after: start-up moment or method (#84).
+- `recal_test.py` ⚡ (0 V): replays the start-up offset calibration later (bench command `XZ`, motor disabled) and reads the 0 V error before / after: start-up moment or method; `--reset`: XZ right after a reset, ADC self-calibration replay (XZ1) (#84).
 - `xa_learn.py` ⚡: running offset learning XA source 1 (SV5) at 2 rad/s in runs under the 30 s timeout, shift per run, iq sd turning vs 0 V (`--zero`), #67 step 5.
 - `sampling_sweep.py` ⚡: GD32 driver sampling point sweep.
 - `trap_test.py` ⚡: trapezoidal 120 modulation check (GD32).

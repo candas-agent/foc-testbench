@@ -13,6 +13,12 @@ Each pass: zero reading (before), XZ, zero reading (after). Zero reading = THE M
 last XZ set them (reset the board to get the start-up calibration back).
 
   python tools/recal_test.py --env dt_f103_6427_cal --elf <flashed elf> [--passes 5] [--avg 4] [--out f.csv]
+
+--reset (F103, firmware with XZR / XZ1): instead of the passes, how long the start-up error lasts and whether the ADC
+self-calibration carries it (each reading as above, t from the MCU reset, the setup takes ~3.5 s):
+  A (x2) reset (XZR), XZ as soon as the firmware answers (~4 s), zero reading;
+  B      reset, zero reading (start-up error), XZ (~10 s), zero reading;
+  C      XZ1 (ADC self-calibration + offsets), zero reading; XZ, zero reading; XZ1, zero reading.
 """
 import argparse
 import csv
@@ -33,71 +39,128 @@ def main():
     p.add_argument("--passes", type=int, default=5)
     p.add_argument("--avg", type=float, default=4.0, help="[s] averaging time per zero reading")
     p.add_argument("--out", help="CSV (default data/<today>/recal_test.csv)")
+    p.add_argument("--reset", action="store_true", help="reset plan A/B/C (see above) instead of the passes")
     a = p.parse_args()
     elf = a.elf or os.path.join(".pio", "build", a.env, "firmware.elf")
     out = a.out or os.path.join("data", datetime.date.today().isoformat(), "recal_test.csv")
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 
-    with BoardMemory(elf) as mem:
-        port = RttPort(mem, timeout=0.1)
+    st_ = {"mem": None, "port": None, "t_reset": None}
 
-        def cmd(c, t=0.3):
-            port.write((c + "\n").encode())
-            end, txt = time.time() + t, ""
-            while time.time() < end:
-                txt += port.read(4096).decode(errors="replace")
-                time.sleep(0.02)
-            return txt.strip().replace("\n", " | ")
-
-        def zero():
-            cmd("ME1", 0.1)
+    def attach(wait_s=20.0):
+        """(Re)attach to the board and its RTT, retrying while it boots (dbg.magic 0 until the setup is done)."""
+        end = time.time() + wait_s
+        while True:
+            mem = BoardMemory(elf)
             try:
-                time.sleep(1.0)
-                rows, ts = [], time.time()
-                while time.time() - ts < a.avg:
-                    d = mem.read_dbg()
-                    if d["fault"] or not d["enabled"]:
-                        raise RuntimeError(f"abort (fault or motor disabled): {d}")
-                    if max(abs(d["ia"]), abs(d["ib"])) > 3:
-                        raise RuntimeError(f"abort (current > 3 A at 0 V): {d}")
-                    rows.append((d["ia"], d["ib"]))
-            finally:
-                cmd("ME0", 0.2)
-            ia = [r[0] for r in rows]
-            ib = [r[1] for r in rows]
-            n = len(rows)
-            return st.mean(ia), st.mean(ib), st.pstdev(ia) / n ** 0.5, n
+                mem.__enter__()
+                break
+            except Exception as e:
+                try:
+                    mem.__exit__(None, None, None)
+                except Exception:
+                    pass
+                if time.time() > end:
+                    raise RuntimeError(f"board not answering after {wait_s} s: {e}")
+                time.sleep(0.2)
+        st_["mem"], st_["port"] = mem, RttPort(mem, timeout=0.1)
+        st_["port"].reset_input_buffer()
 
-        if mem.read_dbg()["magic"] == 0:
-            raise RuntimeError("dbg.magic 0: wrong ELF or firmware not running")
-        time.sleep(0.2)
-        port.reset_input_buffer()
+    def cmd(c, t=0.3):
+        port = st_["port"]
+        port.write((c + "\n").encode())
+        end, txt = time.time() + t, ""
+        while time.time() < end:
+            txt += port.read(4096).decode(errors="replace")
+            time.sleep(0.02)
+        return txt.strip().replace("\n", " | ")
+
+    def setup_zero():
         cmd("ME0")
         for c in ["VO", "D0", "XF0", "DB0", "MC4", "MT0"]:
             cmd(c)
-        t0 = time.time()
+
+    def zero():
+        mem = st_["mem"]
+        cmd("ME1", 0.1)
         try:
-            with open(out, "w", newline="") as f:
-                w = csv.writer(f)
-                w.writerow(["pass", "t_s", "reading", "ia", "ib", "se_ia", "n", "xz_reply"])
-                for k in range(a.passes):
-                    for r in ["before", "after"]:
-                        reply = ""
-                        if r == "after":
-                            reply = cmd("XZ", 3.0)
-                            if "XZ: offsets recalibrated" not in reply:
-                                raise RuntimeError(f"XZ refused or missing in this firmware: {reply!r}")
-                            print(f"  {reply}", flush=True)
-                        ia, ib, se, n = zero()
-                        t = time.time() - t0
-                        w.writerow([k, f"{t:.1f}", r, f"{ia:.5f}", f"{ib:.5f}", f"{se:.5f}", n, reply])
-                        f.flush()
-                        print(f"pass {k} t {t:6.1f} s {r:6s}: ia {ia * 1000:+7.1f} ib {ib * 1000:+7.1f} mA "
-                              f"(+-{se * 1000:.1f} mA, n {n})", flush=True)
+            time.sleep(1.0)
+            rows, ts = [], time.time()
+            while time.time() - ts < a.avg:
+                d = mem.read_dbg()
+                if d["fault"] or not d["enabled"]:
+                    raise RuntimeError(f"abort (fault or motor disabled): {d}")
+                if max(abs(d["ia"]), abs(d["ib"])) > 3:
+                    raise RuntimeError(f"abort (current > 3 A at 0 V): {d}")
+                rows.append((d["ia"], d["ib"]))
         finally:
+            cmd("ME0", 0.2)
+        ia = [r[0] for r in rows]
+        ib = [r[1] for r in rows]
+        n = len(rows)
+        return st.mean(ia), st.mean(ib), st.pstdev(ia) / n ** 0.5, n
+
+    def reset():
+        reply = cmd("XZR", 0.3)
+        if "XZR: reset" not in reply:
+            raise RuntimeError(f"XZR refused or missing in this firmware: {reply!r}")
+        st_["t_reset"] = time.time()
+        try:
+            st_["mem"].__exit__(None, None, None)
+        except Exception:
+            pass
+        time.sleep(0.3)
+        attach()
+        print(f"reset: firmware answering after {time.time() - st_['t_reset']:.1f} s", flush=True)
+        setup_zero()
+
+    def xz(c):
+        reply = cmd(c, 3.0)
+        if "XZ: offsets recalibrated" not in reply:
+            raise RuntimeError(f"{c} refused or missing in this firmware: {reply!r}")
+        print(f"  {reply}", flush=True)
+        return reply
+
+    attach(5.0)
+    if st_["mem"].read_dbg()["magic"] == 0:
+        raise RuntimeError("dbg.magic 0: wrong ELF or firmware not running")
+    setup_zero()
+    t0 = time.time()
+    try:
+        with open(out, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["step", "t_s", "t_reset_s", "reading", "ia", "ib", "se_ia", "n", "reply"])
+
+            def row(step, r, reply=""):
+                ia, ib, se, n = zero()
+                t = time.time() - t0
+                tr = time.time() - st_["t_reset"] if st_["t_reset"] else float("nan")
+                w.writerow([step, f"{t:.1f}", f"{tr:.1f}", r, f"{ia:.5f}", f"{ib:.5f}", f"{se:.5f}", n, reply])
+                f.flush()
+                print(f"{step:3s} t {t:6.1f} s (reset +{tr:5.1f} s) {r:12s}: ia {ia * 1000:+7.1f} ib {ib * 1000:+7.1f} mA "
+                      f"(+-{se * 1000:.1f} mA, n {n})", flush=True)
+
+            if a.reset:
+                for k in range(2):
+                    reset()
+                    row(f"A{k}", "after XZ", xz("XZ"))
+                reset()
+                row("B", "start-up")
+                row("B", "after XZ", xz("XZ"))
+                row("C", "after XZ1", xz("XZ1"))
+                row("C", "after XZ", xz("XZ"))
+                row("C", "after XZ1", xz("XZ1"))
+            else:
+                for k in range(a.passes):
+                    row(f"{k}", "before")
+                    row(f"{k}", "after XZ", xz("XZ"))
+    finally:
+        try:
             cmd("ME0", 0.4)
             for c in ["DB0.3", "MT2", "MC1", "M0"]:
                 cmd(c)
+        finally:
+            st_["mem"].__exit__(None, None, None)
     print("saved", out)
 
 

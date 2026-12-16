@@ -1,6 +1,9 @@
 #include <string.h>
 #include "bench.h"
 #include "profile.h"
+#if defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+#include "current_sense/hardware_specific/stm32/stm32_mcu.h"
+#endif
 
 #ifdef BENCH_USE_RTT
 #include <RTTStream.h>
@@ -826,10 +829,36 @@ static void trimOffsets() {
 // XZ: replay the library start-up calibration (LowsideCurrentSense::calibrateOffsets, private, copied here) with the
 // motor disabled: driver enabled, all phases at 50 %, 2000 reads 1 ms apart, then driver disabled again (#84). Tells
 // whether the offset error seen at 0 V just after start-up comes from the method or from the start-up moment.
-static void replayCalibration() {
+// XZ1: the same, after the ADC self-calibration of the library start-up (HAL_ADCEx_Calibration_Start, timers paused,
+// injected conversions restarted as _driverSyncLowSide does). XZR: MCU reset (motor disabled), for recal_test.py.
+static void replayCalibration(const char* arg) {
   if (motor.enabled) {
     bench_io.println(F("XZ: disable the motor first (ME0)"));
     return;
+  }
+  if (arg[0] == 'R') {
+#if defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+    bench_io.println(F("XZR: reset"));
+    _delay(50);
+    NVIC_SystemReset();
+#else
+    bench_io.println(F("XZR: not in this build"));
+    return;
+#endif
+  }
+  if (arg[0] == '1') {
+#if defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+    ADC_HandleTypeDef* h = ((Stm32CurrentSenseParams*)currentSense.params)->adc_handle;
+    const bool it = h->Instance->CR1 & ADC_CR1_JEOCIE;
+    stm32_pause((STM32DriverParams*)driver.params);
+    const int st = HAL_ADCEx_Calibration_Start(h);
+    const int st2 = it ? HAL_ADCEx_InjectedStart_IT(h) : HAL_ADCEx_InjectedStart(h);
+    stm32_resume((STM32DriverParams*)driver.params);
+    bench_io.print(F("XZ1: ADC self-calibration status ")); bench_io.print(st);
+    bench_io.print(F(", injected restart ")); bench_io.println(st2);
+#else
+    bench_io.println(F("XZ1: no ADC self-calibration in this build, offsets only"));
+#endif
   }
   const float oa = currentSense.offset_ia, ob = currentSense.offset_ib;
   driver.enable();
@@ -1053,7 +1082,7 @@ static void doSafety(char* cmd) {
 #if defined(STM32F1xx)
     case 'N': adcSettings(cmd + 1); return;  // XN<pre>,<smp>: ADC clock and injected sample time (F103), XN: print
 #endif
-    case 'Z': replayCalibration(); return;  // XZ: replay the library start-up offset calibration (motor disabled)
+    case 'Z': replayCalibration(cmd + 1); return;  // XZ / XZ1 / XZR: replay the start-up offset calibration (motor disabled)
 #ifdef BENCH_PROFILE
     case 'P': prof_print(bench_io); return;   // XP: loop profile
 #ifdef BENCH_MICROBENCH
