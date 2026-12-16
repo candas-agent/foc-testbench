@@ -19,7 +19,7 @@ self-calibration carries it (each reading as above, t from the MCU reset, the se
   A (x2) reset (XZR), XZ as soon as the firmware answers (~4 s), zero reading;
   B      reset, zero reading (start-up error), XZ (~10 s), zero reading;
   C      XZ1 (ADC self-calibration + offsets), zero reading; XZ, zero reading; XZ1, zero reading.
---points 1,2,3,4,0 (build dt_f103_6427_cal_recalpt): the setup replays the calibration at point n (1 right after the
+--points 1,5,6,7,2,0 (build dt_f103_6427_cal_recalpt): the setup replays the calibration at point n (see XZP in bench.cpp; 1 right after the
 library calibration, 2 before motor.init, 3 after motor.init, 4 end of the setup, 0 none) after the next reset.
 --startup N: N x (reset, zero reading = start-up error of this build, XZ, zero reading), e.g. on the #84 builds
 dt_f103_6427_cal_predelay / _swdelay (start-up calibration 5 s later; the firmware then answers ~8 s after the reset).

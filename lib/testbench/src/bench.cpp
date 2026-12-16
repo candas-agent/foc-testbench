@@ -894,8 +894,8 @@ static void replayCalibration(const char* arg) {
 
 #if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
 // #84 bisection: XZP<n> stores n in the backup register BKP DR1 (kept through an MCU reset); the setup then replays
-// the offset calibration at point n (1 right after the library calibration, 2 before motor.init, 3 after motor.init,
-// 4 end of setup, 0 none). One firmware for all points: XZP<n> then XZR.
+// the offset calibration at point n (1 right after the library calibration, 5 after observer.init, 6 after hall.init,
+// 7 after the hall interrupts, 2 before motor.init, 3 after motor.init, 4 end of setup, 0 none). One firmware for all points: XZP<n> then XZR.
 static void bkpAccess() {
   __HAL_RCC_PWR_CLK_ENABLE();
   __HAL_RCC_BKP_CLK_ENABLE();
@@ -1226,10 +1226,19 @@ void bench_setup() {
 #endif
   // observer in parallel (not linked): no alignment needed, angle of the flux = rotor d axis
   observer.init();
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(5);
+#endif
 #ifdef HALL_A_PIN
   // hall sensors linked at start-up with the known alignment: initFOC does not move the motor
   hall.init();
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(6);
+#endif
   hall.enableInterrupts(hallA, hallB, hallC);
+#if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  recalAt(7);
+#endif
 #if defined(HALL_EDGE_N) && defined(BENCH_HALL_TABLE_LOWER)
   hall_table.onObsEdge = obsLog;
 #endif
