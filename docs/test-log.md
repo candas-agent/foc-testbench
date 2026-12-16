@@ -2701,3 +2701,40 @@ of `lowspeed_campaign.py` (FWD_SEQ 2,6,4,5,1,3) checked against today's table: m
   (correlation 0.89) → position-bound (mechanical friction / cogging suspected, not measured).
 - **Floor with the soft PI: between 0.5 and 1 rad/s.** SV5 no better than SV2 at 0.5 (one oscillation case). Board
   left on dt_f103_6427_cal, motor off.
+
+## 2026-12-16 evening: #77 F103 6427 model refitted on the 16/12 board runs (virtual bench, no board)
+Model simfw_f103_cal (BENCH_BOARD_6427 + BENCH_6427_CS_CAL; Arduino-FOC bench/deadtime-compensation-dev 5cfdabf, drivers
+1f67e02), board runs of the same day with the #94 fix (raw on the Vaio: trace_6427fix_p2 / _m2, ls_noxa_T2, ls05_noxa_T2).
+Same protocol on both: `trace_run.py --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --speed +-2 --duration 20` (ST0),
+`ripple_stats.py`, `edge_spacing.py`; harmonics of id / iq / velocity over the electrical angle (2 s skipped).
+
+| +2 / -2 rad/s | iq mean | iq sd | velocity sd | vel. locked to el. angle pk-pk / rest sd | vel. h1 | speed per wheel position pk-pk | edge errors 2 / 4 [deg], sd |
+|---|---|---|---|---|---|---|---|
+| board | 0.379 / 0.375 | 0.052 / 0.055 | 0.063 / 0.072 | 0.135 / 0.051, 0.149 / 0.058 | 0.033 / 0.045 | 2.9 / 5.0 % | +1.6 / -1.5, 1.5-2.1 |
+| old profile (offs -0.05, tc .186 B .00273 J .0058) | 0.398 | 0.053 | 0.164 / 0.159 | 0.469 / 0.032 | 0.222 | 1.5 % | +7.2 / -3.7, 1.2-1.6 |
+| offs 0, tc .177 B .00289 J .0057 | 0.380 | 0.050 | 0.035 / 0.037 | 0.064 / 0.029 | 0.004 | 1.3 % | +0.6 / -0.7, 1.2-1.6 |
+| **new profile** (+ offs -0.01, cog 0.004 ncog 1, hjit 1) | 0.380 | 0.051 | **0.070 / 0.067** | 0.141 / 0.056, 0.135 / 0.055 | 0.048 | 4.0 / 3.8 % | +1.9 / -1.4, 1.6-2.1 |
+
+- Friction: tc 0.177, B 0.00289, J 0.0057 = charac_run all of 16/12 (fixed PC clock) with the reference Kt (KV 17.17).
+  iq at 2 rad/s 0.380 (board 0.378; old profile 0.398).
+- Offsets: with the #94 fix the start-up error is +-4 mA; -0.01 (read amps) reproduces the once per electrical turn
+  velocity ripple and the edge pattern of the board. The 13/12 ripple (velocity sd 0.16) was this offset.
+- Once per wheel turn torque 0.004 Nm (cog, ncog 1): speed per position pk-pk 1.3 -> 3.0-4.0 % (board 2.9 / 5.0).
+- New model parameter `hjit` (plant.cpp): random offset of each hall edge, sd [deg el.], the edge just crossed keeps
+  its offset (no bounce). 0.7 / 1.0 / 1.3 deg: velocity sd 0.061 / 0.068 / 0.076, edge sd 1.6-1.9 at 1.0. Kept 1.0:
+  the 1.4-1.7x velocity ripple gap of 14/12 is closed.
+- Current noise: SIM_NOISE 0.085 is in read amps of the uncalibrated sense (0.008 Ohm) = 0.063 / 0.060 A in the _cal
+  env's real amps; board 16/12 at 0 V (xa_learn --zero, _cal): 0.066 / 0.057. Unchanged by the #94 fix (13/12 0.091 /
+  0.076 were read on the uncalibrated env): not refitted. iq sd running 0.051 (board 0.052-0.055).
+- Low speed (`sim_lowspeed.py --pi 0.2/0.3/0.01 --setup D0.38`, 3 passes): +-1 rad/s 0 stalls, cv 18-21 %, true v 0.98
+  (board 0 stalls (one at first start), cv 13-21 %, 0.97-1.02); +-0.5 rad/s 3.7 stalls per pass, true v 0.45 (board
+  4-9, 0.43). Already 4-5 stalls without the once per turn torque: the soft PI + dry friction give the 0.5 rad/s
+  stalls; the fixed positions of the board's stalls (stall_map correlation 0.89) are not modelled (no position
+  dependent friction measured).
+- Not matched: 6th harmonic of id while turning, board 0.044 A, model 0.005 (iq h6 board 0.001, model 0.017); also id
+  h3 board 0.025, model 0.005. Moves with the node capacitance: coss 2.2 nF gives the board's id h6, but the static
+  dead-time knee then falls to 0.068 A (board 0.126-0.130, 4.9 nF gives 0.150): the dead-time shape model cannot
+  fit both; left as is.
+- Back-EMF h5 0.6 % / h7 0.3 % (scope, #81): id h6 changes by < 0.003 A, not added.
+- Current gains not changed: 16/12 multimeter gives 0.398 / 0.437 against 0.351 / 0.429 (A within the meter's +-2 % +
+  intercept).

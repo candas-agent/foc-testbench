@@ -62,6 +62,7 @@ struct PlantParams {
   double hea = 0, heb = 0, hec = 0;  // individual placement errors of A, B, C [electrical deg] (rising edge)
   double hda = 0, hdb = 0, hdc = 0;  // duty errors of A, B, C: high for 180 + hd [electrical deg] (falling edge)
   double hhyst = 0;          // hysteresis of each hall [electrical deg]
+  double hjit = 0;           // edge jitter: each hall edge moves by a new random offset, sd hjit [electrical deg]
   double ppr = 0;            // incremental encoder lines per turn (A/B quadrature, 4 x ppr counts; 0: none)
   double rec_dt = 0;         // record the true state every rec_dt [s] (0: off)
 };
@@ -128,6 +129,7 @@ class Plant {
   uint32_t seed;
   double gauss();
   int hall = -1;
+  double hjr[3] = {0, 0, 0}, hjf[3] = {0, 0, 0};  // random offsets of the next rising / falling edge of each hall (hjit)
   void updateHall();
   void updateEnc();
   double th_start = 0;
