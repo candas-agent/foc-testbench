@@ -2525,3 +2525,15 @@ Owner at the bench, campaign go for recal_test / reflashes, separate go for zero
   instead of after), env `dt_f103_6427_cal_libfix` (92e5370, cloud 49810135126), `recal_test.py --startup 3`: start-up
   error **-2 / +3, +8 / +3, 0 / +2 mA** (was -27..-43), XZ shift <= 10 mA (was 23-44). Left: +-10 mA scatter from one
   calibration to the next (also seen after XZ).
+
+## 2026-12-16 afternoon: #94 calibrateOffsets first read, A/B on the ESC1 (USB only, 12 V off)
+Owner go for recal_test #94 (ESC1 on the ST-Link USB, 12 V off, motor never enabled). Cloud build 49814111321
+(foc-testbench d0ff019): `esc1_cal94_base` (= esc1_vbus, Arduino-FOC d0f4aa3) and `esc1_cal94_fix` (d0f4aa3 + 920f5d0,
+one `_delay(10)` before the calibration loop, candas-agent claude/project-thread-6ukxhe). `recal_test.py --port COM8
+--startup 10 --xz-only`: XZR reset, then XZ (same calibration with the board settled); start-up error = minus the XZ
+shift. Raw on the Vaio: `data/2026-12-16/cal94_esc1_base.csv`, `cal94_esc1_fix.csv`.
+- **base**: ia **-42.3 mA** (-58.2..-26.0, sd 11.4), ib **-42.8 mA** (-53.8..-33.7, sd 6.3)
+- **fix**: ia **-3.4 mA** (-14.1..+8.4, sd 8.5), ib **-5.2 mA** (-19.5..+6.3, sd 6.5)
+- The bias goes away on the G431 at 170 MHz too (F103 at 64 MHz: -30 mA -> ~0): MCU speed does not protect, the first
+  read comes a few us after the timers restart, before the first PWM-triggered conversion. Left: reset-to-reset
+  scatter, sd ~7-9 mA (F103 +-10 mA). esc1_cal94_fix left flashed.
