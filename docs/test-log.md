@@ -2738,3 +2738,40 @@ Same protocol on both: `trace_run.py --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --s
 - Back-EMF h5 0.6 % / h7 0.3 % (scope, #81): id h6 changes by < 0.003 A, not added.
 - Current gains not changed: 16/12 multimeter gives 0.398 / 0.437 against 0.351 / 0.429 (A within the meter's +-2 % +
   intercept).
+
+## 2026-12-16 late evening: #94 / #77 speed before / after the calibrateOffsets fix, sources of the remaining ripple (no board)
+Board traces (raw on the Vaio, same protocol both days: `trace_run.py --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 (real)
+--speed +-2 --duration 20`, ST0, stats after 2 s): before `data/2026-12-13/trace_6427_{2,-2}.csv` (dt_f103_6427),
+after `data/2026-12-16/trace_6427fix_{p2,m2}` (dt_f103_6427_cal, #94 fix). Plot for Candas: velocity vs time and mean
+velocity per electrical angle (project files `issue-94/vitesse_avant_apres.png`, English `speed_before_after_en.png`).
+- Velocity sd 0.162 / 0.161 -> 0.063 / 0.072 rad/s; locked to the electrical angle pk-pk 0.43 / 0.43 -> 0.13 / 0.15.
+- Measured iq (13/12 scaled x0.72 to real amps): sd 0.054 / 0.055 -> 0.052 / 0.055, locked pk-pk 0.088 / 0.076 ->
+  0.056 / 0.071. The PI regulates the measured current, so the offset error shows in the speed, not in the measured iq.
+- Remaining board ripple (16/12): spectrum share 1x electrical (4.8 Hz) 14 / 20 %, 2x (9.6 Hz) 16 / 6 %, once per
+  wheel turn (0.32 Hz) 8 / 23 %, the rest broadband.
+
+Sources on the model (simfw_f103_cal: BENCH_BOARD_6427 + BENCH_6427_CS_CAL, Arduino-FOC 5cfdabf, drivers 1f67e02,
+script mode with the same commands, trace 2.7 ms, 3 seeds x 2 directions, means; `true` = true wheel speed sd):
+
+| case | sd +2 / -2 [rad/s] | true sd | el. locked pk-pk | rest sd |
+|---|---|---|---|---|
+| board | 0.063 / 0.072 | - | 0.135 / 0.149 | 0.051 / 0.058 |
+| model profile (noise .085, hjit 1, cog .004, offs -.01, hall errors) | 0.066 / 0.066 | 0.055 | 0.122 / 0.144 | 0.055 |
+| noise 0 | 0.063 / 0.063 | 0.051 | 0.134 / 0.147 | 0.048 |
+| hjit 0 | 0.053 / 0.052 | 0.054 | 0.128 / 0.132 | 0.038 |
+| cog 0 | 0.065 / 0.062 | 0.052 | 0.133 / 0.138 | 0.050 |
+| offsets 0 | 0.060 / 0.059 | 0.043 | 0.075 / 0.083 | 0.055 |
+| static hall edge errors 0 | 0.065 / 0.063 | 0.056 | 0.105 / 0.112 | 0.055 |
+| gains 0.398 / 0.437 (16/12 meter: A/B mismatch 2.6 %) | 0.069 / 0.066 | 0.055 | 0.135 / 0.132 | 0.056 |
+| all of the above 0 | 0.010 / 0.010 | 0.012 | 0.016 | 0.009 |
+| current noise only | 0.029 | 0.032 | 0.018 | 0.029 |
+| gain mismatch only | 0.010 / 0.011 | 0.012 | 0.016 / 0.020 | 0.010 |
+
+- Hall edge jitter is the largest term of the *measured* velocity (removing it: 0.066 -> 0.053) but does not move the
+  wheel (true sd unchanged 0.054): it is estimate noise. The true wheel ripple (~0.055) comes from the remaining
+  offset (-10 mA read, i.e. the drift after start-up: true sd 0.055 -> 0.043, takes the electrical pk-pk from 0.12 to
+  0.08), the current noise (~0.03 alone) and the once per wheel turn torque (small in sd, the 0.32 Hz line).
+- The 2.6 % A/B gain mismatch of the multimeter check changes nothing (2x share 0.06-0.10 with or without). The
+  board's 2x electrical line at +2 rad/s (16 %, model 6 %) is not explained by the gain mismatch; not found.
+- Model contributions are those of the fitted profile (the -10 mA offset and the jitter were fitted to the board's
+  ripple, not measured independently). Scripts: project files `issue-94/scripts/` (run.sh, cases.sh, ana.py, agg.py).
