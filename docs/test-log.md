@@ -2620,3 +2620,27 @@ Arduino-FOC bench/deadtime-compensation-dev 5cfdabf = d0f4aa3 + `_delay(10)` bef
 `data/2026-12-16/cal94_f103_fix.csv`.
 - start-up error ia / ib [mA]: +4.2 / +1.6, +2.2 / +0.5, +1.4 / +2.0, -5.6 / -5.1, -0.4 / -0.9
 - ia mean **+0.4** (sd 3.7), ib mean **-0.4** (sd 2.9); without the fix -27 to -43 mA. Final form confirmed on the F103.
+
+## 2026-12-16 evening: #68 current sense of the F103 6427 against the multimeter, with the #94 fix (26 V)
+Owner at the bench, one go per phase, ME0 after each, no fault. `dt_f103_6427_cal` from cloud 49834752814 (foc-testbench
+e1cee90, Arduino-FOC bench/deadtime-compensation-dev 5cfdabf, i.e. with the calibrateOffsets `_delay(10)` fix), board not
+restarted since the #94 check, Vbus 26.08-26.16 V. `static_vector.py --targets 0.25 0.5 1.0 1.25 --hold 8 --imax 1.85`
+(umax 0.8 V), multimeter Velleman DVM850BL on its 10 A input (10 mA steps; reads 0.00 with the motor off) in series,
+red on the board side. Readings by eye (the last digit moves). A first phase A run gave 0 A: leads in 10 A and V/mA
+(open circuit), nothing harmed. Raw logs on the Vaio: data/2026-12-16/static_vector_6427_cal94_a.log (and _b).
+
+| target [A] | phase A: U [V] / ia / meter (yellow) | phase B: U [V] / ib / meter (blue) |
+|---|---|---|
+| 0.25 | 0.37 / 0.244 / 0.26 | 0.40 / 0.278 / 0.31 |
+| 0.5 | 0.49 / 0.535 / 0.54 | 0.51 / 0.519 / 0.55 |
+| 1.0 | 0.66 / 1.033 / 1.02 | 0.68 / 1.026 / 1.05 |
+| 1.25 | 0.73 / 1.289 / 1.27 | 0.75 / 1.274 / 1.30 |
+
+- Fits (residuals <= 2.3 mA): **A: meter = 0.966 x ia + 0.024 A; B: meter = 0.992 x ib + 0.034 A.**
+- Gains: B right, A reads ~3 % high; both within the meter's typical 10 A accuracy (~2 % + digits, manual not checked):
+  `_cal` shunts (0.0108 / 0.0114) kept.
+- #94 fix seen at 1 A (same calibrated env, meter - firmware): A +30 mA on 14/12 -> -13 mA now, B +62 -> +24 mA: a
+  ~40 mA shift on both, the size of the start-up bias the fix removed (-27 to -43 mA).
+- Intercepts did not fall to ~0 (13/12 +0.03 / +0.06 A in true amps): +24 / +34 mA, i.e. the meter reads ~25-30 mA
+  more than the board at low current on both phases. This meter cannot tell whether it is the meter or the board;
+  next reference: the AMC1301 module (#90) once calibrated against this meter (these points can serve).
