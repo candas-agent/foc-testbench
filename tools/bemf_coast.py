@@ -351,6 +351,10 @@ def run_bench(a):
         try:
             if not lc0 == lc0:
                 raise RuntimeError("current limit not read")
+            print(f"board: current limit {lc0:g} A -> {min(a.imax, lc0):g} A during the runs, velocity PI {p0:g}/{i0:g}"
+                  f" -> {a.pi}", flush=True)
+            if min(a.imax, lc0) < 0.5:
+                raise RuntimeError(f"current limit {min(a.imax, lc0):g} A: too low to turn the wheel (read {lc0:g})")
             mem.read_hall_edges()
             for c in ["ME0", f"MLC{min(a.imax, lc0):.3f}", "XH1", f"MVP{vp}", f"MVI{vi}", "MT2", "MC1", "M0"] + \
                     [c for c in a.setup.split(",") if c]:
@@ -363,7 +367,16 @@ def run_bench(a):
                     b.cmd("ME1", 0.05)
                     b.wait(max(0.0, a.spinup - 12 * a.tdiv - 0.3), vmax=a.vmax)
                     sc.write(":SING")   # armed > 12 div before the trigger: the pre-trigger memory is full
-                    b.wait(12 * a.tdiv + 0.3, vmax=a.vmax)
+                    rows = b.sample(12 * a.tdiv + 0.3, vmax=a.vmax)
+                    last = rows[-10:]
+                    vel = sum(r["velocity"] for r in last) / max(1, len(last))
+                    iq = sum(r["iq"] for r in last) / max(1, len(last))
+                    uq = sum(r["uq"] for r in last) / max(1, len(last))
+                    print(f"{v:+5.1f} rad/s: before ME0 velocity {vel:+.2f} rad/s, iq {iq:+.2f} A, uq {uq:+.2f} V "
+                          f"({len(rows)} reads)", flush=True)
+                    if len(rows) < 5 or vel * v <= 0 or abs(vel) < 0.7 * abs(v):
+                        raise RuntimeError(f"speed not reached before the cut (velocity {vel:+.2f}, target {v:+g} rad/s,"
+                                           f" iq {iq:+.2f} A, uq {uq:+.2f} V): wheel blocked, current limit or setup")
                     mem.read_hall_edges()  # drop the driven edges
                     b.cmd("ME0", 0.0)
                     t_off = time.time()
@@ -466,7 +479,7 @@ def main():
     p.add_argument("--offs", type=float, help="vertical offset [V] (ground wiring: minus the star point)")
     p.add_argument("--tdiv", type=float, default=0.05, help="s/div (12 div: --coast + ~0.1 s of drive)")
     p.add_argument("--coast", type=float, default=0.45, help="ME0 to the forced trigger [s]")
-    p.add_argument("--mdep", default="600000")
+    p.add_argument("--mdep", default="300000", help="memory depth (3 channels: 3000/30000/300000/3000000)")
     p.add_argument("--guard", type=float, default=0.005, help="skipped after the last PWM edge [s]")
     p.add_argument("--fmin", type=float, default=4.0, help="lowest electrical frequency analysed [Hz]")
     p.add_argument("--cycles", type=int, default=1, help="electrical cycles per fit window")
