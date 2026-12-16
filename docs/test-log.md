@@ -2383,3 +2383,29 @@ square, multimeter DC 1.47 V = mean, duty 0.500). Means of 3 captures (identical
 - The scope reads the coast voltages 1.2 % low, so the back-EMF KV reads 1.2 % high (offsets cancel: the fit has a
   constant and the lines are differences): **corrected KV 17.32 x 0.988 = 17.11 rpm/V**, +1.3 % over the open loop
   16.87 / 16.91 (multimeter ~0.5 %, scope gain known to ~0.3 %).
+
+## 2026-12-16: #81 fast free coasts on the virtual bench (20 rad/s)
+
+New env dt_f103_6427_cal_fast (FOC_VOLTAGE_LIMIT 7.5 V, VELOCITY_LIMIT 20, OVERSPEED_RAD_S 25; current limit and cuts
+unchanged); bemf_coast.py `--vlimit`, timebase from the speed (0.1 s/div at 20 rad/s). Sim: simfw_f103 built with the
+same three defines (combo d0f4aa3 + b691018, drivers 624b912), star point 1.3 V, h5 0.6 %. Spin-up 20.1 rad/s with
+iq 0.70 A, uq 6.97 V (limit 7.5). Coast 47 -> 7.6 Hz el., 72 crossings, 11 windows (vs 2-3 at 10 rad/s): KV
+16.971 / 16.972 / 16.970 (model 16.97), slope vs frequency -0.000 to +0.001 %/Hz, hall ratio 1.0013.
+
+## 2026-12-16: #81 fast free coasts on the board (F103 6427, 20 rad/s, Rigol)
+
+dt_f103_6427_cal_fast (cloud 49770471050 = 8b956d7), flashed under 26 V with the motor disabled (owner's rule change,
+0124fd4). Probes x10 on A/B/C, grounds on the supply minus. Watching CH1/2/3 (5 V rising edge) through three resets:
+the bench setup switches all three phases together for 2.0 s (0 <-> 26.8 V, 60 us period, ~49 %, identical within the
+edges: current-sense offsets with the driver on), then 0 V; nothing before the firmware starts.
+`bemf_coast.py --speed 20 --vlimit 20 --repeat 3` (owner at the bench, 26 V): before ME0 +-20.0-20.1 rad/s, iq 0.44 A,
+uq 6.8 V (limit 7.5). Each coast 46 -> 7 Hz el., 68-69 crossings, 11 windows (vs 2-3 cycles at 10 rad/s). The scope
+ranged to 5 V/div offset -2.3 V, not calibrated then: raw KV 17.30 (AC 17.285, BC 17.332, AB 17.282).
+- 5 V/div calibration (tools/rigol_cal.json): lab supply 26.1 V (owner's multimeter) at offsets -15 / -10 V, zero with
+  the tips on their ground clips: gain **0.989 / 0.998 / 0.992** (+-0.3 %, 8-bit step 0.2 V), zero -0.05 / -0.08 / 0 V.
+- Re-analysed with the calibration (`--csv bemf_coast_10..16.csv --cal-vdiv 5`, 7 coasts incl. the ranging one):
+  **KV 17.17 rpm/V** (AC 17.137 sd 0.043, BC 17.207 sd 0.066, AB 17.174 sd 0.014). Slope vs frequency -0.035 to
+  +0.016 %/Hz (no speed dependence over 7-46 Hz); h5 0.5-0.7 %, h7 0.2 %; star point 2.3 V; scope / hall speed 0.9986
+  (forward ~1.004, backward ~0.995: hall offset, not the KV).
+- vs 10 rad/s at 2 V/div corrected 17.11: +0.4 %, within the two calibrations. vs open loop 16.87 / 16.91: +1.6 %.
+  Captures C:/Dev/data/2026-12-16/bemf_coast_10..16.csv (+ _edges), Vaio.

@@ -329,8 +329,15 @@ def run_bench(a):
     if a.imax > 2.0:
         sys.exit("--imax above 2 A: ask first (CLAUDE.md)")
     speeds = [abs(a.speed) * float(s) for s in a.dirs.split(",") if s]
-    if max(abs(s) for s in speeds) > 10 or max(abs(s) for s in speeds) >= a.vmax:
-        sys.exit("speed above 10 rad/s (VELOCITY_LIMIT) or above --vmax")
+    if a.vmax is None:
+        a.vmax = a.vlimit + 4
+    if max(abs(s) for s in speeds) > a.vlimit or max(abs(s) for s in speeds) >= a.vmax:
+        sys.exit(f"speed above --vlimit {a.vlimit:g} rad/s (the firmware's VELOCITY_LIMIT) or above --vmax")
+    if a.tdiv is None:   # window: ~0.1 s of drive + the coast (dry friction ~30 rad/s^2 on the 6427 wheel)
+        need = abs(a.speed) / 30 + 0.25
+        a.tdiv = next(x for x in (0.02, 0.05, 0.1, 0.2, 0.5) if 12 * x >= need)
+    if a.coast is None:
+        a.coast = 12 * a.tdiv - 0.12
     nch = 2 if a.wiring == "c" else len(a.chans.split(","))
     if a.wiring == "c":   # bemf_capture wiring: line voltages around 0
         vdiv, offs = a.vdiv or pick_vdiv(abs(a.speed) * 60 / (2 * math.pi) / KV_REF * 1.05), a.offs or 0.0
@@ -457,7 +464,7 @@ def run_bench(a):
                     r.update(speed=v, run=k, file=path, vdiv=vdiv, offs=offs, scope_cal=cal)
                     report(r, label)
                     if k == 0 or (ranging and a.wiring != "c"):   # follow the star point and the amplitude
-                        vdiv, offs = pick_vdiv(r["ch_peak"] * 1.15), -round(r["star"], 1)
+                        vdiv, offs = pick_vdiv(r["ch_peak"] * 1.08), -round(r["star"], 1)
                         set_vertical(sc, nch, vdiv, offs)
                         if k == 0:
                             print(f"   vertical: {vdiv:g} V/div, offset {offs:g} V", flush=True)
@@ -488,12 +495,14 @@ def main():
     p.add_argument("--elf", help="firmware ELF (default .pio/build/<env>/firmware.elf)")
     p.add_argument("--port", default=None, help="command port (default RTT)")
     p.add_argument("--pp", type=int, default=15, help="pole pairs")
-    p.add_argument("--speed", type=float, default=10.0, help="speed before the cut [rad/s], at most 10")
+    p.add_argument("--speed", type=float, default=10.0, help="speed before the cut [rad/s], at most --vlimit")
+    p.add_argument("--vlimit", type=float, default=10.0,
+                   help="VELOCITY_LIMIT of the flashed firmware [rad/s] (dt_f103_6427_cal_fast: 20, overspeed cut 25)")
     p.add_argument("--dirs", default="1,-1", help="directions, comma separated")
     p.add_argument("--repeat", type=int, default=3)
     p.add_argument("--spinup", type=float, default=3.0, help="time at the speed before ME0 [s]")
     p.add_argument("--imax", type=float, default=1.5, help="current limit during the spin-up [A], at most 2")
-    p.add_argument("--vmax", type=float, default=14.0, help="abort above this speed [rad/s]")
+    p.add_argument("--vmax", type=float, help="abort above this speed [rad/s] (default --vlimit + 4)")
     p.add_argument("--pi", default="0.2/0.3", help="velocity PI P/I during the spin-up (restored after)")
     p.add_argument("--setup", default="", help="bench commands before the runs, comma separated")
     p.add_argument("--ip", default="169.254.58.172")
@@ -506,8 +515,8 @@ def main():
     p.add_argument("--offs", type=float, help="vertical offset [V] (ground wiring: minus the star point)")
     p.add_argument("--no-cal", action="store_true", help="ignore tools/rigol_cal.json (scope gain / offset per V/div)")
     p.add_argument("--cal-vdiv", type=float, help="--csv: V/div of the captures, to apply rigol_cal.json")
-    p.add_argument("--tdiv", type=float, default=0.05, help="s/div (12 div: --coast + ~0.1 s of drive)")
-    p.add_argument("--coast", type=float, default=0.45, help="ME0 to the forced trigger [s]")
+    p.add_argument("--tdiv", type=float, help="s/div (12 div: --coast + ~0.1 s of drive; default from --speed: 0.05 at 10 rad/s, 0.1 at 20)")
+    p.add_argument("--coast", type=float, help="ME0 to the forced trigger [s] (default 12 --tdiv - 0.12)")
     p.add_argument("--mdep", default="300000", help="memory depth (3 channels: 3000/30000/300000/3000000)")
     p.add_argument("--guard", type=float, default=0.005, help="skipped after the last PWM edge [s]")
     p.add_argument("--fmin", type=float, default=4.0, help="lowest electrical frequency analysed [Hz]")

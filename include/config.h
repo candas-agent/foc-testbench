@@ -36,11 +36,15 @@
 #define OPENLOOP_VOLTAGE    0.3f    // [V] voltage amplitude in open loop (~1.8 A at standstill)
 // In open loop voltage mode the amplitude must exceed the back-EMF: ~0.32 V per rad/s with KV 17 and
 // 15 pole pairs, so 0.3 V is only enough up to ~0.5 rad/s. Use the current mode (MT2) for higher speeds.
+#ifndef FOC_VOLTAGE_LIMIT  // an env can override it (dt_f103_6427_cal_fast)
 #define FOC_VOLTAGE_LIMIT   4.0f    // [V] voltage limit of the current controllers
+#endif
 #ifndef CURRENT_LIMIT  // the board file can lower it (calibrated current sense: same real current)
 #define CURRENT_LIMIT       2.0f    // [A] also the current amplitude in open loop with foc_current
 #endif
+#ifndef VELOCITY_LIMIT  // an env can override it (dt_f103_6427_cal_fast)
 #define VELOCITY_LIMIT      10.0f   // [rad/s]
+#endif
 
 // Controllers
 #ifndef CURRENT_BANDWIDTH        // the board file can lower it (slow loop)
@@ -64,7 +68,9 @@
 #define OVERCURRENT_A         4.0f    // [A] any phase above this for OVERCURRENT_SAMPLES consecutive loops -> disable
 #endif
 #define OVERCURRENT_SAMPLES   10
+#ifndef OVERSPEED_RAD_S
 #define OVERSPEED_RAD_S       15.0f   // [rad/s] closed loop: |shaft velocity| above this for OVERSPEED_MS -> disable (0 = off)
+#endif
 #define OVERSPEED_MS          100     //   (above VELOCITY_LIMIT: angle mode on halls overshoots it)
 #define WRONGDIR_RAD_S        2.0f    // [rad/s] closed loop: shaft velocity this much against / above the velocity target, or
 #define WRONGDIR_MS           500     //   away from the angle target (error > 1 rad), without slowing down by WRONGDIR_DECEL
