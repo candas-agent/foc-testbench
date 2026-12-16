@@ -2795,3 +2795,18 @@ first reading was the last conversion with the MOSFETs off, +7 A, +3.7 mA on the
   readings, a low-frequency noise of the measuring chain itself (gate driver unpowered: op-amp / ADC / reference).
   Averaging 2000 readings over 2 s cannot go below it (~+-6-8 mA on the ESC1). Next if wanted: same capture under 12 V
   and on the F103 (env dt_f103_6427_cal_cs, built), and a long zero trace (Allan deviation) to see the noise vs time.
+
+## 2026-12-16 23:55: #84 same capture with VREFINT read at each reading, ESC1 on USB only (12 V off, motor never enabled)
+`esc1_cs` with `BENCH_CALIB_VREF` (cloud 49924438459, foc-testbench 2a40bd2): VREFINT on ADC1 injected group, software
+start, 47.5 cycles, once per calibration reading (the library converts the currents in the regular group, TIM1 TRGO +
+DMA). Same tool and protocol as the entry above; raw on the Vaio `data/2026-12-16/calsamp_esc1_usb_vref*`.
+- The VREFINT reads do not disturb the currents: means 2527.5-2528.4 / 2539.0-2539.7 counts and reading sd 34-36 / 32-33
+  mA, as without (2527.5-2528.6 / 2538.8-2540.0, 34-37 / 32-33). Start-up calibration now takes 6.9-7.5 s instead of
+  2.0 s (each start-up VREFINT read waits ~2.5 ms, not understood; XZ stays 2.00 s).
+- Offsets: capture means sd 6.9 / 6.4 mA (start-up), 10.0 / 6.5 (XZ), noise alone 0.8 / 0.7: same scatter as before.
+- **VDDA 3282.4-3282.8 mV, sd of the capture means 0.04-0.05 mV** (single reads sd 1.2 mV). A non-ratiometric offset
+  of ~2530 counts would move by 2530 x 0.05 / 3283 = 0.04 count (< 1 mA): VDDA cannot explain 6-10 mA. Offset vs VDDA
+  correlations weak and of both signs (capture means r -0.42..+0.43 on 10 points, 50-reading blocks |r| <= 0.41).
+- The ADC converts VREFINT stable to 0.05 mV between captures while the current channels wander by ~0.4 count
+  (6-10 mA / ~17 mA per count): the slow wander comes before the ADC, i.e. the current sense amplifiers (G431 internal
+  OPAMPs in PGA mode) or their mid-point bias, not the ADC or its reference.
