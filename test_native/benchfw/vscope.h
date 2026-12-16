@@ -1,17 +1,19 @@
 // Virtual oscilloscope for simfw serve mode (scpi=<port>): the SCPI subset of the Rigol DS1000Z that
 // tools/bemf_capture.py and tools/bemf_coast.py use, over a raw TCP socket like the scope's port 5555.
 //
-// What it shows: CH1 = phase A - phase C, CH2 = phase B - phase C, line to line at the motor terminals; CH3, CH4: 0 V.
-//   - Driver disabled and the three phase currents at zero (phases floating, the coast after ME0): the back-EMF of
-//     the model, e_x - e_c with e_x = we psi g_x (fundamental + h5 + h7, as plant.cpp), from the electrical angle
-//     and speed recorded every loop (interpolated: the back-EMF is smooth while floating).
+// What it shows: CH1, CH2, CH3 = phases A, B, C against the supply minus (probe grounds on the board ground, as on
+// the bench while the board drives); CH4: 0 V.
+//   - Driver disabled and the three phase currents at zero (phases floating, the coast after ME0): star point + the
+//     back-EMF of the model, e_x = we psi g_x (fundamental + h5 + h7, as plant.cpp), from the electrical angle and
+//     speed recorded every loop (interpolated: the back-EMF is smooth while floating). The star point of a floating
+//     motor is set by the board's leakage paths, unknown: scope_vn [V] (default: half the bus).
 //   - Driver enabled: centre-aligned PWM of the duties of the loop (node high while |2u - 1| < D, u = position in
 //     the PWM period), no dead time, no ringing: the edges are what matters (bemf_coast.py finds the end of the drive
 //     from them).
 //   - Driver disabled with a current still flowing: the node clamped by a body diode (-vf for i > 0, bus + vf for
-//     i < 0), a phase at zero current at bus / 2 + its back-EMF.
-// Acquisition: :SING arms, the trigger is the source channel rising through the level (checked once per loop; CH3 /
-// CH4 never trigger: use them to wait for :TFOR), :TFOR forces it; the window is 12 divisions with the trigger at
+//     i < 0), a phase at zero current at the star point + its back-EMF.
+// Acquisition: :SING arms, the trigger is the source channel rising through the level (checked once per loop; CH4
+// never triggers: use it to wait for :TFOR), :TFOR forces it; the window is 12 divisions with the trigger at
 // the screen centre minus :TIM:MAIN:OFFS (positive offset: more after the trigger, -6 div: all before). :TRIG:STAT?
 // reads WAIT, TD (window not complete) then STOP. :STOP while running freezes the last 12 divisions. Data:
 // :WAV:DATA? in BYTE format, 25 levels per division, 8 bit (clipped as on the scope), gaussian noise scope_noise
@@ -27,7 +29,7 @@
 
 class VScope {
  public:
-  explicit VScope(double noise) : noise_(noise) {}
+  VScope(double noise, double vn) : noise_(noise), vn_(vn) {}
 
   // once per loop: record the state needed to rebuild the terminal voltages
   void record(const Plant& p) {
@@ -42,10 +44,9 @@ class VScope {
     while (pts_.size() > 2 && pts_.front().t < q.t - 30) pts_.pop_front();
     psi_ = 1 / (p.P.kv * std::sqrt(3.0) * 0.104719755) / p.P.pp; h5_ = p.P.h5; h7_ = p.P.h7;
     Ts_ = 1 / p.P.fpwm; vf_ = p.P.vf;
-    if (state_ == WAIT && pts_.size() > 1 && tsrc_ < 2) {  // trigger on the PWM-free value at the loop times
+    if (state_ == WAIT && pts_.size() > 1 && tsrc_ < 3) {  // trigger on the PWM-free value at the loop times
       const Pt& o = pts_[pts_.size() - 2];
-      const double v0 = o.en ? (o.D[tsrc_] - o.D[2]) * o.vb : node(o, o.t, tsrc_) - node(o, o.t, 2),
-                   v1 = q.en ? (q.D[tsrc_] - q.D[2]) * q.vb : node(q, q.t, tsrc_) - node(q, q.t, 2);
+      const double v0 = o.en ? o.D[tsrc_] * o.vb : node(o, o.t, tsrc_), v1 = q.en ? q.D[tsrc_] * q.vb : node(q, q.t, tsrc_);
       if (pts_[pts_.size() - 2].t >= arm_t_ && v0 < level_ && v1 >= level_) {
         const double f = (level_ - v0) / (v1 - v0);
         trig_t_ = pts_[pts_.size() - 2].t + f * (q.t - pts_[pts_.size() - 2].t);
@@ -103,8 +104,8 @@ class VScope {
         const double t = t0 + (n - 1) * xinc();
         while (k + 1 < pts_.size() && pts_[k + 1].t <= t) k++;
         double v = 0;
-        if (!pts_.empty() && k + 1 < pts_.size() && pts_[k].t <= t) v = line(pts_[k], pts_[k + 1], t, src_ < 2 ? src_ : 0);
-        v = src_ < 2 ? v + noise_ * gauss_(rng_) : 0;
+        if (!pts_.empty() && k + 1 < pts_.size() && pts_[k].t <= t) v = phase(pts_[k], pts_[k + 1], t, src_ < 3 ? src_ : 0);
+        v = src_ < 3 ? v + noise_ * gauss_(rng_) : 0;
         d += (char)(uint8_t)std::max(0L, std::min(255L, std::lround(v / yinc) + yorig + 127));
       }
       snprintf(b, sizeof b, "#9%09zu", d.size());
@@ -125,20 +126,21 @@ class VScope {
     if (q.en) { const double u = std::fmod(t, Ts_) / Ts_; return std::fabs(2 * u - 1) < q.D[x] ? q.vb : 0; }
     if (q.i[x] > 0) return -vf_;
     if (q.i[x] < 0) return q.vb + vf_;
-    return q.vb / 2 + emf(q.th, q.we, x);
+    return star(q.vb) + emf(q.th, q.we, x);
   }
-  // line x - C at time t between the loops a and b
-  double line(const Pt& a, const Pt& b, double t, int x) const {
+  double star(double vb) const { return vn_ >= 0 ? vn_ : vb / 2; }
+  // phase x to ground at time t between the loops a and b
+  double phase(const Pt& a, const Pt& b, double t, int x) const {
     if (a.flt && b.flt) {
       const double f = (t - a.t) / (b.t - a.t), th = a.th + f * (b.th - a.th), we = a.we + f * (b.we - a.we);
-      return emf(th, we, x) - emf(th, we, 2);
+      return star(a.vb) + emf(th, we, x);
     }
-    return node(a, t, x) - node(a, t, 2);
+    return node(a, t, x);
   }
   double xinc() const { return 12 * tdiv_ / mdep_; }
   double xorig() const { return toffs_ - 6 * tdiv_; }  // first point, from the trigger
   std::deque<Pt> pts_;
-  double psi_ = 0, h5_ = 0, h7_ = 0, Ts_ = 1.0 / 16000, vf_ = 0.8, noise_;
+  double psi_ = 0, h5_ = 0, h7_ = 0, Ts_ = 1.0 / 16000, vf_ = 0.8, noise_, vn_;
   double vdiv_[4] = {1, 1, 1, 1}, offs_[4] = {0, 0, 0, 0}, tdiv_ = 1e-3, toffs_ = 0, level_ = 0;
   double arm_t_ = 0, trig_t_ = -1;
   long mdep_ = 600000, start_ = 1, stop_ = 600000;

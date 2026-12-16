@@ -224,8 +224,9 @@ static Cfg cfg = {
     {"stamp", 1}, {"echo", 1},
     // serve=<TCP port>: real time server for the Python tools (BENCH_SIM=127.0.0.1:<port>), speed = sim / wall time
     {"serve", 0}, {"speed", 1},
-    // scpi=<TCP port> (with serve): virtual Rigol scope, motor line-line voltages (vscope.h); its noise [V rms]
-    {"scpi", 0}, {"scope_noise", 0.01}};
+    // scpi=<TCP port> (with serve): virtual Rigol scope, phases to ground (vscope.h); its noise [V rms], the star
+    // point of the floating motor [V] (< 0: half the bus)
+    {"scpi", 0}, {"scope_noise", 0.01}, {"scope_vn", -1}};
 
 static Plant* g_plant = nullptr;
 #ifdef BOARD_SIM
@@ -604,7 +605,7 @@ static int serve(int port) {
   int sls = -1, scl = -1;
   std::string srx;
   if (cfg["scpi"] > 0) {
-    static VScope vs(cfg["scope_noise"]);
+    static VScope vs(cfg["scope_noise"], cfg["scope_vn"]);
     g_vscope = &vs;
     sls = socket(AF_INET, SOCK_STREAM, 0);
     setsockopt(sls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);

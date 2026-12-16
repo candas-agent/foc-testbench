@@ -87,8 +87,8 @@ With `BENCH_SIM` set, `--port rtt` reaches the simulator's serial port whatever 
 `simfw_esc1`).
 
 Virtual scope: `scpi=<port>` (with `serve`) adds a Rigol DS1000Z on that port, the SCPI subset of `tools/bemf_capture.py`
-and `tools/bemf_coast.py` (`--ip 127.0.0.1 --scope-port <port>`): CH1 = A - C, CH2 = B - C at the motor terminals, the
-model's back-EMF (fundamental + h5 + h7) while the phases float, the PWM edges while driven (no dead time, no ringing),
+and `tools/bemf_coast.py` (`--ip 127.0.0.1 --scope-port <port>`): CH1, CH2, CH3 = phases A, B, C to the board ground,
+star point (`scope_vn`, default half the bus) + the model's back-EMF (fundamental + h5 + h7) while the phases float, the PWM edges while driven (no dead time, no ringing),
 body-diode clamps while a current decays; 8 bit, `scope_noise` V rms (default 0.01). Details in `vscope.h`.
 
     ./simfw_f103_combo serve=5555 scpi=5556 h5=0.05

@@ -6,14 +6,21 @@ Each run: the wheel is brought to --speed in velocity mode (soft PI, current lim
 (single, trigger on CH4, unused, so that it never fires; all the window before the trigger), the motor is disabled
 (ME0: all MOSFETs off, the phases float: no current below the rectification speed, ~46 rad/s on the hoverboard
 motor) and the trigger is forced (:TFOR) --coast s later. The 12 divisions hold the end of the drive (PWM) and the
-whole coast from its start: CH1 = phase A - C, CH2 = phase B - C (probe grounds on C), A - B = CH1 - CH2. The board's
-hall edges (board time) are logged meanwhile, for the speed cross-check. A free coast is short on the hub motor
+whole coast from its start. The board's hall edges (board time) are logged meanwhile, for the speed cross-check.
+
+Wiring: probe grounds on the board ground (supply minus) ONLY: the board drives the phases, a probe ground on a phase
+would short it to earth through the scope. CH1, CH2, CH3 on phases A, B, C (--chans): line voltages by difference
+(AC, BC, AB). Two channels (--chans A,B): AB only (the star point of the floating motor is unknown). Vertical: the
+first coast (ranging, not counted) at 5 V/div around 15 V finds the star point and the amplitude, the next ones at
+the smallest V/div that holds the coast, centred on the star point (the PWM is clipped, only its edges are used). A free coast is short on the hub motor
 (dry friction): ~2 electrical cycles from 8 rad/s, ~3 from 10 (the turns grow with the square of the speed).
 
 Analysis (also offline on saved captures, --csv, and on bemf_capture.py hand-turned captures):
   - start of the coast: the last PWM edge (a step of more than 10 % of the capture's range between two points),
     + --guard s;
-  - zero crossings of the three line voltages (one every 60 deg el.) -> electrical angle theta(t) and speed we(t)
+  - captures of bemf_capture.py (motor unplugged, grounds on C: CH1 = A - C, CH2 = B - C): --wiring c;
+  - zero crossings of the line voltages (one every 60 deg el. with three lines, 180 with one) -> electrical angle
+    theta(t) and speed we(t)
     (local quadratic over 7 crossings, no coast model);
   - per window of --cycles electrical cycles, least squares v = we (a1 cos th + b1 sin th + a5 cos 5th + b5 sin 5th
     + a7 cos 7th + b7 sin 7th) + c: K = |a1, b1| [V peak line-line per rad_el/s], KV = 60 / (2 pi pp K) [rpm/V]
@@ -80,15 +87,19 @@ def smooth(v, n):
     return np.convolve(v, k, mode="same")
 
 
-def angle_speed(t, lines, pp, fmin):
-    """electrical angle and speed from the zero crossings of the line voltages (60 deg apart in turn).
+def angle_speed(t, lines, fmin):
+    """electrical angle and speed from the zero crossings of the line voltages (3 lines: 60 deg apart in turn,
+    1 line: 180 deg).
     Returns crossing times tk, angle thk (rad el, from 0), speed wk (rad_el/s) at the crossings."""
     tc = []
     for v in lines:
         amp = np.percentile(np.abs(v), 99)
         tc += [c[0] for c in crossings(t, v, max(0.08 * amp, 0.02))]
+    if len(lines) not in (1, 3):
+        raise ValueError("one or three line voltages needed")
+    step = math.pi / len(lines)
     tk = np.sort(np.array(tc))
-    if len(tk) < 8:
+    if len(tk) < 4:
         raise ValueError(f"{len(tk)} zero crossings: no coast in the capture (trigger, V/div, wiring)")
     # drop crossings closer than 1/4 of their neighbours' spacing (noise doubles), stop when the spacing gets
     # longer than the slowest frequency used (1 / (6 fmin))
@@ -96,11 +107,11 @@ def angle_speed(t, lines, pp, fmin):
     for k in range(1, len(tk)):
         if len(keep) > 1 and tk[k] - tk[keep[-1]] < 0.25 * (tk[keep[-1]] - tk[keep[-2]]):
             continue
-        if tk[k] - tk[keep[-1]] > 1 / (6 * max(fmin, 0.2)) * 1.5:
+        if tk[k] - tk[keep[-1]] > step / (2 * math.pi * max(fmin, 0.2)) * 1.5:
             break
         keep.append(k)
     tk = tk[keep]
-    thk = np.arange(len(tk)) * math.pi / 3
+    thk = np.arange(len(tk)) * step
     wk = np.empty(len(tk))
     for k in range(len(tk)):
         a, b = max(0, k - 3), min(len(tk), k + 4)
@@ -143,25 +154,42 @@ def coast_start(t, lines):
     return last
 
 
-def analyze(t, v1, v2, pp=15, fmin=4.0, cycles=1, edges=None, guard=0.005, smooth_s=1e-4):
-    """t [s], v1 = A - C, v2 = B - C [V]: from the last PWM edge + guard on (all if none). Returns a dict (per line
-    KV, windows, hall check)."""
-    t0 = coast_start(t, (v1, v2))
+def line_voltages(chs, wiring="ground", chans="A,B,C"):
+    """line voltages from the scope channels: wiring ground = channels on the phases named in chans (to the board
+    ground); wiring c = bemf_capture.py, CH1 = A - C, CH2 = B - C"""
+    if wiring == "c":
+        return {"AC": chs[0], "BC": chs[1], "AB": chs[0] - chs[1]}
+    ph = dict(zip([c.strip().upper() for c in chans.split(",")], chs))
+    out = {}
+    for name in ("AC", "BC", "AB"):
+        if name[0] in ph and name[1] in ph:
+            out[name] = ph[name[0]] - ph[name[1]]
+    if not out:
+        raise ValueError(f"no line voltage from the channels {chans}")
+    return out
+
+
+def analyze(t, chs, wiring="ground", chans="A,B,C", pp=15, fmin=4.0, cycles=1, edges=None, guard=0.005,
+            smooth_s=1e-4):
+    """t [s], chs: the scope channels [V] (see line_voltages): from the last PWM edge + guard on (all if none).
+    Returns a dict (per line KV, windows, hall check, star point and amplitude of the coast)."""
+    t0 = coast_start(t, chs)
     sel = t >= (t0 + guard if t0 is not None else t[0])
-    t, v1, v2 = t[sel], v1[sel], v2[sel]
+    t, chs = t[sel], [c[sel] for c in chs]
     dt = float(np.median(np.diff(t)))
     n = max(1, int(round(smooth_s / dt)) | 1)
-    lines = {"AC": v1, "BC": v2, "AB": v1 - v2}
+    lines = line_voltages(chs, wiring, chans)
     sm = {k: smooth(v, n) for k, v in lines.items()}
-    tk, thk, wk = angle_speed(t, list(sm.values()), pp, fmin)
+    tk, thk, wk = angle_speed(t, list(sm.values()), fmin)
+    per = 2 * len(lines) * cycles   # crossings per window
     fk = np.abs(wk) / (2 * math.pi)
     use = fk >= fmin
-    if use.sum() < 6 * cycles + 1:
+    if use.sum() < per + 1:
         raise ValueError(f"fewer than {cycles} electrical cycle(s) above {fmin} Hz")
     last = int(np.flatnonzero(use)[-1])
     win = []
-    for k0 in range(0, last - 6 * cycles + 1, 6 * cycles):
-        a, b = tk[k0], tk[k0 + 6 * cycles]
+    for k0 in range(0, last - per + 1, per):
+        a, b = tk[k0], tk[k0 + per]
         m = (t >= a) & (t < b)
         th, w = hermite(tk, thk, wk, t[m])
         row = dict(t0=float(a), t1=float(b), f=float(np.mean(np.abs(w)) / (2 * math.pi)))
@@ -169,7 +197,9 @@ def analyze(t, v1, v2, pp=15, fmin=4.0, cycles=1, edges=None, guard=0.005, smoot
             r = fit_window(th, np.abs(w), v[m])
             row[name] = dict(kv=60 / (2 * math.pi * pp * r["K"]), h5=r["h5"], h7=r["h7"], rms=r["rms"])
         win.append(row)
-    res = dict(coast_start=t0, points=int(len(t)), dt=dt, crossings=int(len(tk)), f_start=float(fk[0]), f_end=float(fk[last]),
+    m = t <= tk[last]
+    res = dict(coast_start=t0, star=float(np.mean([c[m].mean() for c in chs])) if wiring != "c" else 0.0,
+               ch_peak=float(max(np.abs(c[m] - c[m].mean()).max() for c in chs)), points=int(len(t)), dt=dt, crossings=int(len(tk)), f_start=float(fk[0]), f_end=float(fk[last]),
                windows=win, lines={})
     for name in lines:
         kv = np.array([w_[name]["kv"] for w_ in win])
@@ -217,10 +247,11 @@ def hall_check(tk, wk, edges, pp):
 
 def report(res, label=""):
     L = res["lines"]
+    first = next(iter(L))
     print(f"{label}{res['crossings']} crossings, {len(res['windows'])} windows, f {res['f_start']:.1f} -> "
-          f"{res['f_end']:.1f} Hz el.: KV AC {L['AC']['kv']:.3f} (sd {L['AC']['kv_sd']:.3f}), BC {L['BC']['kv']:.3f} "
-          f"(sd {L['BC']['kv_sd']:.3f}), AB {L['AB']['kv']:.3f}; h5 {L['AC']['h5'] * 100:.1f} %, "
-          f"h7 {L['AC']['h7'] * 100:.1f} %; slope AC {L['AC']['slope_pct_per_hz']:+.3f} %/Hz", flush=True)
+          f"{res['f_end']:.1f} Hz el.: KV " + ", ".join(f"{k} {v['kv']:.3f} (sd {v['kv_sd']:.3f})" for k, v in L.items())
+          + f"; h5 {L[first]['h5'] * 100:.1f} %, h7 {L[first]['h7'] * 100:.1f} %; slope {first} "
+          f"{L[first]['slope_pct_per_hz']:+.3f} %/Hz; star point {res['star']:.2f} V", flush=True)
     h = res.get("halls")
     if h:
         print("   halls: " + (h["error"] if "error" in h else
@@ -230,7 +261,7 @@ def report(res, label=""):
 
 def load_csv(path):
     d = np.genfromtxt(path, delimiter=",", names=True)
-    return d["t"], d["ch1_V"], d["ch2_V"]
+    return d["t"], [d[n] for n in d.dtype.names if n.startswith("ch")]
 
 
 def load_edges(path):
@@ -240,13 +271,12 @@ def load_edges(path):
 
 def summary(results):
     out = {}
-    for name in ("AC", "BC", "AB"):
+    for name in results[0]["lines"]:
         kv = np.array([r["lines"][name]["kv"] for r in results])
         out[name] = dict(kv=float(kv.mean()), sd=float(kv.std()), n=int(len(kv)))
-    allkv = np.array([out["AC"]["kv"], out["BC"]["kv"], out["AB"]["kv"]])
-    print(f"summary ({len(results)} coasts): KV AC {out['AC']['kv']:.3f} (sd {out['AC']['sd']:.3f}), "
-          f"BC {out['BC']['kv']:.3f} (sd {out['BC']['sd']:.3f}), AB {out['AB']['kv']:.3f} (sd {out['AB']['sd']:.3f})"
-          f" -> {allkv.mean():.3f} rpm/V")
+    allkv = np.array([v["kv"] for v in out.values()])
+    print(f"summary ({len(results)} coasts): KV " + ", ".join(f"{k} {v['kv']:.3f} (sd {v['sd']:.3f})" for k, v in out.items())
+          + f" -> {allkv.mean():.3f} rpm/V")
     r = [x["halls"]["ratio"] for x in results if "halls" in x and "ratio" in x["halls"]]
     if r:
         print(f"   scope / hall speed: {np.mean(r):.4f} (sd {np.std(r):.4f}, n {len(r)})")
@@ -256,12 +286,18 @@ def summary(results):
 
 
 # ------------------------------------------------------------------------------------------------ bench
-def pick_vdiv(speed):
-    vpk = abs(speed) * 60 / (2 * math.pi) / KV_REF * 1.05
+def pick_vdiv(vpk):
+    """smallest 1-2-5 V/div that holds +-vpk within 3.6 divisions"""
     for v in (0.2, 0.5, 1, 2, 5, 10):
         if vpk <= 3.6 * v:
             return v
     return 10
+
+
+def set_vertical(sc, nch, vdiv, offs):
+    for ch in range(1, nch + 1):
+        for c in (f":CHAN{ch}:DISP ON", f":CHAN{ch}:COUP DC", f":CHAN{ch}:SCAL {vdiv:g}", f":CHAN{ch}:OFFS {offs:g}"):
+            sc.write(c)
 
 
 def run_bench(a):
@@ -274,7 +310,13 @@ def run_bench(a):
     speeds = [abs(a.speed) * float(s) for s in a.dirs.split(",") if s]
     if max(abs(s) for s in speeds) > 10 or max(abs(s) for s in speeds) >= a.vmax:
         sys.exit("speed above 10 rad/s (VELOCITY_LIMIT) or above --vmax")
-    vdiv = a.vdiv or pick_vdiv(a.speed)
+    nch = 2 if a.wiring == "c" else len(a.chans.split(","))
+    if a.wiring == "c":   # bemf_capture wiring: line voltages around 0
+        vdiv, offs = a.vdiv or pick_vdiv(abs(a.speed) * 60 / (2 * math.pi) / KV_REF * 1.05), a.offs or 0.0
+        ranging = False
+    else:                 # phases to ground: star point unknown, a first coast to find it unless --vdiv / --offs
+        ranging = a.vdiv is None or a.offs is None
+        vdiv, offs = (5.0, -15.0) if ranging else (a.vdiv, a.offs)
     if a.coast > 12 * a.tdiv - 0.05:
         sys.exit("--coast longer than the window (12 --tdiv) minus 50 ms of drive")
     elf = a.elf or os.path.join(".pio", "build", a.env, "firmware.elf")
@@ -284,18 +326,18 @@ def run_bench(a):
     sc = Scope(a.ip, a.scope_port)
     print(sc.query("*IDN?"))
     sc.write(":RUN")
-    for ch in (1, 2):
-        for c in (f":CHAN{ch}:DISP ON", f":CHAN{ch}:COUP DC", f":CHAN{ch}:SCAL {vdiv:g}", f":CHAN{ch}:OFFS 0"):
-            sc.write(c)
-    for ch in (3, 4):
+    set_vertical(sc, nch, vdiv, offs)
+    for ch in range(nch + 1, 5):
         sc.write(f":CHAN{ch}:DISP OFF")
     # trigger on CH4 (nothing connected, 1 V/div) at 4 V: only :TFOR triggers; trigger at the right edge
     for c in (":CHAN4:SCAL 1", ":CHAN4:OFFS 0", f":ACQ:MDEP {a.mdep}", ":TIM:MODE MAIN", f":TIM:MAIN:SCAL {a.tdiv:g}",
               f":TIM:MAIN:OFFS {-6 * a.tdiv:g}", ":TRIG:MODE EDGE", ":TRIG:EDG:SOUR CHAN4", ":TRIG:EDG:SLOP POS",
               ":TRIG:EDG:LEV 4", ":TRIG:SWE SING"):
         sc.write(c)
-    print(f"scope: {vdiv:g} V/div, {a.tdiv:g} s/div, forced trigger {a.coast:g} s after ME0, probes "
-          + ", ".join(sc.query(f":CHAN{ch}:PROB?") for ch in (1, 2)), flush=True)
+    print(f"scope: {nch} channels ({a.wiring} wiring{'' if a.wiring == 'c' else ', ' + a.chans}), {vdiv:g} V/div, "
+          f"offset {offs:g} V{' (ranging coast first)' if ranging else ''}, {a.tdiv:g} s/div, forced trigger "
+          f"{a.coast:g} s after ME0, probes " + ", ".join(sc.query(f":CHAN{ch}:PROB?") for ch in range(1, nch + 1)),
+          flush=True)
 
     results, files = [], []
     with BoardMemory(elf) as mem:
@@ -313,8 +355,9 @@ def run_bench(a):
             for c in ["ME0", f"MLC{min(a.imax, lc0):.3f}", "XH1", f"MVP{vp}", f"MVI{vi}", "MT2", "MC1", "M0"] + \
                     [c for c in a.setup.split(",") if c]:
                 b.cmd(c, 0.1)
-            for k in range(a.repeat):
-                for v in speeds:
+            plan = ([(0, speeds[0])] if ranging else []) + [(k + 1, v) for k in range(a.repeat) for v in speeds]
+            for k, v in plan:
+                if True:
                     b.standstill()
                     b.cmd(f"M{v:g}", 0.05)
                     b.cmd("ME1", 0.05)
@@ -344,29 +387,42 @@ def run_bench(a):
                             raise RuntimeError("scope not stopped 3 s after :TFOR")
                         time.sleep(0.05)
                     npts = int(float(sc.query(":ACQ:MDEP?")))
-                    t, v1, _ = read_channel(sc, 1, npts)
-                    _, v2, _ = read_channel(sc, 2, npts)
+                    chs = []
+                    for ch in range(1, nch + 1):
+                        t, vc, _ = read_channel(sc, ch, npts)
+                        chs.append(vc)
                     n = 1
                     while os.path.exists(os.path.join(folder, f"bemf_coast_{n}.csv")):
                         n += 1
                     path = os.path.join(folder, f"bemf_coast_{n}.csv")
-                    m = min(len(v1), len(v2))
-                    np.savetxt(path, np.column_stack([t[:m], v1[:m], v2[:m]]), delimiter=",", header="t,ch1_V,ch2_V",
-                               comments="", fmt=["%.9g", "%.5g", "%.5g"])
+                    m = min(len(c) for c in chs)
+                    t, chs = t[:m], [c[:m] for c in chs]
+                    np.savetxt(path, np.column_stack([t] + chs), delimiter=",", comments="",
+                               header=",".join(["t"] + [f"ch{c}_V" for c in range(1, nch + 1)]),
+                               fmt=["%.9g"] + ["%.5g"] * nch)
                     te = (np.array([e[0] for e in edges], float) - (edges[0][0] if edges else 0)) % 2 ** 32 * 1e-6
                     ce = np.array([e[1] for e in edges], float)
                     np.savetxt(path[:-4] + "_edges.csv", np.column_stack([te, ce]), delimiter=",",
                                header="t_s,hall_count", comments="", fmt=["%.6f", "%.0f"])
                     files.append(path)
+                    label = f"{v:+5.1f} rad/s " + ("ranging" if k == 0 else f"#{k}") + ": "
                     try:
-                        r = analyze(t[:m], v1[:m], v2[:m], a.pp, a.fmin, a.cycles, (te, ce) if len(te) else None,
-                                    a.guard)
+                        r = analyze(t, chs, a.wiring, a.chans, a.pp, a.fmin, a.cycles,
+                                    (te, ce) if len(te) else None, a.guard)
                     except ValueError as e:
-                        print(f"{v:+5.1f} rad/s #{k + 1}: {e} ({path})", flush=True)
+                        print(f"{label}{e} ({path})", flush=True)
+                        if k == 0:
+                            raise RuntimeError("ranging coast not usable: check the wiring, or give --vdiv and --offs")
                         continue
-                    r.update(speed=v, run=k + 1, file=path)
+                    r.update(speed=v, run=k, file=path, vdiv=vdiv, offs=offs)
+                    report(r, label)
+                    if k == 0 or (ranging and a.wiring != "c"):   # follow the star point and the amplitude
+                        vdiv, offs = pick_vdiv(r["ch_peak"] * 1.15), -round(r["star"], 1)
+                        set_vertical(sc, nch, vdiv, offs)
+                        if k == 0:
+                            print(f"   vertical: {vdiv:g} V/div, offset {offs:g} V", flush=True)
+                            continue
                     results.append(r)
-                    report(r, f"{v:+5.1f} rad/s #{k + 1}: ")
         except RuntimeError as e:   # abort (board fault, current, speed): keep the coasts already analysed
             err = e
             print(f"ABORT: {e}", flush=True)
@@ -402,7 +458,12 @@ def main():
     p.add_argument("--setup", default="", help="bench commands before the runs, comma separated")
     p.add_argument("--ip", default="169.254.58.172")
     p.add_argument("--scope-port", type=int, default=5555)
-    p.add_argument("--vdiv", type=float, help="V/div (default from --speed and KV 16.9: peak within 3.6 div)")
+    p.add_argument("--wiring", choices=["ground", "c"], default="ground",
+                   help="ground: channels on the phases --chans, grounds on the board ground (default); "
+                        "c: bemf_capture.py captures, CH1 = A - C, CH2 = B - C (motor unplugged only)")
+    p.add_argument("--chans", default="A,B,C", help="phase on CH1, CH2[, CH3] (ground wiring)")
+    p.add_argument("--vdiv", type=float, help="V/div (default: ranging coast first)")
+    p.add_argument("--offs", type=float, help="vertical offset [V] (ground wiring: minus the star point)")
     p.add_argument("--tdiv", type=float, default=0.05, help="s/div (12 div: --coast + ~0.1 s of drive)")
     p.add_argument("--coast", type=float, default=0.45, help="ME0 to the forced trigger [s]")
     p.add_argument("--mdep", default="600000")
@@ -416,10 +477,10 @@ def main():
     if a.csv:
         results = []
         for k, path in enumerate(a.csv):
-            t, v1, v2 = load_csv(path)
+            t, v1 = load_csv(path)
             ep = a.edges[k] if a.edges and k < len(a.edges) else path[:-4] + "_edges.csv"
             edges = load_edges(ep) if os.path.exists(ep) else None
-            r = analyze(t, v1, v2, a.pp, a.fmin, a.cycles, edges, a.guard)
+            r = analyze(t, v1, a.wiring, a.chans, a.pp, a.fmin, a.cycles, edges, a.guard)
             r["file"] = path
             results.append(r)
             report(r, os.path.basename(path) + ": ")

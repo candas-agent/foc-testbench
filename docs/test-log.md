@@ -2336,6 +2336,11 @@ drivers 624b912, `simfw_f103_combo` (F103 profile, reference motor KV 16.97), 2 
 - h5 +5 %, h7 -2 %, noise 0.05 V: KV **16.973 / 16.970 / 16.972**, h5 read 5.0 %, h7 2.0 %: the harmonics do not bias it.
 - Hall cross-check (board-time edges vs scope speed, best offset): ratio 1.0036 (sd 0.0007) and 1.0055 (sd 0.0020),
   rms 0.1-0.2 %: within the hall edge errors of the F103 model.
+- Bench wiring (owner, 16/12): probes on the phases to the board ground (a probe ground on a phase would earth it
+  while the board drives): CH1 yellow = A, CH2 blue = B, CH3 green = C, one ground clip. Script and virtual scope
+  changed to phases to ground (lines by difference, ranging coast first for the unknown star point). Sim, star point
+  11.3 V, h5 3 %, noise 0.03 V: ranging coast found 11.30 V -> 2 V/div; KV **16.969 / 16.973 / 16.978**, hall ratio
+  1.0006 (sd 0.004). AB only (two channels): 16.99 on one coast.
 - Not checked by the sim (board only): the real Rigol's `:TIM:MAIN:OFFS` sign (-6 div = trigger at the right edge),
   trigger on a hidden CH4, `:TFOR` in single mode; the scope voltage scale (bemf_capture.py --auto at the same V/div
   vs the multimeter).
