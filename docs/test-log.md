@@ -2805,8 +2805,8 @@ DMA). Same tool and protocol as the entry above; raw on the Vaio `data/2026-12-1
   2.0 s (each start-up VREFINT read waits ~2.5 ms, not understood; XZ stays 2.00 s).
 - Offsets: capture means sd 6.9 / 6.4 mA (start-up), 10.0 / 6.5 (XZ), noise alone 0.8 / 0.7: same scatter as before.
 - **VDDA 3282.4-3282.8 mV, sd of the capture means 0.04-0.05 mV** (single reads sd 1.2 mV). A non-ratiometric offset
-  of ~2530 counts would move by 2530 x 0.05 / 3283 = 0.04 count (< 1 mA): VDDA cannot explain 6-10 mA. Offset vs VDDA
+  of ~2530 counts would move by 2530 x 0.05 / 3283 = 0.04 count (~1 mA at ~29 mA per count): VDDA cannot explain 6-10 mA. Offset vs VDDA
   correlations weak and of both signs (capture means r -0.42..+0.43 on 10 points, 50-reading blocks |r| <= 0.41).
 - The ADC converts VREFINT stable to 0.05 mV between captures while the current channels wander by ~0.4 count
-  (6-10 mA / ~17 mA per count): the slow wander comes before the ADC, i.e. the current sense amplifiers (G431 internal
+  (6-10 mA / ~29 mA per count = 0.2-0.35 count): the slow wander comes before the ADC, i.e. the current sense amplifiers (G431 internal
   OPAMPs in PGA mode) or their mid-point bias, not the ADC or its reference.
