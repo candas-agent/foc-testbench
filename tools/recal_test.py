@@ -19,6 +19,8 @@ self-calibration carries it (each reading as above, t from the MCU reset, the se
   A (x2) reset (XZR), XZ as soon as the firmware answers (~4 s), zero reading;
   B      reset, zero reading (start-up error), XZ (~10 s), zero reading;
   C      XZ1 (ADC self-calibration + offsets), zero reading; XZ, zero reading; XZ1, zero reading.
+--startup N: N x (reset, zero reading = start-up error of this build, XZ, zero reading), e.g. on the #84 builds
+dt_f103_6427_cal_predelay / _swdelay (start-up calibration 5 s later; the firmware then answers ~8 s after the reset).
 """
 import argparse
 import csv
@@ -40,6 +42,8 @@ def main():
     p.add_argument("--avg", type=float, default=4.0, help="[s] averaging time per zero reading")
     p.add_argument("--out", help="CSV (default data/<today>/recal_test.csv)")
     p.add_argument("--reset", action="store_true", help="reset plan A/B/C (see above) instead of the passes")
+    p.add_argument("--startup", type=int, default=0,
+                   help="N x (reset, start-up reading, XZ, reading): start-up error of the flashed build (F103, XZR)")
     a = p.parse_args()
     elf = a.elf or os.path.join(".pio", "build", a.env, "firmware.elf")
     out = a.out or os.path.join("data", datetime.date.today().isoformat(), "recal_test.csv")
@@ -140,7 +144,12 @@ def main():
                 print(f"{step:3s} t {t:6.1f} s (reset +{tr:5.1f} s) {r:12s}: ia {ia * 1000:+7.1f} ib {ib * 1000:+7.1f} mA "
                       f"(+-{se * 1000:.1f} mA, n {n})", flush=True)
 
-            if a.reset:
+            if a.startup:
+                for k in range(a.startup):
+                    reset()
+                    row(f"S{k}", "start-up")
+                    row(f"S{k}", "after XZ", xz("XZ"))
+            elif a.reset:
                 for k in range(2):
                     reset()
                     row(f"A{k}", "after XZ", xz("XZ"))

@@ -1135,8 +1135,17 @@ void bench_setup() {
 #ifdef DRIVER_VOLTAGE_LIMIT_RATIO
   driver.voltage_limit = SUPPLY_VOLTAGE * DRIVER_VOLTAGE_LIMIT_RATIO;
 #endif
+#ifdef BENCH_CS_PRE_DELAY_MS
+  _delay(BENCH_CS_PRE_DELAY_MS);  // #84: MCU idle before the driver / ADC start (start-up offset error vs time since reset)
+#endif
   driver.init();
   motor.linkDriver(&driver);
+#ifdef BENCH_CS_SWITCH_DELAY_MS
+  // #84: driver switching at 50 % (0 V) before the ADC init and the offset calibration (gate drivers, bootstrap, PWM)
+  driver.enable();
+  driver.setPwm(driver.voltage_limit / 2, driver.voltage_limit / 2, driver.voltage_limit / 2);
+  _delay(BENCH_CS_SWITCH_DELAY_MS);
+#endif
 
   // current sense: the phases are wired to known pins, no alignment needed
   currentSense.linkDriver(&driver);
