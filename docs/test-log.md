@@ -2537,3 +2537,13 @@ shift. Raw on the Vaio: `data/2026-12-16/cal94_esc1_base.csv`, `cal94_esc1_fix.c
 - The bias goes away on the G431 at 170 MHz too (F103 at 64 MHz: -30 mA -> ~0): MCU speed does not protect, the first
   read comes a few us after the timers restart, before the first PWM-triggered conversion. Left: reset-to-reset
   scatter, sd ~7-9 mA (F103 +-10 mA). esc1_cal94_fix left flashed.
+
+## 2026-12-16 afternoon: #94 calibrateOffsets first read, ESC1 A/B under 12 V (motor connected, wheel still)
+Same builds and tool as the USB run above (cloud 49814111321, `recal_test.py --port COM8 --startup 10 --xz-only`),
+owner at the bench, one go per build, 12 V / 1 A limit, Vbus read 12.10-12.14 V, another motor than the 6427 (wheel
+still, motor never enabled). Raw on the Vaio: `data/2026-12-16/cal94_esc1_{base,fix}_12V.csv`.
+- **base**: ia **-47.1 mA** (-65.3..-28.9, sd 10.1), ib **-42.0 mA** (-47.4..-37.9, sd 3.3)
+- **fix**: ia **-8.3 mA** (-16.9..+8.2, sd 8.5), ib **-8.6 mA** (-17.1..+0.3, sd 6.5)
+- Fix effect (base - fix): 39 / 33 mA under 12 V, 39 / 38 mA on USB: the same one-LSB bias with and without switching.
+  Left under 12 V: about -8 mA start-up vs settled (USB -3 / -5), not explained (switching, warm-up, or the driver
+  re-enable effect of #84); goes with the reset-to-reset scatter topic, not with this fix. esc1_cal94_fix left flashed.
