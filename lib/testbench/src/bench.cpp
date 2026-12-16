@@ -1140,6 +1140,34 @@ static void doRecord(char* cmd) {
 }
 
 // ---------------------------------------------------------------------------
+#ifdef BENCH_CS_ZERO_TRACE
+// #84: zero of the current sense right after the library calibration, driver at 50 % (0 V), motor disabled, in
+// ZT_N chunks of 100 reads 1 ms apart (100 ms each). zt_a/zt_b: reading [A] each chunk would give with the library
+// offsets ((v - offset) * gain), i.e. the start-up error if the zero stayed there. Read over SWD by tools/zero_trace.py.
+#define ZT_N 120
+float zt_a[ZT_N], zt_b[ZT_N];
+volatile uint32_t zt_magic = 0;  // 0x2E7A0001 once the trace is complete
+static void zeroTrace() {
+  zt_magic = 0;
+  driver.enable();
+  driver.setPwm(driver.voltage_limit / 2, driver.voltage_limit / 2, driver.voltage_limit / 2);
+  for (int k = 0; k < ZT_N; k++) {
+    float sa = 0, sb = 0;
+    for (int j = 0; j < 100; j++) {
+      _startADC3PinConversionLowSide();
+      sa += _readADCVoltageLowSide(currentSense.pinA, currentSense.params);
+      sb += _readADCVoltageLowSide(currentSense.pinB, currentSense.params);
+      _delay(1);
+    }
+    zt_a[k] = (sa / 100 - currentSense.offset_ia) * currentSense.gain_a;
+    zt_b[k] = (sb / 100 - currentSense.offset_ib) * currentSense.gain_b;
+  }
+  driver.setPwm(0, 0, 0);
+  driver.disable();
+  zt_magic = 0x2E7A0001;
+}
+#endif
+
 void bench_setup() {
 #if defined(BOARD_SIM) && defined(HALL_A_PIN)
   hall.cpr = POLE_PAIRS * 6;  // simulated board: pole pairs set by the simulation after the static construction
@@ -1189,6 +1217,9 @@ void bench_setup() {
   currentSense.init();
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
   if (CS_CALIBRATE_DRIVER_ON) driver.disable();
+#endif
+#ifdef BENCH_CS_ZERO_TRACE
+  zeroTrace();
 #endif
 #if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
   recalAt(1);
