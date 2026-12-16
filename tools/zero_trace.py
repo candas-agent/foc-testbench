@@ -60,7 +60,7 @@ def main():
         w = csv.writer(f)
         w.writerow(["run", "quiet_s", "chunk", "t_s", "ia_mA", "ib_mA"])
         for run in range(a.runs):
-            mem = attach(a.elf, 5.0)
+            mem = attach(a.elf, 30.0)  # the setup of this build takes ~15 s (dbg.magic 0 meanwhile)
             port = RttPort(mem, timeout=0.1)
             port.reset_input_buffer()
             port.write(b"ME0\n")
@@ -68,12 +68,17 @@ def main():
             d = mem.read_dbg()
             if d["enabled"] or d["fault"]:
                 raise RuntimeError(f"motor not disabled: {d}")
+            port.write(b"X\n")  # check that the firmware answers commands before sending XZR
+            end, txt = time.time() + 1.0, ""
+            while time.time() < end and "timeout" not in txt:
+                txt += port.read(4096).decode(errors="replace")
+                time.sleep(0.02)
+            if "timeout" not in txt:
+                raise RuntimeError(f"firmware not answering commands: {txt!r}")
             port.write(b"XZR\n")
-            time.sleep(0.3)
-            txt = port.read(4096).decode(errors="replace")
             t_reset = time.time()
-            if "XZR: reset" not in txt:
-                raise RuntimeError(f"XZR refused or missing in this firmware: {txt!r}")
+            # the reply may be lost in the reset: no check here, zt_magic (cleared at boot) tells whether it restarted
+            time.sleep(0.3)
             try:
                 mem.__exit__(None, None, None)
             except Exception:
