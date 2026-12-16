@@ -9,7 +9,7 @@ Configurations (STM32F103 bench firmware with lib/testbench/src/hall_table.*):
   R20 / R5  SmoothingSensor, velocity by position ramp, P_angle 20 / 5   ST0, V<target>
   T2 / T5  HallTableSensor measured table (hall_table.cpp), SV2 / SV5 observer   ST1 SVn, velocity mode
            (not in the default list: --configs T2,T5; #67 step 6, the offsets tracked by XA are kept)
---dt and --pi apply on top of the first configuration selected with --configs (default C0), e.g.
+--dt and --pi apply on top of every configuration selected with --configs (default C0), e.g.
   --configs T5 --dt 0.38 --pi 0.2/0.3/0.01 --targets 1:15,-1:15
 Each configuration runs 2 rad/s (10 s), -2 rad/s (10 s), 5 rad/s (8 s), each a separate enable, twice
 (second pass in reverse order). Velocity PI P 0.4 I 1 Tf 0.01.
@@ -67,7 +67,7 @@ def main():
     p.add_argument("--configs", default=None, help="comma separated name prefixes to run, e.g. C0,V1")
     p.add_argument("--dt", default=None,
                    help="dead-time A/B (dt_f103 firmware): comma separated compensations [V], e.g. 0,0.3; "
-                        "runs the first --configs entry (default C0) once per value instead of the configurations")
+                        "runs every --configs entry (default C0) once per value")
     p.add_argument("--dt-threshold", type=float, default=None, help="deadtime_comp_threshold [A] (DT command)")
     p.add_argument("--pi", default=None,
                    help="velocity PI sweep, comma separated P/I/Tf entries, e.g. 0.4/1/0.01,0.2/0.3/0.01")
@@ -82,25 +82,35 @@ def main():
         CONFIGS = [c for c in ALL_CONFIGS if any(c[0].startswith(x) for x in a.configs.split(","))]
         if not CONFIGS:
             sys.exit(f"no configuration matches {a.configs}: {', '.join(c[0] for c in ALL_CONFIGS)}")
-    # --dt / --pi build on the first selected configuration (C0 by default)
-    base_name, base_setup = (CONFIGS[0][0].split()[0], CONFIGS[0][1]) if a.configs else ("C0", ["ST0"])
-    if a.dt:
-        # entry "<volts>" or "<volts>@<threshold A>"; the threshold is set for every configuration (it persists)
-        CONFIGS = []
-        for e in a.dt.split(","):
-            v, _, th = e.partition("@")
-            th = th or str(a.dt_threshold if a.dt_threshold else 0.2)
-            CONFIGS.append((f"{base_name} dt {v} th {th}", base_setup + ["DM0", f"D{v}", f"DT{th}"], False))
-    if a.pi:
-        # velocity PI sweep "P/I/Tf,P/I/Tf": each entry on top of the first --dt entry (or no compensation change)
+    # --dt / --pi build on every selected configuration (C0 by default): one entry per configuration x dt x PI
+    if a.dt or a.pi:
+        bases = [(c[0].split()[0], c[1]) for c in CONFIGS] if a.configs else [("C0", ["ST0"])]
+        dts = [None]
         if a.dt:
-            base_name, base_setup = CONFIGS[0][0], CONFIGS[0][1]
+            # entry "<volts>" or "<volts>@<threshold A>"; the threshold is set for every configuration (it persists)
+            dts = []
+            for e in a.dt.split(","):
+                v, _, th = e.partition("@")
+                dts.append((v, th or str(a.dt_threshold if a.dt_threshold else 0.2)))
+        pis = [None]
+        if a.pi:
+            # velocity PI "P/I/Tf[/XF],..." (optional 4th field: friction feed-forward [A], XF)
+            pis = []
+            for e in a.pi.split(","):
+                kp, ki, tf, *xf = e.split("/")
+                pis.append((kp, ki, tf, xf[0] if xf else "0"))
         CONFIGS = []
-        for e in a.pi.split(","):
-            kp, ki, tf, *xf = e.split("/")          # optional 4th field: friction feed-forward [A] (XF)
-            xf = xf[0] if xf else "0"
-            CONFIGS.append((f"{base_name} PI {kp}/{ki}/{tf} XF {xf}",
-                            base_setup + [f"MVP{kp}", f"MVI{ki}", f"MVF{tf}", f"XF{xf}"], False))
+        for bname, bsetup in bases:
+            for d in dts:
+                for q in pis:
+                    name, setup = bname, list(bsetup)
+                    if d:
+                        name += f" dt {d[0]} th {d[1]}"
+                        setup += ["DM0", f"D{d[0]}", f"DT{d[1]}"]
+                    if q:
+                        name += f" PI {q[0]}/{q[1]}/{q[2]} XF {q[3]}"
+                        setup += [f"MVP{q[0]}", f"MVI{q[1]}", f"MVF{q[2]}", f"XF{q[3]}"]
+                    CONFIGS.append((name, setup, False))
     rows = []
     all_edges = []
     with BoardMemory(elf) as mem:
