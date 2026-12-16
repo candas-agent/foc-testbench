@@ -69,17 +69,17 @@ class Bench:
 
     def cmd(self, c, t=0.3):
         self.port.write((c + "\n").encode())
-        self.last_ping = time.time()
-        end, out = time.time() + t, ""
-        while time.time() < end:
+        self.last_ping = time.perf_counter()
+        end, out = time.perf_counter() + t, ""
+        while time.perf_counter() < end:
             out += self.port.read(4096).decode(errors="replace")
             time.sleep(0.02)
         return out
 
     def ping(self):
-        if time.time() - self.last_ping > 0.5:
+        if time.perf_counter() - self.last_ping > 0.5:
             self.port.write(b"P\n")
-            self.last_ping = time.time()
+            self.last_ping = time.perf_counter()
 
     def wait(self, s, vmax=None):
         """waits s seconds, pinging, and checks the run (fault, enabled, current, speed)"""
@@ -87,15 +87,15 @@ class Bench:
 
     def sample(self, s, vmax=None, dv_stop=None):
         """reads dbg for s seconds (or until the speed changed by dv_stop rad/s), checks the run"""
-        rows, end = [], time.time() + s
-        while time.time() < end:
+        rows, end = [], time.perf_counter() + s
+        while time.perf_counter() < end:
             # one dbg read spans ~22 loops on the ESC1 (32 us per word at 4 MHz SWD, loop 32 us, dbg_tear.py) and
             # ~1.4 on the F103: firmwares with dbg_snap give one consistent copy per request (3 probe accesses);
             # older ones the plain read (openloop then fits the lag between the currents and the voltage / angle)
             d = (self.mem.read_dbg_snapshot() if self.mem.has_snapshot else None) or self.mem.read_dbg()
             self.torn += d["torn"]
-            d["t"] = time.time()
-            if d["fault"] or (not d["enabled"] and time.time() > self.grace_until):
+            d["t"] = time.perf_counter()   # not time.time(): 15.6 ms steps on Windows (fluxzero KV +4 %, #92)
+            if d["fault"] or (not d["enabled"] and time.perf_counter() > self.grace_until):
                 raise RuntimeError(f"run stopped by the board (fault {d['fault']}, enabled {d['enabled']})")
             # runaway check on the mean of the last 10 reads (one R_ds_on read is noisy: ~0.2 A sd per phase, more on
             # the computed third phase), and a hard limit on single reads; the board overcurrent cut (4 A) stays on
@@ -119,11 +119,11 @@ class Bench:
 
     def standstill(self, tmax=20.0):
         """waits until the hall edge counter stays still for 1 s (the velocity is not updated while disabled)"""
-        end, last, still = time.time() + tmax, None, time.time()
-        while time.time() < end:
+        end, last, still = time.perf_counter() + tmax, None, time.perf_counter()
+        while time.perf_counter() < end:
             n = self.mem.read_dbg()["hall_count"]
-            if n != last: last, still = n, time.time()
-            if time.time() - still > 1.0: return True
+            if n != last: last, still = n, time.perf_counter()
+            if time.perf_counter() - still > 1.0: return True
             self.ping(); time.sleep(0.05)
         return False
 
@@ -298,8 +298,8 @@ def inductance(b, a):
             b.cmd("RN0", 0.0)
             time.sleep(0.2 * dur)
             b.cmd(f"DB{u_to:.3f}", 0.0)
-            t_end = time.time() + max(2 * dur, 0.3)
-            while time.time() < t_end and not b.mem.recording_done():
+            t_end = time.perf_counter() + max(2 * dur, 0.3)
+            while time.perf_counter() < t_end and not b.mem.recording_done():
                 b.ping(); time.sleep(0.01)
             rec = b.mem.read_recording()
             b.wait(max(0.1, 10 * dur / 50))
@@ -343,8 +343,8 @@ def coasts(b, a):
                     b.cmd(c, 0.1)
                 try:
                     b.wait(1.0, vmax=a.vmax)
-                    t_end = time.time() + a.settle
-                    while time.time() < t_end and abs(mean(b.sample(0.3, vmax=a.vmax), "velocity") - v) > 0.1 * abs(v):
+                    t_end = time.perf_counter() + a.settle
+                    while time.perf_counter() < t_end and abs(mean(b.sample(0.3, vmax=a.vmax), "velocity") - v) > 0.1 * abs(v):
                         pass
                     b.wait(0.5, vmax=a.vmax)
                     # torque mode at iq = 0 without disabling: ME0 / ME1 at speed restarts the current PI from 0 V
@@ -355,8 +355,8 @@ def coasts(b, a):
                     b.cmd(f"XJ{idv:g}", 0.0); b.wait(0.3, vmax=a.vmax)
                     for c in ("MVP0", "MVI0", "M0", "MC0"):
                         b.cmd(c, 0.0)
-                    rows, t_end = [], time.time() + 10
-                    while time.time() < t_end:
+                    rows, t_end = [], time.perf_counter() + 10
+                    while time.perf_counter() < t_end:
                         r = b.sample(0.02, vmax=a.vmax)
                         rows += r
                         if abs(mean(r, "velocity")) < a.coast_stop: break
@@ -478,25 +478,25 @@ def free_coasts(b, a):
                 b.cmd(c, 0.1)
             try:
                 b.wait(1.0, vmax=a.vmax)
-                t_end = time.time() + a.settle
-                while time.time() < t_end and abs(mean(b.sample(0.3, vmax=a.vmax), "velocity") - v) > 0.1 * abs(v):
+                t_end = time.perf_counter() + a.settle
+                while time.perf_counter() < t_end and abs(mean(b.sample(0.3, vmax=a.vmax), "velocity") - v) > 0.1 * abs(v):
                     pass
                 b.wait(0.5, vmax=a.vmax)
                 if log: b.mem.read_hall_edges()    # drop the driven edges
                 b.cmd("ME0", 0.0)
             finally:
                 b.cmd("ME0", 0.02); b.cmd("M0", 0.02)
-            edges_, still, t_off = [], time.time(), time.time()
-            last = (time.time(), b.mem.read_dbg()["hall_count"])
-            while time.time() - still < 0.5 and time.time() - t_off < 8:
+            edges_, still, t_off = [], time.perf_counter(), time.perf_counter()
+            last = (time.perf_counter(), b.mem.read_dbg()["hall_count"])
+            while time.perf_counter() - still < 0.5 and time.perf_counter() - t_off < 8:
                 if log:
                     new = b.mem.read_hall_edges()
                     time.sleep(0.01)
                 else:   # no edge log (GD32F130: no RAM for it): poll the counter, edge between the two reads
-                    now, n = time.time(), b.mem.read_dbg()["hall_count"]
+                    now, n = time.perf_counter(), b.mem.read_dbg()["hall_count"]
                     new = [(int(((now + last[0]) / 2 - t_off) * 1e6), n)] if n != last[1] else []
                     last = (now, n)
-                if new: edges_ += new; still = time.time()
+                if new: edges_ += new; still = time.perf_counter()
                 b.ping()
             if len(edges_) < 6:
                 print(f"  free coast {v:+g} rad/s: {len(edges_)} edges, not used"); continue
@@ -572,17 +572,17 @@ def ba_ramp(b, a, kt, tc, sgn):
     i_det, moved = None, None
     try:
         b.wait(0.5, vmax=a.vmax)
-        n0, t0 = b.mem.read_dbg()["hall_count"], time.time()
+        n0, t0 = b.mem.read_dbg()["hall_count"], time.perf_counter()
         i = 0.9 * i_tc
-        while i < min(1.6 * i_tc, a.imax) and time.time() - t0 < 22:
-            i = 0.9 * i_tc + r_a * (time.time() - t0)
+        while i < min(1.6 * i_tc, a.imax) and time.perf_counter() - t0 < 22:
+            i = 0.9 * i_tc + r_a * (time.perf_counter() - t0)
             b.cmd(f"M{sgn * i:.4f}", 0.0)
             n = b.sample(0.03, vmax=a.vmax)[-1]["hall_count"]
             if n != n0 and moved is None:
-                moved = (i, time.time())
+                moved = (i, time.perf_counter())
             elif n == n0:
                 moved = None
-            if moved and time.time() - moved[1] > 0.1:
+            if moved and time.perf_counter() - moved[1] > 0.1:
                 i_det = moved[0]; break
     finally:
         b.cmd("M0", 0.0); b.stop()
