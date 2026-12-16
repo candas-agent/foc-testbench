@@ -94,6 +94,8 @@ class Bench:
             # older ones the plain read (openloop then fits the lag between the currents and the voltage / angle)
             d = (self.mem.read_dbg_snapshot() if self.mem.has_snapshot else None) or self.mem.read_dbg()
             self.torn += d["torn"]
+            vb = self.mem.read_vbus_rt()
+            if vb is not None: d["vbus_rt"] = vb
             d["t"] = time.perf_counter()   # not time.time(): 15.6 ms steps on Windows (fluxzero KV +4 %, #92)
             if d["fault"] or (not d["enabled"] and time.perf_counter() > self.grace_until):
                 raise RuntimeError(f"run stopped by the board (fault {d['fault']}, enabled {d['enabled']})")
@@ -370,7 +372,7 @@ def coasts(b, a):
                     b.cmd("XJ0", 0.0); b.cmd("ME0", 0.05); b.cmd("M0", 0.05)
                     vp, vi = a.friction_pi.split("/"); b.cmd(f"MVP{vp}", 0.05); b.cmd(f"MVI{vi}", 0.05)
                 t = np.array([x["t"] for x in rows]); t -= t[0]
-                run = {k_: np.array([x[k_] for x in rows], float) for k_ in ("velocity", "iq", "id", "uq", "ud", "hall_count", "electrical_angle", "ia", "ib")}
+                run = {k_: np.array([x[k_] for x in rows], float) for k_ in ("velocity", "iq", "id", "uq", "ud", "hall_count", "electrical_angle", "ia", "ib", "vbus_rt") if k_ in rows[0]}
                 run.update(t=t, sign=sgn, id_target=idv, t_pc0=rows[0]["t"])
                 if ev:   # board time of each hall edge [s, from its first edge] and its counter
                     run.update(edge_t=((np.array([e[0] for e in ev], float) - ev[0][0]) % 2 ** 32) * 1e-6,
@@ -378,7 +380,8 @@ def coasts(b, a):
                 runs.append(run)
                 te, th, _ = edges(run, a)
                 print(f"  coast {v:+g} rad/s, id {idv:+g} A: {len(t)} reads, {len(te)} hall edges in {te[-1] if len(te) else 0:.2f} s, "
-                      f"iq {np.mean(run['iq']):+.3f} A (sd {np.std(run['iq']):.3f}), id {np.mean(run['id']):+.3f} A", flush=True)
+                      f"iq {np.mean(run['iq']):+.3f} A (sd {np.std(run['iq']):.3f}), id {np.mean(run['id']):+.3f} A"
+                      + (f", Vbus {np.mean(run['vbus_rt']):.2f} V ({np.min(run['vbus_rt']):.2f}-{np.max(run['vbus_rt']):.2f})" if "vbus_rt" in run else ""), flush=True)
     return runs
 
 
@@ -397,7 +400,8 @@ def edges(r, a):
     if "edge_t" in r and len(r["edge_t"]) and len(k):
         off = edge_offset(r)
         if off is not None:   # the same edges (counter values) with their board times
-            tb = dict(zip(r["edge_n"].astype(int), r["edge_t"] + off))
+            tb = {}   # first edge of each counter value (near standstill the counter steps back and forth)
+            for c, t_ in zip(r["edge_n"].astype(int), r["edge_t"] + off): tb.setdefault(c, t_)
             keep = np.array([int(n[j]) in tb for j in k], bool)
             k, th = k[keep], th[keep]
             te = np.array([tb[int(n[j])] for j in k])
@@ -734,12 +738,14 @@ def openloop(b, a, dt):
                 for I in currents:
                     b.cmd(f"MLC{I:.3f}", 0.05)
                     b.wait(a.ol_settle)
-                    p = ol_point(b.sample(a.ol_dwell), a, dt, I, w)
+                    rows_ = b.sample(a.ol_dwell)
+                    p = ol_point(rows_, a, dt, I, w)
+                    if "vbus_rt" in rows_[0]: p["vbus_rt"] = float(np.mean([x["vbus_rt"] for x in rows_]))
                     pts.append(p)
                     e = np.abs(p["e0"])
                     print(f"  {w:+.1f} rad/s, {I:.2f} A: i d {p['i_mean'].real:+.3f} q {p['i_mean'].imag:+.3f} A, "
                           f"u d {p['v_mean'].real:+.3f} q {p['v_mean'].imag:+.3f} V, |E| (L 0) {np.mean(e):.3f} V "
-                          f"sd {np.std(e):.3f} ({p['n']} reads)", flush=True)
+                          f"sd {np.std(e):.3f} ({p['n']} reads)" + (f", Vbus {p['vbus_rt']:.2f} V" if "vbus_rt" in p else ""), flush=True)
                 # back to standstill with the vector on (a disable at speed would let the wheel coast)
                 b.cmd(f"MLC{currents[0]:.3f}", 0.05)
                 for k in range(n - 1, -1, -1):
@@ -870,7 +876,7 @@ def main():
     if runs:   # raw coasts of fluxzero, for a later look at the fit (one key per signal and coast)
         np.savez(os.path.splitext(a.out)[0] + "_coasts.npz",
                  **{f"{k}{j}": r[k] for j, r in enumerate(runs) for k in ("t", "velocity", "iq", "id", "uq", "ud", "hall_count",
-                                                                          "electrical_angle", "ia", "ib", "edge_t", "edge_n") if k in r},
+                                                                          "electrical_angle", "ia", "ib", "vbus_rt", "edge_t", "edge_n") if k in r},
                  sign=[r["sign"] for r in runs], id_target=[r["id_target"] for r in runs])
     print(f"results: {a.out}")
 

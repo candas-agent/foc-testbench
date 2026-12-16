@@ -2464,3 +2464,13 @@ would likely gain little. Board check of the edge log path: next bench session.
   Hall sectors from the board edge log (cubic fit per coast): within +-1.4 deg el., as on the model: not the cause.
   Open: fluxzero +2.4 % and openloop -1.6 % on the board straddle the scope reference, on the model they agree within
   0.7 %. Next: openloop and fluxzero in one session, and the bus voltage at the inverter under load.
+- **Correction (same evening, no board)**: the "stray edge ~100 ms off" came from the tool. Near standstill at the end
+  of a coast the hall counter steps back and forth, so one counter value appears several times in the log; edges()
+  kept the last time stamp of each value. It now keeps the first (`setdefault`). Same coasts refitted: board
+  **edge log 17.14 (-0.2 % on 17.17)**, reads only 17.49; model 1 ms reads 17.06-17.10, 4 ms reads 17.09-17.13.
+  So there is **no board-side fluxzero bias**: the +2.4 % above was this bug. fluxzero with the edge log measures the
+  motor KV within the reference's +-0.7 %. #92's cause: PC clock (time.time 15.6 ms steps) and read time scatter,
+  both removed by the edge log. The openloop -1.6 % stays open (#93).
+- charac_run also reads the firmware's run-time bus voltage (`vbus_rt`, PC2 every 20 ms, calibrated) over SWD during
+  fluxzero coasts and openloop points (printed, saved in the npz). The duty cycle still uses the fixed
+  SUPPLY_VOLTAGE 26 V, so a sagging bus would scale the voltage seen by the motor: now visible in the logs.

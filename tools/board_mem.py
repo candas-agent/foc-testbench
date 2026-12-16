@@ -96,7 +96,7 @@ class BoardMemory:
             self.sym["_SEGGER_RTT"] = (0, 0)  # RTT through the simulator link
         else:
             # _SEGGER_RTT: RTT control block, only in the firmware built with BENCH_USE_RTT (GD32 board)
-            self.sym = elf_symbols(elf_path, ["dbg", "rec_buf", "rec_n", "rec_running"], optional=["_SEGGER_RTT", "dbg_snap", "dbg_snap_req", "hall_edges", "hall_edge_n", "obs_log", "obs_log_n"])
+            self.sym = elf_symbols(elf_path, ["dbg", "rec_buf", "rec_n", "rec_running"], optional=["_SEGGER_RTT", "dbg_snap", "dbg_snap_req", "hall_edges", "hall_edge_n", "obs_log", "obs_log_n", "vbus_rt"])
         expected = struct.calcsize(DBG_FORMAT)
         self.dbg_v6 = self.sym["dbg"][1] == struct.calcsize(DBG_FORMAT_V6)
         if self.dbg_v6: expected = struct.calcsize(DBG_FORMAT_V6)
@@ -192,6 +192,12 @@ class BoardMemory:
     def read_u32(self, name):
         addr, _ = self.sym[name]
         return struct.unpack("<i", self._read(addr, 4))[0]
+
+    def read_vbus_rt(self):
+        """run time bus voltage of the firmware [V] (vbus_rt in bench.cpp, BENCH_VBUS_RUNTIME_PIN boards, read every
+        20 ms with the board's calibration), None where the ELF has no such variable"""
+        if "vbus_rt" not in self.sym: return None
+        return struct.unpack("<f", self._read(self.sym["vbus_rt"][0], 4))[0]
 
     def read_hall_edges(self, from_start=False):
         """New hall edges since the last call, as a list of (t_us, count): t_us = board micros() in the interrupt
