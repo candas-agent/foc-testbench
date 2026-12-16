@@ -2504,3 +2504,24 @@ XZ, 0 V reading; +-1.7 mA per reading). Raw on the Vaio: `C:\Dev\foc-testbench\d
   enabled ~1 s at 0 %), `initFOC()`, sensor init... Not found in the code yet; next: bisect by moving the replay.
 - `recal_test.py` fixed (cbbd541): after a reset it waits for a command reply (the first _recalend try stopped before
   any motor command because dbg.magic is set before the end of the setup).
+
+## 2026-12-16 afternoon: #84 cause found: the library calibration's first read is 0 V (F103 6427, 26 V)
+Owner at the bench, campaign go for recal_test / reflashes, separate go for zero_trace and libfix. Raw on the Vaio:
+`C:\Dev\foc-testbench\data\2026-12-16\recal_points*.csv`, `zero_trace_*.csv`, `recal_startup_libfix.csv`.
+- **Bisection** (`dt_f103_6427_cal_recalpt`, cbf972a / 3fc8d34, `XZP<n>` in BKP DR1 + XZR, `recal_test.py --points`),
+  start-up error ia / ib [mA] with the calibration replayed at point n: none -30 / -29, -28 / -25; 1 (right after the
+  library calibration) +35 / +36, +35 / +33, +32 / +32; 5 (after observer.init) +12 / +12; 6 (after hall.init) -2 / +1;
+  7 (after hall interrupts) -5 / -1; 2 (before motor.init) +2 / +2, +11 / +13; 3 (after motor.init) +2 / +2; 4 (end)
+  -7 / -5. Not one code step: a replay within a few ms of the driver disable / enable (points 1, 5, 2) comes out high
+  (not explained, a few off-state reads after the enable?), later ones ~0.
+- **Zero trace** (`dt_f103_6427_cal_zerotrace`, 9cd05e1, `tools/zero_trace.py` 490e7ac): reading with the library
+  offsets, 100 ms chunks over 12 s right after the library calibration, driver at 50 %, motor disabled: **-30 mA flat
+  from the first 0.5 s** (4 runs, -27 to -36 mA; with or without SWD activity during the trace). The zero does not move:
+  the library calibration itself is wrong.
+- **Cause**: `LowsideCurrentSense::calibrateOffsets()` reads before waiting; right after `_driverSyncLowSide` the first
+  injected conversion is not done, `_readADCVoltageLowSide` returns `adc_val[]` (initialised to 0, all STM32 families)
+  or JDR (0): one 0 V read among 2000 = 1.65 V / 2000 = 0.8 mV, ~1 LSB, ~30 mA with the 6427 gain, same on both phases.
+- **Fix** (Arduino-FOC fork candas-agent claude/project-thread-i7z6kj, d0f4aa3 + 8ff17e1: `_delay(1)` before each read
+  instead of after), env `dt_f103_6427_cal_libfix` (92e5370, cloud 49810135126), `recal_test.py --startup 3`: start-up
+  error **-2 / +3, +8 / +3, 0 / +2 mA** (was -27..-43), XZ shift <= 10 mA (was 23-44). Left: +-10 mA scatter from one
+  calibration to the next (also seen after XZ).
