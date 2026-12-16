@@ -2383,3 +2383,11 @@ square, multimeter DC 1.47 V = mean, duty 0.500). Means of 3 captures (identical
 - The scope reads the coast voltages 1.2 % low, so the back-EMF KV reads 1.2 % high (offsets cancel: the fit has a
   constant and the lines are differences): **corrected KV 17.32 x 0.988 = 17.11 rpm/V**, +1.3 % over the open loop
   16.87 / 16.91 (multimeter ~0.5 %, scope gain known to ~0.3 %).
+
+## 2026-12-16: #81 fast free coasts on the virtual bench (20 rad/s)
+
+New env dt_f103_6427_cal_fast (FOC_VOLTAGE_LIMIT 7.5 V, VELOCITY_LIMIT 20, OVERSPEED_RAD_S 25; current limit and cuts
+unchanged); bemf_coast.py `--vlimit`, timebase from the speed (0.1 s/div at 20 rad/s). Sim: simfw_f103 built with the
+same three defines (combo d0f4aa3 + b691018, drivers 624b912), star point 1.3 V, h5 0.6 %. Spin-up 20.1 rad/s with
+iq 0.70 A, uq 6.97 V (limit 7.5). Coast 47 -> 7.6 Hz el., 72 crossings, 11 windows (vs 2-3 at 10 rad/s): KV
+16.971 / 16.972 / 16.970 (model 16.97), slope vs frequency -0.000 to +0.001 %/Hz, hall ratio 1.0013.
