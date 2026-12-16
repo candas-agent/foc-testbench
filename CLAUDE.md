@@ -8,12 +8,11 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
 
 ## Safety rules
 - Never start/enable the motor without the user's explicit confirmation in the current session, and only when the
-  user says they are next to the bench. Flashing follows the same rule, except with the main supply off (3.3 V only,
-  logic tests): then it is allowed in the user's absence, with no further confirmation. Before each such test, check
-  that the bus voltage the board reads is below 8 V (`X`, Vbus; the F103 6427 reads 2-6 V with the bus off, ~26 V
-  on); otherwise stop. The ELF given to the tools must be the flashed one (`dbg.magic` 0: wrong ELF or not running,
-  not a reading). Boards without a Vbus read (ESC1): only after the user said in the session that the main supply is
-  off. Never enable the motor or run a ⚡ tool in the user's absence.
+  user says they are next to the bench. Flashing does not need a confirmation, with the main supply on or off (owner's
+  decision 2026-12-16: flashed under bus voltage many times, never an issue): before each flash, check that the motor
+  is disabled (`dbg.enabled` 0, `ME0` first) and not turning; never flash during a ⚡ tool run. The ELF given to the
+  tools must be the flashed one (`dbg.magic` 0: wrong ELF or not running, not a reading). Never enable the motor or run
+  a ⚡ tool in the user's absence.
 - Never raise ALIGN_VOLTAGE, OPENLOOP_VOLTAGE, FOC_VOLTAGE_LIMIT or CURRENT_LIMIT without asking: phase resistance
   ~0.17 Ohm, 1 V is ~6 A.
 - Keep the safety features (run timeout, overcurrent cut, heartbeat) enabled; never weaken them without asking.
