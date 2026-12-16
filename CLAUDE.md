@@ -24,6 +24,13 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
   ol_run.py, zero_torque.py, hall_calib.py, lowspeed_campaign.py, perf_run.py, reenable_test.py, trace_run.py,
   bug_repro.py, ff_test.py, trap_test.py, xa_learn.py, adc_noise.py, static_vector.py, coast_down.py, bemf_coast.py (bench_cmd.py with those commands). `test_static` flashes the board.
 
+## Measuring instruments
+- **Rigol DS1104Z** (LAN 169.254.58.x, SCPI 5555; the address changes after a power cycle): it reads up to ~1 % low.
+  Its measured gain / zero per channel and V/div are in `tools/rigol_cal.json` (2 and 5 V/div, 16/12, #81). Any tool
+  that turns scope voltages into a result applies it (bemf_coast.py does); a V/div missing from the file means an
+  uncorrected result: say so, or calibrate it first (lab supply + multimeter on the same point, then tips on their
+  ground clips). Redo after a Self-Cal or a probe change. Traps: docs/pitfalls.md (Rigol).
+
 ## Boards
 - **GD32F130 split board** (envs `gd32f130`, `gd32*`): 26 V, no ideal diode (energy goes back to the supply: low
   speeds), bus voltage read at start-up only, RTT only (`--port rtt --env gd32f130`), R_ds_on current sense. Driver

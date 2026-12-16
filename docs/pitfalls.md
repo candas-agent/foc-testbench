@@ -12,7 +12,7 @@ Traps that cost time on this bench, with the way around them. One line each; det
   cannot work on the ST-Link 3.3 V: plugging the board 3.3 V resets the ST-Link (inrush, USB disconnect sound),
   so the probe is never ready when the MCU starts. Use a separate 3.3 V supply, NRST (QFN32 pin 4) or BOOT0 (pin 31).
 - **Rigol DS1104Z** (LAN, SCPI port 5555, #81): reads ~1.2 % low at 2 V/div with the x10 probes (within its +-3 % of
-  full scale; CH3 also -0.1 V offset): per channel gain / offset in tools/rigol_cal.json, applied by bemf_coast.py; redo
+  full scale; CH3 also -0.1 V offset): per channel gain / offset in tools/rigol_cal.json (2 V/div: 0.987-0.989; 5 V/div: 0.989 / 0.998 / 0.992), applied by bemf_coast.py; redo
   after a Self-Cal or a probe change. Ran uncalibrated for years until the Self-Cal of 2026-12-15 (range-dependent DC
   errors before). It refuses a hidden channel as the trigger source (keeps the old one: keep CH4 displayed). Its
   link-local address changes after a power cycle (.172 -> .173): find it again before blaming the tool. A SCPI query
