@@ -2321,3 +2321,27 @@ isolated supply and shunt per channel; AMC1301 x8.2 then AD8605 x1 around a 1.65
 - Conclusion: module OK at no load. Every scope voltage before 2026-12-16 is suspect, including the 2026-12-15 back-EMF
   KV check (#81: its +9 % scale correction holds only at the scale where it was measured): redo it. The open-loop
   KV 16.9 (two boards) does not use the scope and stands.
+
+## 2026-12-16: #84 step 1+3, current sense offset drift from a true cold start (F103 6427, 26 V)
+Board 6427 off since the day before (cold), MCU unpowered too (no 3.3 V from the ST-Link), so the firmware's start-up
+offset calibration ran with the bus present (no SWD reset). dt_f103_6427_cal 3e4ebd2 (cloud 49344078132), flash compared
+with the ELF (13.6 kB identical). Owner at the bench, go typed for this test. Power-on 09:56:46 (UTC+1), board seen 0.3 s
+later, first point 6-12 s. `offset_drift.py --mode both --minutes 15 --period 15` (zero = motor enabled at 0 V open loop,
+real current 0; off = driver disabled). Vbus not in dbg in this firmware (NaN). Raw on the Vaio (not committed):
+`C:\Dev\foc-testbench\data\2026-12-16\offset_drift_cold_both.csv`.
+
+| t | ia zero | ib zero | ia off | ib off [mA] |
+|---|---|---|---|---|
+| 6-12 s | -29.2 | -29.0 | -8556 | -8080 |
+| 1 min | -27.4 | -27.5 | -8630 | -8148 |
+| 2 min | -28.4 | -31.2 | -8631 | -8144 |
+| 5 min | -36.0 | -35.8 | -8618 | -8148 |
+| 10 min | -39.4 | -37.7 | -8625 | -8149 |
+| 15 min | -42.4 | -37.9 | -8598 | -8130 |
+
+- Zero: the offset error is already -29 mA on both phases right after the start-up calibration (calibration residual,
+  same sign and size as 12/08 "-0.021 / -0.025 after a reflash"). Thermal drift then -13 mA (ia) / -9 mA (ib) over
+  15 min, mostly between 2 and 8 min, flat within +-3 mA after ~8 min. Per-point scatter +-1.8 mA.
+- Off: ~-8.6 A (R_ds_on, MOSFETs off), one spike to -8.92 A at 19 s, flat within +-20 mA from 30 s, no trend.
+- Conclusion: at cold start the drift is small (~10 mA, < 1/4 LSB step of ~40 mA); the calibration residual (-29 mA)
+  matters more. Consistent with 13/12 (-0.05 to -0.06 A after 5 min, which started warm).
