@@ -62,7 +62,7 @@ def vdda_report(caps, conv, ref):
             r = np.corrcoef(by, bv)[0, 1] if np.nanstd(bv) > 0 else float("nan")
             line += f" | {x} blocks r {r:+.2f}"
         print(line)
-    for kind in ("start-up", "XZ"):
+    for kind in dict.fromkeys(k[1] for k in keys):
         ks = [k for k in keys if k[1] == kind]
         if len(ks) < 3:
             continue

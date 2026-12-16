@@ -53,6 +53,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `offset_drift.py` (⚡ 0 V with `--mode zero/both`): offset drift after a cold start, reads only (no XO).
 - `zero_trace.py`: current sense zero over the 12 s after the start-up calibration (build `dt_f103_6427_cal_zerotrace`, motor never enabled; XZR reset), with or without probe activity (#84).
 - `recal_test.py` ⚡ (0 V): replays the start-up offset calibration later (bench command `XZ`, motor disabled) and reads the 0 V error before / after: start-up moment or method; `--reset`: XZ right after a reset, ADC self-calibration replay (XZ1) (#84); `--startup N --xz-only [--port COM8]`: start-up error from the XZ shift only, motor never enabled (board without power, ESC1 on USB, #94). `--samples` (envs `dt_f103_6427_cal_cs`, `esc1_cs`): saves the 2000 raw readings of each calibration (start-up and XZ).
+- `adc_smp_test.py` (ESC1, motor never enabled): ADC sample time of all channels written through the probe (no reflash), XZ captures A-B-A as found / `--smp` / as found, for calib_samples.py (#84).
 - `calib_samples.py`: analysis of `recal_test.py --samples`: per calibration mean, reading sd, outliers, drift over the 2 s, lag-1 correlation; spread of the means vs noise alone (#84).
 - `xa_learn.py` ⚡: running offset learning XA source 1 (SV5) at 2 rad/s in runs under the 30 s timeout, shift per run, iq sd turning vs 0 V (`--zero`), #67 step 5.
 - `sampling_sweep.py` ⚡: GD32 driver sampling point sweep.
