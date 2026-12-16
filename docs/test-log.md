@@ -2453,5 +2453,5 @@ edges on the PC time axis of the reads (offset bounded by the reads before / aft
 for the old way. Model F103 KV 17.17, reads throttled to 4 ms like the board, 3 runs of 8 coasts, same coasts fitted
 both ways: edge log 17.21 / 17.07 / 17.04, reads only 17.33 / 16.99 / 17.03. Spread about halved (+-0.5 %), mean
 17.11 (-0.4 %). Read rate alone (1 / 1.5 / 3 ms on 15-16/12) did not change the spread: what is left comes from uq
-itself over short coasts (~20 edges), not from the PC; a firmware-side integral of uq at each edge (idea of 16/12)
-would not remove it. Board check of the edge log path: next bench session.
+itself over short coasts (~20 edges), probably not from the PC; a firmware-side integral of uq at each edge (idea of 16/12)
+would likely gain little. Board check of the edge log path: next bench session.
