@@ -96,7 +96,8 @@ class BoardMemory:
             self.sym["_SEGGER_RTT"] = (0, 0)  # RTT through the simulator link
         else:
             # _SEGGER_RTT: RTT control block, only in the firmware built with BENCH_USE_RTT (GD32 board)
-            self.sym = elf_symbols(elf_path, ["dbg", "rec_buf", "rec_n", "rec_running"], optional=["_SEGGER_RTT", "dbg_snap", "dbg_snap_req", "hall_edges", "hall_edge_n", "obs_log", "obs_log_n", "vbus_rt"])
+            self.sym = elf_symbols(elf_path, ["dbg", "rec_buf", "rec_n", "rec_running"], optional=["_SEGGER_RTT", "dbg_snap", "dbg_snap_req", "hall_edges", "hall_edge_n", "obs_log", "obs_log_n", "vbus_rt",
+                                                "cal_buf", "cal_n", "cal_seq", "cal_t_us", "cal_info"])
         expected = struct.calcsize(DBG_FORMAT)
         self.dbg_v6 = self.sym["dbg"][1] == struct.calcsize(DBG_FORMAT_V6)
         if self.dbg_v6: expected = struct.calcsize(DBG_FORMAT_V6)
@@ -238,6 +239,23 @@ class BoardMemory:
         # the newest entry may be written while we read: the firmware publishes the count after the entry,
         # so entries below the n we read are complete
         return [raw[size * k:size * (k + 1)] for k in range(n - start)], n
+
+    def has_calib(self):
+        return "cal_buf" in self.sym
+
+    def read_calib(self):
+        """Raw readings of the last current sense offset calibration (firmware built with BENCH_CALIB_SAMPLES, #84):
+        dict seq (complete calibrations since boot), n, source (0 start-up, 1 XZ), lsb [V], gain_a, gain_b,
+        t_us (micros() at the first / last reading), a, b (ADC counts)."""
+        if not self.has_calib():
+            raise RuntimeError("no cal_buf in the ELF (build without BENCH_CALIB_SAMPLES)")
+        n = self.read_u32("cal_n")
+        seq = self.read_u32("cal_seq")
+        lsb, ga, gb, src = struct.unpack("<4f", self._read(self.sym["cal_info"][0], 16))
+        t = struct.unpack("<2I", self._read(self.sym["cal_t_us"][0], 8))
+        raw = struct.unpack(f"<{2 * n}h", self._read(self.sym["cal_buf"][0], 4 * n)) if n else ()
+        return {"seq": seq, "n": n, "source": int(src), "lsb": lsb, "gain_a": ga, "gain_b": gb, "t_us": t,
+                "a": list(raw[0::2]), "b": list(raw[1::2])}
 
     def recording_done(self):
         return self.read_u32("rec_running") == 0 and self.read_u32("rec_n") > 0

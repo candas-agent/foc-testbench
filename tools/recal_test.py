@@ -28,6 +28,9 @@ dt_f103_6427_cal_predelay / _swdelay (start-up calibration 5 s later; the firmwa
 the ST-Link USB only: real current 0, the gate driver is not powered), e.g.
   python tools/recal_test.py --env esc1_cal94_fix --elf <elf> --port COM8 --startup 10 --xz-only
 --port COMx: commands on a serial port (ESC1: ST-Link virtual COM port) instead of RTT.
+--samples (builds with BENCH_CALIB_SAMPLES, e.g. dt_f103_6427_cal_cs, esc1_cs): after each reset the 2000 raw
+readings of the start-up calibration, after each XZ those of XZ, to <out>_samples.csv (tools/calib_samples.py), e.g.
+  python tools/recal_test.py --env esc1_cs --elf <elf> --port COM8 --startup 10 --xz-only --samples
 """
 import argparse
 import csv
@@ -57,6 +60,8 @@ def main():
     p.add_argument("--xz-only", action="store_true",
                    help="with --startup: no zero reading (motor never enabled), start-up error = XZ shift")
     p.add_argument("--port", default="rtt", help="command port: rtt (default) or a serial port (ESC1: COM8)")
+    p.add_argument("--samples", action="store_true",
+                   help="save the raw readings of each calibration (start-up and XZ) to <out>_samples.csv")
     a = p.parse_args()
     elf = a.elf or os.path.join(".pio", "build", a.env, "firmware.elf")
     out = a.out or os.path.join("data", datetime.date.today().isoformat(), "recal_test.csv")
@@ -64,7 +69,33 @@ def main():
 
     if a.xz_only and not a.startup:
         p.error("--xz-only goes with --startup N")
-    st_ = {"mem": None, "port": None, "t_reset": None, "serial": None}
+    st_ = {"mem": None, "port": None, "t_reset": None, "serial": None, "cal_seq": None, "step": ""}
+    samples_out = None
+    if a.samples:
+        samples_out = open(os.path.splitext(out)[0] + "_samples.csv", "w", newline="")
+        sw = csv.writer(samples_out)
+        sw.writerow(["step", "capture", "seq", "source", "lsb_v", "gain_a", "gain_b", "dt_us", "k", "a", "b"])
+
+    def capture(kind):
+        """raw readings of the calibration that just ran (start-up after a reset, or XZ)"""
+        if not a.samples:
+            return
+        c = st_["mem"].read_calib()
+        if c["n"] == 0 or c["seq"] == st_["cal_seq"]:
+            raise RuntimeError(f"no new calibration readings ({kind}): seq {c['seq']}, n {c['n']}")
+        if c["source"] != (0 if kind == "start-up" else 1):
+            raise RuntimeError(f"calibration readings from source {c['source']}, expected {kind}")
+        st_["cal_seq"] = c["seq"]
+        dt = (c["t_us"][1] - c["t_us"][0]) & 0xFFFFFFFF
+        for k, (va, vb) in enumerate(zip(c["a"], c["b"])):
+            sw.writerow([st_["step"], kind, c["seq"], c["source"], f"{c['lsb']:.9g}", f"{c['gain_a']:.6g}",
+                         f"{c['gain_b']:.6g}", dt, k, va, vb])
+        samples_out.flush()
+        mpc = 1000 * c["lsb"]
+        mean_a, mean_b = st.mean(c["a"]), st.mean(c["b"])
+        print(f"  {kind} readings: n {c['n']} in {dt / 1e6:.2f} s, mean a {mean_a:.2f} b {mean_b:.2f} counts, "
+              f"sd a {st.pstdev(c['a']) * mpc * abs(c['gain_a']):.0f} b {st.pstdev(c['b']) * mpc * abs(c['gain_b']):.0f} mA",
+              flush=True)
     if a.port.lower() != "rtt":
         import serial
         st_["serial"] = serial.Serial(a.port, 115200, timeout=0.1)
@@ -149,6 +180,8 @@ def main():
         if st_["mem"].read_dbg()["magic"] == 0:
             raise RuntimeError("dbg.magic 0 after the reset: wrong ELF")
         print(f"reset: firmware answering after {time.time() - st_['t_reset']:.1f} s", flush=True)
+        st_["cal_seq"] = None  # the counter restarts at the reset
+        capture("start-up")
         setup_zero()
 
     def xz(c):
@@ -156,11 +189,14 @@ def main():
         if "XZ: offsets recalibrated" not in reply:
             raise RuntimeError(f"{c} refused or missing in this firmware: {reply!r}")
         print(f"  {reply}", flush=True)
+        capture("XZ")
         return reply
 
     attach(5.0)
     if st_["mem"].read_dbg()["magic"] == 0:
         raise RuntimeError("dbg.magic 0: wrong ELF or firmware not running")
+    if a.samples:
+        st_["cal_seq"] = st_["mem"].read_calib()["seq"]
     setup_zero()
     t0 = time.time()
     try:
@@ -190,6 +226,7 @@ def main():
                     cmd("XZP0", 0.5)
             elif a.startup and a.xz_only:
                 for k in range(a.startup):
+                    st_["step"] = f"S{k}"
                     reset()
                     reply = xz("XZ")
                     m = re.search(r"shifted \[A\]: a (\S+) b (\S+)", reply)
@@ -204,6 +241,7 @@ def main():
                     print(f"S{k:<2d} start-up error ia {ea * 1000:+7.1f} ib {eb * 1000:+7.1f} mA", flush=True)
             elif a.startup:
                 for k in range(a.startup):
+                    st_["step"] = f"S{k}"
                     reset()
                     row(f"S{k}", "start-up")
                     row(f"S{k}", "after XZ", xz("XZ"))
@@ -219,6 +257,7 @@ def main():
                 row("C", "after XZ1", xz("XZ1"))
             else:
                 for k in range(a.passes):
+                    st_["step"] = f"{k}"
                     row(f"{k}", "before")
                     row(f"{k}", "after XZ", xz("XZ"))
     finally:
@@ -228,6 +267,8 @@ def main():
                 cmd(c)
         finally:
             st_["mem"].__exit__(None, None, None)
+            if samples_out:
+                samples_out.close()
     print("saved", out)
 
 

@@ -213,6 +213,34 @@ Sample rec_buf[RECORD_SAMPLES];
 volatile int32_t rec_n = 0;
 volatile int32_t rec_running = 0;
 }
+
+#ifdef BENCH_CALIB_SAMPLES
+extern "C" {
+int16_t cal_buf[2 * CAL_SAMPLES];
+volatile int32_t cal_n = 0;
+volatile int32_t cal_seq = 0;
+volatile uint32_t cal_t_us[2] = {0, 0};
+float cal_info[4] = {0, 0, 0, 0};
+}
+static int cal_source = 0;  // 0: library start-up calibration, 1: XZ replay
+// called for every reading of LowsideCurrentSense::calibrateOffsets (library hook) and of XZ
+void simplefoc_calibration_sample(int i, float va, float vb, float vc) {
+  (void)vc;
+  const float lsb = 3.3f / 4096.0f;  // 12 bit ADC on 3.3 V (STM32F1, G4, simulator): readings are counts x lsb
+  if (i == 0) {
+    cal_n = 0;
+    cal_t_us[0] = _micros();
+    cal_info[0] = lsb; cal_info[1] = currentSense.gain_a; cal_info[2] = currentSense.gain_b; cal_info[3] = cal_source;
+  }
+  if (i < CAL_SAMPLES) {
+    cal_buf[2 * i] = (int16_t)lroundf(va / lsb);
+    cal_buf[2 * i + 1] = (int16_t)lroundf(vb / lsb);
+    cal_n = i + 1;
+    cal_t_us[1] = _micros();
+    if (i == CAL_SAMPLES - 1) cal_seq = cal_seq + 1;
+  }
+}
+#endif
 static bool rec_auto_dump = false;
 static uint32_t rec_period_us = 0, rec_t0 = 0, rec_last = 0;
 
@@ -876,12 +904,27 @@ static void replayCalibration(const char* arg) {
   driver.setPwm(driver.voltage_limit / 2, driver.voltage_limit / 2, driver.voltage_limit / 2);
   const int n = 2000;
   float sa = 0, sb = 0;
+  // as the library since #94: wait for the first conversion with the driver enabled (before it, the first reading is
+  // the last conversion with the MOSFETs off; seen on the virtual bench with BENCH_CALIB_SAMPLES: 1 reading at +7 A,
+  // +3.7 mA on the mean)
+  _delay(10);
+#ifdef BENCH_CALIB_SAMPLES
+  cal_source = 1;
+#endif
   for (int k = 0; k < n; k++) {
     _startADC3PinConversionLowSide();
-    sa += _readADCVoltageLowSide(currentSense.pinA, currentSense.params);
-    sb += _readADCVoltageLowSide(currentSense.pinB, currentSense.params);
+    const float va = _readADCVoltageLowSide(currentSense.pinA, currentSense.params);
+    const float vb = _readADCVoltageLowSide(currentSense.pinB, currentSense.params);
+    sa += va;
+    sb += vb;
+#ifdef BENCH_CALIB_SAMPLES
+    simplefoc_calibration_sample(k, va, vb, 0);
+#endif
     _delay(1);
   }
+#ifdef BENCH_CALIB_SAMPLES
+  cal_source = 0;
+#endif
   driver.setPwm(0, 0, 0);
   driver.disable();
   currentSense.offset_ia = sa / n;

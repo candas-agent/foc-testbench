@@ -109,6 +109,20 @@ struct Sample {
   float en;          // motor enabled (1) or not (0)
 };
 // recorder state, C linkage so tools/board_mem.py finds the symbols in the ELF
+#ifdef BENCH_CALIB_SAMPLES
+// raw readings of the last current sense offset calibration (start-up: library hook SIMPLEFOC_CALIBRATION_HOOK, or XZ),
+// read by tools/board_mem.py (#84): cal_buf = ADC counts of A, B interleaved; cal_seq + 1 per complete calibration;
+// cal_info = {LSB [V], gain_a, gain_b, source (0 start-up, 1 XZ)}; cal_t_us = micros() at the first / last reading
+#define CAL_SAMPLES 2000
+extern "C" {
+extern int16_t cal_buf[2 * CAL_SAMPLES];
+extern volatile int32_t cal_n;
+extern volatile int32_t cal_seq;
+extern volatile uint32_t cal_t_us[2];
+extern float cal_info[4];
+}
+void simplefoc_calibration_sample(int i, float va, float vb, float vc);
+#endif
 extern "C" {
 extern Sample rec_buf[RECORD_SAMPLES];
 extern volatile int32_t rec_n;
