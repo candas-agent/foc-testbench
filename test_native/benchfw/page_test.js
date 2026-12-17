@@ -102,9 +102,9 @@ async function main() {
       check(pm.m === 3 && /Speed ±[0-9.]+ rad\/s/.test(pm.leg) && /Stalls [0-9]+/.test(pm.leg) && pm.lm, 'polar view, cross-section: 3 rings on the wheel turn, legend with the ring scales', `${pm.m} ${pm.leg.slice(0, 40)}`);
       await p.click('#spol'); await p.waitForTimeout(300); const pm2 = await pstate();
       check(pm2.m === 0 && !pm2.lm && pm2.leg === '', 'polar view off: cross-section and its legend as before', pm2.m);
-      await p.click('#views button[data-v="vec"]'); await p.click('#spole'); await p.waitForTimeout(2500); const pe = await pstate();
+      await p.click('#views button[data-v="vec"]'); await p.click('#spol'); await p.waitForTimeout(2500); const pe = await pstate();
       check(pe.e === 3 && /iq ±[0-9.]+ A/.test(pe.leg) && pe.lv, 'polar view, vectors: 3 rings on the electrical turn', `${pe.e} ${pe.leg.slice(0, 40)}`);
-      await p.click('#spole'); await p.waitForTimeout(300); const pe2 = await pstate();
+      await p.click('#spol'); await p.waitForTimeout(300); const pe2 = await pstate();
       check(pe2.e === 0 && !pe2.lv && pe2.leg === '', 'polar view off: vectors and their legend as before', pe2.e);
       await p.click('#views button[data-v="mech"]');
       // Limits pop-up (Target card): same firmware values as the General tab, the limits of the mode marked

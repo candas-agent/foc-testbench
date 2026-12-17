@@ -88,7 +88,9 @@ body.phone .pop{left:0!important;right:0;top:auto!important;bottom:0;padding-bot
 .pwrap{grid-column:1;grid-row:1;justify-self:center;position:relative;max-width:100%}.pwrap[hidden]{display:none}
 #mwh,#vwh{transition:transform .6s ease,opacity .6s ease;transform-origin:150px 150px}.pwrap.pol #mwh,.pwrap.pol #vwh{transform:scale(.45);opacity:.6}
 #mpol,#vpol{transition:opacity .6s ease;opacity:0}.pwrap.pol #mpol,.pwrap.pol #vpol{opacity:1}
-.pbtn{position:absolute;left:0;top:0;min-height:0;width:36px;height:36px;padding:0;display:grid;place-items:center}.pbtn svg{width:22px;height:22px}
+/* polar button: top of the legend column, the legends under it */
+#vmot>.pbtn{grid-column:2;grid-row:1;align-self:start;justify-self:start;margin-left:19px;min-height:32px;padding:2px 10px 2px 6px;display:flex;align-items:center;gap:6px}
+#vmot>.pbtn[hidden]{display:none}#vmot>#legm,#vmot>#legv,#vmot>#legp{margin-top:42px}body.phone #vmot>.pbtn{margin-left:0;padding:2px 6px}.pbtn svg{width:22px;height:22px;flex:none}
 .pbtn.on{border-color:var(--meas);opacity:1}
 #mech text.mu,#motor text.mu{fill:var(--mute);font-weight:400}
 /* polar legend: right of the drawing like the other legends, one short row per ring */
@@ -236,10 +238,11 @@ body.phone #pnav{display:none;grid-template-columns:repeat(4,1fr);position:fixed
         <span style="font-size:13px;color:var(--mute);margin-left:8px" data-t="spd">Sim speed</span><span id="spds"></span></div>
       </div>
       <div id="vmot" hidden>
-      <div id="mwrap" class="pwrap"><svg id="mech" viewBox="0 0 300 300" role="img" aria-label="Hub motor cross-section"></svg><button id="spol" class="pbtn" aria-pressed="false" title="Polar view: speed, iq and id against the wheel position"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10.5"/><circle cx="12" cy="12" r="6.5" opacity=".6"/><circle cx="12" cy="12" r="2.5" opacity=".6"/><path d="M3.5 12c1.4-3.2 2.8-3.2 4.2 0s2.8 3.2 4.3 0 2.8-3.2 4.3 0 2.8 3.2 4.2 0" stroke-width="1.8"/></svg></button></div>
-      <div id="vwrap" class="pwrap" hidden><svg id="motor" viewBox="0 0 300 300" role="img" aria-label="Motor in the electrical frame"><g id="vwh"></g><g id="vpol"></g></svg><button id="spole" class="pbtn" aria-pressed="false" title="Polar view: speed, iq and id against the electrical angle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10.5"/><circle cx="12" cy="12" r="6.5" opacity=".6"/><circle cx="12" cy="12" r="2.5" opacity=".6"/><path d="M3.5 12c1.4-3.2 2.8-3.2 4.2 0s2.8 3.2 4.3 0 2.8-3.2 4.3 0 2.8 3.2 4.2 0" stroke-width="1.8"/></svg></button></div>
+      <div id="mwrap" class="pwrap"><svg id="mech" viewBox="0 0 300 300" role="img" aria-label="Hub motor cross-section"></svg></div>
+      <div id="vwrap" class="pwrap" hidden><svg id="motor" viewBox="0 0 300 300" role="img" aria-label="Motor in the electrical frame"><g id="vwh"></g><g id="vpol"></g></svg></div>
       <svg id="hb" viewBox="0 0 680 340" role="img" aria-label="The three half-bridges over one PWM period" hidden></svg>
       <button id="hbfz" aria-pressed="false" title="Keep this PWM period while the simulation runs on" hidden>❚❚ Freeze</button>
+      <button id="spol" class="pbtn" aria-pressed="false" title="Polar view: speed, iq and id against the wheel position (cross-section) or the electrical angle (vectors)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10.5"/><circle cx="12" cy="12" r="6.5" opacity=".6"/><circle cx="12" cy="12" r="2.5" opacity=".6"/><path d="M3.5 12c1.4-3.2 2.8-3.2 4.2 0s2.8 3.2 4.3 0 2.8-3.2 4.3 0 2.8 3.2 4.2 0" stroke-width="1.8"/></svg><span>Polar</span></button>
       <div class="leg" id="legm"><span><i style="background:var(--meas)"></i><span data-t="lA">Coil A</span></span><span><i style="background:var(--true)"></i><span data-t="lB">Coil B</span></span><span><i style="background:var(--ochre)"></i><span data-t="lC">Coil C</span></span><span><i style="background:var(--ink)"></i><span data-t="lN">Magnet N</span></span><span><i style="background:var(--steel)"></i><span data-t="lS">Magnet S</span></span><small data-t="lBr">brighter = more current</small></div>
       <div class="leg" id="legp" hidden></div>
       <div class="leg" id="legv" hidden><span><i style="background:var(--true)"></i><span data-t="lI">Current</span></span><span><i style="background:var(--ink)"></i><span data-t="lU">Voltage</span></span><span><i style="background:var(--meas)"></i><span data-t="lF">Firmware angle</span></span><small data-t="lVt">current: true value</small></div>
@@ -1040,10 +1043,10 @@ function polDraw(k, ang) {
 }
 // classes, legends and note of the view shown (called on a toggle and on a view change)
 function polShow() {
-  for (const [w, b, on] of [['mwrap', 'spol', pol], ['vwrap', 'spole', pole]]) {
-    $(w).classList.toggle('pol', on); $(b).classList.toggle('on', on); $(b).setAttribute('aria-pressed', on); }
+  $('mwrap').classList.toggle('pol', pol); $('vwrap').classList.toggle('pol', pole);
   if (!pol && $('mpol')) $('mpol').innerHTML = ''; if (!pole) $('vpol').innerHTML = '';  // mpol: built with the cross-section
   const on = view === 'mech' ? pol : view === 'vec' ? pole : false;
+  $('spol').hidden = view !== 'mech' && view !== 'vec'; $('spol').classList.toggle('on', on); $('spol').setAttribute('aria-pressed', on);
   $('legm').hidden = view !== 'mech' || pol; $('legv').hidden = view !== 'vec' || pole; $('legp').hidden = !on;
   if (on) $('mnote').textContent = view === 'mech' ? L().notePol : L().notePolE;
   else if (view === 'mech') $('mnote').textContent = B().halls ? L().noteMech : L().noteMechNH;
@@ -1054,8 +1057,7 @@ function polSet(k, on) {
   if (k === 'm') pol = on; else pole = on;
   polShow();
 }
-$('spol').onclick = () => polSet('m', !pol);
-$('spole').onclick = () => polSet('e', !pole);
+$('spol').onclick = () => view === 'mech' ? polSet('m', !pol) : polSet('e', !pole);  // one button: the polar view of the view shown
 
 // ---------------------------------------------------------------- sound
 // Sound of the motor, synthesised from the true state of the model (not recorded): torque ripple (true iq averaged
