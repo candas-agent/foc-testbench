@@ -30,6 +30,9 @@ Traps that cost time on this bench, with the way around them. One line each; det
   changed). Use a thin flexible wire held by a drop of hot glue, or a micro-grabber without soldering.
 - **pyOCD hangs when the Rigol is on USB** (WinUSB, probe enumeration): pin_scan.py and other pyOCD tools block.
   Unplug the Rigol USB, or write the variables with OpenOCD `mww`.
+- **No rigid header pins on SMD parts for probing** (17/12, #106): pins soldered on R25L / R30L (F103 6427 current-amp
+  feedback, 2k2) were levered off by the probes and took part of both resistors: amp outputs stuck at 4095, current
+  sense dead. Solder a thin flexible wire (wire-wrap) with a dab of hot glue / Kapton as strain relief, or use a micro-grip.
 - **Scope ground**: the GND pin of the split board serial connector is not a clean ground for the scope (1.8 V of
   noise against the SWD G). Clip on a sure ground; check it first by reading the 3.3 V pin (flat 3.3 V expected).
 - **ST-Link 54FF67065072495023531087**: a SWD read hung on it (25/11), so it was removed from the bench. Use the
