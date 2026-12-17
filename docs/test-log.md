@@ -3449,3 +3449,26 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
   (DC level moves ~140-280 LSB with motor plugged / PWM on), so false trip (offsets / gain after the R25L / R30L
   repair) vs real current is not settled. Next: DC 1 A gain check against the AMC1301 modules before another try.
 - Files (Vaio): data/2026-12-17/adc_pin_sync_{sync_off_motor_223243,pwm0V_motor_223915}*, adc_sync_after_{oc,reboot}_*.
+
+## 2026-12-17 23:03: #106 ADC noise floor on the other motor's current amps (healthy, no current), F103 6427, 26 V
+
+- Env `dt_f103_6427_cal_xadc`, foc-testbench 06221f5, cloud run 50167386877. 26 V on, left motor connected by the
+  owner, motor disabled before the flash and during all runs (enabled 0, velocity 0, fault 0), no command sent.
+  Firmware ran its usual 2 s offset calibration (PWM at 0 V) at boot. JSQR 0x3535CF.
+- `adc_sync.py --no-scope --n 200 --tag xadc`, 3 runs. sd = np.std; robust sd = 1.4826 x MAD (from the CSV, x1 only:
+  x2 is not in the CSV).
+
+| run | A raw sd | B raw sd | x1 PC3 (ch13) mean / sd / min-max | x1 robust sd | x2 PC0 (ch10) mean / sd / min-max | corr x1 A/B | corr x2 A/B |
+|---|---|---|---|---|---|---|---|
+| 1 | 0.55 | 3.22 | 2268.3 / 2.34 / 2263-2274 | 2.97 | 1978.2 / 1.91 / 1973-1981 | -0.21 / -0.01 | 0.11 / 0.23 |
+| 2 | 0.81 | 3.25 | 2267.7 / 7.00 / 2206-2293 | 2.97 | 1978.5 / 2.02 / 1973-1983 | 0.05 / -0.12 | -0.02 / 0.00 |
+| 3 | 0.83 | 2.98 | 2268.3 / 5.46 / 2223-2313 | 2.97 | 1978.7 / 1.76 / 1973-1982 | -0.01 / -0.02 | 0.10 / 0.21 |
+
+- **A is stuck at 4095** (median 4095, min 4089) in all runs: amp A output saturated, consistent with the resistor
+  that came off tonight. Its sd is meaningless (clipped). B: median 2288, sd ~3 LSB.
+- x1 (PC3): core noise ~2.3-3 LSB, plus rare spikes (7 and 4 samples > 10 LSB from the median in runs 2-3, up to
+  -62 / +45 LSB) that inflate sd to 5-7 LSB. x2 (PC0): mid-scale (1978, not 0 / 4095), so PC0 does read an amp
+  output (or another mid-rail source); sd 1.8-2.0 LSB, no spikes. Correlations with A / B all weak (|r| <= 0.23).
+- Reading: on a healthy amp with no current and no switching on its bridge, the board reads ~2 LSB (PC0) to ~3 LSB
+  (PC3 core). B on the repaired side (~3 LSB) is in the same range: no extra noise from the B repair visible here.
+- Files (Vaio): data/2026-12-17/adc_sync_xadc_2303{39,42,48}.{csv,json}.
