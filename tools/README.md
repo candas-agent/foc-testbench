@@ -43,7 +43,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `coast_down.py` ⚡: coast-down after ME0 (board-time hall edges) -> tc/J, B/J; J with `--tc`, #68.
 - `bemf_capture.py`: back-EMF of the motor turned by hand (phases unplugged), Rigol DS1104Z over LAN (SCPI port 5555), CH1/CH2 to CSV; `--auto` for a DC scale check. Scope only, nothing sent to the board.
 - `bemf_coast.py` ⚡: KV from the back-EMF of a free coast after ME0 (Rigol armed before, trigger forced after the coast: the whole coast from its start), per line AC / BC / AB, h5 / h7, hall speed cross-check; `--csv` analyses saved captures (also `bemf_capture.py` ones); scope gain / offset from `rigol_cal.json`. Virtual bench: `simfw_* serve=5555 scpi=5556` (virtual scope). #81.
-- `trace_run.py` ⚡: time trace of one velocity run (for `plot_trace.py`); `--sensor "ST1;SV5"` picks the sensor (default ST0).
+- `trace_run.py` ⚡: time trace of one velocity run (for `plot_trace.py`); `--sensor "ST1;SV5"` picks the sensor (default ST0); `--after "XJ0.5"`: commands after ME1 (d axis current target).
 - `reenable_test.py` ⚡: current filters after a pause / re-enable.
 - `ff_test.py` ⚡: voltage feed-forward modes (XK), velocity steps.
 - `zero_torque.py` ⚡: zero torque test (wheel turned by hand).
@@ -72,6 +72,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
   before a proposal and at the end of a bench session.
 - `plot_trace.py`, `plot_ab.py`: figures from recordings.
 - `compare_currents.py`, `fold_compare.py`: phase current waveform comparisons.
+- `hall_bemf.py`: hall edge positions against the true electrical angle from `bemf_coast.py` free coasts (back-EMF zero crossings + board-time edges, clock offset fitted, line offsets removed), per direction, spacing harmonics, #77.
 - `edge_spacing.py`: hall edge errors and speed / iq per wheel position from a `trace_run.py` recording (board-time edges), #68.
 - `ripple_stats.py`: running ripple of `trace_run.py` captures (board or model): part locked to the electrical angle, velocity spectrum bands, edge interval per sector, #68.
 - `stall_map.py`, `stall_sectors.py`: low speed stalls from the `lowspeed_campaign.py --edges` log.
