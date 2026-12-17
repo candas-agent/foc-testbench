@@ -3449,3 +3449,97 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
   (DC level moves ~140-280 LSB with motor plugged / PWM on), so false trip (offsets / gain after the R25L / R30L
   repair) vs real current is not settled. Next: DC 1 A gain check against the AMC1301 modules before another try.
 - Files (Vaio): data/2026-12-17/adc_pin_sync_{sync_off_motor_223243,pwm0V_motor_223915}*, adc_sync_after_{oc,reboot}_*.
+
+## 2026-12-17 23:03: #106 ADC noise floor on the other motor's current amps (healthy, no current), F103 6427, 26 V
+
+- Env `dt_f103_6427_cal_xadc`, foc-testbench 06221f5, cloud run 50167386877. 26 V on, left motor connected by the
+  owner, motor disabled before the flash and during all runs (enabled 0, velocity 0, fault 0), no command sent.
+  Firmware ran its usual 2 s offset calibration (PWM at 0 V) at boot. JSQR 0x3535CF.
+- `adc_sync.py --no-scope --n 200 --tag xadc`, 3 runs. sd = np.std; robust sd = 1.4826 x MAD (from the CSV, x1 only:
+  x2 is not in the CSV).
+
+| run | A raw sd | B raw sd | x1 PC3 (ch13) mean / sd / min-max | x1 robust sd | x2 PC0 (ch10) mean / sd / min-max | corr x1 A/B | corr x2 A/B |
+|---|---|---|---|---|---|---|---|
+| 1 | 0.55 | 3.22 | 2268.3 / 2.34 / 2263-2274 | 2.97 | 1978.2 / 1.91 / 1973-1981 | -0.21 / -0.01 | 0.11 / 0.23 |
+| 2 | 0.81 | 3.25 | 2267.7 / 7.00 / 2206-2293 | 2.97 | 1978.5 / 2.02 / 1973-1983 | 0.05 / -0.12 | -0.02 / 0.00 |
+| 3 | 0.83 | 2.98 | 2268.3 / 5.46 / 2223-2313 | 2.97 | 1978.7 / 1.76 / 1973-1982 | -0.01 / -0.02 | 0.10 / 0.21 |
+
+- **A is stuck at 4095** (median 4095, min 4089) in all runs: amp A output saturated, consistent with the resistor
+  that came off tonight. Its sd is meaningless (clipped). B: median 2288, sd ~3 LSB.
+- x1 (PC3): core noise ~2.3-3 LSB, plus rare spikes (7 and 4 samples > 10 LSB from the median in runs 2-3, up to
+  -62 / +45 LSB) that inflate sd to 5-7 LSB. x2 (PC0): mid-scale (1978, not 0 / 4095), so PC0 does read an amp
+  output (or another mid-rail source); sd 1.8-2.0 LSB, no spikes. Correlations with A / B all weak (|r| <= 0.23).
+- Reading: on a healthy amp with no current and no switching on its bridge, the board reads ~2 LSB (PC0) to ~3 LSB
+  (PC3 core). B on the repaired side (~3 LSB) is in the same range: no extra noise from the B repair visible here.
+- Files (Vaio): data/2026-12-17/adc_sync_xadc_2303{39,42,48}.{csv,json}.
+
+## 2026-12-17 23:10-23:12: #106 ADC noise: Vbus regular conversion and SWD activity ruled out, F103 6427, 26 V
+
+- Envs `dt_f103_6427_cal_xadc` (cloud 50167386877) then `dt_f103_6427_cal_xadc_novbus` (foc-testbench ca2206c, cloud
+  50169319458: no runtime Vbus regular conversion on PC2), flashed by pyOCD with the motor disabled and still. 26 V on,
+  motor disabled in every run (enabled 0, velocity 0, fault 0 before and after), no command sent. JSQR 0x3535CF.
+- `adc_sync.py --no-scope --n 200`, 3 runs each, with and without `--quiet-swd 1` (no SWD access for 1 s after
+  arming; the 200 readings take 38 ms, loop 188 us, so the whole capture is SWD-quiet). sd = np.std, LSB, runs 1/2/3.
+  A stuck at 4095 (ignored). x1 = PC3, x2 = PC0 (other motor's amps).
+
+| firmware | SWD quiet | B sd | x1 sd | x1 robust sd | x1 spikes > 10 LSB | x2 sd |
+|---|---|---|---|---|---|---|
+| _xadc | no | 1.92 / 1.72 / 1.83 | 6.04 / 4.54 / 8.35 | 2.97 (all) | 3 / 2 / 7 | 1.68 / 1.52 / 1.49 |
+| _xadc | 1 s | 1.83 / 1.75 / 1.73 | 8.56 / 4.74 / 8.47 | 2.97 (all) | 6 / 3 / 3 | 1.76 / 1.63 / 1.66 |
+| _xadc_novbus | no | 3.50 / 3.07 / 2.80 | 3.44 / 6.50 / 3.60 | 2.97 (all) | 2 / 5 / 3 | 1.72 / 1.57 / 1.66 |
+| _xadc_novbus | 1 s | 2.29 / 2.11 / 2.16 | 6.58 / 4.53 / 6.35 | 2.97 (all) | 3 / 1 / 5 | 1.66 / 1.66 / 1.74 |
+
+- Neither the Vbus regular conversion nor SWD reads during the capture change the noise: x2 stays 1.5-1.8 LSB, x1 core
+  stays 2.97 robust with its spikes (1-7 per 200, up to ~±80 LSB), in all four cases. B moved from ~1.8 to ~2.1-3.5
+  LSB after the reflash (it was ~3 at 23:03 on _xadc too): varies from boot to boot, not with the firmware change.
+- Board left on `_xadc_novbus`. Files (Vaio): data/2026-12-17/adc_sync_{xadc,novbus}_q{0,1}_23*.{csv,json}.
+
+## 2026-12-17 23:25: #106 ADC averaging test (600 consecutive conversions), F103 6427, 26 V, motor disabled
+
+- Env `dt_f103_6427_cal_burst` (foc-testbench 4367b60, cloud 50171965187), flashed by pyOCD with the motor disabled
+  and still (enabled 0, velocity 0 before and after). No motor command. `adc_burst.py --runs 3`, two sessions 5 s apart
+  (s1, s2). 600 injected conversions, one per PWM period. LSB, np.std; ratio = sd(mean of N) * sqrt(N) / sd1
+  (1.0 = noise drops as 1/sqrt(N)). A stuck at 4095 (ignored). x1 = PC3, x2 = PC0 (other motor's amps).
+
+| chan | session | sd1 (runs 1/2/3) | ratio N=2 | N=4 | N=10 | N=16 | sd of means of 10 | sd of means of 16 |
+|---|---|---|---|---|---|---|---|---|
+| B | s1 | 4.05 / 3.93 / 3.82 | 1.28-1.29 | 1.37-1.47 | 1.03-1.09 | 1.22-1.35 | 1.29-1.33 | 1.24-1.29 |
+| B | s2 | 2.70 / 2.75 / 2.68 | 1.26-1.28 | 1.44-1.46 | 1.47-1.53 | 1.84-1.89 | 1.26-1.31 | 1.24-1.27 |
+| x1 | s1 | 5.81 / 6.90 / 3.20 | 0.92-1.07 | 0.96-1.23 | 1.07-1.59 | 1.17-1.88 | 1.61-2.33 | 1.51-2.02 |
+| x1 | s2 | 3.96 / 4.97 / 4.49 | 0.90-1.06 | 0.98-1.19 | 1.18-1.48 | 1.29-1.73 | 1.68-2.07 | 1.45-1.86 |
+| x2 | s1 | 1.65 / 1.67 / 1.66 | 1.00-1.07 | 0.95-1.14 | 0.80-0.82 | 0.65-1.14 | 0.42-0.43 | 0.27-0.47 |
+| x2 | s2 | 1.64 / 1.61 / 1.66 | 1.04-1.07 | 1.03-1.05 | 0.77-0.86 | 0.81-0.97 | 0.40-0.44 | 0.34-0.39 |
+
+- x2 (PC0): white noise, averaging works fully (ratio ~1 or below; 1.65 -> 0.42 LSB at N=10, ~0.35 at 16).
+- B: ratio > 1 from N=2: a slow / correlated part. The mean of 10 or 16 stops at ~1.25-1.3 LSB in both sessions,
+  although sd1 went from ~3.9 to ~2.7 between them (same firmware, 5 s apart): the fast part changes, the slow floor
+  does not.
+- x1 (PC3): spikes (robust sd 1.5-3 vs sd 3.2-6.9) and a floor of ~1.5-2 LSB at N=10-16.
+- Only 600 samples (37 means at N=16): ratios at 16 are rough (~±12 %).
+- Board left on `_cal_burst`. Files (Vaio): data/2026-12-17/adc_burst_s{1_232519,2_232529}.{npy,json}.
+
+## 2026-12-17 23:39-23:40: #106 ADC noise on a GD32F103 board (GD32 3946), same burst firmware, 26 V, motor disabled
+
+- Board: GD32 3946 (gen 1 mainboard, GD32F103RC: Cortex-M3 r2p1, UID ...3946), on ST-Link 580053001000004E51544E4E
+  (moved from the 6427), power button bridged, 26 V. Its previous firmware (EFeru `bench-58-usart` v20, probably)
+  replaced: env `dt_f103_6427_cal_burst` (4367b60, cloud 50171965187) flashed by pyOCD (`flash58.py`) after the owner
+  confirmed the wheel was still. dbg.magic ok, enabled 0 before and after every run. No motor command. The 6427 gains /
+  offsets do not fit this board: results in LSB only.
+- `adc_burst.py --runs 3` twice (b1, b2, 5 s apart), `adc_sync.py --no-scope --n 200` 3 times. Same ranks as the
+  6427: A, B, x1 = PC3, x2 = PC0. Ratio = sd(mean of 10) * sqrt(10) / sd1.
+
+| chan | sd1 (6 runs) | robust sd1 | sd of means of 10 | ratio N=10 | adc_sync sd (3 runs) | STM32F103 6427 (23:25) |
+|---|---|---|---|---|---|---|
+| A | 4.5-5.8 | 3.0-4.5 | 1.42-1.69 | 0.77-1.15 | 3.6-3.9 | stuck at 4095 |
+| B | 3.1-3.8 | 3.0-4.5 | 1.16-1.29 | 1.01-1.29 | 2.5-2.6 | sd1 2.7-4.0, mean of 10 ~1.3 |
+| x1 PC3 | 2.9-3.5 | 1.5-3.0 | 1.53-1.78 | 1.63-1.84 | 2.4-2.6 | sd1 3.2-6.9, mean of 10 1.6-2.3 |
+| x2 PC0 | 4.4-4.8 | 1.48 | 1.16-1.71 | 0.79-1.22 | 4.4-4.9 | sd1 1.65, mean of 10 0.42 |
+
+- Single readings: GD32 board 3-6 LSB, about 1.5-3x the STM32 board on the same channels (PC0 4.5 vs 1.65).
+- Not gaussian: a narrow core plus a high tail ~+10-15 LSB above the median (A: 20 % of samples > median+6; PC0
+  12 %, B 8 %, PC3 1 %). On PC0 the core is very narrow (robust sd 1.48: one value holds ~45 %), the tail makes sd1.
+- Averaging: A, B and PC0 average like independent noise (ratio ~1), PC3 has a slow part (ratio ~1.7) as on the
+  STM32. Means of 10: 1.2-1.7 LSB on all channels, vs 0.42 on the STM32's PC0 and ~1.3 on its B.
+- Different board (amps, layout, supply): this does not separate MCU from board noise. Board left on `_cal_burst`,
+  motor disabled. Files (Vaio): data/2026-12-17/adc_burst_gd32_3946_b{1_233950,2_233955}.{npy,json},
+  adc_sync_sync_2340{08,11,17}.{csv,json}.
