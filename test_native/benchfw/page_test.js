@@ -94,15 +94,19 @@ async function main() {
       await p.click('#hbfz'); await p.waitForTimeout(1500); const f2 = await nodeV();
       check(f0 === f1 && f1 !== f2, 'half-bridge view: Freeze keeps the period, Live renews it');
       await p.click('#views button[data-v="mech"]');
-      // polar view (Candas1/simplefoc-work#100): rings of speed / iq / id on the wheel turn and the electrical turn,
-      // fed while the wheel turns; off again: the cross-section as before (legend, no rings)
-      await p.click('#spol'); await p.waitForTimeout(2500);
-      const pv = await p.evaluate(() => ({m: document.querySelectorAll('#mpol path').length, e: document.querySelectorAll('#pole path').length,
-        w: document.getElementById('pole').getBoundingClientRect().width, leg: document.getElementById('legp').innerText, lm: document.getElementById('legm').hidden}));
-      check(pv.m === 3 && pv.e === 3 && pv.w > 100 && /Speed/.test(pv.leg) && /mean [0-9.]+ rad\/s/.test(pv.leg) && pv.lm, 'polar view: 3 rings on the wheel turn and on the electrical turn, legend with the means', `${pv.m} ${pv.e} ${pv.w.toFixed(0)}`);
-      await p.click('#spol'); await p.waitForTimeout(900);
-      const pv2 = await p.evaluate(() => ({w: document.getElementById('pole').getBoundingClientRect().width, lm: document.getElementById('legm').hidden, lp: document.getElementById('legp').hidden}));
-      check(pv2.w < 1 && !pv2.lm && pv2.lp, 'polar view off: cross-section and its legend as before', pv2.w.toFixed(1));
+      // polar views (Candas1/simplefoc-work#100): rings of speed / iq / id on the wheel turn (cross-section) and on the
+      // electrical turn (vectors), fed while the wheel turns; off again: the drawing as before (its legend, no rings)
+      const pstate = () => p.evaluate(() => ({m: document.querySelectorAll('#mpol path').length, e: document.querySelectorAll('#vpol path').length,
+        leg: document.getElementById('legp').hidden ? '' : document.getElementById('legp').innerText, lm: document.getElementById('legm').hidden, lv: document.getElementById('legv').hidden}));
+      await p.click('#spol'); await p.waitForTimeout(2500); const pm = await pstate();
+      check(pm.m === 3 && /One wheel turn/.test(pm.leg) && /mean [0-9.]+ rad\/s/.test(pm.leg) && pm.lm, 'polar view, cross-section: 3 rings on the wheel turn, legend with the means', `${pm.m} ${pm.leg.slice(0, 40)}`);
+      await p.click('#spol'); await p.waitForTimeout(300); const pm2 = await pstate();
+      check(pm2.m === 0 && !pm2.lm && pm2.leg === '', 'polar view off: cross-section and its legend as before', pm2.m);
+      await p.click('#views button[data-v="vec"]'); await p.click('#spole'); await p.waitForTimeout(2500); const pe = await pstate();
+      check(pe.e === 3 && /One electrical turn/.test(pe.leg) && pe.lv, 'polar view, vectors: 3 rings on the electrical turn', `${pe.e} ${pe.leg.slice(0, 40)}`);
+      await p.click('#spole'); await p.waitForTimeout(300); const pe2 = await pstate();
+      check(pe2.e === 0 && !pe2.lv && pe2.leg === '', 'polar view off: vectors and their legend as before', pe2.e);
+      await p.click('#views button[data-v="mech"]');
       // Limits pop-up (Target card): same firmware values as the General tab, the limits of the mode marked
       await p.click('#slim'); await p.fill('#lim input[data-c=MLC]', '1.5'); await p.press('#lim input[data-c=MLC]', 'Enter'); await p.waitForTimeout(300);
       const l1 = await p.evaluate(() => [document.querySelector('#cgen input[data-c=MLC]').value, [...document.querySelectorAll('#lim span.act')].map(e => e.dataset.l).join('')]);
