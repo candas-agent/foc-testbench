@@ -1,4 +1,4 @@
-# Edge cases on the ideal plant (2026-12-17)
+# Edge cases on the ideal plant (2026-12-17, Candas1/simplefoc-work#107)
 
 Plain SimpleFOC dev ae7b3add + Arduino-FOC-drivers 624b9125, native firmware built 32 bits
 (`ARCH="-m32 -msse2 -mfpmath=sse"`), ideal plant (no noise, no dead time, exact gains, ideal halls, no cogging),

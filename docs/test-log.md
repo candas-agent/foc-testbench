@@ -3544,7 +3544,7 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
   motor disabled. Files (Vaio): data/2026-12-17/adc_burst_gd32_3946_b{1_233950,2_233955}.{npy,json},
   adc_sync_sync_2340{08,11,17}.{csv,json}.
 
-## 2026-12-17 23:05-00:30: edge cases on the ideal plant (no issue yet), virtual bench only
+## 2026-12-17 23:05-00:30: #107 edge cases on the ideal plant, virtual bench only
 
 SimpleFOC dev ae7b3add, drivers 624b9125, 32-bit native builds (f103-dev, sim-hall / sim-encoder / sim-sensorless
 with BENCH_NO_DEADTIME), XR1, safety cuts off. Hub (F103 6427), gimbal and drone motor sets; halls, encoder,
