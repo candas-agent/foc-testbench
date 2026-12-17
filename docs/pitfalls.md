@@ -25,9 +25,6 @@ Traps that cost time on this bench, with the way around them. One line each; det
   `:SYST:ERR?` (VXI-11 reconnect needed). To look at mV of noise on a ~2 V DC level, use AC coupling
   (`adc_pin_sync.py --coup AC`). `adc_pin_sync.py` also failed twice on `:ACQ:MDEP` (channel count seen as 2 then 3
   for the same setup): not fixed, pass a depth valid for the channels left on.
-- **Never solder header pins on SMD resistors as probe points** (17/12, #106): the pins on R25L / R30L (F103 6427 amp
-  outputs) tore off with part of the resistors, current sense dead until replaced (2 h of repair, donor parts, offsets
-  changed). Use a thin flexible wire held by a drop of hot glue, or a micro-grabber without soldering.
 - **pyOCD hangs when the Rigol is on USB** (WinUSB, probe enumeration): pin_scan.py and other pyOCD tools block.
   Unplug the Rigol USB, or write the variables with OpenOCD `mww`.
 - **No rigid header pins on SMD parts for probing** (17/12, #106): pins soldered on R25L / R30L (F103 6427 current-amp
