@@ -240,7 +240,7 @@ static Cfg cfg = {
     {"fw_csdrv", 1},
 #endif
     // ADC: mid-scale voltage, low side off shift (R_ds_on sense reads ~0.2 V high with the MOSFETs off), 12 bit
-    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_bits", 12},
+    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12},
     // console: time stamps on the firmware output, echo of the script commands
     {"stamp", 1}, {"echo", 1},
     // serve=<TCP port>: real time server for the Python tools (BENCH_SIM=127.0.0.1:<port>), speed = sim / wall time
@@ -315,12 +315,20 @@ void digitalWrite(int pin, int v) {
 #endif
   (void)pin; (void)v;
 }
+// the pins the motor's hall wires are on: BENCH_SWAP_HALL_AB only swaps the firmware's inputs, not the wires
+#ifdef BENCH_SWAP_HALL_AB
+#define SIM_HALL_PIN_A HALL_B_PIN
+#define SIM_HALL_PIN_B HALL_A_PIN
+#else
+#define SIM_HALL_PIN_A HALL_A_PIN
+#define SIM_HALL_PIN_B HALL_B_PIN
+#endif
 int digitalRead(int pin) {
 #ifdef HALL_A_PIN
   if (!g_plant) return 0;
   int c = g_plant->hallCode();
-  if (pin == HALL_A_PIN) return c >> 2 & 1;
-  if (pin == HALL_B_PIN) return c >> 1 & 1;
+  if (pin == SIM_HALL_PIN_A) return c >> 2 & 1;  // the motor's hall A / B / C wires (board pins)
+  if (pin == SIM_HALL_PIN_B) return c >> 1 & 1;
   if (pin == HALL_C_PIN) return c & 1;
 #endif
 #ifdef ENCODER_A_PIN
@@ -358,7 +366,7 @@ static std::map<int, void (*)()> g_isr;
 void attachInterrupt(int irq, void (*isr)(), int) { g_isr[irq] = isr; }
 static void hallEdge(int k) {  // interrupt at the edge time
 #ifdef HALL_A_PIN
-  const int pins[3] = {HALL_A_PIN, HALL_B_PIN, HALL_C_PIN};
+  const int pins[3] = {SIM_HALL_PIN_A, SIM_HALL_PIN_B, HALL_C_PIN};
   auto it = g_isr.find(pins[k]);
   g_in_isr = true;
   if (it != g_isr.end() && it->second) it->second();
@@ -386,10 +394,19 @@ void* _configure6PWM(long pwm_frequency, float dead_zone, const int, const int, 
   g_plant->configure((double)pwm_frequency, dead_zone / (double)pwm_frequency);
   return &g_pwm;
 }
+// SIM_SWAP_PHASE_AB: motor phase wires A and B swapped at the board (board channel A drives motor phase B and its
+// shunt reads motor phase B), to try a rewiring before the bench (Candas1/simplefoc-work#77)
+#ifdef SIM_SWAP_PHASE_AB
+static const int sim_ph[3] = {1, 0, 2};
+#else
+static const int sim_ph[3] = {0, 1, 2};
+#endif
 void _writeDutyCycle6PWM(float dc_a, float dc_b, float dc_c, PhaseState* ps, void*) {
-  g_plant->setDuty(dc_a, dc_b, dc_c);
+  float dc[3];
+  dc[sim_ph[0]] = dc_a; dc[sim_ph[1]] = dc_b; dc[sim_ph[2]] = dc_c;
+  g_plant->setDuty(dc[0], dc[1], dc[2]);
   int m = 0;
-  for (int x = 0; x < 3; x++) if (ps[x] != PhaseState::PHASE_OFF) m |= 1 << x;  // HI / LO only: treated as ON
+  for (int x = 0; x < 3; x++) if (ps[x] != PhaseState::PHASE_OFF) m |= 1 << sim_ph[x];  // HI / LO only: treated as ON
   g_plant->setPhaseEnable(m);
 }
 struct SimAdc { int pinA, pinB, pinC; };
@@ -405,9 +422,14 @@ void _startADC3PinConversionLowSide() {}
 float _readADCVoltageLowSide(const int pin, const void*) {
   double i = 0;
   int x = -1;
-  if (pin == g_adc.pinA) { i = g_plant->adc_a; x = 0; }
-  else if (pin == g_adc.pinB) { i = g_plant->adc_b; x = 1; }
-  else if (pin == g_adc.pinC && _isset(pin)) { i = g_plant->adc_c; x = 2; }
+  if (pin == g_adc.pinA) x = sim_ph[0];
+  else if (pin == g_adc.pinB) x = sim_ph[1];
+  else if (pin == g_adc.pinC && _isset(pin)) x = sim_ph[2];
+  if (x >= 0) i = x == 0 ? g_plant->adc_a : x == 1 ? g_plant->adc_b : g_plant->adc_c;
+  // cs_sgna / cs_sgnb [A]: reading error that follows the sign of the current on board channel A / B (an offset seen
+  // only while current flows, zero at the offset calibration), smoothed over +-30 mA (#77)
+  if (pin == g_adc.pinA) i += cfg["cs_sgna"] * std::tanh(i / 0.03);
+  else if (pin == g_adc.pinB) i += cfg["cs_sgnb"] * std::tanh(i / 0.03);
 #ifndef SIM_CS_SHUNT_ADC
 #define SIM_CS_SHUNT_ADC CS_SHUNT
 #endif

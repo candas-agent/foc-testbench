@@ -36,6 +36,10 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
   (J, free coasts), breakaway; ESC1 (no halls, `--port COM<n>`): `openloop`, KV / L / tc / B from a current vector
   turning at imposed speeds. Within 3 % on the virtual bench (B ~10 %). Closed loop runs max 1.5 A (--imax, refused
   above 2 A), lowers MLC during the run, restores D, DT, zero, MLC and the velocity PI at the end unless --apply. Try it first on `simfw serve=5555` with `BENCH_SIM=127.0.0.1:5555`.
+  openloop saves its raw reads to `<out>_ol.npz`; `--ol-L <H>` fixes L (LCR value) instead of fitting it.
+- `ol_scope.py` ⚡: open loop points (as charac_run openloop) with the scope on the three phases: fundamental of the
+  applied line voltages vs the commanded |u| and |u - dead-time loss| (#93). Virtual bench: within 0.2 % (`--no-cal`).
+- `ol_refit.py`: offline refit of a saved openloop run (`<out>_ol.npz`), L and / or the read delay fixed (#93). No board.
 - `ol_run.py` ⚡: short open loop run with live current monitoring and software cut.
 - `static_vector.py` ⚡: static voltage vector on phase A (angle open loop), plateaus at given firmware ia, to check the current sense gain against a meter in series.
 - `campaign.py` ⚡: open loop campaign over modes / speeds / compensation values.
@@ -43,7 +47,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `coast_down.py` ⚡: coast-down after ME0 (board-time hall edges) -> tc/J, B/J; J with `--tc`, #68.
 - `bemf_capture.py`: back-EMF of the motor turned by hand (phases unplugged), Rigol DS1104Z over LAN (SCPI port 5555), CH1/CH2 to CSV; `--auto` for a DC scale check. Scope only, nothing sent to the board.
 - `bemf_coast.py` ⚡: KV from the back-EMF of a free coast after ME0 (Rigol armed before, trigger forced after the coast: the whole coast from its start), per line AC / BC / AB, h5 / h7, hall speed cross-check; `--csv` analyses saved captures (also `bemf_capture.py` ones); scope gain / offset from `rigol_cal.json`. Virtual bench: `simfw_* serve=5555 scpi=5556` (virtual scope). #81.
-- `trace_run.py` ⚡: time trace of one velocity run (for `plot_trace.py`); `--sensor "ST1;SV5"` picks the sensor (default ST0).
+- `trace_run.py` ⚡: time trace of one velocity run (for `plot_trace.py`); `--sensor "ST1;SV5"` picks the sensor (default ST0); `--after "XJ0.5"`: commands after ME1 (d axis current target).
 - `reenable_test.py` ⚡: current filters after a pause / re-enable.
 - `ff_test.py` ⚡: voltage feed-forward modes (XK), velocity steps.
 - `zero_torque.py` ⚡: zero torque test (wheel turned by hand).
@@ -55,6 +59,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `recal_test.py` ⚡ (0 V): replays the start-up offset calibration later (bench command `XZ`, motor disabled) and reads the 0 V error before / after: start-up moment or method; `--reset`: XZ right after a reset, ADC self-calibration replay (XZ1) (#84); `--startup N --xz-only [--port COM8]`: start-up error from the XZ shift only, motor never enabled (board without power, ESC1 on USB, #94). `--samples` (envs `dt_f103_6427_cal_cs`, `esc1_cs`): saves the 2000 raw readings of each calibration (start-up and XZ).
 - `adc_smp_test.py` (ESC1, motor never enabled): ADC sample time of all channels written through the probe (no reflash), XZ captures A-B-A as found / `--smp` / as found, for calib_samples.py (#84).
 - `calib_samples.py`: analysis of `recal_test.py --samples`: per calibration mean, reading sd, outliers, drift over the 2 s, lag-1 correlation; spread of the means vs noise alone (#84).
+- `zero_long.py` (ESC1 `esc1_cs`, motor never enabled, main supply off): XZ back to back for N minutes, the 2000 raw readings of each (1 ms apart, ~95 % of the time covered), format of `recal_test.py --samples`; `zero_long_plot.py`: trace of the 100 ms / 1 s means, histogram (discrete levels?), Allan deviation (#84).
 - `xa_learn.py` ⚡: running offset learning XA source 1 (SV5) at 2 rad/s in runs under the 30 s timeout, shift per run, iq sd turning vs 0 V (`--zero`), #67 step 5.
 - `sampling_sweep.py` ⚡: GD32 driver sampling point sweep.
 - `trap_test.py` ⚡: trapezoidal 120 modulation check (GD32).
@@ -71,9 +76,12 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
   before a proposal and at the end of a bench session.
 - `plot_trace.py`, `plot_ab.py`: figures from recordings.
 - `compare_currents.py`, `fold_compare.py`: phase current waveform comparisons.
+- `hall_bemf.py`: hall edge positions against the true electrical angle from `bemf_coast.py` free coasts (back-EMF zero crossings + board-time edges, clock offset fitted, line offsets removed), per direction, spacing harmonics, #77.
 - `edge_spacing.py`: hall edge errors and speed / iq per wheel position from a `trace_run.py` recording (board-time edges), #68.
 - `ripple_stats.py`: running ripple of `trace_run.py` captures (board or model): part locked to the electrical angle, velocity spectrum bands, edge interval per sector, #68.
 - `stall_map.py`, `stall_sectors.py`: low speed stalls from the `lowspeed_campaign.py --edges` log.
+- `wheel_polar.py`: polar map over one wheel turn (speed per 4° hall sector, stalls, median iq, fold on one electrical
+  period) from `lowspeed_campaign.py --edges` logs and `trace_run.py` traces; groups = files of one power-up.
 
 ## Pin scan (unknown boards, simplefoc-work #39)
 - `pin_scan.py` (supply disconnected, 3.3 V only), `scope_pin.py` (Rigol frequency → MCU pin).
