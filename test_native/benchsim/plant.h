@@ -85,6 +85,7 @@ class Plant {
   double time() const { return t; }
   // current sense: phase currents sampled at the start of the period (low sides on) + noise
   double adc_a = 0, adc_b = 0, adc_c = 0;
+  long nconv = 0;  // ADC conversions made so far (one per period, or one per adc window event)
   // true state
   double id = 0, iq = 0, th = 0, w = 0, te = 0;
   double iq_acc = 0, i2_acc = 0;  // integrals of iq and id^2 + iq^2 over time (averages over any interval)
