@@ -128,14 +128,16 @@ def run_point(b, sc, a, w, I, nch, folder, dt):
         for k in range(1, n + 1):
             b.cmd(f"M{w * k / n:.4f}", 0.0); b.wait(0.1)
         b.wait(a.settle)
+        # arm, let the 12 divisions before the trigger fill (the Rigol ignores :TFOR until then: bench 17/12),
+        # reading dbg meanwhile (fault / current / speed checks of Bench.sample), then force the trigger until STOP
         sc.write(":SING")
-        b.wait(0.2)
-        sc.write(":TFOR")       # window = the 12 divisions before the forced trigger (time offset -6 div)
+        rows = b.sample(12 * a.tdiv + 0.5, vmax=a.vmax)
         t0 = time.perf_counter()
-        rows = b.sample(12 * a.tdiv + 0.1)
+        sc.write(":TFOR")
         while sc.query(":TRIG:STAT?") != "STOP":
-            if time.perf_counter() - t0 > 12 * a.tdiv + 3: raise RuntimeError("scope not stopped after :TFOR")
-            b.ping(); time.sleep(0.05)
+            if time.perf_counter() - t0 > 2.0: raise RuntimeError("scope not stopped 2 s after :TFOR")
+            b.sample(0.1, vmax=a.vmax)
+            sc.write(":TFOR")
         for k in range(n - 1, -1, -1):   # back to standstill with the vector on
             b.cmd(f"M{w * k / n:.4f}", 0.0); b.wait(0.1)
         b.wait(0.5)
