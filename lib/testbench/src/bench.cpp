@@ -1057,6 +1057,7 @@ static void adcSettings(char* arg) {
         const int jl = (jsqr >> 20) & 3;  // JL + 1 conversions, in JSQ4-JL .. JSQ4
         for (int k = 3 - jl; k <= 3; k++) {
           const int ch = (jsqr >> (5 * k)) & 0x1F;
+          if (ch >= 16) continue;  // internal channels (VREFINT, #106) keep their own sample time
           if (ch >= 10) adc->SMPR1 = (adc->SMPR1 & ~(7u << (3 * (ch - 10)))) | ((uint32_t)smp << (3 * (ch - 10)));
           else adc->SMPR2 = (adc->SMPR2 & ~(7u << (3 * ch))) | ((uint32_t)smp << (3 * ch));
         }
@@ -1269,6 +1270,28 @@ extern "C" {
 SyncSample sync_buf[SYNC_N];
 volatile uint32_t sync_arm = 0, sync_count = 0, sync_magic = 0, sync_timeouts = 0;
 }
+#ifdef BENCH_ADC_VREF
+// #106: VREFINT (ADC1 channel 17) added as rank 3 of the injected sequence, after the phase currents (ranks 1-2 and
+// JDR1-2 unchanged; end of sequence ~24 us later at 10.7 MHz). sync_vref[k] = JDR3 of the same sequence as sync_buf[k],
+// so the ADC floor (reference + converter) is seen at each current reading, with or without PWM.
+// 239.5 cycles: the F103 datasheet asks for a long sample time on VREFINT (17.1 us max, not checked here).
+extern "C" {
+uint16_t sync_vref[SYNC_N];
+volatile uint32_t vref_jsqr = 0;  // JSQR after adcVrefSetup (0: not done, ADC not ADC1 or not 2 conversions)
+}
+static void adcVrefSetup() {
+  ADC_TypeDef* adc = ((Stm32CurrentSenseParams*)currentSense.params)->adc_handle->Instance;
+  const uint32_t jsqr = adc->JSQR;
+  if (adc != ADC1 || ((jsqr >> 20) & 3) != 1) return;  // expects 2 conversions (A, B) in JSQ3, JSQ4 on ADC1
+  const uint32_t ch_a = (jsqr >> 10) & 0x1F, ch_b = (jsqr >> 15) & 0x1F;
+  ADC1->CR2 |= ADC_CR2_TSVREFE;
+  delayMicroseconds(20);  // VREFINT start-up
+  ADC1->SMPR1 = (ADC1->SMPR1 & ~(7u << 21)) | (7u << 21);  // channel 17: 239.5 cycles
+  // 3 conversions: JL = 2, sequence JSQ2 (A), JSQ3 (B), JSQ4 (VREFINT) -> JDR1, JDR2, JDR3
+  ADC1->JSQR = (2u << 20) | (ch_a << 5) | (ch_b << 10) | (17u << 15);
+  vref_jsqr = ADC1->JSQR;
+}
+#endif
 static void adcSync() {
   if (!sync_arm) return;
   ADC_TypeDef* adc = ((Stm32CurrentSenseParams*)currentSense.params)->adc_handle->Instance;
@@ -1287,6 +1310,9 @@ static void adcSync() {
   s.tim_dir = (TIM1->CR1 & TIM_CR1_DIR) ? 1 : 0;
   s.raw_a = (uint16_t)adc->JDR1;
   s.raw_b = (uint16_t)adc->JDR2;
+#ifdef BENCH_ADC_VREF
+  sync_vref[sync_count] = (uint16_t)adc->JDR3;
+#endif
   PhaseCurrent_s c = currentSense.getPhaseCurrents();
   s.ia = c.a;
   s.ib = c.b;
@@ -1353,6 +1379,9 @@ void bench_setup() {
   currentSense.init();
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
   if (CS_CALIBRATE_DRIVER_ON) driver.disable();
+#endif
+#if defined(BENCH_ADC_SYNC) && defined(BENCH_ADC_VREF) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  adcVrefSetup();
 #endif
 #ifdef BENCH_CS_ZERO_TRACE
   zeroTrace();

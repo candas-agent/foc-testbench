@@ -16,7 +16,12 @@ linear fit board = k * module + c and the sd of what is left (board noise + modu
 --cmds "ME1;V5" sends commands before the capture (they move the motor: owner present only); ME0 is always sent after.
 Without --cmds the motor is not touched (it must be disabled: logic test).
 
-  python tools/adc_sync.py --elf <flashed elf> [--n 200] [--cmds "ME1;V5"] [--settle 3] [--tag name]
+With env dt_f103_6427_cal_vref (#106) the board also converts VREFINT as rank 3 of the same sequence (sync_vref):
+sd of VREFINT in LSB (ADC floor: reference + converter) next to the raw sd of A and B, their correlation with VREFINT,
+and the raw sd of A and B after a ratiometric correction (raw * mean(VREFINT) / VREFINT). --no-scope: board readings
+only (no module, no scope needed).
+
+  python tools/adc_sync.py --elf <flashed elf> [--n 200] [--cmds "ME1;V5"] [--settle 3] [--tag name] [--no-scope]
 """
 import argparse
 import datetime
@@ -106,14 +111,18 @@ def main():
     p.add_argument("--acq", default="HRES", help="NORM or HRES")
     p.add_argument("--avg", type=float, default=0.5e-6, help="[s] half window of the module mean at each instant")
     p.add_argument("--tag", default="sync")
+    p.add_argument("--no-scope", action="store_true", help="board readings only (no scope, no module)")
     a = p.parse_args()
     outdir = os.path.join("data", datetime.date.today().isoformat())
     os.makedirs(outdir, exist_ok=True)
     base = os.path.join(outdir, "adc_sync_%s_%s" % (a.tag, time.strftime("%H%M%S")))
 
-    sym = elf_symbols(a.elf, ["sync_buf", "sync_arm", "sync_magic", "sync_count", "sync_timeouts"])
-    sc = RigolVisa(a.ip)
-    scope_setup(sc, a)
+    sym = elf_symbols(a.elf, ["sync_buf", "sync_arm", "sync_magic", "sync_count", "sync_timeouts"],
+                      optional=["sync_vref", "vref_jsqr"])
+    sc = None
+    if not a.no_scope:
+        sc = RigolVisa(a.ip)
+        scope_setup(sc, a)
     cmds = [c.strip() for c in a.cmds.split(";") if c.strip()]
     dbg_before = None
     with BoardMemory(a.elf) as mem:
@@ -135,8 +144,9 @@ def main():
             dbg_before = mem.read_dbg()
             w32("sync_count", 0)
             w32("sync_magic", 0)
-            sc.write(":SING")
-            time.sleep(0.5)  # scope armed (WAIT)
+            if sc:
+                sc.write(":SING")
+                time.sleep(0.5)  # scope armed (WAIT)
             w32("sync_arm", a.n)
             end = time.time() + 5
             while u32("sync_magic") != SYNC_MAGIC:
@@ -151,8 +161,41 @@ def main():
         n = u32("sync_count")
         timeouts = u32("sync_timeouts")
         buf = bytes(mem._read(sym["sync_buf"][0], REC.size * n))
+        vref = None
+        if "sync_vref" in sym:
+            jsqr = u32("vref_jsqr")
+            if not jsqr:
+                raise RuntimeError("sync_vref in the ELF but vref_jsqr 0: VREFINT not added to the sequence")
+            vref = np.frombuffer(bytes(mem._read(sym["sync_vref"][0], 2 * n)), dtype="<u2").astype(float)
     rec = np.array([REC.unpack_from(buf, REC.size * i) for i in range(n)], dtype=float)
     cyc, raw_a, raw_b, ia, ib, cnt, tdir = rec.T
+    res = {"elf": a.elf, "cmds": cmds, "n": n, "timeouts": timeouts, "tim1_arr": arr,
+           "loop_us": float(np.mean(np.diff(cyc)) / F_CPU * 1e6),
+           "dbg_before": {k: dbg_before[k] for k in ("enabled", "velocity", "fault") if k in dbg_before},
+           "dbg_after": {k: dbg_after[k] for k in ("enabled", "velocity", "fault") if k in dbg_after},
+           "raw_sd_lsb": {"A": float(np.std(raw_a)), "B": float(np.std(raw_b))},
+           "board_sd_mA": {"A": float(np.std(ia) * 1e3), "B": float(np.std(ib) * 1e3)}}
+    if vref is not None:
+        mv = float(np.mean(vref))
+        res["vref"] = {"jsqr": "0x%06X" % jsqr, "mean_lsb": mv, "sd_lsb": float(np.std(vref)),
+                       "min": int(vref.min()), "max": int(vref.max()),
+                       "vdda_mV_nominal": 1200.0 * 4095 / mv,  # VREFINT typ. 1.20 V (F103 has no factory value)
+                       "corr_A": float(np.corrcoef(raw_a, vref)[0, 1]) if np.std(vref) > 0 else 0.0,
+                       "corr_B": float(np.corrcoef(raw_b, vref)[0, 1]) if np.std(vref) > 0 else 0.0,
+                       "ratio_sd_lsb_A": float(np.std(raw_a * mv / vref)),
+                       "ratio_sd_lsb_B": float(np.std(raw_b * mv / vref))}
+    vcol = vref if vref is not None else np.full(n, -1.0)
+    if sc is None:
+        with open(base + ".csv", "w") as f:
+            f.write("k,cyc,cnt,dir,raw_a,raw_b,raw_vref,ia_A,ib_A\n")
+            for i in range(n):
+                f.write("%d,%d,%d,%d,%d,%d,%d,%.5f,%.5f\n" % (i, cyc[i], cnt[i], tdir[i], raw_a[i], raw_b[i],
+                        vcol[i], ia[i], ib[i]))
+        with open(base + ".json", "w") as f:
+            json.dump(res, f, indent=1)
+        print(json.dumps(res, indent=1))
+        print("files:", base + ".{csv,json}")
+        return
 
     end = time.time() + 10
     while sc.query(":TRIG:STAT?") != "STOP":
@@ -192,12 +235,8 @@ def main():
         v, xi, xo = ch[c]
         mod[c] = np.array([(at(v, xi, xo, t, a.avg) - a.z0[c - 1]) / a.gain for t in t_s[c]])
 
-    res = {"elf": a.elf, "cmds": cmds, "n": n, "timeouts": timeouts, "tim1_arr": arr,
-           "late_us": [float(late.min() * 1e6), float(late.max() * 1e6)], "edge_sync_err_us": sync_err_us,
-           "loop_us": float(np.mean(dt_board) * 1e6),
-           "dbg_before": {k: dbg_before[k] for k in ("enabled", "velocity", "fault") if k in dbg_before},
-           "dbg_after": {k: dbg_after[k] for k in ("enabled", "velocity", "fault") if k in dbg_after},
-           "scope": {"vdiv": a.vdiv, "tdiv": a.tdiv, "mdep": npts, "acq": a.acq, "xinc": xinc}}
+    res.update({"late_us": [float(late.min() * 1e6), float(late.max() * 1e6)], "edge_sync_err_us": sync_err_us,
+                "scope": {"vdiv": a.vdiv, "tdiv": a.tdiv, "mdep": npts, "acq": a.acq, "xinc": xinc}})
     for name, b, m in (("A", ia, mod[1]), ("B", ib, mod[2])):
         k, c0 = np.polyfit(m, b, 1) if np.ptp(m) > 0.05 else (1.0, float(np.mean(b - m)))
         r = b - (k * m + c0)
@@ -208,10 +247,10 @@ def main():
     res["C"] = {"module_sd_mA": float(np.std(mod[3]) * 1e3), "board_sd_mA": float(np.std(-(ia + ib)) * 1e3)}
 
     with open(base + ".csv", "w") as f:
-        f.write("k,t_trig_s,cnt,dir,raw_a,raw_b,ia_A,ib_A,mod_a_A,mod_b_A,mod_c_A\n")
+        f.write("k,t_trig_s,cnt,dir,raw_a,raw_b,raw_vref,ia_A,ib_A,mod_a_A,mod_b_A,mod_c_A\n")
         for i in range(n):
-            f.write("%d,%.9f,%d,%d,%d,%d,%.5f,%.5f,%.5f,%.5f,%.5f\n" % (
-                i, t_trig[i], cnt[i], tdir[i], raw_a[i], raw_b[i], ia[i], ib[i], mod[1][i], mod[2][i], mod[3][i]))
+            f.write("%d,%.9f,%d,%d,%d,%d,%d,%.5f,%.5f,%.5f,%.5f,%.5f\n" % (
+                i, t_trig[i], cnt[i], tdir[i], raw_a[i], raw_b[i], vcol[i], ia[i], ib[i], mod[1][i], mod[2][i], mod[3][i]))
     np.savez_compressed(base + "_scope.npz", **{"ch%d" % c: ch[c][0].astype(np.float32) for c in ch},
                         xinc=xinc, xorig=xorig)
     with open(base + ".json", "w") as f:
