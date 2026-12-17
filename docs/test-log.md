@@ -2855,3 +2855,28 @@ new `test_native/pr_check` (x86, ARM hard float and ARM soft float in qemu, g++ 
   in negative. In angle_openloop the electrical angle is not normalised (`_electricalAngle` = shaft_angle x pp): with
   15 pole pairs the vector vanishes after ~13 700 rad of shaft (~2 180 turns, ~1 h 50 at 2 rad/s). dev had the same
   wall at twice that. Normalising the angle in `setPhaseVoltage` / `angleOpenloop` would remove both.
+
+## 2026-12-17 07:30: cost on the F103 of upstream PRs simplefoc#583 (`_atan2`) and #524 (`_sin` / `_cos`) (prperf_f103, motor never enabled)
+Board 6427 (STM32F103RC, 64 MHz, soft float), bus on. Env `prperf_f103` (f1ab76c, cloud 49990760902), SimpleFOC dev
+ae7b3ad, PR code copied in `src/prperf/variants.cpp`; no peripheral. `tools/prperf_read.py`, 2 passes (flash, then
+reset without flash): identical to the cycle. Before / after: dt_f103_6427_cal (cloud 49834752814, magic 0xf0cdb007),
+reflashed and checked (flash = .bin), motor disabled, no fault.
+
+| cycles per call (DWT, IRQ off) | min | mean | (0, 0) |
+|---|---|---|---|
+| `_atan2` dev | 872 | 1421 | 975 (NaN) |
+| `_atan2` #583 | 869 | 1371 (-50, -3.5 %) | 285 |
+| `_atan2` our fix A (early return) | 946 | 1491 (+70) | 198 |
+
+| cycles per call | [0, 2pi) min / mean | [-2pi, 0) mean |
+|---|---|---|
+| `_sin` dev | 197 / 290 | 220 (result 0: wrong) |
+| `_sin` #524 | 192 / 290 | 291 |
+| `_cos` dev | 421 / 513 | 437 (wrong below -pi/2) |
+| `_cos` #524 | 415 / 507 | 489 |
+
+- #583: 200 000 random finite inputs (|x| = |y| included), 0 differ from dev, no NaN. Faster than dev on average and
+  much faster on (0, 0); faster than our fix A, which is dropped.
+- #524: same cost as dev on the angles the library passes today ([0, 2pi)); 0 differ from dev on 200 000 angles in
+  [0, 2000) rad. Negative angles cost what positive ones do (dev was cheaper there only because it went to the wrong
+  table entry). Max error on [-100, 0): dev 1 (wrong), #524 1.5e-4 (same as positive angles).
