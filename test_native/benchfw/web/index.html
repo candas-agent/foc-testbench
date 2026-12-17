@@ -91,7 +91,10 @@ body.phone .pop{left:0!important;right:0;top:auto!important;bottom:0;padding-bot
 .pbtn{position:absolute;left:0;top:0;min-height:0;width:36px;height:36px;padding:0;display:grid;place-items:center}.pbtn svg{width:22px;height:22px}
 .pbtn.on{border-color:var(--meas);opacity:1}
 #mech text.mu,#motor text.mu{fill:var(--mute);font-weight:400}
-#legp button{margin:6px 0 0 19px;min-height:30px;align-self:flex-start}#legp b{font-weight:600}#vmot>.note{grid-column:1/-1;text-align:center}
+/* polar legend: one wrapped line under the drawing (beside it, it squeezed the drawing on the phone) */
+#vmot>#legp{grid-column:1/-1;grid-row:2;flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 16px;min-width:0;width:auto;margin-top:4px}
+#vmot>#legp>span{padding-left:0;white-space:nowrap;min-height:28px}#vmot>#legp small{display:inline;padding:0;margin:0;max-width:none;white-space:nowrap}
+#legp button{min-height:28px;padding:2px 10px}#vmot>.note{grid-column:1/-1;text-align:center}
 /* legend column of the motor and vector views: the rows of the signal list (#ssig) */
 #vmot>.leg{grid-column:2;grid-row:1;display:flex;flex-direction:column;flex-wrap:nowrap;gap:0;margin:0;min-width:11em;font-size:14px;color:var(--ink)}
 #vmot>.leg>span{display:grid;grid-template-columns:16px auto;column-gap:6px;align-items:center;min-height:30px;white-space:nowrap;padding-left:19px}  /* 19 px: the checkbox column of the signal list */
@@ -1030,12 +1033,10 @@ function polDraw(k, ang) {
   const m = k === 'm' ? polSvg(pacc.m, 0, Math.PI / 2, ang) : polSvg(pacc.e, 1, 0, md(ang, TW));
   $(k === 'm' ? 'mpol' : 'vpol').innerHTML = m.h;
   const g = m.g, nm = [['Speed', '--true', 'rad/s', 'true'], ['iq', '--meas', 'A', pmeas ? 'firmware' : 'true'], ['id', '--ochre', 'A', pmeas ? 'firmware' : 'true']];
-  let h = `<small style="margin:0 0 4px">${k === 'm' ? 'One wheel turn' : 'One electrical turn (1/' + PPN + ' wheel turn)'}</small>`;
+  let h = `<small>${k === 'm' ? 'One wheel turn' : 'One electrical turn (1/' + PPN + ' wheel turn)'}, ${pturns} turn${pturns === 1 ? '' : 's'} averaged</small>`;
   nm.forEach(([t, c, u, src], j) => { const x = g[j];
-    h += `<span><i style="background:var(${c})"></i><span>${t} <small style="padding:0;margin:0;display:inline">${src}</small></span></span>`
-      + `<small>mean ${Number.isNaN(x.m) ? '–' : fmt(x.m, 3)} ${u}, ring ±${fmt(x.S, 3)}</small>`; });
-  h += `<span><i style="background:var(--warn);height:7px;width:7px;border-radius:50%"></i><span>Stalls: ${pstall.length}</span></span>`;
-  h += `<small>${pturns} wheel turn${pturns === 1 ? '' : 's'} averaged</small><button id="spolr">Reset</button>`;
+    h += `<span><i style="background:var(${c})"></i><span>${t} <small>${src}, mean ${Number.isNaN(x.m) ? '–' : fmt(x.m, 3)} ${u}, ring ±${fmt(x.S, 3)}</small></span></span>`; });
+  h += `<span><i style="background:var(--warn);height:7px;width:7px;border-radius:50%"></i><span>Stalls: ${pstall.length}</span></span><button id="spolr">Reset</button>`;
   $('legp').innerHTML = h; $('spolr').onclick = () => { polReset(); pslow = 0; };
 }
 // classes, legends and note of the view shown (called on a toggle and on a view change)
