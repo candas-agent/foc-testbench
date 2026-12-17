@@ -191,6 +191,13 @@ static const double sim_hall_err[7] = {SIM_HALL_ERR};
 #ifndef SIM_VBUS_READ
 #define SIM_VBUS_READ 1, 0
 #endif
+#ifndef SIM_ADC_EMPTY
+#ifdef BOARD_SIM
+#define SIM_ADC_EMPTY 0  // web page (plain dev library, without the #94 fix): previous behaviour kept until decided (#104)
+#else
+#define SIM_ADC_EMPTY 1
+#endif
+#endif
 static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS}, sim_cog[2] = {SIM_COG}, sim_gains[2] = {SIM_GAINS}, sim_vbus_read[2] = {SIM_VBUS_READ};
 #ifndef SIM_LOOP_COMP_US
 #if defined(BOARD_STM32F103_SPLIT)
@@ -240,7 +247,7 @@ static Cfg cfg = {
     {"fw_csdrv", 1},
 #endif
     // ADC: mid-scale voltage, low side off shift (R_ds_on sense reads ~0.2 V high with the MOSFETs off), 12 bit
-    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_empty", 1}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12},
+    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_empty", SIM_ADC_EMPTY}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12},
     // console: time stamps on the firmware output, echo of the script commands
     {"stamp", 1}, {"echo", 1},
     // serve=<TCP port>: real time server for the Python tools (BENCH_SIM=127.0.0.1:<port>), speed = sim / wall time

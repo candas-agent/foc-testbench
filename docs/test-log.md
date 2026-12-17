@@ -3208,3 +3208,6 @@ bench/deadtime-compensation-dev 5cfdabf (#94 fix) and dev ae7b3ad (f103-dev, no 
   board 13/12 velocity sd 0.16, model 0.18).
 - Ideal-plant runs (PR 23 ideal_check.py, dev library): add `adc_empty=0` with `adc_off_shift=0`, or use a library
   with the #94 fix, else the #94 bias (-0.8 mV) hides the #103 rounding bias (0.3-1.3 mA).
+- Web page (simulated board `BOARD_SIM`, dev library): with adc_empty 1 the page test failed (start-up wheel not
+  turning at 0.3 A, offset re-centre values): the #94 error of the dev library is large on that board. Default kept
+  at 0 for `BOARD_SIM` (page unchanged) until Candas decides what the page should show.
