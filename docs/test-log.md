@@ -3246,3 +3246,22 @@ Float precision, computed (same float32 operations as the library, not run in th
 the applied speed is -3 % at 1000 rad (160 turns) and **0 (stops) from ~10000 rad**; at 3 rad/s +29 % at 10000 rad,
 stop at 1e5. Closed-loop angle mode: `shaftAngle()` float, resolution 1e-4 rad at 1000 rad, 0.008 at 1e5 (only
 resolution). Velocity modes use differences of full_rotations: no drift.
+
+## 2026-12-17 14:20: #103 calibrateOffsets float rounding, fixes on the virtual bench (model only)
+simfw_f103-dev built 32 bits (float32 as on the MCU) with 4 libraries: dev ae7b3ad, `f94` = #94 fix ddd124a
+(issue-94-calib-first-read), `fixA` = f94 + sum of differences to the first reading (candas-agent/Arduino-FOC
+claude/project-thread-ok19c8 71c9801), `fixB` = f94 + `double` sums (local patch, not committed). Drivers dev 1f67e02.
+Ideal plant, 12-bit ADC (1 LSB = 40 mA with the F103 gain 0.02 V/A), `adc_empty=1` (first read 0 V as on the boards),
+motor disabled; offset error = mean measured current after the start-up calibration, 9 zero levels 1.45-1.85 V
+(`test_native/benchfw/offset_round.py`). Same noise draws in all firmwares, so differences are exact.
+
+| noise (A, LSB) | dev (no #94 fix) | f94 rounding error (f94 - fixB), max / mean abs | fixA - fixB |
+|---|---|---|---|
+| 0 | -36 to -47 mA | 1.7 / 1.0 mA | 0 |
+| 0.03 (0.75 LSB) | -36 to -46 mA | 0.83 / 0.38 mA | 0 (identical) |
+| 0.085 (2 LSB, board-like) | -36 to -48 mA | 0.25 / 0.10 mA | 0 (identical) |
+
+- The rounding bias shrinks with ADC noise (dither), as computed off-model: < 0.3 mA at the boards' noise, small next to
+  the random part of a 2000-read mean (0.085 / sqrt(2000) = 1.9 mA here) and the ±6-10 mA board spread (#84).
+- Both fixes remove it fully; fixA (float only) gives the same offsets as the double sums. fixA needs a valid first
+  read (#94 fix): with a 0 V first read it falls back to the current float sum (no worse).
