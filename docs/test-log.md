@@ -2946,3 +2946,26 @@ Scripts: project files `issue-77/scripts/`.
   angle), not a torque (a torque flips with the direction). Re-fitting the hall edges to the board's 5 rad/s
   pattern does not give it (h2 1.3 at 2 rad/s, 1x spacing worse): not found.
 - Gap left: velocity 2x line 0.038 rad/s on the board against 0.027 on the model (1.4x), both directions.
+
+## 2026-12-17 10:30: #77 true hall edge positions from the 16/12 free coasts (no board, captures re-read)
+New `tools/hall_bemf.py`: in a free coast the line voltages are the back-EMF, whose zero crossings give the true
+electrical angle; bemf_coast.py saved the board-time hall edges of the same coast. The board / scope clock offset is
+fitted (a time offset gives an angle error that falls with the speed, a placement error does not), the line DC offsets
+are fitted and removed (0.1 V moves a crossing by ~3 deg at 7 Hz el.), angle between crossings cubic (decelerating).
+Captures: Vaio `C:/Dev/data/2026-12-16/bemf_coast_11..16` (dt_f103_6427_cal_fast, 20 rad/s, 46 -> 7 Hz el., 67-69
+edges each, 5 V/div calibration), see the 16/12 #81 entry.
+- Virtual bench check (simfw f103 cal_fast, virtual scope, bemf_coast.py then hall_bemf.py, 2 coasts per direction):
+  ideal halls read spacing h2 0.25-0.30 deg, h1 0.8 (method floor); the model hall errors (static h2 1.13) read
+  1.03 / 1.12 (hjit 0). Per edge +-1 deg.
+- Board: edges fwd 30.5 90.1 150.7 210.5 270.2 330.9, bwd 27.3 87.7 148.2 207.7 266.9 327.7 (deg, back-EMF frame;
+  bwd 3 deg earlier: hall hysteresis / delay); run-to-run sd 0.1-0.6; jitter 0.8-1.1 deg (model hjit 1.0 confirmed).
+  Spacing fwd 59.6 60.6 59.8 59.7 60.7 59.6, bwd 60.4 60.5 59.5 59.2 60.8 59.7: **2x of the spacing 0.4-0.9 deg per
+  coast (mean 0.67 / 0.66)**, within ~0.3 deg of the method floor.
+- While driven (trace_run edge logs, same method as the sim): 1.21-1.46 deg at 5 rad/s, 1.63-1.68 at 2 rad/s.
+  The halls themselves are well placed; the extra ~1 deg at 2x appears only with current, at 5 as at 2 rad/s (a
+  wheel speed ripple from a fixed torque would fall ~6x from 2 to 5 rad/s). Leads: the stator field moving the hall
+  switching points, or PWM coupling into the hall lines; a real 2x speed ripple is not excluded.
+- Proposed bench test (motor moves): `trace_run.py --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --speed +-2 --duration 20
+  --after "XJ0.5"` and `"XJ-0.5"` (d axis current, no torque; new `--after` option: XJ is cleared while disabled).
+  On the model (halls not affected by the current) id +-0.5 A moves the running spacing h2 by only -0.2 / +0.1 deg
+  (1.16 / 1.33 -> 0.95 / 1.31): a larger change on the board points at the current moving the hall edges.

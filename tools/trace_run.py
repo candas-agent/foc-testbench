@@ -33,6 +33,8 @@ def main():
     p.add_argument("--duration", type=float, default=12.0)
     p.add_argument("--pi", default="0.4/1/0.01", help="velocity PI P/I/Tf")
     p.add_argument("--sensor", default="ST0", help="sensor commands separated by ; (e.g. \"ST1;SV5;SG0,0.5,0.3\")")
+    p.add_argument("--after", default="", help="commands sent right after ME1, separated by ; (e.g. \"XJ0.5\": d axis "
+                   "current target, which the firmware clears while disabled)")
     p.add_argument("--label", default="")
     p.add_argument("--out", required=True)
     a = p.parse_args()
@@ -65,6 +67,8 @@ def main():
         aborted = None
         try:
             cmd("ME1", 0.0)
+            for c in [c for c in a.after.split(";") if c]:
+                cmd(c, 0.05)
             t0 = time.time()
             k, last_ping, over_i = 0, t0, 0
             while time.time() - t0 < a.duration:
@@ -102,7 +106,7 @@ def main():
     keys = ["t"] + [k for k in DBG_FIELDS if k != "magic" and not k.startswith("seq_")]
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     with open(a.out, "w") as f:
-        f.write(f"# env {a.env} dt {a.dt} speed {a.speed} PI {a.pi} label {a.label}\n")
+        f.write(f"# env {a.env} dt {a.dt} speed {a.speed} PI {a.pi} label {a.label} after {a.after}\n")
         f.write(",".join(keys) + "\n")
         for d in rows:
             f.write(",".join(str(d[k]) for k in keys) + "\n")
