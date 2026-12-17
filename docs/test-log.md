@@ -2884,3 +2884,28 @@ openloop_f103_6427_ic.log (F103 16.87). Offline refits with the new tools/ol_ref
 - Next (bench, owner present): scope the three phases (5 V/div, calibrated) during one openloop point (8 rad/s, 1 A,
   F103 26 V) and compare the fundamental of the line voltages with the commanded sqrt(3)|u|: applied < commanded
   -> inverter side; equal -> motor side. Also re-run openloop with the new tool to keep the raw reads (`_ol.npz`).
+
+## 2026-12-17 09:15: #93 applied voltage on the scope in open loop (F103 6427, 26 V, owner at the bench)
+`dt_f103_6427_cal_cs` (cloud 49998486222, flashed 07:15 by #84, not reflashed), Rigol DS1104Z 169.254.58.172, probes
+x10 CH1 yellow = A, CH2 blue = B, CH3 green = C, grounds on the supply minus. `tools/ol_scope.py` at 283d8ee
+(`--dt-json data/2026-12-16/charac_6427_perf.json`: R 0.1966, Ud 0.367, i0 0.126), 5 V/div offset -15 V (rigol_cal
+applied), 0.02 s/div, 3 M points; open loop current vector 1.0 A (MC3 MT2, D0), go typed per run. Raw on the Vaio:
+`C:/Dev/data/2026-12-17/ol_scope_1..3.csv/.json`, `ol_scope_f103_2.{json,log}`.
+- First run (283d8ee~1): no capture, the DS1104Z ignored a :TFOR sent 0.2 s after :SING (window 0.24 s, not yet
+  filled); the wait loop did not check the board and the board showed fault 2 (overcurrent) afterwards, moment unknown.
+  Fixed in 283d8ee (:TFOR after 12 div + 0.5 s, repeated until STOP, Bench checks while waiting). Second run: no fault.
+
+| point | applied (scope, phase peak) | commanded abs(u) | abs(u - dead loss) | applied / abs(u) | applied / abs(u - loss) | deficit |
+|---|---|---|---|---|---|---|
+| +8 rad/s | 2.698 V (AB 2.682 BC 2.708 CA 2.705) | 2.949 | 2.742 | 0.915 | **0.984** | 0.044 V |
+| -8 rad/s | 2.688 V | 2.962 | 2.754 | 0.907 | **0.976** | 0.066 V |
+| +4 rad/s | 1.390 V | 1.669 | 1.439 | 0.833 | **0.966** | 0.049 V |
+- Virtual bench, same tool (`--no-cal`, the virtual scope has no dead time): applied / abs(u) 1.000-1.002.
+- **The inverter applies ~0.05 V (phase peak) less than the openloop model assumes** (commanded minus the static
+  dead-time loss), about the same at 4 and 8 rad/s: an extra loss, not a gain. The static deadtime fit underestimates the
+  loss while the motor turns (by ~0.1 V along the current if the deficit is along it: Ud 0.37 -> ~0.45 V; not measured).
+- Effect on KV (mean-value refit of the 14/12 board points, F103): an extra loss of 0.03 / 0.05 V along the current moves
+  openloop KV by +1.3 / +2.1 % (L fixed: +0.8 / +1.3 %), i.e. the order of the -1.6 % gap. fluxzero does not see it (id
+  +-1 A, the losses cancel). The fit residual grows with that simple model (1.1 -> 1.5-1.8 %): the shape of the extra
+  loss (current, speed) is not known yet.
+- Measured frequency vs imposed 19.10 Hz: 18.98 (+8) / 19.20 (-8) from 4.6 cycles: fit spread, to watch.
