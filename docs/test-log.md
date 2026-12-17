@@ -3211,3 +3211,38 @@ bench/deadtime-compensation-dev 5cfdabf (#94 fix) and dev ae7b3ad (f103-dev, no 
 - Web page (simulated board `BOARD_SIM`, dev library): with adc_empty 1 the page test failed (start-up wheel not
   turning at 0.3 A, offset re-centre values): the #94 error of the dev library is large on that board. Default kept
   at 0 for `BOARD_SIM` (page unchanged) until Candas decides what the page should show.
+
+## 2026-12-17 13:40: ideal plant, does the library itself disturb? (model only, test_native/benchfw/ideal_check.py)
+simfw_f103-dev (plain SimpleFOC dev ae7b3add, drivers dev 1f67e02e, F103 6427 profile) built **32 bits** (new
+`ARCH="-m32 -msse2 -mfpmath=sse"` in build.sh: `long` / `unsigned long` 32 bits as on the MCU, float32 arithmetic)
+with every model error off: noise 0, offsets 0, gains exact, dead time 0 (tsw = -0.625 us), coss 0, halls ideal (no
+placement error, no jitter), no cogging, no h5/h7, Ld = Lq, ADC 20 bits, exact loop time 505 us, `adc_off_shift` 0
+(see below). Friction kept (tc 0.177, B 0.0029; tc 0 changes nothing). Velocity PI 0.4 / 1 / Tf 0.01, current limit
+2 A; safety cuts off in the model (XT0 XI0 XS0). Metrics locked to the true electrical angle.
+
+| mode (both directions, results symmetric) | result |
+|---|---|
+| velocity, foc_current, SmoothingSensor, 2 / 5 / 10 rad/s | speed sd 0.017 / 0.002 / 0.001 rad/s, est = true speed; angle error = one loop of delay (0.6 / 1.9 / 4.1 deg el.) |
+| same at 0.5 and 1 rad/s | **limit cycle** sd 0.43 / 0.60 rad/s (stops to 0); PI 0.2 / 0.3: sd 0.07 at 1 rad/s. Hall speed + this PI, not a model error |
+| velocity, raw HallSensor (ST5) 2 / 5 | speed sd 0.042 / 0.038, iq 6th harmonic 0.11 / 0.26 A (60 deg steps: expected) |
+| velocity, voltage torque (XR1) 2 / 5 | sd 0.0004 / 0.001; id 0.05-0.34 A (no ud decoupling: physical) |
+| velocity, dc_current (XR1) 2 / 5 | sd 0.008 / 0.002 |
+| velocity open loop 2 (1 V) / 5 (2 V) | exact speed |
+| torque foc_current +-0.45 A, voltage +-1 V | steady, symmetric |
+| angle (foc_current, voltage) +30 -> -30 rad, MLV3 | travel 59.97 rad (60), holds within 0.15 rad (hall step 0.07 + friction) |
+| angle open loop +5 -> -5 rad, MLV0.5, 0.4 V | travel 9.98 rad |
+| `--wrap`: clock crossing 2^31 and 2^32 us (new key `us0`) | 32-bit build: nothing at either wrap (5 modes). The usual 64-bit simfw shows a **false** glitch at 2^32 us (speed 6.3 for 5, angle error 45-58 deg): a model artefact, the page (wasm32) is 32 bits |
+
+Residual once-per-electrical-turn speed ripple (2 rad/s: 0.068 then 0.024 rad/s; 5 rad/s 0.009 then 0.003) traced to
+the start-up offset calibration in the model, two causes:
+- **model**: the first calibration read sees the phases still off (+0.2 V `adc_off_shift`, the enable takes effect at
+  the next PWM period): +5 mA on ia and ib. Like #94 on the board, but in the model. Off in this run (`adc_off_shift=0`).
+- **library**: `LowsideCurrentSense::calibrateOffsets()` sums 2000 reads of ~1.65 V in a float: the sum reaches 3300 V
+  where a float step is 0.24 mV, each addition rounds the same way: offset 26 uV low = **1.3 mA** with the F103 gain
+  (0.02 V/A). Checked with a double sum (offset error 0). Small vs the ±6-10 mA calibration spread of the boards.
+
+Float precision, computed (same float32 operations as the library, not run in the model, needs hours of rotation):
+`angle_openloop` adds velocity_limit x Ts to a float `shaft_angle` that is never wrapped: at 0.5 rad/s (505 us loop)
+the applied speed is -3 % at 1000 rad (160 turns) and **0 (stops) from ~10000 rad**; at 3 rad/s +29 % at 10000 rad,
+stop at 1e5. Closed-loop angle mode: `shaftAngle()` float, resolution 1e-4 rad at 1000 rad, 0.008 at 1e5 (only
+resolution). Velocity modes use differences of full_rotations: no drift.

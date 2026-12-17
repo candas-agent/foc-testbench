@@ -6,6 +6,8 @@
 # candas-agent/Arduino-FOC-drivers fix/mxlemming-checks).
 set -e
 # EXTRA_DEFS="-DBENCH_NO_DEADTIME": plain SimpleFOC on a simulated board (as the web page's -dev builds)
+# ARCH="-m32 -msse2 -mfpmath=sse": 32-bit build, long and unsigned long are 32 bits as on the MCU (overflow and
+# micros() wrap behave as on the board; needs g++-multilib). SSE keeps float arithmetic in float32 (no x87).
 LIB=${1:?path to the Arduino-FOC checkout}
 DRV=${2:?path to the Arduino-FOC-drivers checkout}
 BOARD=${3:-gd32f130}
@@ -43,12 +45,12 @@ for f in "$S/BLDCMotor.cpp" "$S/common/base_classes/FOCMotor.cpp" "$S/common/bas
   "$ROOT/src/main.cpp" ../benchsim/plant.cpp simfw.cpp; do
   o=$OBJ/$(echo "$f" | tr '/.' '__').o
   case "$f" in
-    *.c) gcc -O2 -ffp-contract=off $DEFS $INC -c "$f" -o "$o" ;;
-    *)   g++ -O2 -std=c++17 -ffp-contract=off -Wno-unused-result $DEFS $INC -c "$f" -o "$o" ;;
+    *.c) gcc $ARCH -O2 -ffp-contract=off $DEFS $INC -c "$f" -o "$o" ;;
+    *)   g++ $ARCH -O2 -std=c++17 -ffp-contract=off -Wno-unused-result $DEFS $INC -c "$f" -o "$o" ;;
   esac
   OBJS="$OBJS $o"
 done
 EXE=simfw; [ "$BOARD" = gd32f130 ] || EXE=simfw_$BOARD
 [ -n "$OBJTAG" ] && EXE=${EXE}_$OBJTAG  # OBJTAG=<name>: one binary per library version (e.g. OBJTAG=dev)
-g++ -o $EXE $OBJS
+g++ $ARCH -o $EXE $OBJS
 echo "built $(pwd)/$EXE"
