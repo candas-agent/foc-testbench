@@ -114,6 +114,8 @@ def main():
     p.add_argument("--avg", type=float, default=0.5e-6, help="[s] half window of the module mean at each instant")
     p.add_argument("--tag", default="sync")
     p.add_argument("--no-scope", action="store_true", help="board readings only (no scope, no module)")
+    p.add_argument("--quiet-swd", type=float, default=0.0,
+                   help="[s] no SWD access for this long after arming (SWD activity during the readings, #106)")
     a = p.parse_args()
     outdir = os.path.join("data", datetime.date.today().isoformat())
     os.makedirs(outdir, exist_ok=True)
@@ -150,6 +152,8 @@ def main():
                 sc.write(":SING")
                 time.sleep(0.5)  # scope armed (WAIT)
             w32("sync_arm", a.n)
+            if a.quiet_swd:
+                time.sleep(a.quiet_swd)
             end = time.time() + 5
             while u32("sync_magic") != SYNC_MAGIC:
                 if time.time() > end:
