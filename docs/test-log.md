@@ -2831,6 +2831,55 @@ found, 10 XZ with all channels at 47.5 cycles, 10 XZ restored. Vbus read 4.28 V 
   give. To check with a long zero trace (Allan deviation / level histogram).
 - VDDA 3282.4-3282.7 mV, no consistent correlation (r -0.67..+0.55, both signs).
 
+## 2026-12-17 01:00: upstream PRs simplefoc#583 (`_atan2`) and #524 (`_sin` / `_cos`) on the virtual bench (no board)
+Arduino-FOC dev ae7b3ad, drivers dev 1f67e02, each PR diff applied on dev. Tools: `test_native/nan56` (#56 cases) and the
+new `test_native/pr_check` (x86, ARM hard float and ARM soft float in qemu, g++ 13 -O2).
+
+**#583** (`_atan2`: comparison chain, returns 0 for (0, 0), `a = 1` when |x| = |y|):
+- #56 cases fixed, same output as our variant A: LinearHall at rest (velocity and angle mode, no NaN kept by
+  LPF_angle / PID), MXLEMMING with I = 0 at the first update.
+- Bit-identical to dev on 2 M random normal floats (|x| = |y| and |x| = -|y| included), on x86 and both ARM builds.
+- Side effect: a NaN input no longer gives NaN (`_atan2(NaN, 1)` = 0.785, dev NaN). With LinearHall `init(motor)` and a
+  rotor that does not move (amplitude_ratio NaN, second bug of #56) the angle becomes finite but stays wrong
+  (velocity 0 with the field turning): the bug is hidden, not fixed.
+- Cost on the F103 not measured (needs a board build).
+
+**#524** (`_sin`: `(int)(int32_t)` instead of `(unsigned int)`):
+- dev on ARM (both builds): `_sin(a)` = 0 for every a < 0, `_cos(a)` = 0 for a < -pi/2; angle_openloop (15 pole
+  pairs, 2 V, 2 rad/s) to -0.05 / -0.2 / -1 / -10 rad: wrong vector in 100 % of the loops (|U| down to 0 V, angle
+  error up to 180 deg). On x86 dev works (the conversion wraps): this bug is ARM only.
+- #524 on ARM: max error 1.5e-4 on [-400, 0] like on [0, 400]; angle_openloop correct to all negative targets
+  (|U| = 2.000 V, angle error <= 1.7 deg, same as positive targets). Bit-identical to dev for every angle >= 0 up to
+  2000 rad, and bit-identical between x86 and ARM.
+- Limit moved: the positive range shrinks from ~411 775 rad (dev) to ~205 887 rad (`_sin` ~0 above, ARM), symmetric
+  in negative. In angle_openloop the electrical angle is not normalised (`_electricalAngle` = shaft_angle x pp): with
+  15 pole pairs the vector vanishes after ~13 700 rad of shaft (~2 180 turns, ~1 h 50 at 2 rad/s). dev had the same
+  wall at twice that. Normalising the angle in `setPhaseVoltage` / `angleOpenloop` would remove both.
+
+## 2026-12-17 07:30: cost on the F103 of upstream PRs simplefoc#583 (`_atan2`) and #524 (`_sin` / `_cos`) (prperf_f103, motor never enabled)
+Board 6427 (STM32F103RC, 64 MHz, soft float), bus on. Env `prperf_f103` (f1ab76c, cloud 49990760902), SimpleFOC dev
+ae7b3ad, PR code copied in `src/prperf/variants.cpp`; no peripheral. `tools/prperf_read.py`, 2 passes (flash, then
+reset without flash): identical to the cycle. Before / after: dt_f103_6427_cal (cloud 49834752814, magic 0xf0cdb007),
+reflashed and checked (flash = .bin), motor disabled, no fault.
+
+| cycles per call (DWT, IRQ off) | min | mean | (0, 0) |
+|---|---|---|---|
+| `_atan2` dev | 872 | 1421 | 975 (NaN) |
+| `_atan2` #583 | 869 | 1371 (-50, -3.5 %) | 285 |
+| `_atan2` our fix A (early return) | 946 | 1491 (+70) | 198 |
+
+| cycles per call | [0, 2pi) min / mean | [-2pi, 0) mean |
+|---|---|---|
+| `_sin` dev | 197 / 290 | 220 (result 0: wrong) |
+| `_sin` #524 | 192 / 290 | 291 |
+| `_cos` dev | 421 / 513 | 437 (wrong below -pi/2) |
+| `_cos` #524 | 415 / 507 | 489 |
+
+- #583: 200 000 random finite inputs (|x| = |y| included), 0 differ from dev, no NaN. Faster than dev on average and
+  much faster on (0, 0); faster than our fix A, which is dropped.
+- #524: same cost as dev on the angles the library passes today ([0, 2pi)); 0 differ from dev on 200 000 angles in
+  [0, 2000) rad. Negative angles cost what positive ones do (dev was cheaper there only because it went to the wrong
+  table entry). Max error on [-100, 0): dev 1 (wrong), #524 1.5e-4 (same as positive angles).
 ## 2026-12-17 07:00: #61 upstream #602 (stm32 findtimer) vs 6PWM, host check (no board)
 
 `test_native/pr602/run.sh`: the 6PWM timer search of dev ae7b3ad, of simplefoc/Arduino-FOC#602 (head d1258c6) and of
