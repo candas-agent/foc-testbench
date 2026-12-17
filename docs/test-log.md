@@ -2999,3 +2999,32 @@ No fault; measured id = target within 1 mA.
 - Left: the driven pattern is a real wheel speed ripple locked to the angle (same both ways, as a torque ripple
   proportional to iq would give) or an effect of the closed loop on the hall estimate; only a speed measure without
   the halls while driven (encoder: Phoque2 bench) can tell.
+
+## 2026-12-17 10:50: #77 motor phase wires A / B swapped at the board (F103 6427, 26 V)
+Owner at the bench, one go (3 s check then 4 runs). Candas swapped the phase wires A (yellow) and B (blue) at the board,
+hall wires unchanged; new env dt_f103_6427_cal_swapab (BENCH_SWAP_HALL_AB: hall A / B inputs swapped in the firmware,
+cloud 50022487424). Virtual bench first (simfw `SIM_SWAP_PHASE_AB`, board pins of the hall wires kept): runs as
+dt_f103_6427_cal, wheel turning the other way; the old firmware on swapped wires locks the rotor at the current limit.
+`trace_run.py --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --speed +-2 --duration 20` x2 each way, `edge_spacing.py --skip 6`.
+Raw on the Vaio: `data/2026-12-17/swab_{check,p2_a,m2_a,p2_b,m2_b}` (+ `_edges.csv`). No fault. Wires and firmware
+(dt_f103_6427_cal_cs) put back after.
+
+| run | edge error per firmware sector s0..s5 [deg el.] | speed per wheel position pk-pk | iq [A] | velocity sd |
+|---|---|---|---|---|
+| +2 a | -0.7 +1.1 +2.8 +2.3 -1.8 -3.8 | 5.3 % | +0.377 | 0.108 |
+| -2 a | -1.0 +2.1 +3.5 +2.0 -2.3 -4.3 | 2.8 % | -0.379 | 0.115 |
+| +2 b | -1.0 +1.4 +3.4 +2.6 -2.0 -4.3 | 5.4 % | +0.378 | 0.119 |
+| -2 b | -1.3 +2.2 +4.0 +2.3 -2.4 -4.8 | 1.7 % | -0.381 | 0.122 |
+| this morning, wires as built, +2 / -2 (xj_*_0) | +0.2 -0.2 +1.6 +0.5 -1.6 -0.6 / -0.4 +0.4 +2.4 +0.6 -1.8 -1.1 | 3.0 / 4.6 % | +-0.377 | 0.063 / 0.073 |
+
+(firmware sectors are not the same hall states as this morning's after the swap: compare sizes, not sector by sector.)
+- **The pattern about doubles (~8 deg pk-pk vs ~4) with the motor phases A / B on the other board channels**, same in
+  both directions and run to run; velocity sd 0.06-0.08 -> 0.11-0.12. The motor (halls, magnets) did not change: the
+  running edge pattern depends on the board channel each motor phase is on (board-side asymmetry, or its combination
+  with a motor-side one).
+- Model, current-sense side (simfw keys `cs_sgna` / `cs_sgnb` new: a reading error that follows the sign of the
+  current on board channel A / B, zero at the offset calibration; 3 seeds x 2 directions, spacing 2x [deg]): reference
+  1.16 / 1.33 (+2 / -2); 0.024 / 0.034 A 1.20 / 1.15; A 0.03 A 1.61 / 0.68; B 0.03 A 0.96 / 1.36; A +0.03 B -0.03 1.73 /
+  0.88; both 0.06 A 1.70 / 1.01. Like the gain mismatch, sense errors raise one direction and lower the other: the
+  board's same-both-ways pattern fits them badly. Voltage-side differences between the legs (dead time / switching per
+  leg) are the next lead: #99.

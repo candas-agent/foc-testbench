@@ -240,7 +240,7 @@ static Cfg cfg = {
     {"fw_csdrv", 1},
 #endif
     // ADC: mid-scale voltage, low side off shift (R_ds_on sense reads ~0.2 V high with the MOSFETs off), 12 bit
-    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_bits", 12},
+    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12},
     // console: time stamps on the firmware output, echo of the script commands
     {"stamp", 1}, {"echo", 1},
     // serve=<TCP port>: real time server for the Python tools (BENCH_SIM=127.0.0.1:<port>), speed = sim / wall time
@@ -426,6 +426,10 @@ float _readADCVoltageLowSide(const int pin, const void*) {
   else if (pin == g_adc.pinB) x = sim_ph[1];
   else if (pin == g_adc.pinC && _isset(pin)) x = sim_ph[2];
   if (x >= 0) i = x == 0 ? g_plant->adc_a : x == 1 ? g_plant->adc_b : g_plant->adc_c;
+  // cs_sgna / cs_sgnb [A]: reading error that follows the sign of the current on board channel A / B (an offset seen
+  // only while current flows, zero at the offset calibration), smoothed over +-30 mA (#77)
+  if (pin == g_adc.pinA) i += cfg["cs_sgna"] * std::tanh(i / 0.03);
+  else if (pin == g_adc.pinB) i += cfg["cs_sgnb"] * std::tanh(i / 0.03);
 #ifndef SIM_CS_SHUNT_ADC
 #define SIM_CS_SHUNT_ADC CS_SHUNT
 #endif
