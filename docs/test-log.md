@@ -3292,3 +3292,34 @@ same simfw_f103-dev 32-bit builds as 14:20: `f94` (#94 fix only) vs `fixA` (#94 
 
 The residual once-per-electrical-turn ripple of the 13:40 ideal run was the float rounding of the offset sum: with the fix
 the ideal plant turns without ripple (angle error = one loop of delay, as before).
+
+## 2026-12-17 15:40: #103 large angles (thousands of turns), float precision (model only)
+Question: does SimpleFOC lose float precision after many turns? Upstream dev ae7b3ad: `FOCMotor::shaftAngle()` =
+`sensor->getAngle()` = `(float)full_rotations * 2π + angle_prev` (float), used by the closed loop angle mode
+(`P_angle(target - shaft_angle)`); the electrical angle uses `getMechanicalAngle()` (0..2π) and `Sensor::getVelocity()`
+/ `HallSensor::getVelocity()` use rotation differences or pulse times, so the FOC and the velocity mode never see the
+large number. `angleOpenloop()` integrates `shaft_angle += v·Ts` in float, never wrapped. `getPreciseAngle()` (double)
+is not used by the motor loop. HallSensor and Encoder split the count into integer `full_rotations` + small angle: OK.
+
+New simfw command `turns <n>` (motor disabled; BENCH_SIMULATOR hook in bench.cpp): adds n revolutions to the hall
+counter (`HallSensor::electric_rotations`) and to `shaft_angle`, as if the wheel had already turned n times. Tool
+`test_native/benchfw/big_angle.py`, simfw_f103-dev 32-bit (lib dev ae7b3ad, drivers master ed05aa1), ideal plant
+(ideal_check IDEAL + adc_empty 0), PI 0.4/1, both signs of the start angle; trace gains columns shaft_angle, target.
+
+| start angle | angle foc (smooth / raw hall): step +20 rad then back | angle_openloop 0.5 rad/s | angle_openloop 3 rad/s | velocity ±2 |
+|---|---|---|---|---|
+| 0 | travel 19.978 / 19.980, back −28 / −3 mrad, hold limit cycle sd 2.6 / 3.7 mrad | 0.500 | 3.000 | 1.9998 sd .017 |
+| ±1e3 (159 turns) | identical to 0 | **−3.3 %** | +0.7 % | identical |
+| ±1e4 (1.6k turns) | identical to 0 | **stopped** | **+29 %** | identical |
+| ±1e5 (16k turns) | identical (cmd step 19.9999) | stopped | stopped | identical |
+| ±1e6 (160k turns) | float step 0.0625 rad ≈ one hall step (0.07): back error up to 52 mrad, hold frozen (limit cycle gone) | stopped | stopped | identical |
+| ±3e6 | step 0.25 rad: travel 19.90-20.01, back up to −59 mrad | stopped | stopped | identical |
+| ±1e7 (1.6M turns) | step 1 rad: travel 19.51-20.25, back error **0.3-0.58 rad** | stopped | stopped | identical |
+
+- Closed loop angle mode with halls: no visible effect below ~5e5 rad (80k turns, ~40 km of a 6.5" wheel): the float step
+  (2^(e−23), 7.8 mrad at 1e5) stays well below the hall resolution (2π/90 = 70 mrad). From ~1e6 rad the position
+  resolution becomes the float step (±ulp/2: 31 mrad at 1e6, 0.5 rad at 1e7). With a finer sensor (e.g. 4096-count
+  encoder, 1.5 mrad) the loss would show ~20× earlier (~3e4 rad, 5k turns): computed, not simulated.
+- angle_openloop: as computed in PR 23, now simulated: −3 % at 160 turns (0.5 rad/s, 505 µs loop), stops at 1.6k turns
+  (step v·Ts below half a float step), faster at 3 rad/s (+29 % at 1e4 rad: rounding up), stops at 1e5.
+- Velocity mode (and the FOC itself): unaffected up to 1e7 rad, both directions.
