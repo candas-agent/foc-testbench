@@ -2909,3 +2909,22 @@ applied), 0.02 s/div, 3 M points; open loop current vector 1.0 A (MC3 MT2, D0), 
   +-1 A, the losses cancel). The fit residual grows with that simple model (1.1 -> 1.5-1.8 %): the shape of the extra
   loss (current, speed) is not known yet.
 - Measured frequency vs imposed 19.10 Hz: 18.98 (+8) / 19.20 (-8) from 4.6 cycles: fit spread, to watch.
+
+## 2026-12-17 09:45: #93 applied voltage vs current, second scope run (F103 6427, 26 V, owner at the bench)
+Same setup and tool as 09:15 (283d8ee), go typed, `--points 8:0.7,8:1.3,4:0.7,4:1.3,8:1.0`; no fault (fault 0 after),
+ME0. Raw on the Vaio: `C:/Dev/data/2026-12-17/ol_scope_4..8.csv/.json`, `ol_scope_f103_3.{json,log}`.
+
+| point | applied (phase peak) | applied / abs(u) | applied / abs(u - loss) | deficit abs(u - loss) - applied |
+|---|---|---|---|---|
+| +8 rad/s 0.7 A | 2.679 V | 0.892 | 0.974 | 0.072 V |
+| +8 rad/s 1.3 A | 2.702 V | 0.916 | 0.976 | 0.066 V |
+| +4 rad/s 0.7 A | 1.361 V | 0.807 | 0.961 | 0.055 V |
+| +4 rad/s 1.3 A | 1.410 V | 0.846 | 0.975 | 0.036 V |
+| +8 rad/s 1.0 A (repeat) | 2.663 V | 0.904 | 0.975 | 0.068 V (09:15: 0.044) |
+- Static dead-time loss of the model 0.39 V at 0.7 A, 0.42 V at 1.3 A. Deficit over both runs: 0.04-0.07 V, mean
+  0.063 V at 8 rad/s (5 points), 0.047 V at 4 rad/s (3 points); no clear dependence on the current (0.7 vs 1.3 A).
+  Repeat spread at +8 rad/s 1 A: 0.044 / 0.068 V. Part constant, part growing with the speed (~1 % of the voltage at
+  8 rad/s): not separable with this spread.
+- Conclusion for #93: the inverter applies 2.5-4 % less than the openloop model (commanded minus the static dead-time
+  loss) while the motor turns: this is the source of the openloop KV -1.6 %, not the motor. The motor KV reference stays
+  the scope coast / fluxzero edge-log value (17.1-17.2).
