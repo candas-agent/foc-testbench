@@ -15,8 +15,11 @@ Traps that cost time on this bench, with the way around them. One line each; det
   full scale; CH3 also -0.1 V offset): per channel gain / offset in tools/rigol_cal.json (2 V/div: 0.987-0.989; 5 V/div: 0.989 / 0.998 / 0.992), applied by bemf_coast.py; redo
   after a Self-Cal or a probe change. Ran uncalibrated for years until the Self-Cal of 2026-12-15 (range-dependent DC
   errors before). It refuses a hidden channel as the trigger source (keeps the old one: keep CH4 displayed). Its
-  link-local address changes after a power cycle (.172 -> .173): find it again before blaming the tool. A SCPI query
-  left waiting after a client timeout froze it until a power cycle (Run did not help). Probe ratio x1 / x10 is a switch
+  link-local address changes after a power cycle (.172 -> .173): find it again before blaming the tool. **A command
+  it cannot do stops its SCPI interpreter** (17/12, reproduced: `:ACQ:MDEP 12000` with 4 channels on, valid depths are
+  then 3k/30k/300k/3M/6M; also `:CHANn:IMP?`, no 50 Ohm input on the DS1104Z): on the raw socket (port 5555) until a
+  power cycle, over VXI-11 a new connection answers at once. New scope tools use tools/rigol_visa.py (VXI-11, every
+  setting checked with :SYST:ERR?, depths validated). Probe ratio x1 / x10 is a switch
   on each probe and a setting on the scope: check both.
 - **pyOCD hangs when the Rigol is on USB** (WinUSB, probe enumeration): pin_scan.py and other pyOCD tools block.
   Unplug the Rigol USB, or write the variables with OpenOCD `mww`.

@@ -3292,3 +3292,31 @@ same simfw_f103-dev 32-bit builds as 14:20: `f94` (#94 fix only) vs `fixA` (#94 
 
 The residual once-per-electrical-turn ripple of the 13:40 ideal run was the float rounding of the offset sum: with the fix
 the ideal plant turns without ripple (angle error = one loop of delay, as before).
+
+## 2026-12-17 15:10-16:05: #90 AMC1301 module in series in the phases, scope setup and board current check (F103 6427)
+Owner at the bench, go typed for each static_vector run. Module in series in the 3 phases (terminal blocks), OUT1-3 by
+SMA -> BNC (x1, 1 MOhm) on CH1-3; phase voltage probes removed. Module data (vendor listing, docs/img/amc1301_module_listing.webp):
+OUT = 1.65 V + 8.2 x Rx x I, Rx = two R100 in parallel per channel (seen by the owner) = 50 mOhm -> **0.41 V/A nominal**.
+Board `dt_f103_6427_cal_cs` (cloud 49998486222), motor disabled except during the runs, 26 V limit 1 A. Raw on the Vaio:
+data/2026-12-17/amc_zero_*.json, amc_sv_{a,a2,b}.csv, static_vector_amc_{a,a2,b}.log. Tools: amc_scope.py, rigol_visa.py.
+- **Scope freeze explained and reproduced**: `:ACQ:MDEP 12000` (invalid with 4 channels on) stops the SCPI interpreter;
+  port 5555 stayed stuck (until a power cycle), VXI-11 answered again on a new connection. pitfalls.md.
+- **Zeros at standstill** (20 mV/div, screen data x10): 1.6452 / 1.6465 / 1.6451 V (+3 / +6 / +3 mA), same on two USB power
+  banks, a mains USB charger and with 26 V on (motor disabled). Noise: one line at ~625 kHz + 1.875 MHz from the module
+  (not its supply, nothing at 16 kHz): sd at 20 us/div 5.6 / 5.2 / 7.0 mA (charger), 11-13 mA at 1 ms/div (aliased).
+- **PB11 -> CH4** (sync for later): PB11 set as output through SWD (GPIOB CRH bits 12-15 only, restored after): 0.00 / 3.33 V.
+  Free in the bench firmware (RTT only, board_stm32f103_split.h).
+- **Static vector** (`static_vector.py --targets 0.25 0.5 1.0 1.25 --hold 10 --imax 1.85`, phase a then --phase b),
+  module = k x board (zero read at the same scale with the motor off; C board = -(ia+ib)):
+
+| channel | k | offset | max residual |
+|---|---|---|---|
+| A | 1.035 | +0.001 A | 23 mA |
+| B | 1.041 | +0.020 A | 14 mA |
+| C | 1.043 | -0.031 A | 3 mA |
+
+- Sum of the 3 module channels <= 22 mA. Multimeter (DVM850BL 10 A, series on A, jumps +-0.03 A: PWM ripple, 10 mA steps):
+  0.23-0.29 / 0.48-0.54 / 0.99-1.04 / 1.18-1.24 A for board ia 0.273 / 0.522 / 1.039 / 1.255.
+- **4 % board vs module not settled**: module gain 0.427 V/A, or the board reads 4 % low (16/12 meter calibration).
+  Same k on 3 channels points to the board, not proven: DE-5000 reads the shunt 0.05 Ohm (10 mOhm steps; 1 kHz gave 0.062,
+  terminal contacts). Needs a reference better than 1 % (averaging meter or DC clamp).
