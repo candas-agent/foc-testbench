@@ -2851,3 +2851,23 @@ Outcome = what `_configure6PWM` does with the best score (<10 hardware, then the
   whose low sides are plain channels (the normal case); before #602, -6 was for any inverted low side.
 - Our boards (hardware 6PWM on TIM1/TIM8, F103 and ESC1) are not affected. GD32 uses its own driver.
 - Fix (2 changes, `fix602.patch`): `numPins >= 6`, and -6 when any low side is inverted: all dev results back.
+
+## 2026-12-17 07:10: #84 10 min trace of the current sense zero, ESC1 on USB only (12 V off, motor never enabled)
+`tools/zero_long.py` (new): XZ back to back for 10 min on `esc1_cs` (cloud 49924438459, flashed 16/12; magic ok,
+enabled 0, Vbus read 3.75 V after an XZR reset: 12 V off), 272 captures of 2000 raw readings 1 ms apart, 544000
+readings over 602 s (gap ~0.1 s between captures). `tools/zero_long_plot.py`. Raw on the Vaio:
+`data/2026-12-17/zero_long_esc1_usb.csv`, `.png`.
+
+| phase | reading sd | 100 ms means sd (white) | 1 s means sd (white), range | 2 s capture means sd (white) | Allan dev 0.1 / 1 / 10 / 60 s |
+|---|---|---|---|---|---|
+| a | 35.2 mA | 9.2 (3.5) | 7.5 (1.1), -19..+23 | 7.1 (0.8) | 4.7 / 3.6 / 3.0 / 3.4 mA |
+| b | 32.8 mA | 8.2 (3.3) | 6.8 (1.0), -18..+22 | 6.3 (0.7) | 4.2 / 3.5 / 2.9 / 3.5 mA |
+
+- **No discrete levels**: the histogram of the 1 s means is one wide peak (sd ~7 mA) on both phases; the trace wanders
+  continuously, with slow swings of ~20 mA over 50-100 s (a: -10 mA around 100 s, +10 around 400 s and 530 s) on
+  top of faster wiggles. The step of phase a seen at 00:05 was a piece of this wander, not a two-level burst noise.
+- **Allan deviation flat at ~3-4 mA from 0.1 s to 100 s** (white noise alone: 3.5 mA at 0.1 s, 0.1 mA at 100 s):
+  flicker (1/f) noise floor. Averaging longer than ~0.1-0.2 s does not improve the offset: the 2 s calibration (2000
+  reads) reaches the same +-7 mA as 0.2 s would.
+- Phases a and b almost uncorrelated (r -0.13 for 100 ms means, -0.21 for 1 s): the noise is per amplifier channel
+  (G431 OPAMP input / its own bias), not a shared reference or mid-point.
