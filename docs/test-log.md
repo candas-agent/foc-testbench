@@ -2871,3 +2871,34 @@ readings over 602 s (gap ~0.1 s between captures). `tools/zero_long_plot.py`. Ra
   reads) reaches the same +-7 mA as 0.2 s would.
 - Phases a and b almost uncorrelated (r -0.13 for 100 ms means, -0.21 for 1 s): the noise is per amplifier channel
   (G431 OPAMP input / its own bias), not a shared reference or mid-point.
+
+## 2026-12-17 08:30: #77 the 2x electrical line in the F103 6427 velocity at +-2 rad/s (no board)
+Question from the 16/12 late evening entry: board velocity spectrum share at 2x electrical 16 % at +2 rad/s, 6 % at
+-2, model 6 %. Board files (Vaio, read only): `data/2026-12-16/trace_6427fix_{p2,m2}`, `cmp_{grid,t16}_{p2,m2}`,
+`cmp_grid2_p2`, `cmp_t13_*` (+ `_edges.csv`); `data/2026-12-13/trace_6427_{2,-2,5,-5}`, `data/2026-12-14/xv_none_{1,2,5}`,
+`data/2026-12-16/ls_noxa_T{2,5}_edges.csv`. Model: simfw_f103_cal (BENCH_BOARD_6427 + BENCH_6427_CS_CAL, Arduino-FOC
+5cfdabf, drivers 1f67e02), same script protocol as 16/12 (PI 0.2/0.3/0.01, D 0.409, MLC 1.1), 3 seeds x 2 directions.
+Scripts: project files `issue-77/scripts/`.
+- **The +2 / -2 asymmetry is the metric, not the board.** Mean velocity per electrical angle (no time base),
+  2nd harmonic: board +2 0.0385-0.0388 rad/s (3 runs), -2 0.0373-0.0375 (2 runs); model 0.024-0.028 / 0.028-0.032.
+  Order spectrum (velocity resampled on the electrical angle) 2x share: board +2 0.18-0.20, -2 0.13-0.14; model
+  0.06-0.08 / 0.09-0.11. The time spectrum (+-0.15 Hz window) loses the -2 line because the once per wheel turn speed
+  swing is larger at -2 (5.0 % vs 2.9 % pk-pk): the 9.6 Hz line is frequency modulated out of the window (+-0.5 Hz:
+  0.22 / 0.18). The PC clock steps (15.6 ms) do not matter (time rebuilt from the board edge log: same shares).
+- All 5 board runs at +2 agree (ST0, ST2 grid, ST1 13/12 and 16/12 tables): the hall table does not move the line.
+- **Model source** (cut one at a time): the line comes from the hall edge placement errors (`hea..hdc` 0: velocity h2
+  0.026 -> 0.002); the true wheel speed h2 is only 0.006. It is mostly estimate ripple, part of it fed back by the
+  velocity PI into iq (measured iq h2 model 0.005, board 0.009-0.012).
+- Hall edge spacing per hall state (board edge times), 2nd harmonic [deg el.]: board 5 rad/s 1.21 / 1.24 (13/12),
+  1.46 (14/12), 2 rad/s 1.63-1.68 both ways, 1 rad/s (ls_noxa T2 / T5, PC time) 3-6; model 5 rad/s 1.38 / 1.16, 2 rad/s
+  1.17 / 1.33, 1 rad/s 3.3 / 1.8. Static placement matches at 5 rad/s; the board has ~0.4 deg more at 2 rad/s
+  (speed dependent part).
+- **A/B current gain mismatch (Candas' 2023 spreadsheet idea) is not the cause**: on the model it adds to one
+  direction and removes from the other (A reads +10 %: velocity h2 0.039 at +2, 0.018 at -2; -10 %: 0.018 / 0.038;
+  +-5 %: half of that). The board line is the same both ways. Same for a 2x electrical position torque (`cog` 0.004
+  Nm, `ncog` 30, two phases, linear fit of amplitude and phase on both directions): no fit (residual ~60 % of the gap).
+- Board minus model, velocity h2 vector: +2 0.0145 @ 85 deg, -2 0.0168 @ 115 deg: about the same vector in the
+  electrical angle frame for both directions, i.e. an angle-locked error of the estimate (or of something read by
+  angle), not a torque (a torque flips with the direction). Re-fitting the hall edges to the board's 5 rad/s
+  pattern does not give it (h2 1.3 at 2 rad/s, 1x spacing worse): not found.
+- Gap left: velocity 2x line 0.038 rad/s on the board against 0.027 on the model (1.4x), both directions.
