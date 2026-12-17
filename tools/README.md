@@ -80,6 +80,8 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `edge_spacing.py`: hall edge errors and speed / iq per wheel position from a `trace_run.py` recording (board-time edges), #68.
 - `ripple_stats.py`: running ripple of `trace_run.py` captures (board or model): part locked to the electrical angle, velocity spectrum bands, edge interval per sector, #68.
 - `stall_map.py`, `stall_sectors.py`: low speed stalls from the `lowspeed_campaign.py --edges` log.
+- `wheel_polar.py`: polar map over one wheel turn (speed per 4° hall sector, stalls, median iq, fold on one electrical
+  period) from `lowspeed_campaign.py --edges` logs and `trace_run.py` traces; groups = files of one power-up.
 
 ## Pin scan (unknown boards, simplefoc-work #39)
 - `pin_scan.py` (supply disconnected, 3.3 V only), `scope_pin.py` (Rigol frequency → MCU pin).

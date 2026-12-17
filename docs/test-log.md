@@ -3105,3 +3105,33 @@ ME0. Raw on the Vaio: `C:/Dev/data/2026-12-17/ol_scope_4..8.csv/.json`, `ol_scop
 - Conclusion for #93: the inverter applies 2.5-4 % less than the openloop model (commanded minus the static dead-time
   loss) while the motor turns: this is the source of the openloop KV -1.6 %, not the motor. The motor KV reference stays
   the scope coast / fluxzero edge-log value (17.1-17.2).
+
+## 2026-12-17 12:00: #67 disturbances per wheel position, polar map (F103 6427, recorded data only, no board run)
+- New `tools/wheel_polar.py` (wheel turn, electrical turn, order spectrum). Position = hall_count mod 90 (15 pole pairs x 6 sectors, 4° of wheel per sector), origin =
+  wheel position at power-up, so only one power-up per group. The interval / sample with hall_count c is in sector
+  (-c mod 90) in both directions (checked with the hall state on trace_6427fix_p2/m2).
+- Data (Vaio data/): ±0.5 = 2026-12-16/ls05_noxa_T2+T5 (16/12 evening, dt_f103_6427_cal, PI 0.2/0.3, no XA, 3 passes
+  each); ±1 = ls_noxa_T2+T5; ±2 16/12 = trace_6427fix_p2/m2 + cmp_grid_p2/m2 + cmp_t13_p2/m2 (one power-up, board time
+  continuous); ±2 17/12 = xj_p2/m2_0/_p05/_m05 (dt_f103_6427_cal_cs, id 0 / ±0.5). Whether ±0.5 and ±1 share the origin
+  is not known (hall_count near-continuous between the files, but the slow profiles don't match at the same angle).
+- ±0.5: 39 stalls forward, 33 backward (sector > 3x nominal time) spread over the whole turn, not one spot. They
+  repeat at the same hall sector of the electrical period: forward S1/S5/S4 = 34 of 39, backward S0 = 15 of 33
+  (mean time in S0 backward 2.60x nominal, S1 forward 1.97x; S3 0.57-0.59x both ways). S0 and S1 are neighbours: the
+  wheel slows at about the same electrical angle in both directions. Sectors stalling in both recordings (T2 and T5):
+  forward 13, 19, 43, 70, 86 (13 and 43 four times each), backward 0 (four times), 17.
+- Slow part (wheel orders 1-4) of the speed per position, forward vs backward at the same angle: r +0.88 (±0.5),
+  +0.53 (±1), +0.57 (±2 16/12), +0.26 (±2 17/12). Order 1 of the speed: 14-17 % at ±0.5, 2-5 % at ±1, 0.5-5 % at ±2.
+  Median |iq| per sector at ±2: 0.35-0.41 A, order 1 1.2-3.3 % (5-12 mA). Matching the 16/12 and 17/12 ±2 profiles by
+  shifting is not conclusive (the best shift is different for each pair).
+- Reading: the stall positions are set first by the electrical angle (15 times per turn, same zone both ways) → a
+  torque or control deficit at one electrical angle (dead time per leg #99, hall edge, current offset), not a tight
+  spot of the wheel. A small once-per-turn mechanical part exists (same place both ways), it decides which of the 15
+  weak spots stall most at ±0.5.
+- Order spectrum (synchronous average; speed from 90 sectors up to order 45, iq on a 1/3° grid up to 540): at ±0.5 the
+  largest speed order is 27 (29-33 %, the presumed slot count), then 30, 15, 1-3; order 27 holds in each recording
+  and direction separately (4.7-34 %, noise median 1-7 %, phase -107..-169 / +172°), also at ±1 (5-6 %). It can also be
+  the 30 - 3 sideband of the electrical pattern modulated 3 times per turn (order 3 is 12-24 % at ±0.5): count the
+  stator slots to tell. At ±2 the speed orders are all ≤ 5 % (1: 0.5-5 %, 30: 2.7 %). iq at ±2: 30 (2.8 %), 45,
+  135, 180 (2-4.6 %) = electrical harmonics 2, 3, 9, 12; 270 (cogging if 27 slots) 0.5-1.5 % but it is also the 18th
+  electrical harmonic, not separable. iq folded on one electrical turn: ±7-11 % of the mean.
+- Plots: project files wheel-polar/roue_polaire.png (FR), wheel_polar_en.png (EN), printed numbers sortie.txt.
