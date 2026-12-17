@@ -3422,3 +3422,15 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
   MCU (ADC input / sample capacitor / ground), not on the amp output. Not yet at the sampling instants: the
   synchronised capture (adc_pin_sync.py) failed (no trigger, then :ACQ:MDEP channel count, see pitfalls.md).
 - Files (Vaio, foc-testbench-106): data/2026-12-17/adc_sync_offsets_*.{csv,json}, data/2026-12-17/quick_a_free_220754.npy (CH1 volts, 40 ns).
+
+## 2026-12-17 21:21: #106 amp output B on the scope vs board reading, F103 6427, 26 V, motor disabled
+
+- Same env, firmware and method as the entry above (free-running capture, CH1 x1 now on the B amp output, AC,
+  5 mV/div, BWL 20 MHz, 600k points, 40 ns, 24 ms; CH2 off). 26 V on (confirmed), motor disabled (PWM outputs off:
+  TIM1 CCER 0x888, no CCxE bit), no command sent.
+- B pin: sd 0.64 mV = 0.80 LSB (0.48 LSB after a 1 us moving average), peak-peak 17.5 mV, lines ~472 / 512 / 551 kHz.
+  Board reading of B just after: 2.1-2.2 LSB (two runs of 200).
+- Board offsets at 26 V after the repair: A 2475-2479 / B 2482-2483 (A 2615 earlier was with the 26 V off).
+  A sd 1.7-3.5 LSB between the two runs.
+- Confirms A: with PWM off the amp output is ~3x quieter than the board reading; most of the noise is added inside
+  the MCU (ADC input / sample capacitor / ground). Still to do: at the sampling instants with PWM on.
