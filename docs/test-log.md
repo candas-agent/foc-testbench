@@ -3185,33 +3185,6 @@ ME0. Raw on the Vaio: `C:/Dev/data/2026-12-17/ol_scope_4..8.csv/.json`, `ol_scop
   electrical harmonic, not separable. iq folded on one electrical turn: ±7-11 % of the mean.
 - Plots: project files wheel-polar/roue_polaire.png (FR), wheel_polar_en.png (EN), printed numbers sortie.txt.
 
-## 2026-12-17 14:45: #104 virtual bench, first calibrateOffsets read (no board)
-Model simfw_f103 with BENCH_BOARD_6427 + BENCH_6427_CS_CAL, drivers 1f67e02; libraries Arduino-FOC
-bench/deadtime-compensation-dev 5cfdabf (#94 fix) and dev ae7b3ad (f103-dev, no fix).
-- Before: the first read of `LowsideCurrentSense::calibrateOffsets()` returned the last ADC sample, taken while the
-  driver was still disabled (no PWM period since `driver.enable()`): dev 1.850 / 1.848 V (+adc_off_shift 0.2 V), i.e.
-  +0.1 mV = +5 mA offset. With 5cfdabf the first read comes 10 ms later (`_delay(10)`), phases on: no artefact.
-  The boards read 0 there (empty data register before the first injected conversion, #94: -29 mA F103, -45 mA ESC1).
-- Fix: `adc_empty` (default 1): 0 V until the first conversion after `_configureADCLowSide` (plant counter `nconv`).
-- Same protocol on old and new builds (script mode, ST0, D0.409, PI 0.2/0.3/0.01, MLC1.1, 20 s at +-2 rad/s, stats
-  after 2 s; ia / ib error = read - true while running, real amps, includes SIM_OFFS -0.01):
-
-| build | +2 / -2 vel sd | ia / ib error [mA] |
-|---|---|---|
-| 5cfdabf old model | 0.066 / 0.068 | -6.7 / -9.1 |
-| 5cfdabf new model | bit-identical traces | same |
-| dev old model | 0.063 / 0.061 | -4.1 / -6.1 |
-| dev new model | 0.179 / 0.179 | -37.5 / -38.3 |
-
-- The 16/12 refit (5cfdabf) is unaffected: SIM_OFFS -0.01 did not compensate this artefact; velocity sd stays at the
-  board's 0.063 / 0.072. dev builds now carry the boards' pre-#94 offset error (-30 mA once SIM_OFFS is taken out;
-  board 13/12 velocity sd 0.16, model 0.18).
-- Ideal-plant runs (PR 23 ideal_check.py, dev library): add `adc_empty=0` with `adc_off_shift=0`, or use a library
-  with the #94 fix, else the #94 bias (-0.8 mV) hides the #103 rounding bias (0.3-1.3 mA).
-- Web page (simulated board `BOARD_SIM`, dev library): with adc_empty 1 the page test failed (start-up wheel not
-  turning at 0.3 A, offset re-centre values): the #94 error of the dev library is large on that board. Default kept
-  at 0 for `BOARD_SIM` (page unchanged) until Candas decides what the page should show.
-
 ## 2026-12-17 13:40: ideal plant, does the library itself disturb? (model only, test_native/benchfw/ideal_check.py)
 simfw_f103-dev (plain SimpleFOC dev ae7b3add, drivers dev 1f67e02e, F103 6427 profile) built **32 bits** (new
 `ARCH="-m32 -msse2 -mfpmath=sse"` in build.sh: `long` / `unsigned long` 32 bits as on the MCU, float32 arithmetic)
@@ -3247,6 +3220,33 @@ the applied speed is -3 % at 1000 rad (160 turns) and **0 (stops) from ~10000 ra
 stop at 1e5. Closed-loop angle mode: `shaftAngle()` float, resolution 1e-4 rad at 1000 rad, 0.008 at 1e5 (only
 resolution). Velocity modes use differences of full_rotations: no drift.
 
+## 2026-12-17 14:45: #104 virtual bench, first calibrateOffsets read (no board)
+Model simfw_f103 with BENCH_BOARD_6427 + BENCH_6427_CS_CAL, drivers 1f67e02; libraries Arduino-FOC
+bench/deadtime-compensation-dev 5cfdabf (#94 fix) and dev ae7b3ad (f103-dev, no fix).
+- Before: the first read of `LowsideCurrentSense::calibrateOffsets()` returned the last ADC sample, taken while the
+  driver was still disabled (no PWM period since `driver.enable()`): dev 1.850 / 1.848 V (+adc_off_shift 0.2 V), i.e.
+  +0.1 mV = +5 mA offset. With 5cfdabf the first read comes 10 ms later (`_delay(10)`), phases on: no artefact.
+  The boards read 0 there (empty data register before the first injected conversion, #94: -29 mA F103, -45 mA ESC1).
+- Fix: `adc_empty` (default 1): 0 V until the first conversion after `_configureADCLowSide` (plant counter `nconv`).
+- Same protocol on old and new builds (script mode, ST0, D0.409, PI 0.2/0.3/0.01, MLC1.1, 20 s at +-2 rad/s, stats
+  after 2 s; ia / ib error = read - true while running, real amps, includes SIM_OFFS -0.01):
+
+| build | +2 / -2 vel sd | ia / ib error [mA] |
+|---|---|---|
+| 5cfdabf old model | 0.066 / 0.068 | -6.7 / -9.1 |
+| 5cfdabf new model | bit-identical traces | same |
+| dev old model | 0.063 / 0.061 | -4.1 / -6.1 |
+| dev new model | 0.179 / 0.179 | -37.5 / -38.3 |
+
+- The 16/12 refit (5cfdabf) is unaffected: SIM_OFFS -0.01 did not compensate this artefact; velocity sd stays at the
+  board's 0.063 / 0.072. dev builds now carry the boards' pre-#94 offset error (-30 mA once SIM_OFFS is taken out;
+  board 13/12 velocity sd 0.16, model 0.18).
+- Ideal-plant runs (PR 23 ideal_check.py, dev library): add `adc_empty=0` with `adc_off_shift=0`, or use a library
+  with the #94 fix, else the #94 bias (-0.8 mV) hides the #103 rounding bias (0.3-1.3 mA).
+- Web page (simulated board `BOARD_SIM`, dev library): with adc_empty 1 the page test failed (start-up wheel not
+  turning at 0.3 A, offset re-centre values): the #94 error of the dev library is large on that board. Default kept
+  at 0 for `BOARD_SIM` (page unchanged) until Candas decides what the page should show.
+
 ## 2026-12-17 14:20: #103 calibrateOffsets float rounding, fixes on the virtual bench (model only)
 simfw_f103-dev built 32 bits (float32 as on the MCU) with 4 libraries: dev ae7b3ad, `f94` = #94 fix ddd124a
 (issue-94-calib-first-read), `fixA` = f94 + sum of differences to the first reading (candas-agent/Arduino-FOC
@@ -3280,3 +3280,15 @@ differences to the first reading). Script on the Vaio only (scratchpad round103.
   (ia), -1 to +3 mA (ib): rounding is a small part of it.
 - As on the virtual bench: the bias depends on the zero level and shrinks with noise; fix A removes it (÷100).
   Seen before the run and unrelated: dbg ia/ib ~-8 A with the motor disabled and Vbus NaN on this firmware.
+
+## 2026-12-17 15:20: #103 ideal plant in rotation with the fix (model only)
+`ideal_check.py` velocity cases (foc_current, SmoothingSensor, ±2 / ±5 rad/s, ideal plant, 20-bit ADC, adc_empty 1),
+same simfw_f103-dev 32-bit builds as 14:20: `f94` (#94 fix only) vs `fixA` (#94 + differences to the first reading).
+
+| case | f94: true speed sd / h1 per el. rev [rad/s], iq h1 [A] | fixA |
+|---|---|---|
+| ±2 rad/s | 0.017 / 0.024, 0.0087 | 0.0001 / 0.0001, 0.0000 |
+| ±5 rad/s | 0.0022 / 0.0031, 0.0027 | 0.0001 / 0.0000, 0.0000 |
+
+The residual once-per-electrical-turn ripple of the 13:40 ideal run was the float rounding of the offset sum: with the fix
+the ideal plant turns without ripple (angle error = one loop of delay, as before).
