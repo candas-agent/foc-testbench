@@ -67,8 +67,13 @@
 // Hall sensors of the motor (defines_1-0.h), interpolated by the SmoothingSensor of SimpleFOC drivers.
 // Alignment from the hoverboard sketch config.h (STM32F103RC): initFOC does not move the motor.
 // To be checked on this board with SA (THE MOTOR MOVES).
+#ifdef BENCH_SWAP_HALL_AB  // motor phase wires A and B swapped at the board: swap the hall A / B inputs to match (#77)
+#define HALL_A_PIN          PC11
+#define HALL_B_PIN          PC10
+#else
 #define HALL_A_PIN          PC10
 #define HALL_B_PIN          PC11
+#endif
 #define HALL_C_PIN          PC12
 #define SENSOR_ZERO_ANGLE   2.09f   // [rad] MOTOR_zero_electric_offset
 #define SENSOR_DIRECTION    Direction::CCW
