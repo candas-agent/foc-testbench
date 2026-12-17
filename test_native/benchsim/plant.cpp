@@ -119,6 +119,7 @@ void Plant::newPeriod() {
   en = pend_en;
   if (!win) {
     ev_n = 0;
+    nconv++;
     adc_a = (1 + P.gaina) * a + P.offa + P.noise * gauss();
     adc_b = (1 + P.gainb) * b + P.offb + P.noise * gauss();
     if (P.adc3) adc_c = c + P.noise * gauss();  // only drawn when used: same random sequence for 2 phases
@@ -263,6 +264,7 @@ void Plant::advance(double dt) {
 
 // conversion k (phase a, b, c) ends now: value held by the sample-and-hold over [now - tsamp, now]
 void Plant::adcSample(int k) {
+  nconv++;
   double ii[3];
   phaseCurrents(ii[0], ii[1], ii[2]);
   const double now = t, t0 = per_end - Ts;

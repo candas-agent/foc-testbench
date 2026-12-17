@@ -68,7 +68,7 @@ and flash limits (build the env with PlatformIO for those), interrupt latency.
 | `# ...`, `quit` | comment, stop |
 
 Arguments `key=value`: the model parameters of benchsim (`R`, `J`, `tc`, `cog`, `offa`, `offb`, `hhyst`, `seed`, ...,
-see `./simfw` source `cfg`), `loop_us`, `loop_obs_us`, `adc_mid`, `adc_off_shift`, `adc_bits`, `stamp`, `echo`.
+see `./simfw` source `cfg`), `loop_us`, `loop_obs_us`, `adc_mid`, `adc_off_shift`, `adc_empty`, `adc_bits`, `stamp`, `echo`.
 Bus (plant.h): capacitor `cbus` [F] fed from the supply `vbus` through `rsup` [Ohm]; the supply sources up to
 `isrc` [A] (0: no limit) and absorbs at most `isink` [A] (a lab supply: 0, so braking energy charges the capacitor
 and the bus rises). Board profile: GD32 1000 uF, ESC1 100 uF (estimates, not measured), `rsup` 0.1, `isink` 0,
@@ -77,6 +77,10 @@ sliders); `cbus=0`: ideal bus (benchsim default, results as before). Inverter in
 the + rail (high side on, or the upper diode conducting during the dead time).
 `offa/offb/gaina/gainb` are applied after the start-up offset calibration (drift), the calibration itself is the
 real `LowsideCurrentSense::calibrateOffsets()` (driver enabled, `CS_CALIBRATE_DRIVER_ENABLED`).
+A read before the ADC's first conversion after `_configureADCLowSide` returns 0 V (`adc_empty=1`, default), as the
+data register of the STM32 boards (simulated board of the web page: 0 by default for now, #104): a library without the #94 fix (`dev`) then gets the boards' start-up offset error
+(-0.8 mV, about -30 mA on the F103); `adc_empty=0` returns the last sample instead (before #104: taken with the
+driver still disabled, +`adc_off_shift`, +5 mA on the F103).
 
 ## Python tools against the simulation
 

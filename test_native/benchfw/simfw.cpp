@@ -191,6 +191,13 @@ static const double sim_hall_err[7] = {SIM_HALL_ERR};
 #ifndef SIM_VBUS_READ
 #define SIM_VBUS_READ 1, 0
 #endif
+#ifndef SIM_ADC_EMPTY
+#ifdef BOARD_SIM
+#define SIM_ADC_EMPTY 0  // web page (plain dev library, without the #94 fix): previous behaviour kept until decided (#104)
+#else
+#define SIM_ADC_EMPTY 1
+#endif
+#endif
 static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS}, sim_cog[2] = {SIM_COG}, sim_gains[2] = {SIM_GAINS}, sim_vbus_read[2] = {SIM_VBUS_READ};
 #ifndef SIM_LOOP_COMP_US
 #if defined(BOARD_STM32F103_SPLIT)
@@ -240,7 +247,7 @@ static Cfg cfg = {
     {"fw_csdrv", 1},
 #endif
     // ADC: mid-scale voltage, low side off shift (R_ds_on sense reads ~0.2 V high with the MOSFETs off), 12 bit
-    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12},
+    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_empty", SIM_ADC_EMPTY}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12},
     // console: time stamps on the firmware output, echo of the script commands
     {"stamp", 1}, {"echo", 1},
     // serve=<TCP port>: real time server for the Python tools (BENCH_SIM=127.0.0.1:<port>), speed = sim / wall time
@@ -412,17 +419,21 @@ void _writeDutyCycle6PWM(float dc_a, float dc_b, float dc_c, PhaseState* ps, voi
   for (int x = 0; x < 3; x++) if (ps[x] != PhaseState::PHASE_OFF) m |= 1 << sim_ph[x];  // HI / LO only: treated as ON
   g_plant->setPhaseEnable(m);
 }
-struct SimAdc { int pinA, pinB, pinC; };
+struct SimAdc { int pinA, pinB, pinC; long nconv0; };
 static SimAdc g_adc;
 void* _configureADCLowSide(const void*, const int pinA, const int pinB, const int pinC) {
-  g_adc = {pinA, pinB, pinC};
+  g_adc = {pinA, pinB, pinC, g_plant->nconv};
   return &g_adc;
 }
 void* _driverSyncLowSide(void*, void* cs_params) { return cs_params; }
 void _startADC3PinConversionLowSide() {}
 // ADC voltage of the last sample (top of the carrier, or the adc_* window of the plant): mid-scale + current * CS_SHUNT * gain,
-// +adc_off_shift on a phase whose MOSFETs are off (driver disabled), quantised
+// +adc_off_shift on a phase whose MOSFETs are off (driver disabled), quantised.
+// adc_empty 1: 0 V until the ADC has made its first conversion after _configureADCLowSide, as the data register of the
+// boards (STM32F1 / G4 injected conversions, measured: the library's first calibrateOffsets read was 0, #94); without
+// it the first read returned the last sample, taken while the driver was still disabled (+adc_off_shift, #104)
 float _readADCVoltageLowSide(const int pin, const void*) {
+  if (cfg["adc_empty"] != 0 && g_plant->nconv == g_adc.nconv0) return 0;
   double i = 0;
   int x = -1;
   if (pin == g_adc.pinA) x = sim_ph[0];
