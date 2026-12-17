@@ -1290,6 +1290,10 @@ static void adcSync() {
 #endif
 
 void bench_setup() {
+#if defined(BENCH_ADC_SYNC) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  pinMode(PB11, OUTPUT);  // scope CH4 (adcSync)
+  digitalWrite(PB11, LOW);
+#endif
 #if defined(BOARD_SIM) && defined(HALL_A_PIN)
   hall.cpr = POLE_PAIRS * 6;  // simulated board: pole pairs set by the simulation after the static construction
 #endif
@@ -1512,6 +1516,9 @@ static void bench_step_impl(bool profiled) {
   else if (glitch_left && --glitch_left == 0) hall_glitch_restore(hall);
 #endif
   motor.loopFOC();
+#if defined(BENCH_ADC_SYNC) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  adcSync();
+#endif
   offsetTracking();
   LAP(P_FOC);
   motor.move();
