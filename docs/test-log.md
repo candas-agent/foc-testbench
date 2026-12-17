@@ -3293,6 +3293,51 @@ same simfw_f103-dev 32-bit builds as 14:20: `f94` (#94 fix only) vs `fixA` (#94 
 The residual once-per-electrical-turn ripple of the 13:40 ideal run was the float rounding of the offset sum: with the fix
 the ideal plant turns without ripple (angle error = one loop of delay, as before).
 
+## 2026-12-17 15:10-16:05: #90 AMC1301 module in series in the phases, scope setup and board current check (F103 6427)
+Owner at the bench, go typed for each static_vector run. Module in series in the 3 phases (terminal blocks), OUT1-3 by
+SMA -> BNC (x1, 1 MOhm) on CH1-3; phase voltage probes removed. Module data (vendor listing, docs/img/amc1301_module_listing.webp):
+OUT = 1.65 V + 8.2 x Rx x I, Rx = two R100 in parallel per channel (seen by the owner) = 50 mOhm -> **0.41 V/A nominal**.
+Board `dt_f103_6427_cal_cs` (cloud 49998486222), motor disabled except during the runs, 26 V limit 1 A. Raw on the Vaio:
+data/2026-12-17/amc_zero_*.json, amc_sv_{a,a2,b}.csv, static_vector_amc_{a,a2,b}.log. Tools: amc_scope.py, rigol_visa.py.
+- **Scope freeze explained and reproduced**: `:ACQ:MDEP 12000` (invalid with 4 channels on) stops the SCPI interpreter;
+  port 5555 stayed stuck (until a power cycle), VXI-11 answered again on a new connection. pitfalls.md.
+- **Zeros at standstill** (20 mV/div, screen data x10): 1.6452 / 1.6465 / 1.6451 V (+3 / +6 / +3 mA), same on two USB power
+  banks, a mains USB charger and with 26 V on (motor disabled). Noise: one line at ~625 kHz + 1.875 MHz from the module
+  (not its supply, nothing at 16 kHz): sd at 20 us/div 5.6 / 5.2 / 7.0 mA (charger), 11-13 mA at 1 ms/div (aliased).
+- **PB11 -> CH4** (sync for later): PB11 set as output through SWD (GPIOB CRH bits 12-15 only, restored after): 0.00 / 3.33 V.
+  Free in the bench firmware (RTT only, board_stm32f103_split.h).
+- **Static vector** (`static_vector.py --targets 0.25 0.5 1.0 1.25 --hold 10 --imax 1.85`, phase a then --phase b),
+  module = k x board (zero read at the same scale with the motor off; C board = -(ia+ib)):
+
+| channel | k | offset | max residual |
+|---|---|---|---|
+| A | 1.035 | +0.001 A | 23 mA |
+| B | 1.041 | +0.020 A | 14 mA |
+| C | 1.043 | -0.031 A | 3 mA |
+
+- Sum of the 3 module channels <= 22 mA. Multimeter (DVM850BL 10 A, series on A, jumps +-0.03 A: PWM ripple, 10 mA steps):
+  0.23-0.29 / 0.48-0.54 / 0.99-1.04 / 1.18-1.24 A for board ia 0.273 / 0.522 / 1.039 / 1.255.
+- **4 % board vs module not settled**: module gain 0.427 V/A, or the board reads 4 % low (16/12 meter calibration).
+  Same k on 3 channels points to the board, not proven: DE-5000 reads the shunt 0.05 Ohm (10 mOhm steps; 1 kHz gave 0.062,
+  terminal contacts). Needs a reference better than 1 % (averaging meter or DC clamp).
+
+## 2026-12-17 16:25-16:35: #64 #90 board current readings vs AMC1301 module at the same instants (F103 6427, 26 V)
+- Env `dt_f103_6427_cal_sync` (foc-testbench 728d284 + guard commit, cloud 50099398400), `tools/adc_sync.py` (fac165b).
+  PB11 pulse at each reading (CH4, x10 probe), module on CH1-3 at 0.5 A/div HRES, 300k points, mean over +-0.5 us at
+  the ADC trigger instant (TIM1 top, from CNT; rank 2 +1.31 us). Edge spacing scope vs DWT within 0.5-0.8 us.
+  Module gain 0.41 V/A nominal (not calibrated, #91). Owner present, go typed 16:25; ME0 after each run, no fault.
+- Motor disabled (driver off, readings float): board sd 87 / 83 mA, module 4.5 / 5.4 mA.
+- **ME1 at 0 V** (MC4 MT0 M0, 200 readings, loop 252 us): module sd 1.7 / 3.0 mA (no real current), **board 65 / 39 mA**
+  (A / B): all of it is board noise.
+- Closed loop MT2 MC1, 150 readings (loop 566 us): fit board = k x module + c, residual sd:
+  M5 (5.1 rad/s): 54 / 38 mA, k 0.995 / 0.946; M15 (reached 10.9 rad/s): 64 / 43 mA, k 0.946 / 0.949.
+  Fast real variation (module minus 7-reading moving mean): 14 / 10 mA at 5 rad/s, 39 / 35 mA at 10.9 rad/s; board
+  same filter 52 / 38 and 74 / 54 mA.
+- **Conclusion**: the ~0.04-0.065 A sd of the board currents is ADC-chain noise of the board (phase A noisier than B),
+  not real ripple; real ripple at the sampling instant is a few mA at standstill and low speed, ~35-40 mA at 11 rad/s.
+  Module again ~5 % above the board on B (k 0.95), as in #90.
+- Data (local, data/ ignored): `data/2026-12-17/adc_sync_{off,0V,v5,v15}_*.{csv,json}`, `*_scope.npz`.
+
 ## 2026-12-17 15:40: #103 large angles (thousands of turns), float precision (model only)
 Question: does SimpleFOC lose float precision after many turns? Upstream dev ae7b3ad: `FOCMotor::shaftAngle()` =
 `sensor->getAngle()` = `(float)full_rotations * 2π + angle_prev` (float), used by the closed loop angle mode

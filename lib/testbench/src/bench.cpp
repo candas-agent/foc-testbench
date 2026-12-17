@@ -1250,7 +1250,61 @@ static void zeroTrace() {
 }
 #endif
 
+#if defined(BENCH_ADC_SYNC) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+// #64 / #90: PB11 pulse at each current reading, to line the board readings up with the AMC1301 module on the scope
+// (CH4 = PB11, free in this firmware). tools/adc_sync.py writes sync_arm = number of control loops to record over SWD.
+// Each of these loops waits for the next injected conversion (JEOC, at most one PWM period), raises PB11 (the first
+// pulse ~20 us wide: scope trigger, the others ~2 us), reads the currents as loopFOC does and keeps them in sync_buf.
+// sync_magic = SYNC_MAGIC once sync_count samples are stored. The conversions themselves are not changed.
+#define SYNC_N 200
+#define SYNC_MAGIC 0x5C0A0001
+struct SyncSample {
+  uint32_t cyc;              // DWT cycle counter at the rising edge of PB11
+  uint16_t raw_a, raw_b;     // ADC injected data, ranks 1 and 2 (phases A and B)
+  float ia, ib;              // currentSense.getPhaseCurrents() [A]
+  uint16_t tim_cnt;          // TIM1 counter at the rising edge
+  uint16_t tim_dir;          // TIM1 direction (1 = down counting)
+};
+extern "C" {
+SyncSample sync_buf[SYNC_N];
+volatile uint32_t sync_arm = 0, sync_count = 0, sync_magic = 0, sync_timeouts = 0;
+}
+static void adcSync() {
+  if (!sync_arm) return;
+  ADC_TypeDef* adc = ((Stm32CurrentSenseParams*)currentSense.params)->adc_handle->Instance;
+  const uint32_t us = SystemCoreClock / 1000000u;
+  if (sync_count >= SYNC_N) { sync_arm = 0; return; }  // the tool clears sync_count before arming again
+  if (sync_count == 0) sync_magic = 0;
+  adc->SR = ~(uint32_t)ADC_SR_JEOC;  // rc_w0: clear JEOC only, then wait for a fresh conversion
+  const uint32_t t0 = prof_cycles();
+  while (!(adc->SR & ADC_SR_JEOC)) {
+    if (prof_cycles() - t0 > 150u * us) { sync_timeouts++; return; }
+  }
+  GPIOB->BSRR = 1u << 11;
+  SyncSample& s = sync_buf[sync_count];
+  s.cyc = prof_cycles();
+  s.tim_cnt = (uint16_t)TIM1->CNT;
+  s.tim_dir = (TIM1->CR1 & TIM_CR1_DIR) ? 1 : 0;
+  s.raw_a = (uint16_t)adc->JDR1;
+  s.raw_b = (uint16_t)adc->JDR2;
+  PhaseCurrent_s c = currentSense.getPhaseCurrents();
+  s.ia = c.a;
+  s.ib = c.b;
+  const uint32_t width = (sync_count == 0 ? 20u : 2u) * us;
+  while (prof_cycles() - s.cyc < width) {}
+  GPIOB->BRR = 1u << 11;
+  if (++sync_count >= sync_arm || sync_count >= SYNC_N) {
+    sync_arm = 0;
+    sync_magic = SYNC_MAGIC;
+  }
+}
+#endif
+
 void bench_setup() {
+#if defined(BENCH_ADC_SYNC) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  pinMode(PB11, OUTPUT);  // scope CH4 (adcSync)
+  digitalWrite(PB11, LOW);
+#endif
 #if defined(BOARD_SIM) && defined(HALL_A_PIN)
   hall.cpr = POLE_PAIRS * 6;  // simulated board: pole pairs set by the simulation after the static construction
 #endif
@@ -1473,6 +1527,9 @@ static void bench_step_impl(bool profiled) {
   else if (glitch_left && --glitch_left == 0) hall_glitch_restore(hall);
 #endif
   motor.loopFOC();
+#if defined(BENCH_ADC_SYNC) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
+  adcSync();
+#endif
   offsetTracking();
   LAP(P_FOC);
   motor.move();
