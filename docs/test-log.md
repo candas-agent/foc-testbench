@@ -2872,6 +2872,50 @@ readings over 602 s (gap ~0.1 s between captures). `tools/zero_long_plot.py`. Ra
 - Phases a and b almost uncorrelated (r -0.13 for 100 ms means, -0.21 for 1 s): the noise is per amplifier channel
   (G431 OPAMP input / its own bias), not a shared reference or mid-point.
 
+## 2026-12-17 07:30: #84 10 min trace of the current sense zero, F103 6427 under 26 V (motor never enabled)
+`dt_f103_6427_cal_cs` (cloud 49998486222, foc-testbench 8469fb3) flashed by pyocd under 26 V, motor disabled, magic
+ok; Vbus run time 26.06 V. Candas agreed to run it under 26 V (XZ: the three phases at 50 %, no current).
+`tools/zero_long.py --port rtt` (RTT added), 277 captures of 2000 raw readings, 554000 readings over 602 s, started
+~3 min after the flash. Raw on the Vaio `data/2026-12-17/zero_long_f103_26v.csv`; figure docs/figures/zero_long_f103_26v.png.
+
+| phase | reading sd | 1 s means sd (white), range | 2 s capture means sd (white) | Allan dev 0.1 / 1 / 10 / 60 s |
+|---|---|---|---|---|
+| a | 65.3 mA | 6.3 (2.1), -14..+17 | 5.9 (1.5) | 9.7 / 3.3 / 1.3 / 2.1 mA |
+| b | 47.0 mA | 3.3 (1.5), -9..+9 | 3.0 (1.0) | 6.3 / 2.1 / 0.9 / 1.1 mA |
+
+- **Unlike the ESC1**: the Allan deviation falls almost as white noise down to ~1 mA at ~10 s, then rises again: no
+  1/f floor at the 2 s scale. The scatter of the 2 s means comes from a **slow common drift**: both phases fall
+  together by ~15 / ~8 mA over the first ~250 s, then stay flat (a ~0, b ~-1 mA).
+- **Phases strongly correlated** (r +0.80 for 100 ms means, +0.91 for 1 s), against ~-0.2 on the ESC1: a shared
+  cause (warm-up after the reset / flash, shared reference or VDDA, temperature), not per-amplifier noise.
+- No discrete levels (one peak; the histogram is wide only because of the drift).
+- Conclusion: on the F103 a 2 s calibration is close to the noise limit once the board is settled; the +-10 mA scatter
+  seen between calibrations is a drift of a few minutes after start-up, common to both phases.
+
+## 2026-12-16 evening: #68 current sense of the F103 6427 against the multimeter, with the #94 fix (26 V)
+Owner at the bench, one go per phase, ME0 after each, no fault. `dt_f103_6427_cal` from cloud 49834752814 (foc-testbench
+e1cee90, Arduino-FOC bench/deadtime-compensation-dev 5cfdabf, i.e. with the calibrateOffsets `_delay(10)` fix), board not
+restarted since the #94 check, Vbus 26.08-26.16 V. `static_vector.py --targets 0.25 0.5 1.0 1.25 --hold 8 --imax 1.85`
+(umax 0.8 V), multimeter Velleman DVM850BL on its 10 A input (10 mA steps; reads 0.00 with the motor off) in series,
+red on the board side. Readings by eye (the last digit moves). A first phase A run gave 0 A: leads in 10 A and V/mA
+(open circuit), nothing harmed. Raw logs on the Vaio: data/2026-12-16/static_vector_6427_cal94_a.log (and _b).
+
+| target [A] | phase A: U [V] / ia / meter (yellow) | phase B: U [V] / ib / meter (blue) |
+|---|---|---|
+| 0.25 | 0.37 / 0.244 / 0.26 | 0.40 / 0.278 / 0.31 |
+| 0.5 | 0.49 / 0.535 / 0.54 | 0.51 / 0.519 / 0.55 |
+| 1.0 | 0.66 / 1.033 / 1.02 | 0.68 / 1.026 / 1.05 |
+| 1.25 | 0.73 / 1.289 / 1.27 | 0.75 / 1.274 / 1.30 |
+
+- Fits (residuals <= 2.3 mA): **A: meter = 0.966 x ia + 0.024 A; B: meter = 0.992 x ib + 0.034 A.**
+- Gains: B right, A reads ~3 % high; both within the meter's typical 10 A accuracy (~2 % + digits, manual not checked):
+  `_cal` shunts (0.0108 / 0.0114) kept.
+- #94 fix seen at 1 A (same calibrated env, meter - firmware): A +30 mA on 14/12 -> -13 mA now, B +62 -> +24 mA: a
+  ~40 mA shift on both, the size of the start-up bias the fix removed (-27 to -43 mA).
+- Intercepts did not fall to ~0 (13/12 +0.03 / +0.06 A in true amps): +24 / +34 mA, i.e. the meter reads ~25-30 mA
+  more than the board at low current on both phases. This meter cannot tell whether it is the meter or the board;
+  next reference: the AMC1301 module (#90) once calibrated against this meter (these points can serve).
+
 ## 2026-12-17 08:30: #77 the 2x electrical line in the F103 6427 velocity at +-2 rad/s (no board)
 Question from the 16/12 late evening entry: board velocity spectrum share at 2x electrical 16 % at +2 rad/s, 6 % at
 -2, model 6 %. Board files (Vaio, read only): `data/2026-12-16/trace_6427fix_{p2,m2}`, `cmp_{grid,t16}_{p2,m2}`,
