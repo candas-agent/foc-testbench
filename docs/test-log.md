@@ -3368,3 +3368,19 @@ counter (`HallSensor::electric_rotations`) and to `shaft_angle`, as if the wheel
 - angle_openloop: as computed in PR 23, now simulated: −3 % at 160 turns (0.5 rad/s, 505 µs loop), stops at 1.6k turns
   (step v·Ts below half a float step), faster at 3 rad/s (+29 % at 1e4 rad: rounding up), stops at 1e5.
 - Velocity mode (and the FOC itself): unaffected up to 1e7 rad, both directions.
+
+## 2026-12-17: #106 VREFINT read with the phase currents, F103 6427, motor disabled (PWM off), 26 V on
+Env `dt_f103_6427_cal_vref` (foc-testbench 4ab9a98, cloud 50108579857), flashed by pyocd, motor disabled, magic OK.
+JSQR 0x28B9E0 = 3 conversions: ch15 (A), ch13 (B), ch17 (VREFINT, 239.5 cycles). `adc_sync.py --tag vref_off1/2`
+(200 readings each, scope with the AMC1301 module, no timeouts). Data: `data/2026-12-17/adc_sync_vref_off*`.
+
+| run | A raw sd [LSB] | B raw sd [LSB] | A / B [mA] | VREFINT sd [LSB] | VREFINT range | corr A / B | ratio sd A / B [LSB] | module A sd [mA] |
+|---|---|---|---|---|---|---|---|---|
+| off1 | 3.12 | 3.28 | 93 / 93 | 0.91 | 1475-1479 | 0.20 / 0.21 | 3.16 / 3.29 | 4.4 |
+| off2 | 2.85 | 3.13 | 85 / 89 | 0.87 | 1475-1479 | 0.11 / 0.14 | 3.01 / 3.23 | 3.7 |
+
+- ADC floor (reference + converter) ~0.9 LSB; VDDA ~3.33 V with VREFINT at its typical 1.20 V.
+- A and B ~3 LSB with PWM off: 3x the floor, almost uncorrelated with VREFINT, a ratiometric correction does not help.
+  The noise is in the analog signal before the ADC, and it is there without switching.
+- Higher than with the motor enabled at 0 V (65 / 39 mA, f6adb43) and than on 3.3 V only (1.0 / 1.7 LSB, #64):
+  with all MOSFETs off the sense inputs see the floating phase (to check with the ⚡ runs).
