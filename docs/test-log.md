@@ -3265,3 +3265,18 @@ motor disabled; offset error = mean measured current after the start-up calibrat
   the random part of a 2000-read mean (0.085 / sqrt(2000) = 1.9 mA here) and the ±6-10 mA board spread (#84).
 - Both fixes remove it fully; fixA (float only) gives the same offsets as the double sums. fixA needs a valid first
   read (#94 fix): with a 0 V first read it falls back to the current float sum (no worse).
+
+## 2026-12-17 15:10: #103 calibrateOffsets float rounding on real raw readings (ESC1 16/12 captures, F103 6427 26 V)
+Exact check, no statistics needed: the 2000 raw readings of each calibration (BENCH_CALIB_SAMPLES) recomputed three
+ways in numpy: (a) library float32 sequential sum / 2000, (b) exact float64 mean, (c) fix A float32 (sum of
+differences to the first reading). Script on the Vaio only (scratchpad round103.py, not committed).
+- ESC1, USB only, data/2026-12-16/calsamp_esc1_usb{,_vref}_samples.csv (2 x 10 start-up + 10 XZ, level ~2528/2540
+  counts = 2.04 V, sum ~4075 V, reading sd 1.1-1.2 counts, gain 36.46 A/V): |a-b| max 12.4 uV = 0.45 mA, mean 0.19 mA;
+  phase A biased the same way on every capture (-0.20 to -0.45 mA), phase B -0.09 to +0.13 mA. |c-b| max 0.004 mA.
+- F103 6427, dt_f103_6427_cal_cs (cloud 49998486222, flashed 07:25), 26 V, motor never enabled (Candas' go),
+  `recal_test.py --startup 10 --xz-only --samples` -> data/2026-12-17/cal103_f103{,_samples}.csv (20 captures, level
+  ~1997 counts = 1.61 V, reading sd A 2.0-2.2 / B 1.4-1.5 counts, gain 37.04 A/V): |a-b| max 4.3 uV = 0.15 mA, mean
+  0.064 mA; phase B always positive (+0.03 to +0.15 mA). |c-b| max 0.0025 mA. Start-up error (XZ shift) +1 to +5 mA
+  (ia), -1 to +3 mA (ib): rounding is a small part of it.
+- As on the virtual bench: the bias depends on the zero level and shrinks with noise; fix A removes it (÷100).
+  Seen before the run and unrelated: dbg ia/ib ~-8 A with the motor disabled and Vbus NaN on this firmware.
