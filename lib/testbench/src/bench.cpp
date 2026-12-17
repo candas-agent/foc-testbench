@@ -88,6 +88,16 @@ void hall_glitch_set(HallSensor& h, int state);
 void hall_glitch_restore(HallSensor& h);
 static volatile int glitch_pending = 0, glitch_state = 0, glitch_loops = 1, glitch_left = 0;
 #endif
+#if defined(BENCH_SIMULATOR) && defined(HALL_A_PIN)
+// virtual bench only (simfw "turns <n>", motor disabled): as if the wheel had already turned <n> mechanical
+// revolutions. Adds them to the hall counter (HallSensor::electric_rotations, as its interrupts would have) and to
+// shaft_angle (what the open loop modes use, the closed loop modes read it again from the sensor).
+void bench_sim_add_turns(long n) {
+  hall.electric_rotations += n * (long)motor.pole_pairs;
+  hall.update();
+  motor.shaft_angle = (float)((double)motor.shaft_angle + (double)motor.sensor_direction * (double)n * 2.0 * M_PI);
+}
+#endif
 
 volatile DebugVars dbg;
 volatile DebugVars dbg_snap;

@@ -28,6 +28,7 @@
 #include "bench.h"
 #include "drivers/hardware_api.h"
 #include "current_sense/hardware_api.h"
+void bench_sim_add_turns(long n);  // bench.cpp (BENCH_SIMULATOR, hall builds)
 #include <deque>
 #undef min
 #undef max
@@ -461,10 +462,11 @@ static double g_trace_dt = 0, g_trace_next = 0;
 static void traceRow() {
   double ia, ib, ic;
   g_plant->phaseCurrents(ia, ib, ic);
-  fprintf(g_trace, "%.5f,%d,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
+  fprintf(g_trace, "%.5f,%d,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.9g,%.9g\n",
           g_plant->time(), (int)dbg.enabled, (int)dbg.fault, dbg.ia, dbg.ib, dbg.ic, dbg.iq, dbg.id, dbg.uq, dbg.ud,
           dbg.electrical_angle, dbg.velocity, dbg.sensor_angle, (unsigned)dbg.hall, ia, ib, g_plant->id, g_plant->iq,
-          g_plant->w, std::fmod(g_plant->th, 2 * M_PI), dbg.obs_angle);
+          g_plant->w, std::fmod(g_plant->th, 2 * M_PI), dbg.obs_angle,
+          motor.shaft_angle, motor.target);
 }
 
 // one firmware loop: loop() then the time it takes on the MCU
@@ -739,6 +741,7 @@ static void usage() {
         "  @<seconds>            run the firmware for this sim time\n"
         "  ?                     state: dbg variables and true motor state\n"
         "  set <key>=<value>     change a model parameter while running (tl, offa, J, vbus, locked, ...)\n"
+        "  turns <n>             motor disabled: as if the wheel had already turned <n> revolutions (large angles)\n"
         "  trace <file> <ms>     CSV of dbg + true state every <ms> (trace off: stop)\n"
         "  # ...                 comment;   quit: stop\n", stdout);
 }
@@ -772,6 +775,14 @@ int main(int argc, char** argv) {
     if (l == "quit" || l == "exit") break;
     if (l[0] == '@') { runFor(atof(l.c_str() + 1)); continue; }
     if (l == "?") { printState(); continue; }
+    if (l.rfind("turns ", 0) == 0) {
+#ifdef HALL_A_PIN
+      bench_sim_add_turns(atol(l.c_str() + 6));
+#else
+      printf("# turns: hall builds only\n");
+#endif
+      continue;
+    }
     if (l.rfind("set ", 0) == 0) {
       std::string kv = l.substr(4);
       auto e = kv.find('=');
@@ -784,7 +795,7 @@ int main(int argc, char** argv) {
       if (sscanf(l.c_str(), "trace %255s %lf", f, &ms) >= 1 && strcmp(f, "off") != 0) {
         g_trace = fopen(f, "w");
         if (!g_trace) { perror(f); continue; }
-        fputs("t,enabled,fault,ia,ib,ic,iq,id,uq,ud,angle,velocity,sensor_angle,hall,true_ia,true_ib,true_id,true_iq,true_w,true_angle,obs_angle\n", g_trace);
+        fputs("t,enabled,fault,ia,ib,ic,iq,id,uq,ud,angle,velocity,sensor_angle,hall,true_ia,true_ib,true_id,true_iq,true_w,true_angle,obs_angle,shaft_angle,target\n", g_trace);
         g_trace_dt = ms * 1e-3; g_trace_next = plant.time();
       }
       continue;

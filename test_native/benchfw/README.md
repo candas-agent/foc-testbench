@@ -16,6 +16,7 @@ tool before flashing. Not a replacement for the board: validate there (CLAUDE.md
     ./simfw script=examples/smoke.txt                  # calibration, open/closed loop, safety cuts
     ./ideal_check.py ./simfw_f103-dev_dev32 [--wrap]   # ideal plant: what the library itself leaves (32-bit build, ARCH in build.sh)
     ./offset_round.py 0.085 ./simfw_f103-dev_A ./simfw_f103-dev_B   # calibrateOffsets offset error per library version (#103)
+    ./big_angle.py ./simfw_f103-dev_dev32                  # float precision after many turns: angle / openloop / velocity (#103)
     printf 'ME1\n@2\n?\n' | ./simfw                    # or commands on stdin / typed
     ./simfw serve=5555                                 # real time server for the Python tools (below)
 
