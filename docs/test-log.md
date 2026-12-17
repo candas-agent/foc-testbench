@@ -2969,3 +2969,33 @@ edges each, 5 V/div calibration), see the 16/12 #81 entry.
   --after "XJ0.5"` and `"XJ-0.5"` (d axis current, no torque; new `--after` option: XJ is cleared while disabled).
   On the model (halls not affected by the current) id +-0.5 A moves the running spacing h2 by only -0.2 / +0.1 deg
   (1.16 / 1.33 -> 0.95 / 1.31): a larger change on the board points at the current moving the hall edges.
+
+## 2026-12-17 10:20: #77 hall edges at +-2 rad/s with a d axis current (F103 6427, 26 V)
+Owner at the bench, one go for the 6 runs. dt_f103_6427_cal_cs as flashed (cloud 49998486222, magic ok, hall edge
+log present), Vbus 26.11 V. `trace_run.py` of this branch (`--after`, copied as an untracked tools/trace_run_after.py
+on the Vaio) `--dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --speed +-2 --duration 20 --after "XJ<id>"`, id 0 / +0.5 /
+-0.5 A (XJ: d axis current target, no torque, changes the stator field), ST0. Analysis `edge_spacing.py --skip 6`,
+`ripple_stats.py --skip 6`. Raw on the Vaio: `data/2026-12-17/xj_{p2,m2}_{0,p05,m05}` (+ `_edges.csv`, `.log`).
+No fault; measured id = target within 1 mA.
+
+| run | edge error per sector s0..s5 [deg el.] | edge sd | iq [A] | velocity sd |
+|---|---|---|---|---|
+| +2, id 0 | +0.2 -0.2 +1.6 +0.5 -1.6 -0.6 | 1.5-2.1 | +0.377 | 0.063 |
+| +2, id +0.5 | +0.6 -0.6 +1.0 +0.4 -1.4 +0.2 | 1.2-1.7 | +0.378 | 0.061 |
+| +2, id -0.5 | +0.3 0.0 +1.4 +0.1 -1.6 -0.5 | 2.3-3.0 | +0.390 | 0.077 |
+| -2, id 0 | -0.4 +0.4 +2.4 +0.6 -1.8 -1.1 | 1.7-1.9 | -0.377 | 0.073 |
+| -2, id +0.5 | +0.2 -0.2 +1.7 +0.1 -1.7 +0.1 | 1.3-1.6 | -0.396 | 0.068 |
+| -2, id -0.5 | -0.4 +0.1 +2.0 +0.7 -1.3 -1.0 | 2.6-3.0 | -0.370 | 0.083 |
+
+(~65 edges per sector: +-0.2-0.4 deg on a mean.)
+- **The main pattern (s2 +1.4..+2.4, s4 -1.3..-1.8) does not move with +-0.5 A of id, in both directions**: the stator
+  field does not move the hall switching points measurably. The extra ~1 deg at 2x while driven (vs 0.67 in the free
+  coasts) is not a stator field effect on the halls.
+- id +0.5: s5 moves +0.8..+1.2 deg (both directions, ~3 sigma); the 1x electrical share of the velocity spectrum
+  drops from 28-39 % to 11-15 %, the 2x stays 34-44 %. id -0.5: noisier edges (sd 2.3-3.0) and velocity (0.077-0.083),
+  same mean edges.
+- Run -2 / id +0.5 stuck at start ~3.3 s (iq at the -1.1 A limit), then overshoot to -4.9 rad/s, steady by 6 s (no
+  fault): hence --skip 6 for all.
+- Left: the driven pattern is a real wheel speed ripple locked to the angle (same both ways, as a torque ripple
+  proportional to iq would give) or an effect of the closed loop on the hall estimate; only a speed measure without
+  the halls while driven (encoder: Phoque2 bench) can tell.
