@@ -2852,6 +2852,183 @@ Outcome = what `_configure6PWM` does with the best score (<10 hardware, then the
 - Our boards (hardware 6PWM on TIM1/TIM8, F103 and ESC1) are not affected. GD32 uses its own driver.
 - Fix (2 changes, `fix602.patch`): `numPins >= 6`, and -6 when any low side is inverted: all dev results back.
 
+## 2026-12-17 07:10: #84 10 min trace of the current sense zero, ESC1 on USB only (12 V off, motor never enabled)
+`tools/zero_long.py` (new): XZ back to back for 10 min on `esc1_cs` (cloud 49924438459, flashed 16/12; magic ok,
+enabled 0, Vbus read 3.75 V after an XZR reset: 12 V off), 272 captures of 2000 raw readings 1 ms apart, 544000
+readings over 602 s (gap ~0.1 s between captures). `tools/zero_long_plot.py`. Raw on the Vaio:
+`data/2026-12-17/zero_long_esc1_usb.csv`; figure docs/figures/zero_long_esc1_usb.png.
+
+| phase | reading sd | 100 ms means sd (white) | 1 s means sd (white), range | 2 s capture means sd (white) | Allan dev 0.1 / 1 / 10 / 60 s |
+|---|---|---|---|---|---|
+| a | 35.2 mA | 9.2 (3.5) | 7.5 (1.1), -19..+23 | 7.1 (0.8) | 4.7 / 3.6 / 3.0 / 3.4 mA |
+| b | 32.8 mA | 8.2 (3.3) | 6.8 (1.0), -18..+22 | 6.3 (0.7) | 4.2 / 3.5 / 2.9 / 3.5 mA |
+
+- **No discrete levels**: the histogram of the 1 s means is one wide peak (sd ~7 mA) on both phases; the trace wanders
+  continuously, with slow swings of ~20 mA over 50-100 s (a: -10 mA around 100 s, +10 around 400 s and 530 s) on
+  top of faster wiggles. The step of phase a seen at 00:05 was a piece of this wander, not a two-level burst noise.
+- **Allan deviation flat at ~3-4 mA from 0.1 s to 100 s** (white noise alone: 3.5 mA at 0.1 s, 0.1 mA at 100 s):
+  flicker (1/f) noise floor. Averaging longer than ~0.1-0.2 s does not improve the offset: the 2 s calibration (2000
+  reads) reaches the same +-7 mA as 0.2 s would.
+- Phases a and b almost uncorrelated (r -0.13 for 100 ms means, -0.21 for 1 s): the noise is per amplifier channel
+  (G431 OPAMP input / its own bias), not a shared reference or mid-point.
+
+## 2026-12-17 07:30: #84 10 min trace of the current sense zero, F103 6427 under 26 V (motor never enabled)
+`dt_f103_6427_cal_cs` (cloud 49998486222, foc-testbench 8469fb3) flashed by pyocd under 26 V, motor disabled, magic
+ok; Vbus run time 26.06 V. Candas agreed to run it under 26 V (XZ: the three phases at 50 %, no current).
+`tools/zero_long.py --port rtt` (RTT added), 277 captures of 2000 raw readings, 554000 readings over 602 s, started
+~3 min after the flash. Raw on the Vaio `data/2026-12-17/zero_long_f103_26v.csv`; figure docs/figures/zero_long_f103_26v.png.
+
+| phase | reading sd | 1 s means sd (white), range | 2 s capture means sd (white) | Allan dev 0.1 / 1 / 10 / 60 s |
+|---|---|---|---|---|
+| a | 65.3 mA | 6.3 (2.1), -14..+17 | 5.9 (1.5) | 9.7 / 3.3 / 1.3 / 2.1 mA |
+| b | 47.0 mA | 3.3 (1.5), -9..+9 | 3.0 (1.0) | 6.3 / 2.1 / 0.9 / 1.1 mA |
+
+- **Unlike the ESC1**: the Allan deviation falls almost as white noise down to ~1 mA at ~10 s, then rises again: no
+  1/f floor at the 2 s scale. The scatter of the 2 s means comes from a **slow common drift**: both phases fall
+  together by ~15 / ~8 mA over the first ~250 s, then stay flat (a ~0, b ~-1 mA).
+- **Phases strongly correlated** (r +0.80 for 100 ms means, +0.91 for 1 s), against ~-0.2 on the ESC1: a shared
+  cause (warm-up after the reset / flash, shared reference or VDDA, temperature), not per-amplifier noise.
+- No discrete levels (one peak; the histogram is wide only because of the drift).
+- Conclusion: on the F103 a 2 s calibration is close to the noise limit once the board is settled; the +-10 mA scatter
+  seen between calibrations is a drift of a few minutes after start-up, common to both phases.
+
+## 2026-12-16 evening: #68 current sense of the F103 6427 against the multimeter, with the #94 fix (26 V)
+Owner at the bench, one go per phase, ME0 after each, no fault. `dt_f103_6427_cal` from cloud 49834752814 (foc-testbench
+e1cee90, Arduino-FOC bench/deadtime-compensation-dev 5cfdabf, i.e. with the calibrateOffsets `_delay(10)` fix), board not
+restarted since the #94 check, Vbus 26.08-26.16 V. `static_vector.py --targets 0.25 0.5 1.0 1.25 --hold 8 --imax 1.85`
+(umax 0.8 V), multimeter Velleman DVM850BL on its 10 A input (10 mA steps; reads 0.00 with the motor off) in series,
+red on the board side. Readings by eye (the last digit moves). A first phase A run gave 0 A: leads in 10 A and V/mA
+(open circuit), nothing harmed. Raw logs on the Vaio: data/2026-12-16/static_vector_6427_cal94_a.log (and _b).
+
+| target [A] | phase A: U [V] / ia / meter (yellow) | phase B: U [V] / ib / meter (blue) |
+|---|---|---|
+| 0.25 | 0.37 / 0.244 / 0.26 | 0.40 / 0.278 / 0.31 |
+| 0.5 | 0.49 / 0.535 / 0.54 | 0.51 / 0.519 / 0.55 |
+| 1.0 | 0.66 / 1.033 / 1.02 | 0.68 / 1.026 / 1.05 |
+| 1.25 | 0.73 / 1.289 / 1.27 | 0.75 / 1.274 / 1.30 |
+
+- Fits (residuals <= 2.3 mA): **A: meter = 0.966 x ia + 0.024 A; B: meter = 0.992 x ib + 0.034 A.**
+- Gains: B right, A reads ~3 % high; both within the meter's typical 10 A accuracy (~2 % + digits, manual not checked):
+  `_cal` shunts (0.0108 / 0.0114) kept.
+- #94 fix seen at 1 A (same calibrated env, meter - firmware): A +30 mA on 14/12 -> -13 mA now, B +62 -> +24 mA: a
+  ~40 mA shift on both, the size of the start-up bias the fix removed (-27 to -43 mA).
+- Intercepts did not fall to ~0 (13/12 +0.03 / +0.06 A in true amps): +24 / +34 mA, i.e. the meter reads ~25-30 mA
+  more than the board at low current on both phases. This meter cannot tell whether it is the meter or the board;
+  next reference: the AMC1301 module (#90) once calibrated against this meter (these points can serve).
+
+## 2026-12-17 08:30: #77 the 2x electrical line in the F103 6427 velocity at +-2 rad/s (no board)
+Question from the 16/12 late evening entry: board velocity spectrum share at 2x electrical 16 % at +2 rad/s, 6 % at
+-2, model 6 %. Board files (Vaio, read only): `data/2026-12-16/trace_6427fix_{p2,m2}`, `cmp_{grid,t16}_{p2,m2}`,
+`cmp_grid2_p2`, `cmp_t13_*` (+ `_edges.csv`); `data/2026-12-13/trace_6427_{2,-2,5,-5}`, `data/2026-12-14/xv_none_{1,2,5}`,
+`data/2026-12-16/ls_noxa_T{2,5}_edges.csv`. Model: simfw_f103_cal (BENCH_BOARD_6427 + BENCH_6427_CS_CAL, Arduino-FOC
+5cfdabf, drivers 1f67e02), same script protocol as 16/12 (PI 0.2/0.3/0.01, D 0.409, MLC 1.1), 3 seeds x 2 directions.
+Scripts: project files `issue-77/scripts/`.
+- **The +2 / -2 asymmetry is the metric, not the board.** Mean velocity per electrical angle (no time base),
+  2nd harmonic: board +2 0.0385-0.0388 rad/s (3 runs), -2 0.0373-0.0375 (2 runs); model 0.024-0.028 / 0.028-0.032.
+  Order spectrum (velocity resampled on the electrical angle) 2x share: board +2 0.18-0.20, -2 0.13-0.14; model
+  0.06-0.08 / 0.09-0.11. The time spectrum (+-0.15 Hz window) loses the -2 line because the once per wheel turn speed
+  swing is larger at -2 (5.0 % vs 2.9 % pk-pk): the 9.6 Hz line is frequency modulated out of the window (+-0.5 Hz:
+  0.22 / 0.18). The PC clock steps (15.6 ms) do not matter (time rebuilt from the board edge log: same shares).
+- All 5 board runs at +2 agree (ST0, ST2 grid, ST1 13/12 and 16/12 tables): the hall table does not move the line.
+- **Model source** (cut one at a time): the line comes from the hall edge placement errors (`hea..hdc` 0: velocity h2
+  0.026 -> 0.002); the true wheel speed h2 is only 0.006. It is mostly estimate ripple, part of it fed back by the
+  velocity PI into iq (measured iq h2 model 0.005, board 0.009-0.012).
+- Hall edge spacing per hall state (board edge times), 2nd harmonic [deg el.]: board 5 rad/s 1.21 / 1.24 (13/12),
+  1.46 (14/12), 2 rad/s 1.63-1.68 both ways, 1 rad/s (ls_noxa T2 / T5, PC time) 3-6; model 5 rad/s 1.38 / 1.16, 2 rad/s
+  1.17 / 1.33, 1 rad/s 3.3 / 1.8. Static placement matches at 5 rad/s; the board has ~0.4 deg more at 2 rad/s
+  (speed dependent part).
+- **A/B current gain mismatch (Candas' 2023 spreadsheet idea) is not the cause**: on the model it adds to one
+  direction and removes from the other (A reads +10 %: velocity h2 0.039 at +2, 0.018 at -2; -10 %: 0.018 / 0.038;
+  +-5 %: half of that). The board line is the same both ways. Same for a 2x electrical position torque (`cog` 0.004
+  Nm, `ncog` 30, two phases, linear fit of amplitude and phase on both directions): no fit (residual ~60 % of the gap).
+- Board minus model, velocity h2 vector: +2 0.0145 @ 85 deg, -2 0.0168 @ 115 deg: about the same vector in the
+  electrical angle frame for both directions, i.e. an angle-locked error of the estimate (or of something read by
+  angle), not a torque (a torque flips with the direction). Re-fitting the hall edges to the board's 5 rad/s
+  pattern does not give it (h2 1.3 at 2 rad/s, 1x spacing worse): not found.
+- Gap left: velocity 2x line 0.038 rad/s on the board against 0.027 on the model (1.4x), both directions.
+
+## 2026-12-17 10:30: #77 true hall edge positions from the 16/12 free coasts (no board, captures re-read)
+New `tools/hall_bemf.py`: in a free coast the line voltages are the back-EMF, whose zero crossings give the true
+electrical angle; bemf_coast.py saved the board-time hall edges of the same coast. The board / scope clock offset is
+fitted (a time offset gives an angle error that falls with the speed, a placement error does not), the line DC offsets
+are fitted and removed (0.1 V moves a crossing by ~3 deg at 7 Hz el.), angle between crossings cubic (decelerating).
+Captures: Vaio `C:/Dev/data/2026-12-16/bemf_coast_11..16` (dt_f103_6427_cal_fast, 20 rad/s, 46 -> 7 Hz el., 67-69
+edges each, 5 V/div calibration), see the 16/12 #81 entry.
+- Virtual bench check (simfw f103 cal_fast, virtual scope, bemf_coast.py then hall_bemf.py, 2 coasts per direction):
+  ideal halls read spacing h2 0.25-0.30 deg, h1 0.8 (method floor); the model hall errors (static h2 1.13) read
+  1.03 / 1.12 (hjit 0). Per edge +-1 deg.
+- Board: edges fwd 30.5 90.1 150.7 210.5 270.2 330.9, bwd 27.3 87.7 148.2 207.7 266.9 327.7 (deg, back-EMF frame;
+  bwd 3 deg earlier: hall hysteresis / delay); run-to-run sd 0.1-0.6; jitter 0.8-1.1 deg (model hjit 1.0 confirmed).
+  Spacing fwd 59.6 60.6 59.8 59.7 60.7 59.6, bwd 60.4 60.5 59.5 59.2 60.8 59.7: **2x of the spacing 0.4-0.9 deg per
+  coast (mean 0.67 / 0.66)**, within ~0.3 deg of the method floor.
+- While driven (trace_run edge logs, same method as the sim): 1.21-1.46 deg at 5 rad/s, 1.63-1.68 at 2 rad/s.
+  The halls themselves are well placed; the extra ~1 deg at 2x appears only with current, at 5 as at 2 rad/s (a
+  wheel speed ripple from a fixed torque would fall ~6x from 2 to 5 rad/s). Leads: the stator field moving the hall
+  switching points, or PWM coupling into the hall lines; a real 2x speed ripple is not excluded.
+- Proposed bench test (motor moves): `trace_run.py --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --speed +-2 --duration 20
+  --after "XJ0.5"` and `"XJ-0.5"` (d axis current, no torque; new `--after` option: XJ is cleared while disabled).
+  On the model (halls not affected by the current) id +-0.5 A moves the running spacing h2 by only -0.2 / +0.1 deg
+  (1.16 / 1.33 -> 0.95 / 1.31): a larger change on the board points at the current moving the hall edges.
+
+## 2026-12-17 10:20: #77 hall edges at +-2 rad/s with a d axis current (F103 6427, 26 V)
+Owner at the bench, one go for the 6 runs. dt_f103_6427_cal_cs as flashed (cloud 49998486222, magic ok, hall edge
+log present), Vbus 26.11 V. `trace_run.py` of this branch (`--after`, copied as an untracked tools/trace_run_after.py
+on the Vaio) `--dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --speed +-2 --duration 20 --after "XJ<id>"`, id 0 / +0.5 /
+-0.5 A (XJ: d axis current target, no torque, changes the stator field), ST0. Analysis `edge_spacing.py --skip 6`,
+`ripple_stats.py --skip 6`. Raw on the Vaio: `data/2026-12-17/xj_{p2,m2}_{0,p05,m05}` (+ `_edges.csv`, `.log`).
+No fault; measured id = target within 1 mA.
+
+| run | edge error per sector s0..s5 [deg el.] | edge sd | iq [A] | velocity sd |
+|---|---|---|---|---|
+| +2, id 0 | +0.2 -0.2 +1.6 +0.5 -1.6 -0.6 | 1.5-2.1 | +0.377 | 0.063 |
+| +2, id +0.5 | +0.6 -0.6 +1.0 +0.4 -1.4 +0.2 | 1.2-1.7 | +0.378 | 0.061 |
+| +2, id -0.5 | +0.3 0.0 +1.4 +0.1 -1.6 -0.5 | 2.3-3.0 | +0.390 | 0.077 |
+| -2, id 0 | -0.4 +0.4 +2.4 +0.6 -1.8 -1.1 | 1.7-1.9 | -0.377 | 0.073 |
+| -2, id +0.5 | +0.2 -0.2 +1.7 +0.1 -1.7 +0.1 | 1.3-1.6 | -0.396 | 0.068 |
+| -2, id -0.5 | -0.4 +0.1 +2.0 +0.7 -1.3 -1.0 | 2.6-3.0 | -0.370 | 0.083 |
+
+(~65 edges per sector: +-0.2-0.4 deg on a mean.)
+- **The main pattern (s2 +1.4..+2.4, s4 -1.3..-1.8) does not move with +-0.5 A of id, in both directions**: the stator
+  field does not move the hall switching points measurably. The extra ~1 deg at 2x while driven (vs 0.67 in the free
+  coasts) is not a stator field effect on the halls.
+- id +0.5: s5 moves +0.8..+1.2 deg (both directions, ~3 sigma); the 1x electrical share of the velocity spectrum
+  drops from 28-39 % to 11-15 %, the 2x stays 34-44 %. id -0.5: noisier edges (sd 2.3-3.0) and velocity (0.077-0.083),
+  same mean edges.
+- Run -2 / id +0.5 stuck at start ~3.3 s (iq at the -1.1 A limit), then overshoot to -4.9 rad/s, steady by 6 s (no
+  fault): hence --skip 6 for all.
+- Left: the driven pattern is a real wheel speed ripple locked to the angle (same both ways, as a torque ripple
+  proportional to iq would give) or an effect of the closed loop on the hall estimate; only a speed measure without
+  the halls while driven (encoder: Phoque2 bench) can tell.
+
+## 2026-12-17 10:50: #77 motor phase wires A / B swapped at the board (F103 6427, 26 V)
+Owner at the bench, one go (3 s check then 4 runs). Candas swapped the phase wires A (yellow) and B (blue) at the board,
+hall wires unchanged; new env dt_f103_6427_cal_swapab (BENCH_SWAP_HALL_AB: hall A / B inputs swapped in the firmware,
+cloud 50022487424). Virtual bench first (simfw `SIM_SWAP_PHASE_AB`, board pins of the hall wires kept): runs as
+dt_f103_6427_cal, wheel turning the other way; the old firmware on swapped wires locks the rotor at the current limit.
+`trace_run.py --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --speed +-2 --duration 20` x2 each way, `edge_spacing.py --skip 6`.
+Raw on the Vaio: `data/2026-12-17/swab_{check,p2_a,m2_a,p2_b,m2_b}` (+ `_edges.csv`). No fault. Wires and firmware
+(dt_f103_6427_cal_cs) put back after.
+
+| run | edge error per firmware sector s0..s5 [deg el.] | speed per wheel position pk-pk | iq [A] | velocity sd |
+|---|---|---|---|---|
+| +2 a | -0.7 +1.1 +2.8 +2.3 -1.8 -3.8 | 5.3 % | +0.377 | 0.108 |
+| -2 a | -1.0 +2.1 +3.5 +2.0 -2.3 -4.3 | 2.8 % | -0.379 | 0.115 |
+| +2 b | -1.0 +1.4 +3.4 +2.6 -2.0 -4.3 | 5.4 % | +0.378 | 0.119 |
+| -2 b | -1.3 +2.2 +4.0 +2.3 -2.4 -4.8 | 1.7 % | -0.381 | 0.122 |
+| this morning, wires as built, +2 / -2 (xj_*_0) | +0.2 -0.2 +1.6 +0.5 -1.6 -0.6 / -0.4 +0.4 +2.4 +0.6 -1.8 -1.1 | 3.0 / 4.6 % | +-0.377 | 0.063 / 0.073 |
+
+(firmware sectors are not the same hall states as this morning's after the swap: compare sizes, not sector by sector.)
+- **The pattern about doubles (~8 deg pk-pk vs ~4) with the motor phases A / B on the other board channels**, same in
+  both directions and run to run; velocity sd 0.06-0.08 -> 0.11-0.12. The motor (halls, magnets) did not change: the
+  running edge pattern depends on the board channel each motor phase is on (board-side asymmetry, or its combination
+  with a motor-side one).
+- Model, current-sense side (simfw keys `cs_sgna` / `cs_sgnb` new: a reading error that follows the sign of the
+  current on board channel A / B, zero at the offset calibration; 3 seeds x 2 directions, spacing 2x [deg]): reference
+  1.16 / 1.33 (+2 / -2); 0.024 / 0.034 A 1.20 / 1.15; A 0.03 A 1.61 / 0.68; B 0.03 A 0.96 / 1.36; A +0.03 B -0.03 1.73 /
+  0.88; both 0.06 A 1.70 / 1.01. Like the gain mismatch, sense errors raise one direction and lower the other: the
+  board's same-both-ways pattern fits them badly. Voltage-side differences between the legs (dead time / switching per
+  leg) are the next lead: #99.
+
 ## 2026-12-17: #93 openloop KV -1.6 %: virtual bench and board points (no board run)
 Model runs: simfw_f103_combo / simfw_esc1 built locally from the virtual-bench.yml pins (combo d0f4aa3 + b691018,
 drivers 624b912), kv 17.17, `charac_run.py deadtime --imax 1.5 --dt-imax 1.5` then `openloop --dt-json` (3 currents

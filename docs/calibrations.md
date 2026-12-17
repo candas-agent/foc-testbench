@@ -28,6 +28,10 @@ bemf_coast.py). The scope reads LOW, so a back-EMF KV computed from raw captures
 - **F103 6427** (env `dt_f103_6427_cal`, 2026-12-13/14): Vbus true = 1.0706 x read + 0.76 V (gain 31.37, offset =
   Vce(sat) of the supply switch); current sense CS_SHUNT 0.0108 A / 0.0114 B (read ~35 % high before). Tool current
   arguments are real amps. Envs without `_cal` read the raw values.
+  Rechecked 2026-12-16 with the #94 calibrateOffsets fix (meter in series, 0.25-1.25 A): meter = 0.966 x ia + 0.024
+  A, 0.992 x ib + 0.034 A. Gains kept (within the meter's ~2 %); the ~+25-35 mA intercept on both phases is not
+  resolved by this meter (Velleman DVM850BL, 10 A range, 10 mA steps).
+- **Multimeter** is a Velleman DVM850BL (10 A input unfused).
 - **ESC1** (env `esc1_vbus`, 2026-12-14): Vbus read once at start-up, 12.10 V for 12.04 V on the meter (+0.5 %).
   Current gain not checked against the meter (R reads 5 % below the motor alone: gain maybe ~5 % high).
 
