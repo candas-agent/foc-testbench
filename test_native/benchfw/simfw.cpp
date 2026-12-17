@@ -212,7 +212,7 @@ static Cfg cfg = {
     {"loop_us", SIM_LOOP_US}, {"loop_obs_us", SIM_LOOP_OBS_US}, {"loop_comp_us", SIM_LOOP_COMP_US},
     // loop time jitter: each loop lasts loop_us x (1 + u), u uniform in +-loop_jit (0: exactly periodic; a loop time
     // that is a multiple of the PWM period then samples the same point of the period every loop, which no MCU does)
-    {"loop_jit", 0}, {"us_call", 0},
+    {"loop_jit", 0}, {"us_call", 0}, {"us0", 0},
     // R_ds_on boards (current read across the low side MOSFETs): 1 = the MOSFET resistance is the sense resistance of
     // the firmware, one value (board files: rds = CS_SHUNT; simulated board: the firmware is given rds); 0 = a shunt
     {"rds_sense", SIM_RDS_SENSE},
@@ -303,7 +303,10 @@ static bool g_in_loop = false, g_in_isr = false;
 unsigned long micros() {
   if (!g_plant) return 0;
   if (g_in_loop && !g_in_isr && g_us_call > 0) { g_plant->advance(g_us_call * 1e-6); g_loop_used += g_us_call; }
-  return (unsigned long)(uint32_t)(g_plant->time() * 1e6);
+  // us0: clock at model time 0, to cross the MCU clock wraps quickly (us0=2147000000: 2^31 us after 8 min,
+  // 4294000000: 2^32 after 16 min); the clock is 32 bits as on the MCU (unsigned long is 32 bits in ARCH=-m32 builds)
+  static double& us0 = cfg["us0"];
+  return (unsigned long)(uint32_t)(uint64_t)(g_plant->time() * 1e6 + us0);
 }
 unsigned long millis() { return micros() / 1000; }
 #ifdef __EMSCRIPTEN__
