@@ -3384,3 +3384,23 @@ JSQR 0x28B9E0 = 3 conversions: ch15 (A), ch13 (B), ch17 (VREFINT, 239.5 cycles).
   The noise is in the analog signal before the ADC, and it is there without switching.
 - Higher than with the motor enabled at 0 V (65 / 39 mA, f6adb43) and than on 3.3 V only (1.0 / 1.7 LSB, #64):
   with all MOSFETs off the sense inputs see the floating phase (to check with the ⚡ runs).
+
+## 2026-12-17 18:15: #106 ⚡ VREFINT with the phase currents, motor enabled at 0 V, sample time 71.5 / 28.5 / 1.5 cycles
+Same env and flash as above (owner present, « go » in the thread). `adc_sync.py --cmds "MC4;MT0;M0;ME1"` (ME0 after
+each), then `"XN6,<code>;MC4;MT0;M0;ME1"` with code 6 / 3 / 0 (ADC /6; XN reply not read back). No timeouts, motor
+disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*`.
+
+| run | A / B raw sd [LSB] | A / B [mA] | VREFINT sd [LSB] (range) | corr A / B | ratio sd A / B [LSB] | module sd A / B [mA] |
+|---|---|---|---|---|---|---|
+| on1 | 2.22 / 1.86 | 66 / 52 | 1.04 (1471-1477) | -0.21 / -0.21 | 2.87 / 2.55 | 5.6 / 6.2 |
+| on2 | 2.11 / 1.80 | 63 / 50 | 1.02 (1470-1476) | -0.26 / -0.20 | 2.81 / 2.48 | 5.8 / 6.2 |
+| 71.5 cy | 2.34 / 1.99 | 69 / 56 | 1.07 (1471-1476) | 0.18 / -0.21 | 2.52 / 2.69 | 6.1 / 6.2 |
+| 28.5 cy | 2.30 / 1.82 | 68 / 51 | 1.02 (1471-1477) | -0.06 / -0.23 | 2.76 / 2.52 | 5.7 / 6.3 |
+| 1.5 cy | 2.38 / 2.06 | 70 / 58 | 1.03 (1471-1476) | -0.22 / -0.27 | 3.02 / 2.79 | 6.1 / 5.7 |
+
+- ADC floor with PWM on: VREFINT 1.0 LSB (0.9 off), mean 3 LSB lower (VDDA ~+7 mV with the motor enabled).
+- A / B 2.1-2.4 / 1.8-2.1 LSB: about twice the floor; VREFINT correlation weak and negative, a ratiometric correction
+  makes it worse. Sample time 1.5 to 71.5 cycles: no change (as on 13/12, 7abce04).
+- Conclusion: the excess noise (~1.8 LSB A, ~1.5 LSB B above the floor) is in the analog signal at the ADC inputs. It is
+  higher with all MOSFETs off (3 LSB) than with PWM on, and low on 3.3 V only (#64): it grows with the bus voltage
+  on the phase. Next: probe on the ADC pins (needs soldering), or averaging several conversions.
