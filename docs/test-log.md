@@ -2856,7 +2856,7 @@ Outcome = what `_configure6PWM` does with the best score (<10 hardware, then the
 `tools/zero_long.py` (new): XZ back to back for 10 min on `esc1_cs` (cloud 49924438459, flashed 16/12; magic ok,
 enabled 0, Vbus read 3.75 V after an XZR reset: 12 V off), 272 captures of 2000 raw readings 1 ms apart, 544000
 readings over 602 s (gap ~0.1 s between captures). `tools/zero_long_plot.py`. Raw on the Vaio:
-`data/2026-12-17/zero_long_esc1_usb.csv`, `.png`.
+`data/2026-12-17/zero_long_esc1_usb.csv`; figure docs/figures/zero_long_esc1_usb.png.
 
 | phase | reading sd | 100 ms means sd (white) | 1 s means sd (white), range | 2 s capture means sd (white) | Allan dev 0.1 / 1 / 10 / 60 s |
 |---|---|---|---|---|---|
