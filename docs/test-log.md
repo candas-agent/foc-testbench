@@ -3517,3 +3517,29 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
 - x1 (PC3): spikes (robust sd 1.5-3 vs sd 3.2-6.9) and a floor of ~1.5-2 LSB at N=10-16.
 - Only 600 samples (37 means at N=16): ratios at 16 are rough (~±12 %).
 - Board left on `_cal_burst`. Files (Vaio): data/2026-12-17/adc_burst_s{1_232519,2_232529}.{npy,json}.
+
+## 2026-12-17 23:39-23:40: #106 ADC noise on a GD32F103 board (GD32 3946), same burst firmware, 26 V, motor disabled
+
+- Board: GD32 3946 (gen 1 mainboard, GD32F103RC: Cortex-M3 r2p1, UID ...3946), on ST-Link 580053001000004E51544E4E
+  (moved from the 6427), power button bridged, 26 V. Its previous firmware (EFeru `bench-58-usart` v20, probably)
+  replaced: env `dt_f103_6427_cal_burst` (4367b60, cloud 50171965187) flashed by pyOCD (`flash58.py`) after the owner
+  confirmed the wheel was still. dbg.magic ok, enabled 0 before and after every run. No motor command. The 6427 gains /
+  offsets do not fit this board: results in LSB only.
+- `adc_burst.py --runs 3` twice (b1, b2, 5 s apart), `adc_sync.py --no-scope --n 200` 3 times. Same ranks as the
+  6427: A, B, x1 = PC3, x2 = PC0. Ratio = sd(mean of 10) * sqrt(10) / sd1.
+
+| chan | sd1 (6 runs) | robust sd1 | sd of means of 10 | ratio N=10 | adc_sync sd (3 runs) | STM32F103 6427 (23:25) |
+|---|---|---|---|---|---|---|
+| A | 4.5-5.8 | 3.0-4.5 | 1.42-1.69 | 0.77-1.15 | 3.6-3.9 | stuck at 4095 |
+| B | 3.1-3.8 | 3.0-4.5 | 1.16-1.29 | 1.01-1.29 | 2.5-2.6 | sd1 2.7-4.0, mean of 10 ~1.3 |
+| x1 PC3 | 2.9-3.5 | 1.5-3.0 | 1.53-1.78 | 1.63-1.84 | 2.4-2.6 | sd1 3.2-6.9, mean of 10 1.6-2.3 |
+| x2 PC0 | 4.4-4.8 | 1.48 | 1.16-1.71 | 0.79-1.22 | 4.4-4.9 | sd1 1.65, mean of 10 0.42 |
+
+- Single readings: GD32 board 3-6 LSB, about 1.5-3x the STM32 board on the same channels (PC0 4.5 vs 1.65).
+- Not gaussian: a narrow core plus a high tail ~+10-15 LSB above the median (A: 20 % of samples > median+6; PC0
+  12 %, B 8 %, PC3 1 %). On PC0 the core is very narrow (robust sd 1.48: one value holds ~45 %), the tail makes sd1.
+- Averaging: A, B and PC0 average like independent noise (ratio ~1), PC3 has a slow part (ratio ~1.7) as on the
+  STM32. Means of 10: 1.2-1.7 LSB on all channels, vs 0.42 on the STM32's PC0 and ~1.3 on its B.
+- Different board (amps, layout, supply): this does not separate MCU from board noise. Board left on `_cal_burst`,
+  motor disabled. Files (Vaio): data/2026-12-17/adc_burst_gd32_3946_b{1_233950,2_233955}.{npy,json},
+  adc_sync_sync_2340{08,11,17}.{csv,json}.
