@@ -3320,3 +3320,20 @@ data/2026-12-17/amc_zero_*.json, amc_sv_{a,a2,b}.csv, static_vector_amc_{a,a2,b}
 - **4 % board vs module not settled**: module gain 0.427 V/A, or the board reads 4 % low (16/12 meter calibration).
   Same k on 3 channels points to the board, not proven: DE-5000 reads the shunt 0.05 Ohm (10 mOhm steps; 1 kHz gave 0.062,
   terminal contacts). Needs a reference better than 1 % (averaging meter or DC clamp).
+
+## 2026-12-17 16:25-16:35: #64 #90 board current readings vs AMC1301 module at the same instants (F103 6427, 26 V)
+- Env `dt_f103_6427_cal_sync` (foc-testbench 728d284 + guard commit, cloud 50099398400), `tools/adc_sync.py` (fac165b).
+  PB11 pulse at each reading (CH4, x10 probe), module on CH1-3 at 0.5 A/div HRES, 300k points, mean over +-0.5 us at
+  the ADC trigger instant (TIM1 top, from CNT; rank 2 +1.31 us). Edge spacing scope vs DWT within 0.5-0.8 us.
+  Module gain 0.41 V/A nominal (not calibrated, #91). Owner present, go typed 16:25; ME0 after each run, no fault.
+- Motor disabled (driver off, readings float): board sd 87 / 83 mA, module 4.5 / 5.4 mA.
+- **ME1 at 0 V** (MC4 MT0 M0, 200 readings, loop 252 us): module sd 1.7 / 3.0 mA (no real current), **board 65 / 39 mA**
+  (A / B): all of it is board noise.
+- Closed loop MT2 MC1, 150 readings (loop 566 us): fit board = k x module + c, residual sd:
+  M5 (5.1 rad/s): 54 / 38 mA, k 0.995 / 0.946; M15 (reached 10.9 rad/s): 64 / 43 mA, k 0.946 / 0.949.
+  Fast real variation (module minus 7-reading moving mean): 14 / 10 mA at 5 rad/s, 39 / 35 mA at 10.9 rad/s; board
+  same filter 52 / 38 and 74 / 54 mA.
+- **Conclusion**: the ~0.04-0.065 A sd of the board currents is ADC-chain noise of the board (phase A noisier than B),
+  not real ripple; real ripple at the sampling instant is a few mA at standstill and low speed, ~35-40 mA at 11 rad/s.
+  Module again ~5 % above the board on B (k 0.95), as in #90.
+- Data (local, data/ ignored): `data/2026-12-17/adc_sync_{off,0V,v5,v15}_*.{csv,json}`, `*_scope.npz`.
