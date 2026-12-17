@@ -14,7 +14,9 @@ Output: the format of recal_test.py --samples (tools/calib_samples.py reads it),
 XZ reply from the start) and t0_us (MCU micros() at the first reading of the capture).
 Analysis: tools/zero_long_plot.py.
 
-  python tools/zero_long.py --elf <esc1_cs elf> [--port COM8] [--minutes 10] [--out data/<day>/zero_long_esc1.csv]
+F103 (env dt_f103_6427_cal_cs, BENCH_PROBE set): --port rtt.
+
+  python tools/zero_long.py --elf <esc1_cs elf> [--port COM8 | rtt] [--minutes 10] [--out data/<day>/zero_long_esc1.csv]
 """
 import argparse
 import csv
@@ -25,19 +27,17 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from board_mem import BoardMemory  # noqa: E402
+from board_mem import BoardMemory, RttPort  # noqa: E402
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--elf", required=True)
-    p.add_argument("--port", default="COM8", help="serial port of the ESC1 (ST-Link virtual COM port)")
+    p.add_argument("--port", default="COM8", help="ESC1: its serial port (ST-Link virtual COM port); F103: rtt")
     p.add_argument("--minutes", type=float, default=10.0)
     p.add_argument("--out", default=os.path.join("data", datetime.date.today().isoformat(), "zero_long_esc1.csv"))
     a = p.parse_args()
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
-    import serial
-    port = serial.Serial(a.port, 115200, timeout=0.05)
 
     def xz():
         port.reset_input_buffer()
@@ -50,6 +50,11 @@ def main():
         raise RuntimeError(f"XZ refused or no reply: {txt!r}")
 
     with BoardMemory(a.elf) as mem:
+        if a.port.lower() == "rtt":
+            port = RttPort(mem, timeout=0.05)
+        else:
+            import serial
+            port = serial.Serial(a.port, 115200, timeout=0.05)
         if not mem.has_calib():
             raise RuntimeError("no cal_buf in this ELF: flash esc1_cs")
         d = mem.read_dbg()

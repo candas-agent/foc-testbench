@@ -2871,3 +2871,23 @@ readings over 602 s (gap ~0.1 s between captures). `tools/zero_long_plot.py`. Ra
   reads) reaches the same +-7 mA as 0.2 s would.
 - Phases a and b almost uncorrelated (r -0.13 for 100 ms means, -0.21 for 1 s): the noise is per amplifier channel
   (G431 OPAMP input / its own bias), not a shared reference or mid-point.
+
+## 2026-12-17 07:30: #84 10 min trace of the current sense zero, F103 6427 under 26 V (motor never enabled)
+`dt_f103_6427_cal_cs` (cloud 49998486222, foc-testbench 8469fb3) flashed by pyocd under 26 V, motor disabled, magic
+ok; Vbus run time 26.06 V. Candas agreed to run it under 26 V (XZ: the three phases at 50 %, no current).
+`tools/zero_long.py --port rtt` (RTT added), 277 captures of 2000 raw readings, 554000 readings over 602 s, started
+~3 min after the flash. Raw on the Vaio `data/2026-12-17/zero_long_f103_26v.csv`; figure docs/figures/zero_long_f103_26v.png.
+
+| phase | reading sd | 1 s means sd (white), range | 2 s capture means sd (white) | Allan dev 0.1 / 1 / 10 / 60 s |
+|---|---|---|---|---|
+| a | 65.3 mA | 6.3 (2.1), -14..+17 | 5.9 (1.5) | 9.7 / 3.3 / 1.3 / 2.1 mA |
+| b | 47.0 mA | 3.3 (1.5), -9..+9 | 3.0 (1.0) | 6.3 / 2.1 / 0.9 / 1.1 mA |
+
+- **Unlike the ESC1**: the Allan deviation falls almost as white noise down to ~1 mA at ~10 s, then rises again: no
+  1/f floor at the 2 s scale. The scatter of the 2 s means comes from a **slow common drift**: both phases fall
+  together by ~15 / ~8 mA over the first ~250 s, then stay flat (a ~0, b ~-1 mA).
+- **Phases strongly correlated** (r +0.80 for 100 ms means, +0.91 for 1 s), against ~-0.2 on the ESC1: a shared
+  cause (warm-up after the reset / flash, shared reference or VDDA, temperature), not per-amplifier noise.
+- No discrete levels (one peak; the histogram is wide only because of the drift).
+- Conclusion: on the F103 a 2 s calibration is close to the noise limit once the board is settled; the +-10 mA scatter
+  seen between calibrations is a drift of a few minutes after start-up, common to both phases.
