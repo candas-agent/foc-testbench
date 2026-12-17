@@ -3493,3 +3493,27 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
   stays 2.97 robust with its spikes (1-7 per 200, up to ~±80 LSB), in all four cases. B moved from ~1.8 to ~2.1-3.5
   LSB after the reflash (it was ~3 at 23:03 on _xadc too): varies from boot to boot, not with the firmware change.
 - Board left on `_xadc_novbus`. Files (Vaio): data/2026-12-17/adc_sync_{xadc,novbus}_q{0,1}_23*.{csv,json}.
+
+## 2026-12-17 23:25: #106 ADC averaging test (600 consecutive conversions), F103 6427, 26 V, motor disabled
+
+- Env `dt_f103_6427_cal_burst` (foc-testbench 4367b60, cloud 50171965187), flashed by pyOCD with the motor disabled
+  and still (enabled 0, velocity 0 before and after). No motor command. `adc_burst.py --runs 3`, two sessions 5 s apart
+  (s1, s2). 600 injected conversions, one per PWM period. LSB, np.std; ratio = sd(mean of N) * sqrt(N) / sd1
+  (1.0 = noise drops as 1/sqrt(N)). A stuck at 4095 (ignored). x1 = PC3, x2 = PC0 (other motor's amps).
+
+| chan | session | sd1 (runs 1/2/3) | ratio N=2 | N=4 | N=10 | N=16 | sd of means of 10 | sd of means of 16 |
+|---|---|---|---|---|---|---|---|---|
+| B | s1 | 4.05 / 3.93 / 3.82 | 1.28-1.29 | 1.37-1.47 | 1.03-1.09 | 1.22-1.35 | 1.29-1.33 | 1.24-1.29 |
+| B | s2 | 2.70 / 2.75 / 2.68 | 1.26-1.28 | 1.44-1.46 | 1.47-1.53 | 1.84-1.89 | 1.26-1.31 | 1.24-1.27 |
+| x1 | s1 | 5.81 / 6.90 / 3.20 | 0.92-1.07 | 0.96-1.23 | 1.07-1.59 | 1.17-1.88 | 1.61-2.33 | 1.51-2.02 |
+| x1 | s2 | 3.96 / 4.97 / 4.49 | 0.90-1.06 | 0.98-1.19 | 1.18-1.48 | 1.29-1.73 | 1.68-2.07 | 1.45-1.86 |
+| x2 | s1 | 1.65 / 1.67 / 1.66 | 1.00-1.07 | 0.95-1.14 | 0.80-0.82 | 0.65-1.14 | 0.42-0.43 | 0.27-0.47 |
+| x2 | s2 | 1.64 / 1.61 / 1.66 | 1.04-1.07 | 1.03-1.05 | 0.77-0.86 | 0.81-0.97 | 0.40-0.44 | 0.34-0.39 |
+
+- x2 (PC0): white noise, averaging works fully (ratio ~1 or below; 1.65 -> 0.42 LSB at N=10, ~0.35 at 16).
+- B: ratio > 1 from N=2: a slow / correlated part. The mean of 10 or 16 stops at ~1.25-1.3 LSB in both sessions,
+  although sd1 went from ~3.9 to ~2.7 between them (same firmware, 5 s apart): the fast part changes, the slow floor
+  does not.
+- x1 (PC3): spikes (robust sd 1.5-3 vs sd 3.2-6.9) and a floor of ~1.5-2 LSB at N=10-16.
+- Only 600 samples (37 means at N=16): ratios at 16 are rough (~±12 %).
+- Board left on `_cal_burst`. Files (Vaio): data/2026-12-17/adc_burst_s{1_232519,2_232529}.{npy,json}.
