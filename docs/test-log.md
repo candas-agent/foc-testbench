@@ -2851,3 +2851,36 @@ Outcome = what `_configure6PWM` does with the best score (<10 hardware, then the
   whose low sides are plain channels (the normal case); before #602, -6 was for any inverted low side.
 - Our boards (hardware 6PWM on TIM1/TIM8, F103 and ESC1) are not affected. GD32 uses its own driver.
 - Fix (2 changes, `fix602.patch`): `numPins >= 6`, and -6 when any low side is inverted: all dev results back.
+
+## 2026-12-17: #93 openloop KV -1.6 %: virtual bench and board points (no board run)
+Model runs: simfw_f103_combo / simfw_esc1 built locally from the virtual-bench.yml pins (combo d0f4aa3 + b691018,
+drivers 624b912), kv 17.17, `charac_run.py deadtime --imax 1.5 --dt-imax 1.5` then `openloop --dt-json` (3 currents
+0.7 / 1.0 / 1.3 A, +-2..8 rad/s). Board runs re-read (Vaio, 14/12, not re-run): esc1_vbus_snap.log (ESC1 16.91),
+openloop_f103_6427_ic.log (F103 16.87). Offline refits with the new tools/ol_refit.py (raw reads now saved).
+
+| model | Ud fitted [V] | KV openloop | L fitted [mH] | KV with L 0.358 fixed |
+|---|---|---|---|---|
+| ESC1, tc 0.05 (profile) | 0.126 | 17.17 (0.0 %) | 0.372 | 17.16 |
+| ESC1, board load (tc 0.19, B 0.003, Ld/Lq .358/.430) | 0.126 | 17.15 (-0.1 %) | 0.356 | 17.15 |
+| same + noise 0.1 A | 0.126 | 17.13 (-0.2 %) | 0.347 | 17.14 |
+| same + larger dead time (tsw 0.2 us, coss 1.5e-8) | 0.337 | 17.10 (-0.4 %) | 0.307 | 17.13 |
+| F103 6427 profile (_cal gains) | 0.385 | 17.02 (-0.9 %) | 0.243 | 17.10 |
+| F103, noise 0 | 0.371 | 17.05 (-0.7 %) | 0.264 | 17.11 |
+| F103, loop 60 us (board 505) | 0.385 | 17.06 (-0.6 %) | 0.287 | 17.11 |
+- Method bias on the model: none with a small dead time; -0.4 to -0.9 % with the F103-size dead loss (Ud 0.34-0.39 V),
+  mostly through L fitted too low (0.24-0.31 vs 0.358 mH); with L fixed to the LCR Ld it is -0.2 to -0.4 %. Not the
+  loop time, nor the noise (-0.1 %).
+- Board ESC1 vs the ESC1 model with the board load, point by point (same speeds and currents): the board's |E| at
+  L 0 (V - dead loss - R i) is **+1.1 to +1.4 % at 4-8 rad/s at every current** (+1.2 to +2.3 % at 2 rad/s), i.e.
+  proportional to the speed: a voltage gain, not R, L or the dead-time model (those depend on the current, not the
+  speed). Mean-value refit of the board points: 16.95 as fitted, 16.97 with L 0.358 fixed.
+- Bus voltage does not explain it: the duty uses SUPPLY_VOLTAGE (12 / 26 V fixed, bench.cpp), the ESC1 bus was 12.04 V
+  (meter) so the motor got +0.3 % more than commanded: the true gap is slightly larger (~-1.3 %).
+- So: F103 -1.7 % = ~-0.7 % method (large dead time) + ~-1 % on the board side; ESC1 -1.5 % = ~-0.2 % method +
+  ~-1.3 % board side. The F103 fluxzero (same voltage chain, id +-1 A, iq 0) gives 17.14 = scope: the remaining ~1 %
+  appears only with the steady open-loop current (id ~0.55-1.25 A magnetising, iq ~0.4 A).
+- d-axis saturation would need the incremental Ld to fall to ~0 by 1 A to bias the 3-current intercept by 1 %: not
+  plausible on this motor. Board means (3 decimals) too noisy to see a curvature.
+- Next (bench, owner present): scope the three phases (5 V/div, calibrated) during one openloop point (8 rad/s, 1 A,
+  F103 26 V) and compare the fundamental of the line voltages with the commanded sqrt(3)|u|: applied < commanded
+  -> inverter side; equal -> motor side. Also re-run openloop with the new tool to keep the raw reads (`_ol.npz`).

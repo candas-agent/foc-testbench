@@ -666,7 +666,7 @@ def ol_point(rows, a, dt, I, w):
                 v_mean=complex(np.mean(v)), n=len(rows))
 
 
-def ol_fit(pts, a):
+def ol_fit(pts, a, L_fixed=None, D_fixed=None):
     """psi, L and the read delay. The back-EMF magnitude |E| = |V e^(-j we D) - loss - (R + j we L) i| (mean over the
     reads of a point) equals psi |we| at every speed and current, whatever the load angle: L by a grid, psi by least
     squares. D: the voltage of a read is applied after its currents were sampled (loop + PWM, ~80 us on the ESC1
@@ -681,6 +681,7 @@ def ol_fit(pts, a):
         return p["e0"] + p["v"] * (np.exp(-1j * p["we"] * D) - 1) - 1j * p["we"] * L * p["i"]
 
     def fit_L(D):
+        if L_fixed is not None: return L_fixed
         def resid(L):
             m = np.array([np.mean(np.abs(emf(p, L, D))) for p in pts])
             return float(np.sum((m - (m @ x / (x @ x)) * x) ** 2))
@@ -696,7 +697,7 @@ def ol_fit(pts, a):
         return spread, psi, m, tq
 
     cands = []
-    for D in np.arange(0, 400e-6, 10e-6):
+    for D in ([D_fixed] if D_fixed is not None else np.arange(0, 400e-6, 10e-6)):
         L = fit_L(D)
         cands.append((torque(L, D)[0], D, L))
     _, D, L = min(cands)
@@ -706,6 +707,9 @@ def ol_fit(pts, a):
     return dict(psi=psi, L=float(L), delay_us=float(D * 1e6), kv=1 / (psi * a.pp * S3 * 0.104719755), kt=kt,
                 tc=float(tc), B=float(B), torque_spread=spread, emf_rel_resid=float(np.std(m / (psi * x) - 1)),
                 speeds=ws.tolist(), currents=[p["I"] for p in pts], torque=tq.tolist())
+
+
+OL_RAW = ("t", "ia", "ib", "ic", "ud", "uq", "electrical_angle", "velocity", "vbus_rt")
 
 
 def openloop(b, a, dt):
@@ -740,6 +744,7 @@ def openloop(b, a, dt):
                     b.wait(a.ol_settle)
                     rows_ = b.sample(a.ol_dwell)
                     p = ol_point(rows_, a, dt, I, w)
+                    p["raw"] = {k: np.array([r.get(k, np.nan) for r in rows_]) for k in OL_RAW}
                     if "vbus_rt" in rows_[0]: p["vbus_rt"] = float(np.mean([x["vbus_rt"] for x in rows_]))
                     pts.append(p)
                     e = np.abs(p["e0"])
@@ -753,7 +758,8 @@ def openloop(b, a, dt):
                 b.wait(0.5)
             finally:
                 b.cmd("M0", 0.05); b.stop()
-    res = ol_fit(pts, a)
+    res = ol_fit(pts, a, L_fixed=getattr(a, "ol_L", None))
+    res["_raw"] = dict(dt=dt, pts=[dict(I=p["I"], w=p["w"], **p["raw"]) for p in pts])
     print(f"openloop: KV {res['kv']:.2f}, Kt {res['kt']:.4f} Nm/A, L {res['L'] * 1e3:.3f} mH, tc {res['tc']:.4f} Nm, "
           f"B {res['B']:.5f} Nm s/rad, read delay {res['delay_us']:.0f} us (|E| / psi we residual sd {res['emf_rel_resid'] * 100:.2f} %, {len(pts)} points)")
     return res
@@ -796,6 +802,7 @@ def main():
     p.add_argument("--ol-accel", type=float, default=2.0, help="openloop: speed ramp [rad/s^2]")
     p.add_argument("--ol-settle", type=float, default=1.5, help="openloop: wait after each voltage step [s]")
     p.add_argument("--ol-dwell", type=float, default=2.0, help="openloop: averaging time per point [s]")
+    p.add_argument("--ol-L", type=float, help="openloop: phase inductance fixed [H] (e.g. Ld of an LCR meter) instead of fitted")
     p.add_argument("--dt-json", help="openloop without deadtime: results file of an earlier deadtime run")
     p.add_argument("--out", default="charac_results.json")
     a = p.parse_args()
@@ -868,11 +875,15 @@ def main():
                 if z0 == z0: b.cmd(f"MSE{z0:.4f}")
             for c in ("DB0.3", "MT2", "MC1", "XH0"):
                 b.cmd(c, 0.1)
+    ol_raw = res.get("openloop", {}).pop("_raw", None)
     print_summary(res)
     if b.torn: print(f"note: {b.torn} dbg reads torn (the read overlapped firmware updates: currents, voltage and angle "
                      "of different loops; openloop fits the lag)")
     with open(a.out, "w") as f:
         json.dump(res, f, indent=1)
+    if ol_raw:   # raw reads of each openloop point, to refit a board run offline
+        np.savez(os.path.splitext(a.out)[0] + "_ol.npz", dt=json.dumps(ol_raw["dt"]),
+                 **{f"{k}{j}": v for j, r in enumerate(ol_raw["pts"]) for k, v in r.items()})
     if runs:   # raw coasts of fluxzero, for a later look at the fit (one key per signal and coast)
         np.savez(os.path.splitext(a.out)[0] + "_coasts.npz",
                  **{f"{k}{j}": r[k] for j, r in enumerate(runs) for k in ("t", "velocity", "iq", "id", "uq", "ud", "hall_count",
