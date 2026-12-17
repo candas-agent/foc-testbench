@@ -23,7 +23,7 @@ Question: is the board's reading noise (~2-3 LSB) already on the pin (amp / boar
 The probe loads the amp output (x1 probe ~100 pF): compare the board sd with and without the probes (adc_sync.py
 --no-scope) before trusting the result.
 
-  python tools/adc_pin_sync.py --elf <flashed elf> [--cmds "ME1"] [--vdiv 0.005] [--ch3 phase] [--tag name]
+  python tools/adc_pin_sync.py --elf <flashed elf> [--pins A|B|AB] [--coup AC] [--cmds "ME1"] [--vdiv 0.005] [--ch3 phase] [--tag name]
 """
 import argparse
 import datetime
@@ -47,6 +47,9 @@ def scope_setup(sc, a, z0):
     sc.write(":RUN")  # :ACQ:MDEP is only accepted while running
     time.sleep(0.3)
     for ch, z in zip((1, 2), z0):
+        if "AB"[ch - 1] not in a.pins:
+            sc.set(":CHAN%d:DISP OFF" % ch)  # an unconnected x1 probe at mV/div only shows pickup
+            continue
         sc.set(":CHAN%d:DISP ON" % ch)
         sc.set(":CHAN%d:PROB 1" % ch)
         sc.set(":CHAN%d:COUP %s" % (ch, a.coup))
@@ -131,7 +134,10 @@ def main():
     p.add_argument("--vdda", type=float, default=3.3, help="[V] ADC reference = 3.3 V rail (LSB = vdda / 4096)")
     p.add_argument("--vdiv", type=float, default=0.005, help="CH1/CH2 V/div, centred on the amp output DC level")
     p.add_argument("--tdiv", type=float, default=0.01)
-    p.add_argument("--mdep", type=int, default=3000000, help="3/4 channels: 3k/30k/300k/3M/6M only")
+    p.add_argument("--mdep", type=int, default=6000000,
+                   help="valid with 2 channels on (6k/60k/600k/6M/12M) and with 3-4 (3k/30k/300k/3M/6M)")
+    p.add_argument("--pins", choices=("AB", "A", "B"), default="AB",
+                   help="probed amp outputs: CH1 = A, CH2 = B; the other channel is switched off")
     p.add_argument("--acq", default="HRES", help="NORM or HRES")
     p.add_argument("--ch3", choices=("off", "phase"), default="off", help="phase: CH3 = phase B wire, x10 probe")
     p.add_argument("--win", type=float, default=30e-6, help="[s] fold window before / after each sampling instant")
@@ -186,7 +192,7 @@ def main():
             raise RuntimeError("scope did not trigger")
         time.sleep(0.2)
     npts = int(float(sc.query(":ACQ:MDEP?")))
-    chans = (1, 2, 3, 4) if a.ch3 == "phase" else (1, 2, 4)
+    chans = tuple(c for c, nm in ((1, "A"), (2, "B")) if nm in a.pins) + ((3,) if a.ch3 == "phase" else ()) + (4,)
     ch = {c: read_raw(sc, c, npts) for c in chans}
     sc.close()
 
@@ -196,10 +202,13 @@ def main():
            "z0_V": z0, "late_us": [float(late.min() * 1e6), float(late.max() * 1e6)], "edge_sync_err_us": sync_err,
            "dbg_before": {k: dbg_before[k] for k in ("enabled", "velocity", "fault") if k in dbg_before},
            "dbg_after": {k: dbg_after[k] for k in ("enabled", "velocity", "fault") if k in dbg_after},
-           "scope": {"vdiv": a.vdiv, "tdiv": a.tdiv, "mdep": npts, "acq": a.acq, "xinc": ch[1][1]}}
+           "scope": {"vdiv": a.vdiv, "tdiv": a.tdiv, "mdep": npts, "acq": a.acq, "xinc": ch[4][1]}}
     pin = {}
     folds = {}
     for c, name, raw in ((1, "A", raw_a), (2, "B", raw_b)):
+        if name not in a.pins:
+            pin[c] = np.full(n, np.nan)
+            continue
         v, xi, xo = ch[c]
         pin[c] = np.array([at(v, xi, xo, t + ADC_SAMPLE_S / 2, ADC_SAMPLE_S / 2) for t in t_s[c]]) / lsb
         clip = float(np.mean(np.abs(v - z0[c - 1]) > 3.9 * a.vdiv))  # share of the record off screen
@@ -225,18 +234,21 @@ def main():
             f.write("%d,%.9f,%d,%d,%d,%d,%.3f,%.3f\n" % (i, t_trig[i], cnt[i], tdir[i], raw_a[i], raw_b[i],
                                                         pin[1][i], pin[2][i]))
     np.savez_compressed(base + "_scope.npz", **{"ch%d" % c: ch[c][0].astype(np.float32) for c in ch},
-                        xinc=ch[1][1], xorig=ch[1][2], t_trig=t_trig)
+                        xinc=ch[4][1], xorig=ch[4][2], t_trig=t_trig)
     with open(base + ".json", "w") as f:
         json.dump(res, f, indent=1)
     try:
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
-        rows = 3 if "phase" in folds else 2
-        fig, ax = plt.subplots(rows, 1, sharex=True, figsize=(10, 2.6 * rows))
-        for i, name in enumerate(("A", "B")):
+        names = [nm for nm in ("A", "B") if nm in folds]
+        rows = len(names) + ("phase" in folds)
+        fig, ax = plt.subplots(rows, 1, sharex=True, figsize=(10, 2.6 * rows), squeeze=False)
+        ax = ax[:, 0]
+        for i, name in enumerate(names):
             tt, mean, sd = folds[name]
-            ax[i].plot(tt * 1e6, (mean - z0[i]) / lsb, lw=0.8, label="mean - DC [LSB]")
+            z = z0["AB".index(name)]
+            ax[i].plot(tt * 1e6, (mean - z) / lsb, lw=0.8, label="mean - DC [LSB]")
             ax[i].plot(tt * 1e6, sd / lsb, lw=0.8, label="sd [LSB]")
             ax[i].axvspan(0, ADC_SAMPLE_S * 1e6, color="r", alpha=0.3, label="ADC sampling")
             ax[i].set_ylabel("amp out %s" % name)
@@ -244,10 +256,10 @@ def main():
             ax[i].grid(alpha=0.3)
         if "phase" in folds:
             tt, mean, sd = folds["phase"]
-            ax[2].plot(tt * 1e6, mean, lw=0.8)
-            ax[2].axvline(0, color="r")
-            ax[2].set_ylabel("phase B [V]")
-            ax[2].grid(alpha=0.3)
+            ax[-1].plot(tt * 1e6, mean, lw=0.8)
+            ax[-1].axvline(0, color="r")
+            ax[-1].set_ylabel("phase B [V]")
+            ax[-1].grid(alpha=0.3)
         ax[-1].set_xlabel("time from the ADC trigger [us] (B is sampled 1.31 us after A)")
         fig.suptitle("%s  %s" % (os.path.basename(base), " ".join(cmds) or "motor disabled"), fontsize=9)
         fig.tight_layout()
