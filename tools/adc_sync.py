@@ -16,6 +16,8 @@ linear fit board = k * module + c and the sd of what is left (board noise + modu
 --cmds "ME1;V5" sends commands before the capture (they move the motor: owner present only); ME0 is always sent after.
 Without --cmds the motor is not touched (it must be disabled: logic test).
 
+With env dt_f103_6427_cal_xadc the ranks 3-4 are the other motor's current amps (sync_vref = rank 3, sync_x2 = rank 4):
+"extra" gives their sd and correlation with A and B (ADC + MCU noise on an amp that carries no current).
 With env dt_f103_6427_cal_vref (#106) the board also converts VREFINT as rank 3 of the same sequence (sync_vref):
 sd of VREFINT in LSB (ADC floor: reference + converter) next to the raw sd of A and B, their correlation with VREFINT,
 and the raw sd of A and B after a ratiometric correction (raw * mean(VREFINT) / VREFINT). --no-scope: board readings
@@ -118,7 +120,7 @@ def main():
     base = os.path.join(outdir, "adc_sync_%s_%s" % (a.tag, time.strftime("%H%M%S")))
 
     sym = elf_symbols(a.elf, ["sync_buf", "sync_arm", "sync_magic", "sync_count", "sync_timeouts"],
-                      optional=["sync_vref", "vref_jsqr"])
+                      optional=["sync_vref", "vref_jsqr", "sync_x2"])
     sc = None
     if not a.no_scope:
         sc = RigolVisa(a.ip)
@@ -167,6 +169,8 @@ def main():
             if not jsqr:
                 raise RuntimeError("sync_vref in the ELF but vref_jsqr 0: VREFINT not added to the sequence")
             vref = np.frombuffer(bytes(mem._read(sym["sync_vref"][0], 2 * n)), dtype="<u2").astype(float)
+            if "sync_x2" in sym:  # env _xadc: ranks 3-4 = the other motor's amps, not VREFINT
+                x2 = np.frombuffer(bytes(mem._read(sym["sync_x2"][0], 2 * n)), dtype="<u2").astype(float)
     rec = np.array([REC.unpack_from(buf, REC.size * i) for i in range(n)], dtype=float)
     cyc, raw_a, raw_b, ia, ib, cnt, tdir = rec.T
     res = {"elf": a.elf, "cmds": cmds, "n": n, "timeouts": timeouts, "tim1_arr": arr,
@@ -175,7 +179,14 @@ def main():
            "dbg_after": {k: dbg_after[k] for k in ("enabled", "velocity", "fault") if k in dbg_after},
            "raw_sd_lsb": {"A": float(np.std(raw_a)), "B": float(np.std(raw_b))},
            "board_sd_mA": {"A": float(np.std(ia) * 1e3), "B": float(np.std(ib) * 1e3)}}
-    if vref is not None:
+    if vref is not None and "sync_x2" in sym:
+        res["extra"] = {"jsqr": "0x%06X" % jsqr}
+        for nm, x in (("x1", vref), ("x2", x2)):
+            res["extra"][nm] = {"mean_lsb": float(np.mean(x)), "sd_lsb": float(np.std(x)),
+                                "min": int(x.min()), "max": int(x.max()),
+                                "corr_A": float(np.corrcoef(raw_a, x)[0, 1]) if np.std(x) > 0 else 0.0,
+                                "corr_B": float(np.corrcoef(raw_b, x)[0, 1]) if np.std(x) > 0 else 0.0}
+    elif vref is not None:
         mv = float(np.mean(vref))
         res["vref"] = {"jsqr": "0x%06X" % jsqr, "mean_lsb": mv, "sd_lsb": float(np.std(vref)),
                        "min": int(vref.min()), "max": int(vref.max()),

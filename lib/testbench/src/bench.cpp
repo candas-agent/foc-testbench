@@ -1277,6 +1277,9 @@ volatile uint32_t sync_arm = 0, sync_count = 0, sync_magic = 0, sync_timeouts = 
 // 239.5 cycles: the F103 datasheet asks for a long sample time on VREFINT (17.1 us max, not checked here).
 extern "C" {
 uint16_t sync_vref[SYNC_N];
+#ifdef BENCH_ADC_EXTRA_CH1
+uint16_t sync_x2[SYNC_N];  // JDR4 (extra channel 2); sync_vref then holds JDR3 = extra channel 1, not VREFINT
+#endif
 volatile uint32_t vref_jsqr = 0;  // JSQR after adcVrefSetup (0: not done, ADC not ADC1 or not 2 conversions)
 }
 static void adcVrefSetup() {
@@ -1284,11 +1287,26 @@ static void adcVrefSetup() {
   const uint32_t jsqr = adc->JSQR;
   if (adc != ADC1 || ((jsqr >> 20) & 3) != 1) return;  // expects 2 conversions (A, B) in JSQ3, JSQ4 on ADC1
   const uint32_t ch_a = (jsqr >> 10) & 0x1F, ch_b = (jsqr >> 15) & 0x1F;
+#ifdef BENCH_ADC_EXTRA_CH1
+  // #106: instead of VREFINT, two extra channels (the other motor's current amps: same amp, no current, bridge never
+  // switching) as ranks 3 and 4, same sample time as phase A: ADC + MCU noise on a healthy amp, with and without our
+  // PWM. 4 conversions: JL = 3, JSQ1 (A), JSQ2 (B), JSQ3 (extra 1), JSQ4 (extra 2) -> JDR1..JDR4.
+  pinMode(BENCH_ADC_EXTRA_PIN1, INPUT_ANALOG);
+  pinMode(BENCH_ADC_EXTRA_PIN2, INPUT_ANALOG);
+  const uint32_t x1 = BENCH_ADC_EXTRA_CH1, x2 = BENCH_ADC_EXTRA_CH2;
+  const uint32_t smp = ch_a >= 10 ? (ADC1->SMPR1 >> (3 * (ch_a - 10))) & 7 : (ADC1->SMPR2 >> (3 * ch_a)) & 7;
+  for (uint32_t ch : {x1, x2}) {
+    if (ch >= 10) ADC1->SMPR1 = (ADC1->SMPR1 & ~(7u << (3 * (ch - 10)))) | (smp << (3 * (ch - 10)));
+    else ADC1->SMPR2 = (ADC1->SMPR2 & ~(7u << (3 * ch))) | (smp << (3 * ch));
+  }
+  ADC1->JSQR = (3u << 20) | ch_a | (ch_b << 5) | (x1 << 10) | (x2 << 15);
+#else
   ADC1->CR2 |= ADC_CR2_TSVREFE;
   delayMicroseconds(20);  // VREFINT start-up
   ADC1->SMPR1 = (ADC1->SMPR1 & ~(7u << 21)) | (7u << 21);  // channel 17: 239.5 cycles
   // 3 conversions: JL = 2, sequence JSQ2 (A), JSQ3 (B), JSQ4 (VREFINT) -> JDR1, JDR2, JDR3
   ADC1->JSQR = (2u << 20) | (ch_a << 5) | (ch_b << 10) | (17u << 15);
+#endif
   vref_jsqr = ADC1->JSQR;
 }
 #endif
@@ -1312,6 +1330,9 @@ static void adcSync() {
   s.raw_b = (uint16_t)adc->JDR2;
 #ifdef BENCH_ADC_VREF
   sync_vref[sync_count] = (uint16_t)adc->JDR3;
+#ifdef BENCH_ADC_EXTRA_CH1
+  sync_x2[sync_count] = (uint16_t)adc->JDR4;
+#endif
 #endif
   PhaseCurrent_s c = currentSense.getPhaseCurrents();
   s.ia = c.a;
