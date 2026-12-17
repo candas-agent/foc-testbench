@@ -3472,3 +3472,24 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
 - Reading: on a healthy amp with no current and no switching on its bridge, the board reads ~2 LSB (PC0) to ~3 LSB
   (PC3 core). B on the repaired side (~3 LSB) is in the same range: no extra noise from the B repair visible here.
 - Files (Vaio): data/2026-12-17/adc_sync_xadc_2303{39,42,48}.{csv,json}.
+
+## 2026-12-17 23:10-23:12: #106 ADC noise: Vbus regular conversion and SWD activity ruled out, F103 6427, 26 V
+
+- Envs `dt_f103_6427_cal_xadc` (cloud 50167386877) then `dt_f103_6427_cal_xadc_novbus` (foc-testbench ca2206c, cloud
+  50169319458: no runtime Vbus regular conversion on PC2), flashed by pyOCD with the motor disabled and still. 26 V on,
+  motor disabled in every run (enabled 0, velocity 0, fault 0 before and after), no command sent. JSQR 0x3535CF.
+- `adc_sync.py --no-scope --n 200`, 3 runs each, with and without `--quiet-swd 1` (no SWD access for 1 s after
+  arming; the 200 readings take 38 ms, loop 188 us, so the whole capture is SWD-quiet). sd = np.std, LSB, runs 1/2/3.
+  A stuck at 4095 (ignored). x1 = PC3, x2 = PC0 (other motor's amps).
+
+| firmware | SWD quiet | B sd | x1 sd | x1 robust sd | x1 spikes > 10 LSB | x2 sd |
+|---|---|---|---|---|---|---|
+| _xadc | no | 1.92 / 1.72 / 1.83 | 6.04 / 4.54 / 8.35 | 2.97 (all) | 3 / 2 / 7 | 1.68 / 1.52 / 1.49 |
+| _xadc | 1 s | 1.83 / 1.75 / 1.73 | 8.56 / 4.74 / 8.47 | 2.97 (all) | 6 / 3 / 3 | 1.76 / 1.63 / 1.66 |
+| _xadc_novbus | no | 3.50 / 3.07 / 2.80 | 3.44 / 6.50 / 3.60 | 2.97 (all) | 2 / 5 / 3 | 1.72 / 1.57 / 1.66 |
+| _xadc_novbus | 1 s | 2.29 / 2.11 / 2.16 | 6.58 / 4.53 / 6.35 | 2.97 (all) | 3 / 1 / 5 | 1.66 / 1.66 / 1.74 |
+
+- Neither the Vbus regular conversion nor SWD reads during the capture change the noise: x2 stays 1.5-1.8 LSB, x1 core
+  stays 2.97 robust with its spikes (1-7 per 200, up to ~±80 LSB), in all four cases. B moved from ~1.8 to ~2.1-3.5
+  LSB after the reflash (it was ~3 at 23:03 on _xadc too): varies from boot to boot, not with the firmware change.
+- Board left on `_xadc_novbus`. Files (Vaio): data/2026-12-17/adc_sync_{xadc,novbus}_q{0,1}_23*.{csv,json}.
