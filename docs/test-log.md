@@ -2830,3 +2830,24 @@ found, 10 XZ with all channels at 47.5 cycles, 10 XZ restored. Vbus read 4.28 V 
   the third series): level jumps of ~20 mA (~0.7 count), as burst / random telegraph noise of an amplifier input would
   give. To check with a long zero trace (Allan deviation / level histogram).
 - VDDA 3282.4-3282.7 mV, no consistent correlation (r -0.67..+0.55, both signs).
+
+## 2026-12-17 07:00: #61 upstream #602 (stm32 findtimer) vs 6PWM, host check (no board)
+
+`test_native/pr602/run.sh`: the 6PWM timer search of dev ae7b3ad, of simplefoc/Arduino-FOC#602 (head d1258c6) and of
+#602 + `fix602.patch`, built on the host with the PinMap entries of STM32 core 2.7.1 (F103RC generic, B-G431B-ESC1).
+Outcome = what `_configure6PWM` does with the best score (<10 hardware, then the pair sanity check; >=10 software).
+
+| pins | dev | #602 | #602 + fix |
+|---|---|---|---|
+| F103 gen 1 right motor TIM1 (bench) | HW, score 1 | same | same |
+| F103 gen 1 left motor TIM8 | HW, 1 | same | same |
+| ESC1 TIM1 | HW, 1 | same | same |
+| F103 software 6PWM PA8,PA9,PC6,PC7,PB8,PB9 (#61 pins) | SW, 13 | **init failed** (score 3, hardware path) | SW, 13 |
+| F103 H/L swapped (PB13,PA8,...) | rejected | **accepted as HW, H on CHxN** | rejected |
+| F103 HW split TIM1/TIM8 (PA8,PB13,PC7,PB0,PA10,PB15) | HW, 2 | **init failed** (TIM3_CH2 ties at 2) | HW, 2 |
+
+- Cause: the 6PWM block now runs only for `numPins > 6`, so with 6 pins no combination gets the software +10 nor any
+  -5/-6/-7/-8 rejection. Second bug in the same block: `if (!lowside_inverted) return -6` rejects software 6PWM
+  whose low sides are plain channels (the normal case); before #602, -6 was for any inverted low side.
+- Our boards (hardware 6PWM on TIM1/TIM8, F103 and ESC1) are not affected. GD32 uses its own driver.
+- Fix (2 changes, `fix602.patch`): `numPins >= 6`, and -6 when any low side is inverted: all dev results back.
