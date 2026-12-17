@@ -1263,6 +1263,7 @@ static void adcSync() {
   if (!sync_arm) return;
   ADC_TypeDef* adc = ((Stm32CurrentSenseParams*)currentSense.params)->adc_handle->Instance;
   const uint32_t us = SystemCoreClock / 1000000u;
+  if (sync_count >= SYNC_N) { sync_arm = 0; return; }  // the tool clears sync_count before arming again
   if (sync_count == 0) sync_magic = 0;
   adc->SR = ~(uint32_t)ADC_SR_JEOC;  // rc_w0: clear JEOC only, then wait for a fresh conversion
   const uint32_t t0 = prof_cycles();
