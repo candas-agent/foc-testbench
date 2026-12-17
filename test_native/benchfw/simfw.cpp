@@ -101,20 +101,35 @@ void loop();
 // wheel itself slowing down and speeding up once per electrical turn (torque ripple of the current sense offsets,
 // falls as 1 / speed^2): this model reproduces it at 2 rad/s with these edges and the offsets below.
 #define SIM_HALL_ERR -1.1, 0.5, -0.4, -0.4, 0.3, 0.25, 0.05  // common offset -1.1: the zero error charac_run reads on the board
-// wheel: inertia, dry friction, viscous friction; current sense offsets left after the start-up calibration: -0.05 A
-// gives the edge pattern of the board at +-2 rad/s (-0.04: 80 % of it); measured at 0 V on the 6427 on 2026-12-13:
-// -0.03 / -0.04 A after the calibration, -0.05 / -0.06 A after ~5 min
-#define SIM_MECH 0.0058, 0.186, 0.00273  // J: the F103 coast fit scaled with tc (tc / J is what the coasts measure)
-#define SIM_OFFS -0.05, -0.05
+// wheel: inertia, dry friction, viscous friction from charac_run all on the board (2026-12-16, real amps of the _cal env,
+// fixed PC clock) with the reference Kt (KV 17.17): tc 0.177 Nm, B 0.00289, J 0.0057 (#68); the model then turns at
+// 2 rad/s with iq 0.380 A, the board 0.378 (trace_run, PI 0.2/0.3). Before: 0.0058, 0.186, 0.00273 (ESC1, scaled).
+#define SIM_MECH 0.0057, 0.177, 0.00289
+// current sense offsets left after the start-up calibration: with the calibrateOffsets fix (#94, Arduino-FOC
+// bench/deadtime-compensation-dev) the start-up error is +-4 mA and drifts ~-10 mA (real amps) in 15 min; -0.01 here
+// (read amps of the uncalibrated sense) gives the board's once per electrical turn velocity ripple at +-2 rad/s
+// (first harmonic 0.047-0.050 rad/s, board 0.033-0.045) and its hall edge pattern (edge 2 +1.8, edge 4 -1.3 deg;
+// board +1.6 / -1.5). Before the fix: -0.05 (-0.03 / -0.04 after the calibration, -0.05 / -0.06 after ~5 min).
+#define SIM_OFFS -0.01, -0.01
+// once per wheel turn torque (cog with ncog 1, Nm): the board's speed per mechanical position at +-2 rad/s varies by
+// 2.9 / 5.0 % pk-pk (edge_spacing.py, one bump per turn), the model 3.0-3.9 % with 0.004 (1.3 % without)
+#define SIM_COG 0.004, 1
+// hall edge jitter (sd, electrical deg): board edge times scatter by sd 1.5-2.1 deg around their mean at +-2 rad/s,
+// the model 1.2-1.6 without jitter, 1.6-1.9 with 1.0; velocity sd 0.066 / 0.070 (board 0.063 / 0.072, model without
+// jitter 0.054)
+#define SIM_HJIT 1.0
 // current sense gain errors (read / true - 1) of board 6427, multimeter in series on each phase wire with a static
 // vector on that phase, 3 plateaus 0.4-1.2 A real (static_vector.py, 2026-12-13): true = 0.74 ia + 0.03 A,
 // 0.70 ib + 0.06 A, i.e. equivalent sense resistance 0.0108 / 0.0114 Ohm against CS_SHUNT 0.008. The motor fit above
-// includes them (#68)
+// includes them (#68). 2026-12-16 with the #94 fix, _cal env: true = 0.966 ia + 0.024, 0.992 ib + 0.034 (Velleman,
+// +-2 %), i.e. 0.398 / 0.437 here: within the meter's accuracy of these values, kept
 #define SIM_GAINS 0.351, 0.429
 // current sense noise: measured 2026-12-13 on the 6427 board at 0 V under 26 V (adc_noise.py, real current 0):
 // sd 77-96 mA, same protocol on this model 86-87 mA. White per sample (spectrum not measured). The 0.18 A used
 // before (iq sd while turning) also held a running-only part this model lacks: low speed rows fitted with it
-// (lowspeed_compare.py) match better with noise=0.18 (test-log 2026-12-13)
+// (lowspeed_compare.py) match better with noise=0.18 (test-log 2026-12-13). Read amps of the uncalibrated sense: the
+// _cal env reads 0.063 / 0.060 A real; board 2026-12-16 with the #94 fix (xa_learn.py --zero, _cal): 0.066 / 0.057,
+// so the noise did not change with the fix (13/12: 0.091 / 0.076 read on the uncalibrated env)
 #define SIM_NOISE 0.085
 #define SIM_ADC_OFF_SHIFT 0.2
 #define SIM_RDS_SENSE 1  // current sensed across the low side MOSFETs: R_ds_on = the sense resistance
@@ -164,13 +179,19 @@ static const double sim_hall_err[7] = {SIM_HALL_ERR};
 #ifndef SIM_OFFS
 #define SIM_OFFS 0, 0
 #endif
+#ifndef SIM_COG
+#define SIM_COG 0, 270  // cogging amplitude [Nm] and periods per turn (27 slots / 30 poles), none by default
+#endif
+#ifndef SIM_HJIT
+#define SIM_HJIT 0
+#endif
 #ifndef SIM_GAINS
 #define SIM_GAINS 0, 0
 #endif
 #ifndef SIM_VBUS_READ
 #define SIM_VBUS_READ 1, 0
 #endif
-static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS}, sim_gains[2] = {SIM_GAINS}, sim_vbus_read[2] = {SIM_VBUS_READ};
+static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS}, sim_cog[2] = {SIM_COG}, sim_gains[2] = {SIM_GAINS}, sim_vbus_read[2] = {SIM_VBUS_READ};
 #ifndef SIM_LOOP_COMP_US
 #if defined(BOARD_STM32F103_SPLIT)
 #define SIM_LOOP_COMP_US 31  // extra loop time while the dead-time compensation is active (soft float)
@@ -199,9 +220,9 @@ static Cfg cfg = {
     {"adc_sp", 1}, {"adc_tsamp", 0}, {"adc_tconv", 0}, {"adc_tau", 0}, {"adc_ring", 0}, {"adc_ring_t", 1e-6},
     // amplifier rail read by a window past the compare edge [A]: 0 = from adc_mid, CS_SHUNT, CS_GAIN; < 0 flips the sign
     {"adc_rail", 0},
-    {"J", sim_mech[0]}, {"B", sim_mech[2]}, {"tc", sim_mech[1]}, {"ts", 0}, {"vs", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", 0}, {"ncog", 270}, {"cogph", 0},
+    {"J", sim_mech[0]}, {"B", sim_mech[2]}, {"tc", sim_mech[1]}, {"ts", 0}, {"vs", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", sim_cog[0]}, {"ncog", sim_cog[1]}, {"cogph", 0},
     {"hoff", sim_hall_err[0]}, {"hea", sim_hall_err[1]}, {"heb", sim_hall_err[2]}, {"hec", sim_hall_err[3]},
-    {"hda", sim_hall_err[4]}, {"hdb", sim_hall_err[5]}, {"hdc", sim_hall_err[6]}, {"hhyst", 0}, {"th0", 20},
+    {"hda", sim_hall_err[4]}, {"hdb", sim_hall_err[5]}, {"hdc", sim_hall_err[6]}, {"hhyst", 0}, {"hjit", SIM_HJIT}, {"th0", 20},
     // current sense: offset / gain errors appearing after the start-up offset calibration [A], [-]
     {"offa", sim_offs[0]}, {"offb", sim_offs[1]}, {"gaina", sim_gains[0]}, {"gainb", sim_gains[1]},
     // run time bus voltage read: true = vbus_k x read + vbus_off (board divider and input diode; 1, 0 = exact)
@@ -454,7 +475,7 @@ static double* plantParam(const std::string& k) {
       {"tsw", &P.tsw}, {"coss", &P.coss}, {"vf", &P.vf}, {"vbus", &P.vbus}, {"noise", &P.noise}, {"J", &P.J},
       {"B", &P.B}, {"tc", &P.tc}, {"ts", &P.ts}, {"vs", &P.vs}, {"tl", &P.tl}, {"cog", &P.cog}, {"ncog", &P.ncog}, {"cogph", &P.cogph},
       {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
-      {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hda", &P.hda}, {"hdb", &P.hdb}, {"hdc", &P.hdc}, {"hhyst", &P.hhyst}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
+      {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hda", &P.hda}, {"hdb", &P.hdb}, {"hdc", &P.hdc}, {"hhyst", &P.hhyst}, {"hjit", &P.hjit}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
       {"isink", &P.isink}, {"isrc", &P.isrc}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"h5", &P.h5}, {"h7", &P.h7},
       {"tset", &P.tset}, {"adc_sp", &P.adc_sp}, {"adc_tsamp", &P.adc_tsamp}, {"adc_tconv", &P.adc_tconv},
       {"adc_tau", &P.adc_tau}, {"adc_ring", &P.adc_ring}, {"adc_ring_t", &P.adc_ring_t}, {"adc_rail", &P.adc_rail}};
@@ -490,7 +511,7 @@ static void startFirmware() {
   pp.adc_ring = cfg["adc_ring"]; pp.adc_ring_t = cfg["adc_ring_t"];
   pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"]; pp.ts = cfg["ts"]; pp.vs = cfg["vs"];
   pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
-  pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"];
+  pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"]; pp.hjit = cfg["hjit"];
   pp.hda = cfg["hda"]; pp.hdb = cfg["hdb"]; pp.hdc = cfg["hdc"];
   pp.th0 = cfg["th0"] * M_PI / 180;
   pp.pp = (int)cfg["pp"];
@@ -533,7 +554,7 @@ static void startFirmware() {
 // ---------------------------------------------------------------- server for the Python tools (tools/board_mem.py)
 // One client at a time, text protocol, one request line -> one reply line:
 //   S                      symbols: "name size ..." (dbg, rec_buf, rec_n, rec_running, hall_edges, hall_edge_n,
-//                          obs_log, obs_log_n)
+//                          obs_log, obs_log_n, cal_buf, cal_n, cal_seq, cal_t_us, cal_info)
 //   M <name> <off> <size>  memory of a firmware variable, hex
 //   W <hex>                bytes to the serial input (commands)          -> "ok"
 //   O                      serial output since the last O, hex
@@ -547,6 +568,13 @@ static std::vector<Sym> symbols() {
   std::vector<Sym> v = {{"dbg", &dbg, sizeof dbg}, {"dbg_snap", &dbg_snap, sizeof dbg_snap},
                         {"dbg_snap_req", &dbg_snap_req, sizeof dbg_snap_req}, {"rec_buf", rec_buf, sizeof rec_buf},
                         {"rec_n", &rec_n, sizeof rec_n}, {"rec_running", &rec_running, sizeof rec_running}};
+#ifdef BENCH_CALIB_SAMPLES
+  v.push_back({"cal_buf", cal_buf, sizeof cal_buf});
+  v.push_back({"cal_n", &cal_n, sizeof cal_n});
+  v.push_back({"cal_seq", &cal_seq, sizeof cal_seq});
+  v.push_back({"cal_t_us", cal_t_us, sizeof cal_t_us});
+  v.push_back({"cal_info", cal_info, sizeof cal_info});
+#endif
 #ifdef HALL_EDGE_N
   v.push_back({"hall_edges", hall_edges, sizeof hall_edges});
   v.push_back({"hall_edge_n", &hall_edge_n, sizeof hall_edge_n});

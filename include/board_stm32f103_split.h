@@ -80,7 +80,12 @@
 // Hall table test (lib/testbench/src/hall_table.*, command ST): rotor electrical angle [deg] of the lower edge and
 // width of each hall state (index = state 1..6), measured 2026-11-20 with tools/hall_calib.py on the STM32F103 board,
 // and the ideal 60 deg grid fitted to the same edges (offset 28 deg) for comparison.
-#ifdef BENCH_BOARD_6427
+#if defined(BENCH_BOARD_6427) && defined(BENCH_6427_TABLE_1612)
+// board 6427, measured again 2026-12-16 with the calibrateOffsets fix (#94; hall_calib.py 1.1 A real, grid offset
+// 28.8 deg, max edge error 2.7 deg; data/2026-12-16/hall_calib_6427_fix.csv)
+#define BENCH_HALL_TABLE_LOWER  {0, 206.9f, 331.5f, 268.0f,  89.4f, 148.8f,  28.4f, 0}
+#define BENCH_HALL_TABLE_WIDTH  {0,  61.1f,  56.9f,  63.4f,  59.4f,  58.2f,  61.0f, 0}
+#elif defined(BENCH_BOARD_6427)
 // board 6427 (STM32F103RC), measured 2026-12-13 with tools/hall_calib.py (1.5 A, 4 electrical turns, grid offset
 // 28.4 deg; data/2026-12-13/hall_calib_6427.csv): edges differ by up to 10 deg from the other board
 #define BENCH_HALL_TABLE_LOWER  {0, 204.9f, 333.1f, 271.0f,  87.6f, 143.0f,  30.5f, 0}

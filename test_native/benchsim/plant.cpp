@@ -38,16 +38,17 @@ void Plant::phaseCurrents(double& a, double& b, double& c) const {
 // at the true angle: A high on [30, 210) deg, B on [270, 90), C on [150, 330), i.e. forward (theta rising)
 // 2-6-4-5-1-3. Each bit switches with an optional hysteresis (a bit only changes once the angle is hhyst/2 past
 // its nominal edge, in the direction of travel). hea/heb/hec move the rising edge of A/B/C, hda/hdb/hdc the falling
-// one (duty error).
+// one (duty error). hjit: each edge moves by a random offset (sd hjit); after crossing a rising edge the falling edge
+// gets a new offset and vice versa (the edge just crossed keeps its own, so a new draw cannot switch the bit back).
 void Plant::updateHall() {
   auto m = [](double x) { x = std::fmod(x, 360.0); return x < 0 ? x + 360 : x; };
   const double d = th * 180 / M_PI, hy = P.hhyst / 2;
-  const double ph[3] = {30 + P.hoff + P.hea, 270 + P.hoff + P.heb, 150 + P.hoff + P.hec};
+  const double ph[3] = {30 + P.hoff + P.hea + hjr[0], 270 + P.hoff + P.heb + hjr[1], 150 + P.hoff + P.hec + hjr[2]};
   const double hd[3] = {P.hda, P.hdb, P.hdc};
   int code = 0;
   for (int k = 0; k < 3; k++) {
     int bit = 4 >> k, old = hall < 0 ? -1 : (hall & bit) ? 1 : 0;
-    double x = m(d - ph[k]), fall = 180 + hd[k];
+    double x = m(d - ph[k]), fall = 180 + hd[k] + hjf[k] - hjr[k];
     int on = x < fall;
     if (old >= 0 && on != old && hy > 0) {  // inside the hysteresis band of an edge: keep the old level
       double dist = std::min(std::fabs(x), std::min(std::fabs(x - fall), std::fabs(x - 360)));
@@ -59,7 +60,13 @@ void Plant::updateHall() {
   int ch = code ^ hall;
   hall = code;
   if (ch) edges.push_back({t, code});
-  for (int k = 0; k < 3; k++) if (ch & (4 >> k)) { hall_edges++; if (onHall) onHall(k); }
+  for (int k = 0; k < 3; k++) if (ch & (4 >> k)) {
+    if (P.hjit > 0) {  // only drawn when used: same random sequence without jitter
+      bool rising = ((code & (4 >> k)) != 0) == (w >= 0);  // the edge just crossed (backward: on at the falling edge)
+      if (rising) hjf[k] = P.hjit * gauss(); else hjr[k] = P.hjit * gauss();
+    }
+    hall_edges++; if (onHall) onHall(k);
+  }
 }
 
 // phases whose MOSFETs are both off (driver disabled, not the dead time): the current only flows through a body

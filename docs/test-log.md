@@ -2621,6 +2621,277 @@ Arduino-FOC bench/deadtime-compensation-dev 5cfdabf = d0f4aa3 + `_delay(10)` bef
 - start-up error ia / ib [mA]: +4.2 / +1.6, +2.2 / +0.5, +1.4 / +2.0, -5.6 / -5.1, -0.4 / -0.9
 - ia mean **+0.4** (sd 3.7), ib mean **-0.4** (sd 2.9); without the fix -27 to -43 mA. Final form confirmed on the F103.
 
+## 2026-12-16 late afternoon: #67 hall table and running hall edges of the F103 6427 with the calibrateOffsets fix (26 V)
+Owner at the bench, one go per test. `dt_f103_6427_cal` from cloud 49834752814 (foc-testbench e1cee90, Arduino-FOC
+bench/deadtime-compensation-dev 5cfdabf with the #94 fix), already flashed (magic checked), tools of 832b36b. Same
+real current as the 13/12 table (1.5 A on the uncalibrated dt_f103 = ~1.1 A real). Raw on the Vaio:
+`data/2026-12-16/hall_calib_6427_fix.csv`, `trace_6427fix_p2` / `_m2` (+ `_edges.csv`).
+- **hall_calib.py** `--current 1.1` (Vbus 25.91 V, 24 transitions each way, halls A B C toggle, no fault):
+  lower edge `{0, 206.9f, 331.5f, 268.0f, 89.4f, 148.8f, 28.4f, 0}`, width `{0, 61.1f, 56.9f, 63.4f, 59.4f, 58.2f,
+  61.0f, 0}` (13/12: 204.9 / 333.1 / 271.0 / 87.6 / 143.0 / 30.5, widths 66.1 / 57.4 / 62.1 / 55.3 / 61.9 / 57.1).
+  Grid offset 28.8 deg (28.4), **max edge error vs grid 2.7 deg el. (was 5.4)**, edge 1-3 spread 2.8 / 3.6 deg fwd /
+  bwd (was 14). Forward - backward +42..+45 deg on every edge (rotor lag + hysteresis).
+- **trace_run.py** `--dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --speed +-2 --duration 20` (ST0, as 13/12) +
+  `edge_spacing.py`: edge errors 0..5 [deg el.] +2 rad/s **+0.0 -0.4 +1.6 +0.7 -1.5 -0.6** (514 edges, sd 1.5-2.1),
+  -2 rad/s **-0.3 -0.0 +2.1 +0.4 -1.6 -0.7** (512 edges, sd 1.5-2.0); 13/12: -2.8 +2.6 +6.8 +3.0 -3.7 -5.9. Max 6.8 ->
+  2.1 deg, same shape both ways (remaining ~+-2 deg = hall placement, consistent with the edge-log +-1.4 deg).
+  Speed per mechanical position pk-pk 2.9 % (+2) / 5.0 % (-2), one bump per wheel turn: mechanical.
+- Conclusion: the once-per-electrical-turn ripple of 13/12 (and the irregular hall_calib table) came from the
+  start-up current offset error; with the #94 fix both the drag table and the running edges are within ~2-3 deg of
+  the 60 deg grid. The firmware table BENCH_HALL_TABLE (6427) still holds the 13/12 values.
+
+## 2026-12-16 evening: #67 hall angle source at +-2 rad/s: ideal grid vs measured tables (F103 6427, 26 V)
+Owner at the bench, one go per step. `dt_f103_6427_cal` (cloud 49834752814) for ST2 (table code, ideal 60 deg grid
+offset 28) and ST1 (13/12 table); then `dt_f103_6427_cal_t16` (cloud 49844857169, 16/12 table above) for ST1 and a
+repeat of ST2. Both with the #94 fix. `trace_run.py --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --speed +-2 --duration 20`,
+`ripple_stats.py` (after 2 s), `edge_spacing.py`. Vbus 26.1 V, no fault. Raw on the Vaio:
+`data/2026-12-16/cmp_{grid,t13,t16}_{p2,m2}`, `cmp_grid2_p2` (+ `_edges.csv`); ST0 = runs of the entry above.
+
+| run | iq mean [A] | iq sd | velocity sd [rad/s] | max edge error [deg el.] |
+|---|---|---|---|---|
+| ST0 (smoothing) +2 / -2 | +0.379 / -0.375 | 0.052 / 0.055 | 0.063 / 0.072 | 1.6 / 2.1 |
+| ST2 grid +2 / -2 | +0.377 / -0.376 | 0.053 / 0.056 | 0.061 / 0.067 | 1.5 / 1.6 |
+| ST1 table 13/12 +2 / -2 | +0.378 / -0.378 | 0.052 / 0.055 | 0.061 / 0.070 | 1.5 / 1.8 |
+| ST1 table 16/12 +2 / -2 | +0.379 / -0.375 | 0.052 / 0.056 | 0.060 / 0.066 | 1.4 / 1.4 |
+| ST2 grid again +2 | +0.379 | 0.053 | 0.064 | 1.5 |
+
+- **No measurable difference** between the ideal grid and either measured table: the spread between sources is below
+  the repeatability of one source (grid +2 twice: velocity sd 0.061 / 0.064). With the #94 fix the hall table brings
+  nothing on this motor at 2 rad/s; the remaining ripple is current noise / regulation, not the hall angle.
+- Velocity sd 0.06-0.07 rad/s (13/12 trace, same settings, ST0: 0.16) and iq sd 0.052-0.056 A real (13/12: 0.075 read
+  = ~0.056 real): the #94 fix mostly removed the speed ripple, not the iq noise.
+- Board left on dt_f103_6427_cal_t16.
+
+## 2026-12-16 evening: #67 / #86 low speed redone with the calibrateOffsets fix (F103 6427, 26 V)
+Owner at the bench, one go per test. `dt_f103_6427_cal` (cloud 49834752814: #94 fix, 13/12 hall table, SV5 fixes
+eb35fdc / a950826) reflashed over `_t16` to compare with the 13/12 SV5 results. Vbus 26.1 V, no fault. Hall order
+of `lowspeed_campaign.py` (FWD_SEQ 2,6,4,5,1,3) checked against today's table: matches the 6427. Raw on the Vaio:
+`data/2026-12-16/xa_learn_test1.csv`, `ls_noxa_T2.csv`, `ls_noxa_T5.csv` (+ `_edges.csv`).
+
+**XA learning** (`xa_learn.py --zero`, 2 rad/s, PI 0.2/0.3/0.01, D 0.38, ST1 SV5, XA20,1, 3 x 22 s):
+- 0 V noise sd: a 66 / b 57 mA (13/12: 91 / 76). iq sd turning: 0.065 / 0.066 / 0.068 A (13/12: 0.09), barely above
+  the 0 V noise. Estimated velocity sd 0.21 / 0.20 / 0.22 rad/s (13/12: 0.27-0.34).
+- Shift after each run [A]: a +0.002 / -0.022 / -0.041, b -0.040 / -0.043 / -0.025: magnitude ~0.045 A, direction
+  turning ~30 deg per run → **no convergence**, the correlation finds no stable offset (nothing left above the noise).
+  13/12 did not converge either (a +0.037, b +0.100, at the 0.1 A limit; the +0.009 / -0.002 quoted in #86 is not
+  that run).
+
+**+-1 rad/s, no XA** (software reset first; `lowspeed_campaign.py --configs T2|T5 --dt 0.38 --pi 0.2/0.3/0.01
+--targets 1:15,-1:15`, 3 passes, one launch per config: the tool then only ran the first --configs entry, fixed in
+2a73b06):
+
+| config | target | stalls (3 passes) | edge cv | true v [rad/s] | iq sd [A] |
+|---|---|---|---|---|---|
+| T2 (SV2) | +1 | 1 (0.39 s hole 1 s after the first enable) | 14-15 % | 0.97 | 0.05-0.08 |
+| T2 (SV2) | -1 | 0 | 13-21 % | 1.02 | 0.05-0.08 |
+| T5 (SV5) | +1 | 0 | 16-20 % | 1.00 | 0.05-0.08 |
+| T5 (SV5) | -1 | 0 | 16-20 % | 1.00 | 0.05-0.08 |
+
+- `stall_map.py`: no repeating slow position; slowest edges 1.3-1.5x nominal, no stall.
+- **1 rad/s is clean with the #94 fix**, SV2 = SV5 (old motor / old table, 18-20/11: ~12 stalls per pass with the
+  same soft PI; not a strict comparison). XA and SV5 were working around the start-up offset error; nothing left to
+  correct at 1 rad/s on this board.
+
+**+-0.5 rad/s, no XA** (same settings, `--targets 0.5:20,-0.5:20`, 3 passes, one launch per config; raw
+`ls05_noxa_T2.csv`, `ls05_noxa_T5.csv` + `_edges.csv`):
+- T2 (SV2): 4-9 stalls per pass (~6), true v 0.43, longest stop 1.5-3.3 s.
+- T5 (SV5): 6-9 stalls per pass, true v 0.36. First pass at -0.5: the wheel never advanced, oscillating in place for
+  20 s (744 reversals, iq sd 0.55 A), no safety cut; passes 2-3 ran normally.
+- `stall_map.py`: 61-87 % of the stalls on the slowest 10 % of positions; SV2 backward, same positions in both halves
+  (correlation 0.89) → position-bound (mechanical friction / cogging suspected, not measured).
+- **Floor with the soft PI: between 0.5 and 1 rad/s.** SV5 no better than SV2 at 0.5 (one oscillation case). Board
+  left on dt_f103_6427_cal, motor off.
+
+## 2026-12-16 evening: #77 F103 6427 model refitted on the 16/12 board runs (virtual bench, no board)
+Model simfw_f103_cal (BENCH_BOARD_6427 + BENCH_6427_CS_CAL; Arduino-FOC bench/deadtime-compensation-dev 5cfdabf, drivers
+1f67e02), board runs of the same day with the #94 fix (raw on the Vaio: trace_6427fix_p2 / _m2, ls_noxa_T2, ls05_noxa_T2).
+Same protocol on both: `trace_run.py --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 --speed +-2 --duration 20` (ST0),
+`ripple_stats.py`, `edge_spacing.py`; harmonics of id / iq / velocity over the electrical angle (2 s skipped).
+
+| +2 / -2 rad/s | iq mean | iq sd | velocity sd | vel. locked to el. angle pk-pk / rest sd | vel. h1 | speed per wheel position pk-pk | edge errors 2 / 4 [deg], sd |
+|---|---|---|---|---|---|---|---|
+| board | 0.379 / 0.375 | 0.052 / 0.055 | 0.063 / 0.072 | 0.135 / 0.051, 0.149 / 0.058 | 0.033 / 0.045 | 2.9 / 5.0 % | +1.6 / -1.5, 1.5-2.1 |
+| old profile (offs -0.05, tc .186 B .00273 J .0058) | 0.398 | 0.053 | 0.164 / 0.159 | 0.469 / 0.032 | 0.222 | 1.5 % | +7.2 / -3.7, 1.2-1.6 |
+| offs 0, tc .177 B .00289 J .0057 | 0.380 | 0.050 | 0.035 / 0.037 | 0.064 / 0.029 | 0.004 | 1.3 % | +0.6 / -0.7, 1.2-1.6 |
+| **new profile** (+ offs -0.01, cog 0.004 ncog 1, hjit 1) | 0.380 | 0.051 | **0.070 / 0.067** | 0.141 / 0.056, 0.135 / 0.055 | 0.048 | 4.0 / 3.8 % | +1.9 / -1.4, 1.6-2.1 |
+
+- Friction: tc 0.177, B 0.00289, J 0.0057 = charac_run all of 16/12 (fixed PC clock) with the reference Kt (KV 17.17).
+  iq at 2 rad/s 0.380 (board 0.378; old profile 0.398).
+- Offsets: with the #94 fix the start-up error is +-4 mA; -0.01 (read amps) reproduces the once per electrical turn
+  velocity ripple and the edge pattern of the board. The 13/12 ripple (velocity sd 0.16) was this offset.
+- Once per wheel turn torque 0.004 Nm (cog, ncog 1): speed per position pk-pk 1.3 -> 3.0-4.0 % (board 2.9 / 5.0).
+- New model parameter `hjit` (plant.cpp): random offset of each hall edge, sd [deg el.], the edge just crossed keeps
+  its offset (no bounce). 0.7 / 1.0 / 1.3 deg: velocity sd 0.061 / 0.068 / 0.076, edge sd 1.6-1.9 at 1.0. Kept 1.0:
+  the 1.4-1.7x velocity ripple gap of 14/12 is closed.
+- Current noise: SIM_NOISE 0.085 is in read amps of the uncalibrated sense (0.008 Ohm) = 0.063 / 0.060 A in the _cal
+  env's real amps; board 16/12 at 0 V (xa_learn --zero, _cal): 0.066 / 0.057. Unchanged by the #94 fix (13/12 0.091 /
+  0.076 were read on the uncalibrated env): not refitted. iq sd running 0.051 (board 0.052-0.055).
+- Low speed (`sim_lowspeed.py --pi 0.2/0.3/0.01 --setup D0.38`, 3 passes): +-1 rad/s 0 stalls, cv 18-21 %, true v 0.98
+  (board 0 stalls (one at first start), cv 13-21 %, 0.97-1.02); +-0.5 rad/s 3.7 stalls per pass, true v 0.45 (board
+  4-9, 0.43). Already 4-5 stalls without the once per turn torque: the soft PI + dry friction give the 0.5 rad/s
+  stalls; the fixed positions of the board's stalls (stall_map correlation 0.89) are not modelled (no position
+  dependent friction measured).
+- Not matched: 6th harmonic of id while turning, board 0.044 A, model 0.005 (iq h6 board 0.001, model 0.017); also id
+  h3 board 0.025, model 0.005. Moves with the node capacitance: coss 2.2 nF gives the board's id h6, but the static
+  dead-time knee then falls to 0.068 A (board 0.126-0.130, 4.9 nF gives 0.150): the dead-time shape model cannot
+  fit both; left as is.
+- Back-EMF h5 0.6 % / h7 0.3 % (scope, #81): id h6 changes by < 0.003 A, not added.
+- Current gains not changed: 16/12 multimeter gives 0.398 / 0.437 against 0.351 / 0.429 (A within the meter's +-2 % +
+  intercept).
+
+## 2026-12-16 late evening: #94 / #77 speed before / after the calibrateOffsets fix, sources of the remaining ripple (no board)
+Board traces (raw on the Vaio, same protocol both days: `trace_run.py --dt 0.409 --pi 0.2/0.3/0.01 --imax 1.1 (real)
+--speed +-2 --duration 20`, ST0, stats after 2 s): before `data/2026-12-13/trace_6427_{2,-2}.csv` (dt_f103_6427),
+after `data/2026-12-16/trace_6427fix_{p2,m2}` (dt_f103_6427_cal, #94 fix). Plot for Candas: velocity vs time and mean
+velocity per electrical angle (project files `issue-94/vitesse_avant_apres.png`, English `speed_before_after_en.png`).
+- Velocity sd 0.162 / 0.161 -> 0.063 / 0.072 rad/s; locked to the electrical angle pk-pk 0.43 / 0.43 -> 0.13 / 0.15.
+- Measured iq (13/12 scaled x0.72 to real amps): sd 0.054 / 0.055 -> 0.052 / 0.055, locked pk-pk 0.088 / 0.076 ->
+  0.056 / 0.071. The PI regulates the measured current, so the offset error shows in the speed, not in the measured iq.
+- Remaining board ripple (16/12): spectrum share 1x electrical (4.8 Hz) 14 / 20 %, 2x (9.6 Hz) 16 / 6 %, once per
+  wheel turn (0.32 Hz) 8 / 23 %, the rest broadband.
+
+Sources on the model (simfw_f103_cal: BENCH_BOARD_6427 + BENCH_6427_CS_CAL, Arduino-FOC 5cfdabf, drivers 1f67e02,
+script mode with the same commands, trace 2.7 ms, 3 seeds x 2 directions, means; `true` = true wheel speed sd):
+
+| case | sd +2 / -2 [rad/s] | true sd | el. locked pk-pk | rest sd |
+|---|---|---|---|---|
+| board | 0.063 / 0.072 | - | 0.135 / 0.149 | 0.051 / 0.058 |
+| model profile (noise .085, hjit 1, cog .004, offs -.01, hall errors) | 0.066 / 0.066 | 0.055 | 0.122 / 0.144 | 0.055 |
+| noise 0 | 0.063 / 0.063 | 0.051 | 0.134 / 0.147 | 0.048 |
+| hjit 0 | 0.053 / 0.052 | 0.054 | 0.128 / 0.132 | 0.038 |
+| cog 0 | 0.065 / 0.062 | 0.052 | 0.133 / 0.138 | 0.050 |
+| offsets 0 | 0.060 / 0.059 | 0.043 | 0.075 / 0.083 | 0.055 |
+| static hall edge errors 0 | 0.065 / 0.063 | 0.056 | 0.105 / 0.112 | 0.055 |
+| gains 0.398 / 0.437 (16/12 meter: A/B mismatch 2.6 %) | 0.069 / 0.066 | 0.055 | 0.135 / 0.132 | 0.056 |
+| all of the above 0 | 0.010 / 0.010 | 0.012 | 0.016 | 0.009 |
+| current noise only | 0.029 | 0.032 | 0.018 | 0.029 |
+| gain mismatch only | 0.010 / 0.011 | 0.012 | 0.016 / 0.020 | 0.010 |
+
+- Hall edge jitter is the largest term of the *measured* velocity (removing it: 0.066 -> 0.053) but does not move the
+  wheel (true sd unchanged 0.054): it is estimate noise. The true wheel ripple (~0.055) comes from the remaining
+  offset (-10 mA read, i.e. the drift after start-up: true sd 0.055 -> 0.043, takes the electrical pk-pk from 0.12 to
+  0.08), the current noise (~0.03 alone) and the once per wheel turn torque (small in sd, the 0.32 Hz line).
+- The 2.6 % A/B gain mismatch of the multimeter check changes nothing (2x share 0.06-0.10 with or without). The
+  board's 2x electrical line at +2 rad/s (16 %, model 6 %) is not explained by the gain mismatch; not found.
+- Model contributions are those of the fitted profile (the -10 mA offset and the jitter were fitted to the board's
+  ripple, not measured independently). Scripts: project files `issue-94/scripts/` (run.sh, cases.sh, ana.py, agg.py).
+
+## 2026-12-16 23:40: #84 raw readings of the offset calibrations, ESC1 on USB only (12 V off, motor never enabled)
+New: `BENCH_CALIB_SAMPLES` (cal_buf: the 2000 raw readings of each calibration, start-up through the library hook
+`SIMPLEFOC_CALIBRATION_HOOK` of candas-agent/Arduino-FOC 45b0d4d = 5cfdabf + hook, and XZ), `recal_test.py --samples`,
+`tools/calib_samples.py`. XZ now waits 10 ms before its first reading like the library since #94 (virtual bench: its
+first reading was the last conversion with the MOSFETs off, +7 A, +3.7 mA on the mean). Env `esc1_cs` (cloud
+49922362970; recorder 400 samples for RAM), flashed on the ESC1 (Vaio, OpenOCD, magic ok). Candas confirmed USB only.
+`recal_test.py --env esc1_cs --port COM8 --startup 10 --xz-only --samples`. Raw on the Vaio:
+`data/2026-12-16/calsamp_esc1_usb.csv`, `_samples.csv`, `.png`.
+- Start-up error (minus the XZ shift): ia -15.6 .. +13.7 mA, ib -9.7 .. +10.0 (10 resets).
+- Single readings: sd 34-37 mA (a) / 32-33 (b), lag-1 (1 ms) autocorrelation 0.00-0.10, **no outlier** (1 reading
+  beyond 5 sd in 20000; no 0 V first reading).
+- **Means of the captures: sd 5.8 / 5.2 mA at start-up, 7.2 / 8.7 mA for XZ (settled board), against 0.8 / 0.7 mA
+  for independent readings.** Start-up and XZ scatter alike: nothing specific to the start-up moment on USB.
+- Within a capture, first vs last 200 readings mostly within the +-5 mA of their noise; a few captures drift during
+  the 2 s (start-up S7 a 0 -> +26 mA, slope +17 mA/s; S9 a +16; S1 a +16).
+- Conclusion: the calibration-to-calibration scatter is not outliers but a slow (seconds) wander of all the
+  readings, a low-frequency noise of the measuring chain itself (gate driver unpowered: op-amp / ADC / reference).
+  Averaging 2000 readings over 2 s cannot go below it (~+-6-8 mA on the ESC1). Next if wanted: same capture under 12 V
+  and on the F103 (env dt_f103_6427_cal_cs, built), and a long zero trace (Allan deviation) to see the noise vs time.
+
+## 2026-12-16 23:55: #84 same capture with VREFINT read at each reading, ESC1 on USB only (12 V off, motor never enabled)
+`esc1_cs` with `BENCH_CALIB_VREF` (cloud 49924438459, foc-testbench 2a40bd2): VREFINT on ADC1 injected group, software
+start, 47.5 cycles, once per calibration reading (the library converts the currents in the regular group, TIM1 TRGO +
+DMA). Same tool and protocol as the entry above; raw on the Vaio `data/2026-12-16/calsamp_esc1_usb_vref*`.
+- The VREFINT reads do not disturb the currents: means 2527.5-2528.4 / 2539.0-2539.7 counts and reading sd 34-36 / 32-33
+  mA, as without (2527.5-2528.6 / 2538.8-2540.0, 34-37 / 32-33). Start-up calibration now takes 6.9-7.5 s instead of
+  2.0 s (each start-up VREFINT read waits ~2.5 ms, not understood; XZ stays 2.00 s).
+- Offsets: capture means sd 6.9 / 6.4 mA (start-up), 10.0 / 6.5 (XZ), noise alone 0.8 / 0.7: same scatter as before.
+- **VDDA 3282.4-3282.8 mV, sd of the capture means 0.04-0.05 mV** (single reads sd 1.2 mV). A non-ratiometric offset
+  of ~2530 counts would move by 2530 x 0.05 / 3283 = 0.04 count (~1 mA at ~29 mA per count): VDDA cannot explain 6-10 mA. Offset vs VDDA
+  correlations weak and of both signs (capture means r -0.42..+0.43 on 10 points, 50-reading blocks |r| <= 0.41).
+- The ADC converts VREFINT stable to 0.05 mV between captures while the current channels wander by ~0.4 count
+  (6-10 mA / ~29 mA per count = 0.2-0.35 count): the slow wander comes before the ADC, i.e. the current sense amplifiers (G431 internal
+  OPAMPs in PGA mode) or their mid-point bias, not the ADC or its reference.
+
+## 2026-12-17 00:05: #84 ADC sample time of the current channels, ESC1 on USB only (no reflash, motor never enabled)
+`tools/adc_smp_test.py` (a7b5661) on esc1_cs (cloud 49924438459, VREF reads): SMPR of ADC1 / ADC2 written through the
+probe (as found: ADC1 SMPR1 0x20020 SMPR2 0x4000020, ADC2 0 / 0, i.e. current channels 2.5 cycles), A-B-A: 10 XZ as
+found, 10 XZ with all channels at 47.5 cycles, 10 XZ restored. Vbus read 4.28 V (USB only). Raw on the Vaio:
+`data/2026-12-17/adc_smp_esc1.csv`, `.png`.
+
+| capture means [mA] | as found | 47.5 cycles | as found again |
+|---|---|---|---|
+| a: sd / range | 11.0 / -62..-33 | 6.3 / +83..+104 | 5.9 / -58..-36 |
+| b: sd / range | 5.1 / -37..-21 | 3.4 / +56..+65 | 4.4 / -37..-24 |
+
+- 47.5 cycles moves the zero by -5 counts (a, ~+145 mA) and -3 counts (b, ~+90 mA), back when restored: at 2.5 cycles
+  the sampled value is not settled (calibration and running use the same setting, so this cancels).
+- Scatter of the means: slightly lower at 47.5 cycles but within the run-to-run spread of the as-found setting
+  (a 11.0 then 5.9): no clear gain; the sample time is not the main cause. Reading sd unchanged (32-35 mA), no outliers.
+- Phase a "as found" shows a step rather than a drift: -55..-62 mA for XZ 0-6, then -33..-38 for 7-9 (and ~-42 in
+  the third series): level jumps of ~20 mA (~0.7 count), as burst / random telegraph noise of an amplifier input would
+  give. To check with a long zero trace (Allan deviation / level histogram).
+- VDDA 3282.4-3282.7 mV, no consistent correlation (r -0.67..+0.55, both signs).
+
+## 2026-12-17 07:00: #61 upstream #602 (stm32 findtimer) vs 6PWM, host check (no board)
+
+`test_native/pr602/run.sh`: the 6PWM timer search of dev ae7b3ad, of simplefoc/Arduino-FOC#602 (head d1258c6) and of
+#602 + `fix602.patch`, built on the host with the PinMap entries of STM32 core 2.7.1 (F103RC generic, B-G431B-ESC1).
+Outcome = what `_configure6PWM` does with the best score (<10 hardware, then the pair sanity check; >=10 software).
+
+| pins | dev | #602 | #602 + fix |
+|---|---|---|---|
+| F103 gen 1 right motor TIM1 (bench) | HW, score 1 | same | same |
+| F103 gen 1 left motor TIM8 | HW, 1 | same | same |
+| ESC1 TIM1 | HW, 1 | same | same |
+| F103 software 6PWM PA8,PA9,PC6,PC7,PB8,PB9 (#61 pins) | SW, 13 | **init failed** (score 3, hardware path) | SW, 13 |
+| F103 H/L swapped (PB13,PA8,...) | rejected | **accepted as HW, H on CHxN** | rejected |
+| F103 HW split TIM1/TIM8 (PA8,PB13,PC7,PB0,PA10,PB15) | HW, 2 | **init failed** (TIM3_CH2 ties at 2) | HW, 2 |
+
+- Cause: the 6PWM block now runs only for `numPins > 6`, so with 6 pins no combination gets the software +10 nor any
+  -5/-6/-7/-8 rejection. Second bug in the same block: `if (!lowside_inverted) return -6` rejects software 6PWM
+  whose low sides are plain channels (the normal case); before #602, -6 was for any inverted low side.
+- Our boards (hardware 6PWM on TIM1/TIM8, F103 and ESC1) are not affected. GD32 uses its own driver.
+- Fix (2 changes, `fix602.patch`): `numPins >= 6`, and -6 when any low side is inverted: all dev results back.
+
+## 2026-12-17 07:10: #84 10 min trace of the current sense zero, ESC1 on USB only (12 V off, motor never enabled)
+`tools/zero_long.py` (new): XZ back to back for 10 min on `esc1_cs` (cloud 49924438459, flashed 16/12; magic ok,
+enabled 0, Vbus read 3.75 V after an XZR reset: 12 V off), 272 captures of 2000 raw readings 1 ms apart, 544000
+readings over 602 s (gap ~0.1 s between captures). `tools/zero_long_plot.py`. Raw on the Vaio:
+`data/2026-12-17/zero_long_esc1_usb.csv`; figure docs/figures/zero_long_esc1_usb.png.
+
+| phase | reading sd | 100 ms means sd (white) | 1 s means sd (white), range | 2 s capture means sd (white) | Allan dev 0.1 / 1 / 10 / 60 s |
+|---|---|---|---|---|---|
+| a | 35.2 mA | 9.2 (3.5) | 7.5 (1.1), -19..+23 | 7.1 (0.8) | 4.7 / 3.6 / 3.0 / 3.4 mA |
+| b | 32.8 mA | 8.2 (3.3) | 6.8 (1.0), -18..+22 | 6.3 (0.7) | 4.2 / 3.5 / 2.9 / 3.5 mA |
+
+- **No discrete levels**: the histogram of the 1 s means is one wide peak (sd ~7 mA) on both phases; the trace wanders
+  continuously, with slow swings of ~20 mA over 50-100 s (a: -10 mA around 100 s, +10 around 400 s and 530 s) on
+  top of faster wiggles. The step of phase a seen at 00:05 was a piece of this wander, not a two-level burst noise.
+- **Allan deviation flat at ~3-4 mA from 0.1 s to 100 s** (white noise alone: 3.5 mA at 0.1 s, 0.1 mA at 100 s):
+  flicker (1/f) noise floor. Averaging longer than ~0.1-0.2 s does not improve the offset: the 2 s calibration (2000
+  reads) reaches the same +-7 mA as 0.2 s would.
+- Phases a and b almost uncorrelated (r -0.13 for 100 ms means, -0.21 for 1 s): the noise is per amplifier channel
+  (G431 OPAMP input / its own bias), not a shared reference or mid-point.
+
+## 2026-12-17 07:30: #84 10 min trace of the current sense zero, F103 6427 under 26 V (motor never enabled)
+`dt_f103_6427_cal_cs` (cloud 49998486222, foc-testbench 8469fb3) flashed by pyocd under 26 V, motor disabled, magic
+ok; Vbus run time 26.06 V. Candas agreed to run it under 26 V (XZ: the three phases at 50 %, no current).
+`tools/zero_long.py --port rtt` (RTT added), 277 captures of 2000 raw readings, 554000 readings over 602 s, started
+~3 min after the flash. Raw on the Vaio `data/2026-12-17/zero_long_f103_26v.csv`; figure docs/figures/zero_long_f103_26v.png.
+
+| phase | reading sd | 1 s means sd (white), range | 2 s capture means sd (white) | Allan dev 0.1 / 1 / 10 / 60 s |
+|---|---|---|---|---|
+| a | 65.3 mA | 6.3 (2.1), -14..+17 | 5.9 (1.5) | 9.7 / 3.3 / 1.3 / 2.1 mA |
+| b | 47.0 mA | 3.3 (1.5), -9..+9 | 3.0 (1.0) | 6.3 / 2.1 / 0.9 / 1.1 mA |
+
+- **Unlike the ESC1**: the Allan deviation falls almost as white noise down to ~1 mA at ~10 s, then rises again: no
+  1/f floor at the 2 s scale. The scatter of the 2 s means comes from a **slow common drift**: both phases fall
+  together by ~15 / ~8 mA over the first ~250 s, then stay flat (a ~0, b ~-1 mA).
+- **Phases strongly correlated** (r +0.80 for 100 ms means, +0.91 for 1 s), against ~-0.2 on the ESC1: a shared
+  cause (warm-up after the reset / flash, shared reference or VDDA, temperature), not per-amplifier noise.
+- No discrete levels (one peak; the histogram is wide only because of the drift).
+- Conclusion: on the F103 a 2 s calibration is close to the noise limit once the board is settled; the +-10 mA scatter
+  seen between calibrations is a drift of a few minutes after start-up, common to both phases.
+
 ## 2026-12-16 evening: #68 current sense of the F103 6427 against the multimeter, with the #94 fix (26 V)
 Owner at the bench, one go per phase, ME0 after each, no fault. `dt_f103_6427_cal` from cloud 49834752814 (foc-testbench
 e1cee90, Arduino-FOC bench/deadtime-compensation-dev 5cfdabf, i.e. with the calibrateOffsets `_delay(10)` fix), board not
