@@ -21,6 +21,13 @@ Traps that cost time on this bench, with the way around them. One line each; det
   power cycle, over VXI-11 a new connection answers at once. New scope tools use tools/rigol_visa.py (VXI-11, every
   setting checked with :SYST:ERR?, depths validated). Probe ratio x1 / x10 is a switch
   on each probe and a setting on the scope: check both.
+- **Rigol channel offset is limited** (17/12, #106): `:CHAN1:OFFS -2.1` at 5 mV/div (x1) made the scope stop answering
+  `:SYST:ERR?` (VXI-11 reconnect needed). To look at mV of noise on a ~2 V DC level, use AC coupling
+  (`adc_pin_sync.py --coup AC`). `adc_pin_sync.py` also failed twice on `:ACQ:MDEP` (channel count seen as 2 then 3
+  for the same setup): not fixed, pass a depth valid for the channels left on.
+- **Never solder header pins on SMD resistors as probe points** (17/12, #106): the pins on R25L / R30L (F103 6427 amp
+  outputs) tore off with part of the resistors, current sense dead until replaced (2 h of repair, donor parts, offsets
+  changed). Use a thin flexible wire held by a drop of hot glue, or a micro-grabber without soldering.
 - **pyOCD hangs when the Rigol is on USB** (WinUSB, probe enumeration): pin_scan.py and other pyOCD tools block.
   Unplug the Rigol USB, or write the variables with OpenOCD `mww`.
 - **Scope ground**: the GND pin of the split board serial connector is not a clean ground for the scope (1.8 V of

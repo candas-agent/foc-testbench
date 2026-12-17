@@ -49,11 +49,11 @@ def scope_setup(sc, a, z0):
     for ch, z in zip((1, 2), z0):
         sc.set(":CHAN%d:DISP ON" % ch)
         sc.set(":CHAN%d:PROB 1" % ch)
-        sc.set(":CHAN%d:COUP DC" % ch)
+        sc.set(":CHAN%d:COUP %s" % (ch, a.coup))
         sc.set(":CHAN%d:BWL 20M" % ch)
         sc.set(":CHAN%d:VERN ON" % ch)
         sc.set(":CHAN%d:SCAL %g" % (ch, a.vdiv))
-        sc.set(":CHAN%d:OFFS %g" % (ch, -z))
+        sc.set(":CHAN%d:OFFS %g" % (ch, 0 if a.coup == "AC" else -z))
     if a.ch3 == "phase":
         sc.set(":CHAN3:DISP ON")
         sc.set(":CHAN3:PROB 10")
@@ -135,6 +135,8 @@ def main():
     p.add_argument("--acq", default="HRES", help="NORM or HRES")
     p.add_argument("--ch3", choices=("off", "phase"), default="off", help="phase: CH3 = phase B wire, x10 probe")
     p.add_argument("--win", type=float, default=30e-6, help="[s] fold window before / after each sampling instant")
+    p.add_argument("--coup", choices=("DC", "AC"), default="DC",
+                   help="AC: pin DC level above the offset range (+-2 V below 500 mV/div, pitfalls.md)")
     p.add_argument("--tag", default="pin")
     a = p.parse_args()
     outdir = os.path.join("data", datetime.date.today().isoformat())
@@ -162,6 +164,8 @@ def main():
             pre, _ = board_capture(mem, sym, 50)
             z0 = (float(np.mean(pre[:, 1])) * lsb, float(np.mean(pre[:, 2])) * lsb)
             scope_setup(sc, a, z0)
+            if a.coup == "AC":
+                z0 = (0.0, 0.0)  # AC coupling: the scope shows the pin minus its DC level
             dbg_before = mem.read_dbg()
 
             def arm_scope():

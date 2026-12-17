@@ -3404,3 +3404,21 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
 - Conclusion: the excess noise (~1.8 LSB A, ~1.5 LSB B above the floor) is in the analog signal at the ADC inputs. It is
   higher with all MOSFETs off (3 LSB) than with PWM on, and low on 3.3 V only (#64): it grows with the bus voltage
   on the phase. Next: probe on the ADC pins (needs soldering), or averaging several conversions.
+
+## 2026-12-17 21:10: #106 amp output A on the scope vs board reading, F103 6427 after the R25L / R30L repair
+
+- Env `dt_f103_6427_cal_vref` (cloud 50108579857), tools at 8663e65 + `--coup AC`. Motor disabled (PWM off), no
+  command sent. Supply state during the scope capture not confirmed by the owner (26 V switched off then on again
+  while the probes were placed).
+- Probe pins soldered on R25L / R30L tore off (both resistors damaged), replaced with parts from a donor board.
+  Board raw at rest (adc_sync.py --no-scope, 200 readings): before the damage (18:10, 26 V) A 2276 / B 2273;
+  damaged: A 4094 / B 4095 (stuck at full scale); after repair: A 2614 -> 2648 -> 2615 (moving, contact or value),
+  B 2482; sd A 1.8 / B 1.9 LSB. Offsets 340 / 210 LSB higher than before: donor resistor values or supply state,
+  current gain not checked (DC 1 A against the AMC1301 modules needed before any motor test).
+- Free-running capture of the A pin (CH1 x1, AC, 5 mV/div, BWL 20 MHz, 300k points, 40 ns, 12 ms): sd 0.50 mV =
+  0.62 LSB (0.33 LSB after a 1 us moving average), peak-peak 15.9 mV, largest line ~512 kHz (source unknown).
+  Includes the scope floor (not measured). Board reading of A at the same time: 1.8 LSB.
+- Reading: with PWM off the A pin is 3-5x quieter than the board reading: most of the noise looks added inside the
+  MCU (ADC input / sample capacitor / ground), not on the amp output. Not yet at the sampling instants: the
+  synchronised capture (adc_pin_sync.py) failed (no trigger, then :ACQ:MDEP channel count, see pitfalls.md).
+- Files (Vaio, foc-testbench-106): data/2026-12-17/adc_sync_offsets_*.{csv,json}, data/2026-12-17/quick_a_free_220754.npy (CH1 volts, 40 ns).
