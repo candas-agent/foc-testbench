@@ -1310,7 +1310,43 @@ static void adcVrefSetup() {
   vref_jsqr = ADC1->JSQR;
 }
 #endif
+#ifdef BENCH_ADC_BURST
+// #106: averaging test. With the motor DISABLED only, tools/adc_burst.py writes burst_arm = 1: the loop then blocks
+// ~BURST_N PWM periods (~30 ms) and stores the injected data of EVERY conversion (one per PWM period, not one per
+// control loop): ranks 1-4 (A, B, and with _xadc the other motor's amps). The tool compares single readings with
+// means of 2..16 consecutive conversions (independent noise: sd / sqrt(N)).
+#define BURST_N 600
+extern "C" {
+uint16_t burst_buf[BURST_N][4];
+volatile uint32_t burst_arm = 0, burst_count = 0, burst_magic = 0, burst_timeouts = 0;
+}
+static void adcBurst() {
+  if (!burst_arm) return;
+  burst_arm = 0;
+  if (motor.enabled) return;  // never block the loop with the motor running
+  ADC_TypeDef* adc = ((Stm32CurrentSenseParams*)currentSense.params)->adc_handle->Instance;
+  const uint32_t us = SystemCoreClock / 1000000u;
+  burst_count = 0;
+  burst_magic = 0;
+  for (uint32_t k = 0; k < BURST_N; k++) {
+    adc->SR = ~(uint32_t)ADC_SR_JEOC;
+    const uint32_t t0 = prof_cycles();
+    while (!(adc->SR & ADC_SR_JEOC)) {
+      if (prof_cycles() - t0 > 150u * us) { burst_timeouts++; return; }
+    }
+    burst_buf[k][0] = (uint16_t)adc->JDR1;
+    burst_buf[k][1] = (uint16_t)adc->JDR2;
+    burst_buf[k][2] = (uint16_t)adc->JDR3;
+    burst_buf[k][3] = (uint16_t)adc->JDR4;
+    burst_count = k + 1;
+  }
+  burst_magic = SYNC_MAGIC;
+}
+#endif
 static void adcSync() {
+#ifdef BENCH_ADC_BURST
+  adcBurst();
+#endif
   if (!sync_arm) return;
   ADC_TypeDef* adc = ((Stm32CurrentSenseParams*)currentSense.params)->adc_handle->Instance;
   const uint32_t us = SystemCoreClock / 1000000u;
