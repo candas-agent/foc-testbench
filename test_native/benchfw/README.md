@@ -17,6 +17,7 @@ tool before flashing. Not a replacement for the board: validate there (CLAUDE.md
     ./ideal_check.py ./simfw_f103-dev_dev32 [--wrap]   # ideal plant: what the library itself leaves (32-bit build, ARCH in build.sh)
     ./offset_round.py 0.085 ./simfw_f103-dev_A ./simfw_f103-dev_B   # calibrateOffsets offset error per library version (#103)
     ./big_angle.py ./simfw_f103-dev_dev32                  # float precision after many turns: angle / openloop / velocity (#103)
+    python3 edge_cases/hall_lost_edges.py ./simfw_f103-dev_dev32   # edge cases (sensor faults, saturation, mode changes, 3 motors): docs/edge-cases-2026-12-17.md
     printf 'ME1\n@2\n?\n' | ./simfw                    # or commands on stdin / typed
     ./simfw serve=5555                                 # real time server for the Python tools (below)
 

@@ -1,0 +1,54 @@
+=== hub / hall
+hall vel foc 2                               w end     2.00 (tgt 2) sd  0.015 min     1.98 max     2.02 | |i| max   0.41 end  0.38 
+hall vel volt 2                              w end     1.99 (tgt 2) sd  0.003 min     1.95 max     2.00 | |i| max   0.40 end  0.38 
+hall vel dc 2                                w end     2.00 (tgt 2) sd  0.012 min     1.98 max     2.02 | |i| max   0.41 end  0.38 
+hall vel foc -2                              w end    -2.00 (tgt -2) sd  0.015 min    -2.02 max    -1.98 | |i| max   0.41 end  0.38 
+hall vel volt -2                             w end    -1.99 (tgt -2) sd  0.003 min    -2.00 max    -1.95 | |i| max   0.41 end  0.38 
+hall vel dc -2                               w end    -2.00 (tgt -2) sd  0.008 min    -2.01 max    -1.99 | |i| max   0.41 end  0.38 
+hall vel foc 10                              w end    10.00 (tgt 10) sd  0.001 min    10.00 max    10.01 | |i| max   0.53 end  0.42 
+hall vel volt 10                             w end     9.96 (tgt 10) sd  0.015 min     9.73 max     9.99 | |i| max   0.74 end  0.66 
+hall vel dc 10                               w end    10.00 (tgt 10) sd  0.005 min     9.99 max    10.04 | |i| max   0.62 end  0.53 
+hall vel foc -10                             w end   -10.00 (tgt -10) sd  0.001 min   -10.01 max   -10.00 | |i| max   0.53 end  0.42 
+hall vel volt -10                            w end    -9.96 (tgt -10) sd  0.015 min    -9.99 max    -9.72 | |i| max   0.88 end  0.80 
+hall vel dc -10                              w end   -10.00 (tgt -10) sd  0.006 min   -10.03 max    -9.99 | |i| max   0.70 end  0.62 
+hall foc re-enable at 10                     w end     9.99 (tgt 10) sd  0.009 min     6.48 max    10.01 | |i| max   4.73 end  0.42 I>1.5lim
+hall foc reverse 10                          w end   -10.01 (tgt -10) sd  0.009 min   -12.20 max    10.01 | |i| max   3.21 end  0.42 I>1.5lim
+hall volt re-enable at 10                    w end     9.41 (tgt 10) sd  0.231 min     4.32 max     9.87 | |i| max   2.84 end  0.63 TRACK
+hall volt reverse 10                         w end    -9.71 (tgt -10) sd  0.115 min    -9.87 max     9.87 | |i| max  29.26 end  0.78 I>1.5lim
+hall angle foc +/-3                          travel   5.990 (exp 6) |i| max 2.40
+=== hub / encoder
+encoder vel foc 2                            w end     2.00 (tgt 2) sd  0.004 min     1.99 max     2.01 | |i| max   0.41 end  0.38 
+encoder vel volt 2                           w end     1.99 (tgt 2) sd  0.003 min     1.94 max     2.00 | |i| max   0.59 end  0.56 
+encoder vel dc 2                             w end     2.00 (tgt 2) sd  0.004 min     1.98 max     2.01 | |i| max   0.56 end  0.53 
+encoder vel foc -2                           w end    -2.00 (tgt -2) sd  0.004 min    -2.01 max    -1.99 | |i| max   0.41 end  0.38 
+encoder vel volt -2                          w end    -1.99 (tgt -2) sd  0.003 min    -2.00 max    -1.94 | |i| max   0.52 end  0.49 
+encoder vel dc -2                            w end    -2.00 (tgt -2) sd  0.011 min    -2.07 max    -1.98 | |i| max   0.88 end  0.52 
+encoder vel foc 10                           w end    10.00 (tgt 10) sd  0.001 min    10.00 max    10.00 | |i| max   0.54 end  0.43 
+encoder vel volt 10                          w end     9.95 (tgt 10) sd  0.018 min     9.68 max     9.98 | |i| max   2.53 end  2.43 
+encoder vel dc 10                            w end    10.00 (tgt 10) sd  0.013 min     9.94 max    10.04 | |i| max   1.85 end  1.76 
+encoder vel foc -10                          w end   -10.00 (tgt -10) sd  0.001 min   -10.00 max   -10.00 | |i| max   0.54 end  0.43 
+encoder vel volt -10                         w end    -9.97 (tgt -10) sd  0.014 min    -9.99 max    -9.73 | |i| max   1.27 end  1.19 
+encoder vel dc -10                           w end   -10.00 (tgt -10) sd  0.016 min   -10.14 max    -9.80 | |i| max   1.91 end  1.82 
+encoder foc re-enable at 10                  w end     9.99 (tgt 10) sd  0.009 min     6.48 max    10.00 | |i| max   4.84 end  0.43 I>1.5lim
+encoder foc reverse 10                       w end   -10.01 (tgt -10) sd  0.004 min   -11.86 max    10.00 | |i| max   1.73 end  0.43 
+encoder volt re-enable at 10                 w end     9.37 (tgt 10) sd  0.240 min     4.92 max     9.84 | |i| max   2.48 end  2.27 TRACK
+encoder volt reverse 10                      w end    -9.71 (tgt -10) sd  0.116 min    -9.87 max     9.84 | |i| max  29.49 end  1.17 I>1.5lim
+encoder angle foc +/-3                       travel   6.023 (exp 6) |i| max 1.79
+=== hub / sensorless
+sensorless vel foc 2                         w end    -0.00 (tgt 2) sd  0.032 min    -0.11 max     0.09 | |i| max   1.04 end  0.69 TRACK
+sensorless vel volt 2                        w end     1.99 (tgt 2) sd  0.004 min     1.95 max     2.00 | |i| max   0.41 end  0.38 
+sensorless vel dc 2                          w end     0.00 (tgt 2) sd  0.045 min    -0.14 max     0.14 | |i| max   1.27 end  0.87 TRACK
+sensorless vel foc -2                        w end    -2.13 (tgt -2) sd  0.095 min    -5.53 max    -0.14 | |i| max   2.01 end  0.37 
+sensorless vel volt -2                       w end    -1.99 (tgt -2) sd  0.004 min    -2.00 max    -1.95 | |i| max   0.41 end  0.38 
+sensorless vel dc -2                         w end    -0.04 (tgt -2) sd  0.248 min    -1.01 max     1.49 | |i| max   2.07 end  2.01 TRACK
+sensorless vel foc 10                        w end    10.00 (tgt 10) sd  0.001 min    10.00 max    10.08 | |i| max   0.53 end  0.42 
+sensorless vel volt 10                       w end     9.96 (tgt 10) sd  0.015 min     9.71 max     9.98 | |i| max   0.83 end  0.74 
+sensorless vel dc 10                         w end    10.32 (tgt 10) sd  0.207 min     0.19 max    12.06 | |i| max   2.06 end  0.59 
+sensorless vel foc -10                       w end   -10.00 (tgt -10) sd  0.001 min   -10.07 max   -10.00 | |i| max   0.53 end  0.42 
+sensorless vel volt -10                      w end    -9.96 (tgt -10) sd  0.015 min    -9.98 max    -9.73 | |i| max   0.83 end  0.75 
+sensorless vel dc -10                        w end   -10.19 (tgt -10) sd  0.121 min   -12.06 max    -1.41 | |i| max   1.96 end  0.58 
+sensorless foc re-enable at 10               w end    10.02 (tgt 10) sd  0.014 min     6.49 max    11.05 | |i| max   7.73 end  0.42 I>1.5lim
+sensorless foc reverse 10                    w end   -10.01 (tgt -10) sd  0.004 min   -11.82 max    10.08 | |i| max   1.74 end  0.42 
+sensorless volt re-enable at 10              w end     9.52 (tgt 10) sd  0.189 min     0.84 max    12.32 | |i| max  24.45 end  0.71 I>1.5lim
+sensorless volt reverse 10                   w end    -9.70 (tgt -10) sd  0.119 min    -9.86 max     9.86 | |i| max  29.44 end  0.73 I>1.5lim
+sensorless angle foc +/-3                    travel   6.033 (exp 6) |i| max 2.03

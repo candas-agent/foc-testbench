@@ -3543,3 +3543,13 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
 - Different board (amps, layout, supply): this does not separate MCU from board noise. Board left on `_cal_burst`,
   motor disabled. Files (Vaio): data/2026-12-17/adc_burst_gd32_3946_b{1_233950,2_233955}.{npy,json},
   adc_sync_sync_2340{08,11,17}.{csv,json}.
+
+## 2026-12-17 23:05-00:30: edge cases on the ideal plant (no issue yet), virtual bench only
+
+SimpleFOC dev ae7b3add, drivers 624b9125, 32-bit native builds (f103-dev, sim-hall / sim-encoder / sim-sensorless
+with BENCH_NO_DEADTIME), XR1, safety cuts off. Hub (F103 6427), gimbal and drone motor sets; halls, encoder,
+MXLEMMING. Full table by severity: [edge-cases-2026-12-17.md](edge-cases-2026-12-17.md); scripts
+`test_native/benchfw/edge_cases/`. Main numbers: sensorless voltage mode drone 0 -> 500 rad/s loses the rotor, 37-48 A
+continuous; one lost hall interrupt stalls the raw HallSensor for good at 2 rad/s (fix "read the 3 pins in each
+handler": no stall, 13 -> 4 A peak at 10 rad/s); voltage mode transients 10-77 A; enable() while turning 4.7-8.5 A
+(hub, limit 2), 19-36 A (drone, limit 10); torque mode change at speed 11 A; encoder pp check blind to +-1 above 12 pp.
