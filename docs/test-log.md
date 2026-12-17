@@ -3246,3 +3246,49 @@ bench/deadtime-compensation-dev 5cfdabf (#94 fix) and dev ae7b3ad (f103-dev, no 
 - Web page (simulated board `BOARD_SIM`, dev library): with adc_empty 1 the page test failed (start-up wheel not
   turning at 0.3 A, offset re-centre values): the #94 error of the dev library is large on that board. Default kept
   at 0 for `BOARD_SIM` (page unchanged) until Candas decides what the page should show.
+
+## 2026-12-17 14:20: #103 calibrateOffsets float rounding, fixes on the virtual bench (model only)
+simfw_f103-dev built 32 bits (float32 as on the MCU) with 4 libraries: dev ae7b3ad, `f94` = #94 fix ddd124a
+(issue-94-calib-first-read), `fixA` = f94 + sum of differences to the first reading (candas-agent/Arduino-FOC
+claude/project-thread-ok19c8 71c9801), `fixB` = f94 + `double` sums (local patch, not committed). Drivers dev 1f67e02.
+Ideal plant, 12-bit ADC (1 LSB = 40 mA with the F103 gain 0.02 V/A), `adc_empty=1` (first read 0 V as on the boards),
+motor disabled; offset error = mean measured current after the start-up calibration, 9 zero levels 1.45-1.85 V
+(`test_native/benchfw/offset_round.py`). Same noise draws in all firmwares, so differences are exact.
+
+| noise (A, LSB) | dev (no #94 fix) | f94 rounding error (f94 - fixB), max / mean abs | fixA - fixB |
+|---|---|---|---|
+| 0 | -36 to -47 mA | 1.7 / 1.0 mA | 0 |
+| 0.03 (0.75 LSB) | -36 to -46 mA | 0.83 / 0.38 mA | 0 (identical) |
+| 0.085 (2 LSB, board-like) | -36 to -48 mA | 0.25 / 0.10 mA | 0 (identical) |
+
+- The rounding bias shrinks with ADC noise (dither), as computed off-model: < 0.3 mA at the boards' noise, small next to
+  the random part of a 2000-read mean (0.085 / sqrt(2000) = 1.9 mA here) and the ±6-10 mA board spread (#84).
+- Both fixes remove it fully; fixA (float only) gives the same offsets as the double sums. fixA needs a valid first
+  read (#94 fix): with a 0 V first read it falls back to the current float sum (no worse).
+
+## 2026-12-17 15:10: #103 calibrateOffsets float rounding on real raw readings (ESC1 16/12 captures, F103 6427 26 V)
+Exact check, no statistics needed: the 2000 raw readings of each calibration (BENCH_CALIB_SAMPLES) recomputed three
+ways in numpy: (a) library float32 sequential sum / 2000, (b) exact float64 mean, (c) fix A float32 (sum of
+differences to the first reading). Script on the Vaio only (scratchpad round103.py, not committed).
+- ESC1, USB only, data/2026-12-16/calsamp_esc1_usb{,_vref}_samples.csv (2 x 10 start-up + 10 XZ, level ~2528/2540
+  counts = 2.04 V, sum ~4075 V, reading sd 1.1-1.2 counts, gain 36.46 A/V): |a-b| max 12.4 uV = 0.45 mA, mean 0.19 mA;
+  phase A biased the same way on every capture (-0.20 to -0.45 mA), phase B -0.09 to +0.13 mA. |c-b| max 0.004 mA.
+- F103 6427, dt_f103_6427_cal_cs (cloud 49998486222, flashed 07:25), 26 V, motor never enabled (Candas' go),
+  `recal_test.py --startup 10 --xz-only --samples` -> data/2026-12-17/cal103_f103{,_samples}.csv (20 captures, level
+  ~1997 counts = 1.61 V, reading sd A 2.0-2.2 / B 1.4-1.5 counts, gain 37.04 A/V): |a-b| max 4.3 uV = 0.15 mA, mean
+  0.064 mA; phase B always positive (+0.03 to +0.15 mA). |c-b| max 0.0025 mA. Start-up error (XZ shift) +1 to +5 mA
+  (ia), -1 to +3 mA (ib): rounding is a small part of it.
+- As on the virtual bench: the bias depends on the zero level and shrinks with noise; fix A removes it (÷100).
+  Seen before the run and unrelated: dbg ia/ib ~-8 A with the motor disabled and Vbus NaN on this firmware.
+
+## 2026-12-17 15:20: #103 ideal plant in rotation with the fix (model only)
+`ideal_check.py` velocity cases (foc_current, SmoothingSensor, ±2 / ±5 rad/s, ideal plant, 20-bit ADC, adc_empty 1),
+same simfw_f103-dev 32-bit builds as 14:20: `f94` (#94 fix only) vs `fixA` (#94 + differences to the first reading).
+
+| case | f94: true speed sd / h1 per el. rev [rad/s], iq h1 [A] | fixA |
+|---|---|---|
+| ±2 rad/s | 0.017 / 0.024, 0.0087 | 0.0001 / 0.0001, 0.0000 |
+| ±5 rad/s | 0.0022 / 0.0031, 0.0027 | 0.0001 / 0.0000, 0.0000 |
+
+The residual once-per-electrical-turn ripple of the 13:40 ideal run was the float rounding of the offset sum: with the fix
+the ideal plant turns without ripple (angle error = one loop of delay, as before).
