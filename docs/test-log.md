@@ -3643,3 +3643,17 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
   So "conversion part" is an upper bound: ADC noise <= ~1.2 LSB on B, at least half of B's noise is already on the pin.
 - A's jump to ~7 LSB / -8 LSB mean when converted twice stays unexplained (not settling).
 - Files (Vaio, not committed): data/2026-12-18/adc_sync_dup_smp{1,3,6}_*, adc_burst_dup_smp{1,3,6}_*.
+
+## 2026-12-18 08:43-08:44: #106 ⚡ double conversion (A, B, A, B), PWM at 0 V open loop, GD32F103 board 3946
+- Owner's go 08:43 ("fais le même test avec PWM"; at the bench since 08:28, 26 V, supply limit 1 A). JSQR 0x373DCF by
+  SWD (motor disabled), 3 x `adc_sync.py --no-scope --n 200 --cmds "DB0;MC4;MT0;M0;ME1"` at 1.5 cycles, then 3 at
+  71.5 cycles. No fault, velocity 0, ME0 by the tool after each. Restored JSQR 0x3189CF, SMPR1 0, motor disabled.
+- 1.5 cycles (gap ~1 us), 3 runs:
+  A: sd 2.4-3.6 / 2.3-2.5, r 0.89 / 0.40 / 0.91, conversion part 0.7-0.8 (2.4 in run 2), signal part 2.3, mean
+  read2 - read1 -1.3. B: sd 1.9-2.8 / 1.8-2.3, r 0.61-0.77, conversion 1.0-1.5, signal 1.7. ia / ib 0.04-0.11 A.
+- With PWM on, A is not disturbed by the second read (sd ~2.4, as normal), unlike PWM off (sd ~7).
+- 71.5 cycles: ranks 3-4 read ~4076 (saturated): the second reads fall outside the low-side window (~13 us after the
+  trigger). Ranks 3-4 not usable there; ranks 1-2 A 2.1-3.3, B 1.0-2.8.
+- Reading: PWM on, most of A's noise is common to both reads 1 us apart (in the signal on the pin, before the ADC);
+  B about 60 % signal / 40 % conversion. ADC adds <= ~0.8 LSB on A, ~1-1.5 on B.
+- Files (Vaio, not committed): data/2026-12-18/adc_sync_dup_pwm_smp{0,6}_*.
