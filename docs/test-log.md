@@ -3559,7 +3559,10 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
   ~1.2 LSB sd.
 - A / B (amps, no current) in the same captures: sd 3.3-4.4, then 1.8-2.9 during the sweep (no change to A/B,
   unexplained); 17/12 same board: A 4.5-5.8, B 3.1-3.8 -> on this board most of the current noise is added before the
-  ADC (amps / their supply / layout), not by the converter.
+  ADC (amps / their supply / layout), not by the converter. **Withdrawn (08:35)**: PA2 at 0 V through 100 Ohm is not
+  an amp output at ~1.8 V (level and source impedance change what the ADC adds at 1.5 cycles), and PWM on at 08:28
+  A / B went down to 0.6-1.0 LSB, below PA2. Does not contradict the 17/12 scope result (6427: pin 0.6-0.8 LSB vs board
+  1.8-2.2). Next: pin at the sampling instants on this board, or a quiet ~1.8 V divider on PA2.
 - PA3 floating: mean 28-39, sd ~29, 22-31 % at 0, corr 0.4-0.55 with A/B: not usable.
 - Files (Vaio, foc-testbench-106 branch bench-106-gnd): data/2026-12-18/adc_burst_gnd_pwmoff_0812{01,05},
   adc_sync_gnd_pwmoff_0812{33,35,37}, adc_burst_gnd_pwmoff_smp2_{0..7}, adc_{burst,sync}_gnd_pwmoff_smp23_7.
