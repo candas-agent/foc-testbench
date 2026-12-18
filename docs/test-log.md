@@ -3563,3 +3563,14 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
 - PA3 floating: mean 28-39, sd ~29, 22-31 % at 0, corr 0.4-0.55 with A/B: not usable.
 - Files (Vaio, foc-testbench-106 branch bench-106-gnd): data/2026-12-18/adc_burst_gnd_pwmoff_0812{01,05},
   adc_sync_gnd_pwmoff_0812{33,35,37}, adc_burst_gnd_pwmoff_smp2_{0..7}, adc_{burst,sync}_gnd_pwmoff_smp23_7.
+
+## 2026-12-18 08:17: #106 ⚡ PWM at 0 V on the GD32F103 board 3946 (`_cal_gnd`): overcurrent cut at enable
+- Owner's go 08:17 ("au banc, 26 V, roue libre, go PWM 0 V"). ME1 then V0: fault 2 (overcurrent, any phase > 2.96 A
+  for 10 loops) at once; ME0, enabled 0, velocity 0. No PWM-on data (capture taken after the cut: PA2 7.3 / 1.2 LSB).
+- After the cut, motor disabled (phases floating): amp outputs 2312 / 2323 LSB (~1.86 V) vs zeros calibrated at boot
+  (calibrateOffsets, PWM 50 %) 1.632 / 1.645 V (~2026 / 2042 LSB) -> board reads ia -8.4 A, ib -7.9 A at rest. uq at
+  the 4.0 V limit in dbg. Hall 4, angle 2.10 rad el. Same kind of rest-level shift as the 6427 on 17/12 (140-280 LSB).
+- Firmware = 6427 settings (gains, hall table, limits) on another board: never run with a motor on the 3946 before.
+  Open: does the read at enable (PWM on) go back to the calibrated zero, i.e. sampling in the low-side window on this
+  GD32 (TIM1 repetition counter / direction)? Next, motor disabled first: flash plain `dt_f103_6427_cal`, compare boot
+  zeros with reads at 50 % PWM, then hall table check.
