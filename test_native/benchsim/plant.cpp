@@ -110,8 +110,8 @@ void Plant::newPeriod() {
     if (P.tset > 0) {  // the sample is taken (1 - D - tdf) Ts / 2 after the low side turned on (previous duties)
       double* ph[3] = {&a, &b, &c};
       for (int x = 0; x < 3; x++) {
-        const double ton = (1 - D[x] - tdf) * Ts / 2;
-        *ph[x] *= ton > 0 ? 1 - std::exp(-ton / P.tset) : 0;
+        const double ton = (1 - D[x] - tdf) * Ts / 2;  // duty 0: low side on all along, settled
+        *ph[x] *= D[x] <= 0 ? 1 : ton > 0 ? 1 - std::exp(-ton / P.tset) : 0;
       }
     }
   }
@@ -134,6 +134,8 @@ void Plant::newPeriod() {
   double hh[3], ll[3];
   for (int x = 0; x < 3; x++) {
     hh[x] = D[x] - tdf; ll[x] = D[x] + tdf;  // high side on when carrier < hh, low side on when carrier > ll
+    // duty exactly 0 or 1: the compare never matches, no edge, so no dead time either: one side on all period
+    if (D[x] <= 0) { hh[x] = -1; ll[x] = -1; } else if (D[x] >= 1) { hh[x] = 2; ll[x] = 2; }
     for (double v : {hh[x], ll[x]}) if (v > 0 && v < 1) { pts.push_back((1 - v) * Ts / 2); pts.push_back((1 + v) * Ts / 2); }
   }
   std::sort(pts.begin(), pts.end());
@@ -275,8 +277,9 @@ void Plant::adcSample(int k) {
     // volt-seconds only): the low side gate turns off at the compare (duty) edge, the high side one dead time later;
     // the low side turned on one dead time after the compare edge of the previous period
     const double dead = tdf * Ts;
-    const double off0 = t0 + (1 - D[k]) * Ts / 2, hon = off0 + dead;
-    const double lon = t0 - (1 - d_prev[k]) * Ts / 2 + dead;
+    // duty 0: the low side stays on (no compare edge); previous duty 0: it was already on
+    const double off0 = D[k] <= 0 ? 1e30 : t0 + (1 - D[k]) * Ts / 2, hon = off0 + dead;
+    const double lon = d_prev[k] <= 0 ? -1e30 : t0 - (1 - d_prev[k]) * Ts / 2 + dead;
     const double ws = now - P.adc_tsamp;
     // valid input: the phase current with the settling and the switching transient since the low side turn-on
     const double ton = std::max(0.0, std::min(now, off0) - lon);
