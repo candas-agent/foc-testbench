@@ -55,3 +55,18 @@ Sensors: halls (SmoothingSensor or raw HallSensor `ST5`), encoder 1024 lines, MX
 
 Not done: library calibration routines (characteriseMotor, phase resistance / inductance) on the three motors,
 encoder / observer sensor faults (encoder lost counts, observer with wrong R / KV).
+
+## Random campaign (2026-12-18, `edge_cases/fuzz_campaign.py`, 2000 seeds)
+
+Each seed: one of the three motors (R, L, KV, J scaled 0.7-1.4), one sensor build, 14 random steps (targets, torque
+and motion modes, disable / enable, bus voltage 40-100 %, load, loop pauses 2-20 ms, hall faults). Checks on the true
+state every 1 ms: NaN, current above 2x the limit for 20 ms (current modes), stall at the current limit for 1 s,
+speed above 1.5x the target for 1 s, current while disabled. Summary: `edge_cases/results/fuzz_0_2000_summary.txt`
+(`fuzz_summary.py`), replay one seed with `fuzz_campaign.py replay <seed>`.
+
+- 102 of 2000 runs with an anomaly; 71 of them after a hall fault (stalls, runaways up to 2x the target, 17-88 A on the drone): the hall cases above.
+- Without any sensor fault: **sensorless drone, 28 of 203 runs** stalled with 12-56 A continuous (after a torque mode
+  change, a target reversal, a bus drop, a re-enable, or a plain target change): C1 is not limited to voltage mode
+  from standstill. Sensorless hub / gimbal: stall at the limit after a re-enable at low speed (observer cannot restart, expected).
+- Drone, encoder or halls: torque reversal or mode change at full speed, 25-62 A for > 20 ms (limit 10).
+- No NaN, no current while disabled, no anomaly with the encoder or halls without faults on the hub and the gimbal.

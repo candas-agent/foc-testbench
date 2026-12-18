@@ -3553,3 +3553,9 @@ MXLEMMING. Full table by severity: [edge-cases-2026-12-17.md](edge-cases-2026-12
 continuous; one lost hall interrupt stalls the raw HallSensor for good at 2 rad/s (fix "read the 3 pins in each
 handler": no stall, 13 -> 4 A peak at 10 rad/s); voltage mode transients 10-77 A; enable() while turning 4.7-8.5 A
 (hub, limit 2), 19-36 A (drone, limit 10); torque mode change at speed 11 A; encoder pp check blind to +-1 above 12 pp.
+
+## 2026-12-18 00:45-01:40: #107 random edge case campaign, virtual bench only
+
+`edge_cases/fuzz_campaign.py 0 2000` (same builds as the entry above): 102 / 2000 runs with an anomaly, 71 after a
+hall fault; without fault: sensorless drone stalls with 12-56 A continuous in 28 / 203 runs; drone torque reversal at
+full speed 25-62 A (limit 10). No NaN, no current while disabled. Details: docs/edge-cases-2026-12-17.md (random campaign).
