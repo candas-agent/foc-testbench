@@ -3601,3 +3601,25 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
   Corr PA2 / A-B: 30 samples per run, |r| < 0.36 is not significant at 5 %; run 3 (0.58 / 0.54) alone, not repeated.
 - Files (Vaio, not committed): data/2026-12-18/adc_sync_gnd_off2_082706, adc_sync_gnd_pwm0v_0828{27,44,51}
   (.csv, .json). Board left motor disabled, fault 0.
+
+## 2026-12-18 08:37-08:38: #106 same phase converted twice (A, B, A, B), GD32F103 board 3946, motor disabled
+- Same firmware / wiring (`_cal_gnd`, cloud 50245569789), 26 V, motor disabled, no command. ADC1 JSQR written by SWD
+  0x3189CF (A ch15, B ch14, PA2, PA3) -> 0x373DCF (A, B, A, B; ~1 us between the two reads of a phase), all 1.5
+  cycles (SMPR1 / SMPR2 0), restored to 0x3189CF after. 3 x `adc_sync.py --no-scope --n 200`, `adc_burst.py --runs 2`.
+- Conversion part = sd(read2 - read1) / sqrt(2); signal part = sqrt(cov(read1, read2)).
+
+| phase | capture | sd read 1 / read 2 | robust sd 1 / 2 | r | conversion part | signal part | mean read2 - read1 |
+|---|---|---|---|---|---|---|---|
+| B | sync x3 | 1.65-1.79 / 1.74-1.92 | | 0.50-0.59 | 1.12-1.30 | | |
+| B | burst x2 (600) | 1.85-1.89 / 1.81-1.95 | 1.48 / 1.48 | 0.53-0.59 | 1.22-1.25 | 1.33-1.48 | -0.05 |
+| A | sync x3 | 6.8-7.2 / 7.2-7.3 | 3.0-5.9 / 8.9-9.6 | 0.55-0.60 | 4.5-4.7 | 5.2-5.6 | -1.0 to -2.1 |
+| A | burst x2 (600) | 7.1 / 7.2 | 3.0-3.7 / 5.9-7.4 | 0.55 | 4.8 | 5.3 | -1.2 to -1.5 |
+
+- B: about half of the noise is in the signal (common to both reads, r ~0.55), half added by each conversion
+  (~1.2 LSB, same as the PA2 floor 1.1-1.3).
+- A is changed by the test itself: with A converted twice, A rank 1 goes from sd 2.5-3.1 / mean 2308.7 (original
+  sequence, before and after: 08:27 and 08:38 restored) to sd ~7 / mean ~2300 (-8 LSB), with wide tails. B is not
+  changed. The extra sample on A disturbs the A input (charge taken from a slow / high-impedance source?): A numbers
+  in this sequence are not the normal A noise.
+- Files (Vaio, not committed): data/2026-12-18/adc_sync_dup_off_0837{40,43,46}, adc_burst_dup_off_083752,
+  adc_sync_dup_restored_0838{31,34}. Board left on the original JSQR, motor disabled, fault 0.
