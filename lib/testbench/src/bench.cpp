@@ -1291,9 +1291,16 @@ static void adcVrefSetup() {
   // #106: instead of VREFINT, two extra channels (the other motor's current amps: same amp, no current, bridge never
   // switching) as ranks 3 and 4, same sample time as phase A: ADC + MCU noise on a healthy amp, with and without our
   // PWM. 4 conversions: JL = 3, JSQ1 (A), JSQ2 (B), JSQ3 (extra 1), JSQ4 (extra 2) -> JDR1..JDR4.
+#ifdef BENCH_ADC_DUP
+  // #106 (18/12): the two phase channels converted a second time, sequence A, B, A, B (JDR3 = A again, JDR4 = B
+  // again, ~5 us later; JDR1/JDR2 for the library unchanged). Noise common to both reads of a pin = in the signal
+  // (amp output, ground); independent part = added by the conversion. BENCH_ADC_EXTRA_CH1/2 are ignored.
+  const uint32_t x1 = ch_a, x2 = ch_b;
+#else
   pinMode(BENCH_ADC_EXTRA_PIN1, INPUT_ANALOG);
   pinMode(BENCH_ADC_EXTRA_PIN2, INPUT_ANALOG);
   const uint32_t x1 = BENCH_ADC_EXTRA_CH1, x2 = BENCH_ADC_EXTRA_CH2;
+#endif
   const uint32_t smp = ch_a >= 10 ? (ADC1->SMPR1 >> (3 * (ch_a - 10))) & 7 : (ADC1->SMPR2 >> (3 * ch_a)) & 7;
   for (uint32_t ch : {x1, x2}) {
     if (ch >= 10) ADC1->SMPR1 = (ADC1->SMPR1 & ~(7u << (3 * (ch - 10)))) | (smp << (3 * (ch - 10)));
