@@ -3559,3 +3559,11 @@ handler": no stall, 13 -> 4 A peak at 10 rad/s); voltage mode transients 10-77 A
 `edge_cases/fuzz_campaign.py 0 2000` (same builds as the entry above): 102 / 2000 runs with an anomaly, 71 after a
 hall fault; without fault: sensorless drone stalls with 12-56 A continuous in 28 / 203 runs; drone torque reversal at
 full speed 25-62 A (limit 10). No NaN, no current while disabled. Details: docs/edge-cases-2026-12-17.md (random campaign).
+
+## 2026-12-18 08:00: #107 current-limited supply (CC), virtual bench only
+
+`edge_cases/supply_limit.py` (f103-dev dev32, ideal plant, cbus 1 mF, supply limit isrc, absorbs nothing): foc_current,
+MLC5, 10 -> 30 rad/s with isrc 0.3 A: bus collapses to 3.8 V and stays there, uq latched at the 13 V limit, speed stuck
+at 5.7 rad/s even after the target goes back to 10; only target 0 releases it. isrc 0.15 A, MLC2: bus 0.1 V, motor stopped,
+uq 13 V. isrc >= 0.5 A: recovers, but deceleration pumps the bus to 64-67 V. Voltage mode: bus 2-4 V while above the
+supply's power. No runaway above the target in these runs.
