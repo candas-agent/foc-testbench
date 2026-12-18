@@ -3543,3 +3543,23 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
 - Different board (amps, layout, supply): this does not separate MCU from board noise. Board left on `_cal_burst`,
   motor disabled. Files (Vaio): data/2026-12-17/adc_burst_gd32_3946_b{1_233950,2_233955}.{npy,json},
   adc_sync_sync_2340{08,11,17}.{csv,json}.
+
+## 2026-12-18 08:12: #106 ADC input shorted to ground (PA2), GD32F103 board 3946, motor disabled (PWM off)
+- Env `dt_f103_6427_cal_gnd` (foc-testbench claude/project-thread-jna83p, cloud 50245569789): injected ranks A, B, PA2
+  (ch2), PA3 (ch3), all 1.5 cycles; no runtime Vbus conversion; burst capture. Flashed by pyOCD after ME0 (enabled 0,
+  velocity 0). No motor command.
+- Wiring: PA2 shorted to GND at the left side-board connector (schematic 20150722: PA2 = UART_L_TX, only a 100 Ohm
+  series resistor R24 to the connector, no capacitor / pull-up / diode; connector 1 +VSW ~15 V, 2 TX/PA2, 3 RX/PA3,
+  4 GND). PA3 floating.
+- PA2 at 1.5 cycles: mean 6.3-7.0 LSB, sd 1.2-1.4 (robust 1.48), 0-0.5 % reads at 0; mean of 10: sd 0.36-0.5
+  (ratio to ideal 0.9-1.2, white). Corr with A 0.1-0.2, with B ~0.
+- PA2 sample time sweep (SMPR2 by SWD, restored): 1.5 cycles 6.3 LSB mean; 7.5 to 239.5 cycles 2.6 LSB, flat; sd
+  1.1-1.2 at every setting, 3-5 % reads at 0 (sd slightly underestimated) -> ~4 LSB residue of the previous
+  conversion at 1.5 cycles (100 Ohm source: mostly the ADC itself). ADC + MCU floor of this board: ~2.6 LSB offset,
+  ~1.2 LSB sd.
+- A / B (amps, no current) in the same captures: sd 3.3-4.4, then 1.8-2.9 during the sweep (no change to A/B,
+  unexplained); 17/12 same board: A 4.5-5.8, B 3.1-3.8 -> on this board most of the current noise is added before the
+  ADC (amps / their supply / layout), not by the converter.
+- PA3 floating: mean 28-39, sd ~29, 22-31 % at 0, corr 0.4-0.55 with A/B: not usable.
+- Files (Vaio, foc-testbench-106 branch bench-106-gnd): data/2026-12-18/adc_burst_gnd_pwmoff_0812{01,05},
+  adc_sync_gnd_pwmoff_0812{33,35,37}, adc_burst_gnd_pwmoff_smp2_{0..7}, adc_{burst,sync}_gnd_pwmoff_smp23_7.
