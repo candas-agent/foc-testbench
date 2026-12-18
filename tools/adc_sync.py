@@ -187,7 +187,7 @@ def main():
         res["extra"] = {"jsqr": "0x%06X" % jsqr}
         for nm, x in (("x1", vref), ("x2", x2)):
             res["extra"][nm] = {"mean_lsb": float(np.mean(x)), "sd_lsb": float(np.std(x)),
-                                "min": int(x.min()), "max": int(x.max()),
+                                "min": int(x.min()), "max": int(x.max()), "zero_frac": float(np.mean(x == 0)),
                                 "corr_A": float(np.corrcoef(raw_a, x)[0, 1]) if np.std(x) > 0 else 0.0,
                                 "corr_B": float(np.corrcoef(raw_b, x)[0, 1]) if np.std(x) > 0 else 0.0}
     elif vref is not None:

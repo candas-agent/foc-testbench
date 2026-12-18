@@ -38,7 +38,10 @@ def main():
     p.add_argument("--elf", required=True)
     p.add_argument("--runs", type=int, default=3)
     p.add_argument("--tag", default="burst")
+    p.add_argument("--names", default=",".join(NAMES),
+                   help="labels of ranks 1-4 (env _gnd: A,B,x1_PA2,x2_PA3)")
     a = p.parse_args()
+    names = a.names.split(",")
     outdir = os.path.join("data", datetime.date.today().isoformat())
     os.makedirs(outdir, exist_ok=True)
     base = os.path.join(outdir, "adc_burst_%s_%s" % (a.tag, time.strftime("%H%M%S")))
@@ -63,11 +66,11 @@ def main():
     res = {"elf": a.elf, "runs": []}
     for k, buf in enumerate(runs):
         rr = {}
-        for c, nm in enumerate(NAMES):
+        for c, nm in enumerate(names):
             x = buf[:, c]
             s1 = float(np.std(x))
             e = {"mean_lsb": float(np.mean(x)), "sd_lsb": s1, "rsd_lsb": rsd(x), "min": int(x.min()), "max": int(x.max()),
-                 "avg": {}}
+                 "zero_frac": float(np.mean(x == 0)), "avg": {}}
             for n in (2, 4, 5, 8, 10, 16):
                 m = x[:BURST_N // n * n].reshape(-1, n).mean(axis=1)
                 e["avg"][str(n)] = {"sd_lsb": float(np.std(m)), "rsd_lsb": rsd(m),
@@ -79,11 +82,12 @@ def main():
         json.dump(res, f, indent=1)
     print("%-7s %5s | %6s %6s | %6s %6s %6s (ratio to ideal at 10)" % ("chan", "run", "sd1", "rsd1", "sd10", "rsd10", "ratio"))
     for k, rr in enumerate(res["runs"]):
-        for nm in NAMES:
+        for nm in names:
             e = rr[nm]
             t = e["avg"]["10"]
             print("%-7s %5d | %6.2f %6.2f | %6.2f %6.2f %6.2f%s" % (nm, k + 1, e["sd_lsb"], e["rsd_lsb"], t["sd_lsb"],
-                  t["rsd_lsb"], t["ratio_to_ideal"], "  (stuck)" if e["max"] >= 4095 and e["sd_lsb"] < 1 else ""))
+                  t["rsd_lsb"], t["ratio_to_ideal"], "  (stuck)" if e["max"] >= 4095 and e["sd_lsb"] < 1 else
+                  "  (%.0f %% at 0: clipped, sd too low)" % (100 * e["zero_frac"]) if e["zero_frac"] > 0.02 else ""))
     print("files:", base + ".{npy,json}")
 
 
