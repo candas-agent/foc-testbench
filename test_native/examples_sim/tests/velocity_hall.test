@@ -1,0 +1,29 @@
+# examples/motion_control/velocity_motion_control/hall_sensor/velocity_control (unmodified)
+# wiring as written in the sketch: BLDCDriver3PWM(9, 5, 6, 8), HallSensor(2, 3, 4, 11)
+pin_en=8
+pin_hall_a=2
+pin_hall_b=3
+pin_hall_c=4
+# motor: gimbal, 11 pole pairs as in the sketch (model values, not a measured motor), 12 V supply as in the sketch
+pp=11
+R=5
+L=2e-3
+kv=100
+J=2e-5
+tc=0.002
+B=1e-5
+vbus=12
+loop_us=100
+# scenario, seconds after setup() (the sketch's Commander: T<rad/s>)
+tsim=8
+print_s=0.25
+@1 T5
+@3 T-10
+@5 T0
+expect 0 1 speed -0.05 0.05
+expect 2 3 speed 4.8 5.2
+expect 2 3 speed_sd 0 0.5
+expect 4 5 speed -10.3 -9.7
+expect 4 5 speed_sd 0 0.5
+expect 6.5 8 speed -0.3 0.3
+expect 6.5 8 speed_sd 0 0.3

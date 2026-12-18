@@ -1,0 +1,9 @@
+obj/
+*
+!*/
+!*.cpp
+!*.h
+!*.sh
+!*.test
+!*.md
+!.gitignore
