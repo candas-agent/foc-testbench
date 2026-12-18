@@ -10,6 +10,10 @@ Every library is pulled by PlatformIO at a pinned commit (see `platformio.ini`):
 the commit noted in [docs/test-log.md](docs/test-log.md), which holds all the results. Known traps of the tools and
 boards: [docs/pitfalls.md](docs/pitfalls.md).
 
+The virtual bench in the browser (the bench firmware on a simulated board and motor) is now its own repository:
+[Arduino-FOC-websim](https://github.com/candas-agent/Arduino-FOC-websim), page at
+https://candas-agent.github.io/Arduino-FOC-websim/.
+
 ## Where things are
 
 | Folder | Content |
