@@ -3543,3 +3543,43 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
 - Different board (amps, layout, supply): this does not separate MCU from board noise. Board left on `_cal_burst`,
   motor disabled. Files (Vaio): data/2026-12-17/adc_burst_gd32_3946_b{1_233950,2_233955}.{npy,json},
   adc_sync_sync_2340{08,11,17}.{csv,json}.
+
+## 2026-12-18: virtual bench, duty of exactly 0 or 1 (no issue yet), plant.cpp fix
+
+- Found by the Arduino-FOC-sim thread on its own copy of plant.cpp: with a duty of exactly 0 or 1 the timer has no
+  compare edge, so no dead time, and that side stays on the whole period. The model still built the dead-time window
+  from `D +- tdf`: with `tdf` = 0 (perfect stage) the only segment's middle is the carrier minimum, so a phase at 0
+  floated (diodes) and D = (1, 0, 0) gave no current at all; with `tdf` > 0 a phase at 0 or 1 got a dead time
+  `tdf * Ts` per period that the board does not have. Fix: D <= 0 -> low side on all period, D >= 1 -> high side on
+  all period; the ADC model follows (low side never turned off at D = 0, settled when the previous duty was 0).
+- Direct plant check (locked rotor, R 0.155, 26 V, 16 kHz, rds 5 mOhm, i_a after 50 ms):
+
+| tdf | duties | before | after |
+|---|---|---|---|
+| 0 | 1, 0, 0 | 0.04 A | 108.3 A |
+| 0 | 0.95, 0.47, 0 | 51.3 A | 77.5 A |
+| 1.455 us | 1, 0, 0 | 103.2 A | 108.3 A |
+| 1.455 us | 0.95, 0.47, 0 | 73.5 A | 75.1 A |
+
+- Where the bench firmware reaches 0 / 1 (debug build printing every such period): f103 and esc1 profiles only at
+  start-up (driver enabled, all duties 0, during the offset calibration, rotor still) and 1-4 periods at each `ME1`;
+  never while running, also at the 15 rad/s target (voltage limited to 12.6 rad/s) or open loop `DB3 M20`: the SVPWM
+  centre keeps every duty inside (0, 1). Saturation (`MLU24`, sim boards) does reach 0 (0.469, 0.95, 0).
+- F103 6427 profile (bench/deadtime-compensation-dev 5cfdabf, drivers 1f67e02), trace_run protocol PI .2/.3, D .409,
+  12 s: same until the first rounding difference (7.6 s sim time), then the same statistics:
+
+| target | true w sd before / after | vel sd before / after | iq before / after | true id sd before / after |
+|---|---|---|---|---|
+| 2 | .0657 / .0646 | .0735 / .0727 | .526 / .526 | .0379 / .0378 |
+| -2 | .0635 / .0641 | .0748 / .0752 | -.527 / -.526 | .0404 / .0391 |
+| 0.5 | .3115 / .3075 | .3086 / .3125 | .547 / .545 | .1353 / .1312 |
+| 5 | .0564 / .0564 | .0866 / .0866 | .556 / .556 | .0518 / .0518 |
+| 15 (12.6 reached) | .0161 / .0162 | .0861 / .0854 | .621 / .620 | .1315 / .1300 |
+
+- `examples/smoke.txt` on f103, esc1, f103-dev: identical up to the overcurrent cut of the static vector (angle after
+  the cut 121.7 / 117.8 deg) and, esc1, the 3rd digit of the closed loop rows. Edge case `saturation.py` (PR 28,
+  ideal plant, f103-dev 64-bit): identical except the 2nd decimal of one row: the ideal plant's `tsw = -td` leaves a
+  tdf of ~-2e-10 (float dead_zone), not 0, so it never had the floating phase.
+- Conclusion: no published result moves (F103 profile, web page presets, low speed, ripple, edge cases); the known
+  sim / board gaps (id 6th harmonic while turning, 2x electrical speed line) are not this bug: duties stay away from
+  0 and 1 when running.
