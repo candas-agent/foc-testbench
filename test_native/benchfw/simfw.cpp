@@ -1,6 +1,6 @@
 // Native firmware: the bench firmware (src/main.cpp + lib/testbench) and SimpleFOC compiled for the PC, the
 // hardware replaced at the lowest SimpleFOC level (hardware_api: 6PWM, low side ADC) and the Arduino pins by the
-// model of the power stage + motor (../benchsim/plant.cpp). The board (include/board_*.h, chosen at build time as
+// model of the power stage + motor (plant.cpp of the Arduino-FOC-sim submodule, ext/arduino-foc-sim/sim/model). The board (include/board_*.h, chosen at build time as
 // on the MCU) sets the firmware side; the board profile below sets the model side. Commands come from a script or
 // the keyboard. See README.md.
 #include <cstdio>

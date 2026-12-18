@@ -2,7 +2,7 @@
 """
 Sampling point sweep on the model (no board): the same test as tools/sampling_sweep.py (open loop, voltage mode,
 0.5 rad/s, fundamental and residual of ia / ib against the open loop angle), with the ADC window of the model
-(benchsim/plant.h: adc_sp, adc_tsamp, adc_tconv, adc_tau, adc_ring). Each point is a fresh simfw run.
+(ext/arduino-foc-sim/sim/model/plant.h: adc_sp, adc_tsamp, adc_tconv, adc_tau, adc_ring). Each point is a fresh simfw run.
   python3 sampling_sim.py --points 0.50 0.55 0.56 0.60 0.98 --voltage 1.2 [--set adc_tsamp=0.47e-6 ...]
 Also prints the mean of the fit (an offset of the reading) and the offset XO finds with the same window.
 """

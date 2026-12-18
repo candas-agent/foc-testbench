@@ -3,7 +3,8 @@
 The bench firmware itself — `src/main.cpp`, `lib/testbench` (bench.cpp, commands, safety, dbg, recorder),
 SimpleFOC (BLDCMotor, BLDCDriver6PWM, LowsideCurrentSense, HallSensor, Commander) and Arduino-FOC-drivers
 (SmoothingSensor, MXLEMMING observer) — compiled for the PC with the flags of the `gd32f130` or `esc1` env, and
-run on the board and motor model of `../benchsim` (plant.cpp). Use it to try a firmware change, a command sequence or a
+run on the board and motor model (`plant.cpp` of the Arduino-FOC-sim submodule, `ext/arduino-foc-sim/sim/model`;
+`git submodule update --init` after cloning). Use it to try a firmware change, a command sequence or a
 tool before flashing. Not a replacement for the board: validate there (CLAUDE.md).
 
     ./build.sh <Arduino-FOC checkout> <Arduino-FOC-drivers checkout>   # commits of the env (platformio.ini)
@@ -71,7 +72,7 @@ and flash limits (build the env with PlatformIO for those), interrupt latency.
 
 Arguments `key=value`: the model parameters of benchsim (`R`, `J`, `tc`, `cog`, `offa`, `offb`, `hhyst`, `seed`, ...,
 see `./simfw` source `cfg`), `loop_us`, `loop_obs_us`, `adc_mid`, `adc_off_shift`, `adc_empty`, `adc_bits`, `stamp`, `echo`.
-Bus (plant.h): capacitor `cbus` [F] fed from the supply `vbus` through `rsup` [Ohm]; the supply sources up to
+Bus (`ext/arduino-foc-sim/sim/model/plant.h`): capacitor `cbus` [F] fed from the supply `vbus` through `rsup` [Ohm]; the supply sources up to
 `isrc` [A] (0: no limit) and absorbs at most `isink` [A] (a lab supply: 0, so braking energy charges the capacitor
 and the bus rises). Board profile: GD32 1000 uF, ESC1 100 uF (estimates, not measured), `rsup` 0.1, `isink` 0,
 `isrc` 0 (a lab supply; a battery: `rsup` 0.2, `isink` 50); `cbus=0`: ideal bus (benchsim default, results as before). Inverter input current: the phases tied to
