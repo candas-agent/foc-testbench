@@ -52,6 +52,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true  # ext/arduino-foc-sim: the motor and power stage model (plant.cpp)
       - uses: actions/download-artifact@v4
         with:
           name: libs

@@ -3583,3 +3583,32 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
 - Conclusion: no published result moves (F103 profile, web page presets, low speed, ripple, edge cases); the known
   sim / board gaps (id 6th harmonic while turning, 2x electrical speed line) are not this bug: duties stay away from
   0 and 1 when running.
+
+## 2026-12-18: virtual bench on the Arduino-FOC-sim submodule (Candas1/simplefoc-work#108), before / after (no board)
+
+- `test_native/benchsim/plant.cpp` / `plant.h` removed: the model now comes from the submodule
+  `ext/arduino-foc-sim` (candas-agent/Arduino-FOC-sim, `sim/model`). Bench firmware, `simfw.cpp`, board profiles
+  (F103 6427 fit, ESC1, GD32), stubs and tools stay here.
+- Tag v0.1.0 alone is NOT identical: it had only the phase-state part of the duty 0 / 1 fix (PR 29). Smoke: the angle
+  after the static vector's overcurrent cut goes back to the pre-fix value (f103 117.8 -> 121.7 deg el., gd32f130
+  and esc1 closed loop rows move in the 3rd digit). Direct plant check (locked rotor, R .155, 26 V, tdf 1.455 us,
+  duties .95/.47/0): 75.15 A here, 73.39 A with v0.1.0. The rest of the fix (no dead-time window at 0 / 1 in the
+  integration step, settled ADC at 0) was pushed to Arduino-FOC-sim dev 884c1c1 (Candas OK, no release yet); the
+  submodule is pinned there. Its own full series (459, dev ae7b3ad): v0.1.0 = stored reference exactly; with the
+  fix same pass / fail (437 / 0 failed / 15 known / 7 fail on ref), only 10 `@dead_time` scenarios move in the
+  3rd-4th digit; reference regenerated, self-tests pass.
+- Before = main + PR 30 (c. josvbh), after = this branch; same compiler, libraries Arduino-FOC bench 5cfdabf / dev
+  ae7b3ad, drivers 1f67e02. Bit-identical outputs (diff of the whole output / trace files):
+  smoke.txt on gd32f130, esc1, f103, f103-dev, f103 6427 _cal; `benchsim compare`; F103 6427 ripple protocol of
+  16/12 (+-2 rad/s, seeds 1007/2007/3007, 22 s, CSV traces identical; vel sd .063-.070, true w sd .049-.060);
+  `offset_round.py 0.085`; `ideal_check.py` 32-bit, with and without `--wrap`; `big_angle.py`; `charac_check.py
+  --profile gd32f130 --quick`; `lowspeed_floor.py --fw simfw_f103_cal` (floor +-0.85 rad/s, ST2 SV5); duty 0 / 1
+  plant check. Edge cases (PR 28 branch merged into both sides, 32-bit sim-* builds): the 11 scripts, the three
+  `battery.py` motors x 3 sensors, `fuzz_campaign.py 0 100`: identical. (Seed 29 differs from the 17/12 stored
+  results file, before and after alike: that file predates the duty 0 / 1 fix.)
+- `tools/charac_run.py` against `simfw_f103_cal serve` (real time, not deterministic), before / after: R 0.1622 /
+  0.1620, KV fluxzero 17.19 / 17.24, tc 0.177 / 0.176, B 0.00296 / 0.00306, J 0.00583 / 0.00577 (inertia with
+  --no-edge-log), openloop KV 16.99 / 17.01, tc .1806 / .1806: within the run-to-run scatter.
+- Tool bug, before and after alike: `charac_run.py all` stops at the inertia step on the simulator with "hall_edges
+  buffer overflow: ~6100 entries lost" (`free_coasts` drains the driven edges with `read_hall_edges()`, which raises
+  on overflow instead of dropping them). Not fixed here.

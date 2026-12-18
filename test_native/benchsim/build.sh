@@ -8,8 +8,9 @@ DRV=${2:?path to the Arduino-FOC-drivers checkout (SmoothingSensor)}
 cd "$(dirname "$0")"
 S=$LIB/src
 D=$DRV/src
-g++ -O2 -std=c++17 -ffp-contract=off -Wno-unused-result -I stub -I "$S" -I "$D" -o benchsim \
-  benchsim.cpp plant.cpp \
+M=../../ext/arduino-foc-sim/sim/model  # motor and power stage model: Arduino-FOC-sim submodule (git submodule update --init)
+g++ -O2 -std=c++17 -ffp-contract=off -Wno-unused-result -I stub -I $M -I "$S" -I "$D" -o benchsim \
+  benchsim.cpp $M/plant.cpp \
   "$S/BLDCMotor.cpp" "$S/common/base_classes/FOCMotor.cpp" "$S/common/base_classes/CurrentSense.cpp" \
   "$S/common/base_classes/Sensor.cpp" "$S/common/foc_utils.cpp" "$S/common/lowpass_filter.cpp" \
   "$S/common/pid.cpp" "$S/common/time_utils.cpp" "$S/communication/SimpleFOCDebug.cpp" \
