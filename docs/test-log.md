@@ -3623,3 +3623,23 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
   in this sequence are not the normal A noise.
 - Files (Vaio, not committed): data/2026-12-18/adc_sync_dup_off_0837{40,43,46}, adc_burst_dup_off_083752,
   adc_sync_dup_restored_0838{31,34}. Board left on the original JSQR, motor disabled, fault 0.
+
+## 2026-12-18 08:40-08:41: #106 double conversion (A, B, A, B) vs sample time, GD32F103 board 3946, motor disabled
+- As 08:37, with SMPR1 (ch14 / ch15) written by SWD: 7.5, 28.5, 71.5 cycles (239.5 not tried: 4 conversions ~95 us >
+  PWM period). ADC clock 10.67 MHz (/6). 3 x adc_sync --n 200 + adc_burst --runs 2 each. Restored after: JSQR
+  0x3189CF, SMPR1 0. Ranges over the runs (A: 5 runs, B: 2 burst runs).
+
+| cycles | B sd 1 / 2 | B r | B conversion / signal | A sd 1 / 2 | A r | A conversion / signal | A mean |
+|---|---|---|---|---|---|---|---|
+| 1.5 | 1.81-1.95 | 0.53-0.59 | 1.22-1.25 / 1.33-1.48 | 6.8-7.3 | 0.55-0.60 | 4.5-4.8 / 5.2-5.6 | 2299-2300 |
+| 7.5 | 1.79-1.90 | 0.60-0.61 | 1.15-1.17 / 1.42-1.43 | 6.8-7.2 | 0.54-0.63 | 4.4-4.7 / 5.1-5.7 | 2298-2300 |
+| 28.5 | 1.82-1.86 | 0.37-0.41 | 1.43-1.46 / 1.11-1.19 | 7.0-7.3 | 0.35-0.44 | 5.4-5.8 / 4.3-4.8 | 2298-2300 |
+| 71.5 | 1.83-1.89 | 0.20-0.24 | 1.62-1.67 / 0.84-0.92 | 7.1-7.3 | 0.23-0.31 | 6.0-6.3 / 3.4-4.0 | 2298-2299 |
+
+- Sample time changes neither the total noise (B 1.8-1.9, A ~7 in this sequence) nor A's disturbance: not an
+  incomplete settling of the sample capacitor.
+- The correlation between the two reads falls as they move apart (gap ~1 us at 1.5 cycles, ~7 us at 71.5): part of
+  the signal noise changes within a few us (fast noise on the pin, cf. the ~0.5 MHz lines on the 6427 scope on 17/12).
+  So "conversion part" is an upper bound: ADC noise <= ~1.2 LSB on B, at least half of B's noise is already on the pin.
+- A's jump to ~7 LSB / -8 LSB mean when converted twice stays unexplained (not settling).
+- Files (Vaio, not committed): data/2026-12-18/adc_sync_dup_smp{1,3,6}_*, adc_burst_dup_smp{1,3,6}_*.
