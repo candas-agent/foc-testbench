@@ -5,7 +5,7 @@
 # feat/deadtime-compensation, same generic code as test/gd32-deadtime, which only adds the GD32 driver;
 # candas-agent/Arduino-FOC-drivers fix/mxlemming-checks).
 set -e
-# EXTRA_DEFS="-DBENCH_NO_DEADTIME": plain SimpleFOC on a simulated board (as the web page's -dev builds)
+# EXTRA_DEFS="-DBENCH_NO_DEADTIME": plain SimpleFOC on a simulated board
 # ARCH="-m32 -msse2 -mfpmath=sse": 32-bit build, long and unsigned long are 32 bits as on the MCU (overflow and
 # micros() wrap behave as on the board; needs g++-multilib). SSE keeps float arithmetic in float32 (no x87).
 LIB=${1:?path to the Arduino-FOC checkout}
