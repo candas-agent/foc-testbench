@@ -3574,3 +3574,27 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
   Open: does the read at enable (PWM on) go back to the calibrated zero, i.e. sampling in the low-side window on this
   GD32 (TIM1 repetition counter / direction)? Next, motor disabled first: flash plain `dt_f103_6427_cal`, compare boot
   zeros with reads at 50 % PWM, then hall table check.
+
+## 2026-12-18 08:27-08:29: #106 ⚡ PWM at 0 V, open loop, GD32F103 board 3946 (`_cal_gnd`): no fault, zeros back
+- Same firmware / wiring as 08:12 (cloud 50245569789, PA2 shorted to GND, PA3 floating), 26 V (supply limited to
+  0.5 A by the owner), wheel free. `XC` (fault 2 of 08:17 cleared), motor-off reference `adc_sync.py --no-scope --n 200`
+  (gnd_off2). Owner's go 08:28 ("go PWM 0, boucle ouverte"): 3 x `adc_sync.py --no-scope --n 30 --cmds
+  "DB0;MC4;MT0;M0;ME1"` (open-loop angle, voltage torque, 0 V: no halls, no current loop). No fault, velocity 0,
+  enabled 0 after each run (ME0 by the tool).
+- 08:17 was the command, not the board: `V0` = closed-loop angle hold (doRamp) with the 6427 hall table.
+
+| run | A mean / sd / robust sd | B mean / sd / robust sd | PA2 mean / sd / robust sd | PA2 at 0 | PA2 corr A / B | ia / ib [A] |
+|---|---|---|---|---|---|---|
+| PWM off 08:12 (3 x 200) | 2310 / 2.5-3.1 / 2.2-3.0 | 2321 / 2.1-2.2 / 1.48 | 6.7-7.0 / 1.18-1.36 / 1.48 | 0 % | 0.13-0.21 / ~0 | -8.48 / -7.89 |
+| PWM off 08:27 (200) | 2308 / 2.79 / 2.97 | 2320 / 1.95 / 1.48 | 6.9 / 1.33 / 1.48 | 0 % | 0.02 / -0.03 | -8.43 / -7.85 |
+| PWM 0 V #1 (30) | 2028.5 / 0.97 / 0.74 | 2040.8 / 0.61 / 0 | 6.4 / 1.10 / 1.48 | 0 % | 0.27 / -0.23 | -0.090 / 0.036 |
+| PWM 0 V #2 (30) | 2028.7 / 2.64 / 1.48 | 2040.5 / 1.87 / 1.48 | 6.9 / 1.20 / 1.48 | 0 % | 0.19 / -0.14 | -0.097 / 0.045 |
+| PWM 0 V #3 (30) | 2029.5 / 3.38 / 1.48 | 2041.2 / 3.17 / 0.74 | 6.8 / 1.15 / 1.48 | 0 % | 0.58 / 0.54 | -0.120 / 0.024 |
+
+- PWM on: A / B go back to the zeros calibrated at boot (2026 / 2042 LSB): -0.1 / +0.04 A. The ~280 LSB shift
+  (-8 A) only exists PWM off (phases floating), as on the 6427 on 17/12: not a current-sense fault.
+- PA2 (ADC floor) does not change with the PWM: 6.4-6.9 LSB mean, sd 1.1-1.2, vs 6.3-7.0 / 1.2-1.4 PWM off.
+- A / B noise PWM on 0.6-3.4 LSB, not above PWM off (2-3) nor 17/12 on this board (adc_sync A 3.6-3.9, B 2.5-2.6).
+  Corr PA2 / A-B: 30 samples per run, |r| < 0.36 is not significant at 5 %; run 3 (0.58 / 0.54) alone, not repeated.
+- Files (Vaio, not committed): data/2026-12-18/adc_sync_gnd_off2_082706, adc_sync_gnd_pwm0v_0828{27,44,51}
+  (.csv, .json). Board left motor disabled, fault 0.
