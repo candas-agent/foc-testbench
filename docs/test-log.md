@@ -3653,3 +3653,21 @@ directions), edge errors per firmware sector with the edge_spacing.py method, ha
   in the model. Scope test to tell: hall line + phase node of each leg at 2 rad/s, wires as built and swapped
   (does a hall edge jitter / move near a switching edge of one leg?); per leg gate timing on the soldered V0BL /
   V1BL / V0CL / V1CL pins (dead time of legs B and C at both current signs) to confirm the < 0.2 us bound.
+
+## 2026-12-19 02:30: #99 per leg dead time, sweeps without the linear fit (no board)
+Candas asked to vary the leg dead times directly to be sure. `test_native/benchfw/leg_deadtime_sweep.py` (same builds,
+protocol and metrics as the entry above; each case run, 3 seeds x 2 directions x 2 wirings, scored against the board:
+edge error h1 / h2 as built and swapped + velocity 2x line x 100 as built; "cal" = as-built part of the score).
+Reference model: score 4.27, as built 2.37.
+- One leg at a time, -0.3 / -0.15 / +0.15 / +0.3 / +0.6 us (15 cases): the swapped-wiring 1x edge error stays at
+  0.8-1.8 deg (board 3.5-4.1) for every value; best total 4.16 (dtb +0.15). The velocity 2x line magnitude can reach
+  the board's (dtc +0.3 us: 0.043 / 0.039 against 0.041 / 0.037), but not its phase: the as-built score gets worse
+  (2.37 -> 5.14 at dtc +0.3).
+- Grid of the 3 legs, 0 .. 0.5 us by 0.1 (90 cases, lowest leg 0): best as-built score 2.11 (legs A 0, B +0.2,
+  C +0.1 us) against 2.37 without, i.e. 11 % of the gap; total score never below 4.12. Velocity 2x line 0.030 / 0.031
+  there; cases with the board's magnitude (B +0.2 C +0.2: 0.037 / 0.037) keep the wrong phase.
+- Common dead time (tsw, all legs): no change of the 2x line or the edge pattern (h1 1.23-1.38, h2 0.59-0.69); id h6
+  grows with it (0.005 at the fitted value, 0.011 / 0.018 / 0.030 at +0.15 / +0.3 / +0.6 us; board 0.044), but the
+  static D 0.37 V fixes the mean dead time: the id h6 gap stays a shape question (node capacitance, 16/12 entry).
+- Confirms the linear fit: no set of leg dead times reproduces the board's swapped-wiring edge pattern, and the
+  best one removes only ~10 % of the as-built gap. Leg differences above ~0.2 us make the as-built fit worse.
