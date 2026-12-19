@@ -3612,3 +3612,44 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
 - Tool bug, before and after alike: `charac_run.py all` stops at the inertia step on the simulator with "hall_edges
   buffer overflow: ~6100 entries lost" (`free_coasts` drains the driven edges with `read_hall_edges()`, which raises
   on overflow instead of dropping them). Not fixed here.
+
+## 2026-12-19: #99 dead time per inverter leg on the F103 6427 model (no board)
+New model keys (Arduino-FOC-sim `sim/model`, branch claude/project-thread-u7kq47 9f41b2f, pinned here): per leg
+`dta` / `dtb` / `dtc` extra dead time [s] (a loss that follows the sign of that leg's current) and `dsa` / `dsb` /
+`dsc` edge shift [s per period, + = less high side time] (a voltage offset of the leg). simfw takes them by board
+channel. Fix in simfw: with `SIM_SWAP_PHASE_AB` the current sense offset / gain errors (`offa` .. `gainb`) stayed on
+the motor phase instead of the board channel; with the 6427 gains (0.351 / 0.429, cancelled per channel by the _cal
+shunts) the swapped model read one phase 5.8 % high: its velocity 2x line went 0.040 / 0.014 (+2 / -2) and is now
+0.026 / 0.029 like the normal wiring. Normal build bit-identical with all new keys 0. Arduino-FOC-sim quick series
+19 / 19.
+Tool `test_native/benchfw/leg_deadtime.py` (simfw_f103_cal and _swab, Arduino-FOC 5cfdabf, drivers 1f67e02): the
+trace_run protocol of 16-17/12 (+-2 rad/s, PI 0.2/0.3/0.01, D 0.409, MLC 1.1, ST0, 22 s, trace 0.5 ms, 3 seeds x 2
+directions), edge errors per firmware sector with the edge_spacing.py method, harmonics over the 6 sectors.
+
+| +2 / -2 | edge errors h1 [deg el.] | h2 | velocity h2 [rad/s] |
+|---|---|---|---|
+| board, wires as built (xj_*_0) | 1.07@-103 / 1.73@-108 | 0.89@66 / 0.78@84 | 0.0385 / 0.0374 |
+| model | 1.24@-122 / 1.27@-123 | 0.66@76 / 0.63@61 | 0.029@47 / 0.028@-175 |
+| board, phases A / B swapped (swab_*, 2 runs) | 3.46@-121 / 4.08@-115 | 0.81@-6 / 0.53@-19 | - |
+| model swapped | 1.35@-117 / 1.26@-119 | 0.60@2 / 0.67@-18 | 0.026 / 0.029 |
+
+- The model already gives the board's edge pattern with the wires as built (sector by sector within ~0.7 deg) and
+  the h2 of the swapped wiring. **The swap "doubling" is a 1x electrical edge error (h1 1.3 -> 3.5-4.1 deg) with the
+  same phase in both directions** (-115..-121), i.e. it looks like an edge placement shift, not a speed ripple.
+- Per leg, one at a time (both wirings, similar): 0.3 us extra dead time on one leg (0.12 V, a third of the whole
+  dead-time loss) moves the edge h2 by 0.34-0.46 deg, h1 by 0.06-0.40, the velocity 2x line by 0.014-0.020 rad/s,
+  id h6 0.005 -> 0.006-0.008. 0.1 us edge shift on one leg (0.04 V DC) moves the edge h1 by 1.0-1.35 deg (a strong
+  1x term), h2 < 0.11. **Both rotate the vector between the two directions** (velocity h2: dta -162 / -19 deg,
+  dtb -72 / +110; edge h1 for ds: -34 / +37): the board's extra 2x line (0.015 @ 85 / 115) and the swap's extra h1
+  (2.1 @ -123 / 2.8 @ -113) keep their phase. Fit of the leg differences on both (10 complex values): dt
+  -0.09 / +0.05 / +0.04 us, ds -0.03 / -0.02 / +0.05 us, residual 3.7 of 4.3: **per leg dead time or edge shift
+  does not explain the board gaps**. Rough upper bounds (the effect a value would add against the board - model gaps): leg dead-time differences
+  <~0.2 us (~25 % of the 0.89 us effective), edge shifts <~0.05 us.
+- id h6 (board 0.044 A, model 0.005): per leg values change it by < 0.003. Static dead-time knee and the openloop
+  running loss (#93): the static fit uses 6 angles x 2 directions and the openloop fundamental sees the mean of the
+  legs, so leg differences average out in both (reasoning, not run).
+- Left (board): a direction-independent 1x edge shift that depends on which board channel drives which motor phase:
+  PWM coupling into the hall inputs (a board leg's switching moving the hall edge) fits that description and is not
+  in the model. Scope test to tell: hall line + phase node of each leg at 2 rad/s, wires as built and swapped
+  (does a hall edge jitter / move near a switching edge of one leg?); per leg gate timing on the soldered V0BL /
+  V1BL / V0CL / V1CL pins (dead time of legs B and C at both current signs) to confirm the < 0.2 us bound.

@@ -219,6 +219,9 @@ static Cfg cfg = {
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
     {"lsat", 0}, {"isat", 10}, {"h5", 0}, {"h7", 0}, {"tset", 0},
+    // per board leg (channel A, B, C of the board, also with SIM_SWAP_PHASE_AB): extra dead time [s] and edge shift
+    // [s per period, + = less high side time] (plant.h dta..dsc; Candas1/simplefoc-work#99)
+    {"dta", 0}, {"dtb", 0}, {"dtc", 0}, {"dsa", 0}, {"dsb", 0}, {"dsc", 0},
     // ADC sampling (plant.h): sampling point (fraction of the period, 1 = top of the carrier), sampling window [s],
     // delay between conversions [s], sample-and-hold time constant [s], switching transient [A] and its decay [s]
     {"adc_sp", 1}, {"adc_tsamp", 0}, {"adc_tconv", 0}, {"adc_tau", 0}, {"adc_ring", 0}, {"adc_ring_t", 1e-6},
@@ -508,6 +511,12 @@ static double* plantParam(const std::string& k) {
       {"isink", &P.isink}, {"isrc", &P.isrc}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"h5", &P.h5}, {"h7", &P.h7},
       {"tset", &P.tset}, {"adc_sp", &P.adc_sp}, {"adc_tsamp", &P.adc_tsamp}, {"adc_tconv", &P.adc_tconv},
       {"adc_tau", &P.adc_tau}, {"adc_ring", &P.adc_ring}, {"adc_ring_t", &P.adc_ring_t}, {"adc_rail", &P.adc_rail}};
+  // per leg values by board channel: board channel x drives plant phase sim_ph[x]
+  double* dtp[3] = {&P.dta, &P.dtb, &P.dtc}, *dsp[3] = {&P.dsa, &P.dsb, &P.dsc};
+  const char* ch = "abc";
+  for (int x = 0; x < 3; x++) { m[std::string("dt") + ch[x]] = dtp[sim_ph[x]]; m[std::string("ds") + ch[x]] = dsp[sim_ph[x]]; }
+  double* offp[2] = {&P.offa, &P.offb}, *gainp[2] = {&P.gaina, &P.gainb};  // sensing errors: by board channel too
+  for (int x = 0; x < 2; x++) { m[std::string("off") + ch[x]] = offp[sim_ph[x]]; m[std::string("gain") + ch[x]] = gainp[sim_ph[x]]; }
   auto it = m.find(k);
   return it == m.end() ? nullptr : it->second;
 }
@@ -542,6 +551,11 @@ static void startFirmware() {
   pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
   pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"]; pp.hjit = cfg["hjit"];
   pp.hda = cfg["hda"]; pp.hdb = cfg["hdb"]; pp.hdc = cfg["hdc"];
+  {
+    double* dtp[3] = {&pp.dta, &pp.dtb, &pp.dtc}, *dsp[3] = {&pp.dsa, &pp.dsb, &pp.dsc};
+    const char* ch = "abc";
+    for (int x = 0; x < 3; x++) { *dtp[sim_ph[x]] = cfg[std::string("dt") + ch[x]]; *dsp[sim_ph[x]] = cfg[std::string("ds") + ch[x]]; }
+  }
   pp.th0 = cfg["th0"] * M_PI / 180;
   pp.pp = (int)cfg["pp"];
 #ifdef BOARD_SIM
@@ -576,7 +590,11 @@ static void startFirmware() {
   setup();
   // offset / gain errors that appear after the start-up calibration (e.g. drift of the R_ds_on sensing)
   Plant& plant = *g_plant;
-  plant.P.offa = cfg["offa"]; plant.P.offb = cfg["offb"]; plant.P.gaina = cfg["gaina"]; plant.P.gainb = cfg["gainb"];
+  // by board channel (sensing errors belong to the board's amplifier, not to the motor phase): SIM_SWAP_PHASE_AB
+  // puts channel A's errors on the plant phase it reads (#99)
+  double* offp[2] = {&plant.P.offa, &plant.P.offb}, *gainp[2] = {&plant.P.gaina, &plant.P.gainb};
+  *offp[sim_ph[0]] = cfg["offa"]; *offp[sim_ph[1]] = cfg["offb"];
+  *gainp[sim_ph[0]] = cfg["gaina"]; *gainp[sim_ph[1]] = cfg["gainb"];
 }
 
 // ---------------------------------------------------------------- server for the Python tools (tools/board_mem.py)
