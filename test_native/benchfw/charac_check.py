@@ -27,7 +27,7 @@ PROFILES = {
                  init=['ST1', 'SV5', 'MVP0.2', 'MVI0.3']),
 }
 R, RDS, L, KV, PP = 0.48, 0.008, 0.36858e-3, 17.0, 15  # RDS: R_ds_on boards, = CS_SHUNT (simfw rds_sense)
-PSI = 1 / (KV * math.sqrt(3) * 0.104719755) / PP   # rotor flux [Wb], as benchsim/plant.cpp
+PSI = 1 / (KV * math.sqrt(3) * 0.104719755) / PP   # rotor flux [Wb], as plant.cpp (ext/arduino-foc-sim/sim/model)
 KT = 1.5 * PP * PSI                                # torque constant [Nm/A]
 BASE = ['XT0', 'XS0', 'XI0']                        # page start-up: no run timeout / overspeed / overcurrent cut
 COLS = 't en fault ia ib ic iq id uq ud angle vel sens hall tia tib tid tiq tw tang'.split()

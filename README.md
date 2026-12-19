@@ -10,6 +10,10 @@ Every library is pulled by PlatformIO at a pinned commit (see `platformio.ini`):
 the commit noted in [docs/test-log.md](docs/test-log.md), which holds all the results. Known traps of the tools and
 boards: [docs/pitfalls.md](docs/pitfalls.md).
 
+The virtual bench in the browser (the bench firmware on a simulated board and motor) is now its own repository:
+[Arduino-FOC-websim](https://github.com/candas-agent/Arduino-FOC-websim), page at
+https://candas-agent.github.io/Arduino-FOC-websim/.
+
 ## Where things are
 
 | Folder | Content |
@@ -19,7 +23,8 @@ boards: [docs/pitfalls.md](docs/pitfalls.md).
 | `src/<other>/` | small firmwares made for one issue (equiv, gd32check, phasecheck, pinscan, uartcheck, breakcheck, nan56…), each in its own envs |
 | `include/`, `boards/`, `ld/`, `patches/`, `scripts/` | board headers and config, board definitions, linker scripts, library patches, build scripts |
 | `test/` | on-target `pio test` suites (`test_static` flashes, `test_motor` moves the motor) |
-| `test_native/` | PC simulation: `benchsim` (board and motor model), `benchfw` (the bench firmware run on that model), `audit`, `nan56` |
+| `test_native/` | PC simulation: `benchsim` (board and motor model checks), `benchfw` (the bench firmware run on that model), `audit`, `nan56` |
+| `ext/arduino-foc-sim/` | submodule [candas-agent/Arduino-FOC-sim](https://github.com/candas-agent/Arduino-FOC-sim): the motor and power stage model (`sim/model/plant.cpp`) used by `test_native`; `git submodule update --init` after cloning |
 | `tools/` | Python tools that drive the bench and analyse the results, index in [tools/README.md](tools/README.md) |
 | `mechanics/` | 3D printed mounts (OpenSCAD + STL) |
 | `docs/` | [test-log.md](docs/test-log.md) (results, one file per month under `docs/test-log/`), pitfalls, equivalence tests, bench to-do |

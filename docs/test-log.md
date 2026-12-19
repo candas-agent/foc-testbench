@@ -3567,3 +3567,71 @@ MLC5, 10 -> 30 rad/s with isrc 0.3 A: bus collapses to 3.8 V and stays there, uq
 at 5.7 rad/s even after the target goes back to 10; only target 0 releases it. isrc 0.15 A, MLC2: bus 0.1 V, motor stopped,
 uq 13 V. isrc >= 0.5 A: recovers, but deceleration pumps the bus to 64-67 V. Voltage mode: bus 2-4 V while above the
 supply's power. No runaway above the target in these runs.
+## 2026-12-18: virtual bench, duty of exactly 0 or 1 (no issue yet), plant.cpp fix
+
+- Found by the Arduino-FOC-sim thread on its own copy of plant.cpp: with a duty of exactly 0 or 1 the timer has no
+  compare edge, so no dead time, and that side stays on the whole period. The model still built the dead-time window
+  from `D +- tdf`: with `tdf` = 0 (perfect stage) the only segment's middle is the carrier minimum, so a phase at 0
+  floated (diodes) and D = (1, 0, 0) gave no current at all; with `tdf` > 0 a phase at 0 or 1 got a dead time
+  `tdf * Ts` per period that the board does not have. Fix: D <= 0 -> low side on all period, D >= 1 -> high side on
+  all period; the ADC model follows (low side never turned off at D = 0, settled when the previous duty was 0).
+- Direct plant check (locked rotor, R 0.155, 26 V, 16 kHz, rds 5 mOhm, i_a after 50 ms):
+
+| tdf | duties | before | after |
+|---|---|---|---|
+| 0 | 1, 0, 0 | 0.04 A | 108.3 A |
+| 0 | 0.95, 0.47, 0 | 51.3 A | 77.5 A |
+| 1.455 us | 1, 0, 0 | 103.2 A | 108.3 A |
+| 1.455 us | 0.95, 0.47, 0 | 73.5 A | 75.1 A |
+
+- Where the bench firmware reaches 0 / 1 (debug build printing every such period): f103 and esc1 profiles only at
+  start-up (driver enabled, all duties 0, during the offset calibration, rotor still) and 1-4 periods at each `ME1`;
+  never while running, also at the 15 rad/s target (voltage limited to 12.6 rad/s) or open loop `DB3 M20`: the SVPWM
+  centre keeps every duty inside (0, 1). Saturation (`MLU24`, sim boards) does reach 0 (0.469, 0.95, 0).
+- F103 6427 profile (bench/deadtime-compensation-dev 5cfdabf, drivers 1f67e02), trace_run protocol PI .2/.3, D .409,
+  12 s: same until the first rounding difference (7.6 s sim time), then the same statistics:
+
+| target | true w sd before / after | vel sd before / after | iq before / after | true id sd before / after |
+|---|---|---|---|---|
+| 2 | .0657 / .0646 | .0735 / .0727 | .526 / .526 | .0379 / .0378 |
+| -2 | .0635 / .0641 | .0748 / .0752 | -.527 / -.526 | .0404 / .0391 |
+| 0.5 | .3115 / .3075 | .3086 / .3125 | .547 / .545 | .1353 / .1312 |
+| 5 | .0564 / .0564 | .0866 / .0866 | .556 / .556 | .0518 / .0518 |
+| 15 (12.6 reached) | .0161 / .0162 | .0861 / .0854 | .621 / .620 | .1315 / .1300 |
+
+- `examples/smoke.txt` on f103, esc1, f103-dev: identical up to the overcurrent cut of the static vector (angle after
+  the cut 121.7 / 117.8 deg) and, esc1, the 3rd digit of the closed loop rows. Edge case `saturation.py` (PR 28,
+  ideal plant, f103-dev 64-bit): identical except the 2nd decimal of one row: the ideal plant's `tsw = -td` leaves a
+  tdf of ~-2e-10 (float dead_zone), not 0, so it never had the floating phase.
+- Conclusion: no published result moves (F103 profile, web page presets, low speed, ripple, edge cases); the known
+  sim / board gaps (id 6th harmonic while turning, 2x electrical speed line) are not this bug: duties stay away from
+  0 and 1 when running.
+
+## 2026-12-18: virtual bench on the Arduino-FOC-sim submodule (Candas1/simplefoc-work#108), before / after (no board)
+
+- `test_native/benchsim/plant.cpp` / `plant.h` removed: the model now comes from the submodule
+  `ext/arduino-foc-sim` (candas-agent/Arduino-FOC-sim, `sim/model`). Bench firmware, `simfw.cpp`, board profiles
+  (F103 6427 fit, ESC1, GD32), stubs and tools stay here.
+- Tag v0.1.0 alone is NOT identical: it had only the phase-state part of the duty 0 / 1 fix (PR 29). Smoke: the angle
+  after the static vector's overcurrent cut goes back to the pre-fix value (f103 117.8 -> 121.7 deg el., gd32f130
+  and esc1 closed loop rows move in the 3rd digit). Direct plant check (locked rotor, R .155, 26 V, tdf 1.455 us,
+  duties .95/.47/0): 75.15 A here, 73.39 A with v0.1.0. The rest of the fix (no dead-time window at 0 / 1 in the
+  integration step, settled ADC at 0) was pushed to Arduino-FOC-sim dev 884c1c1 (Candas OK, no release yet); the
+  submodule is pinned there. Its own full series (459, dev ae7b3ad): v0.1.0 = stored reference exactly; with the
+  fix same pass / fail (437 / 0 failed / 15 known / 7 fail on ref), only 10 `@dead_time` scenarios move in the
+  3rd-4th digit; reference regenerated, self-tests pass.
+- Before = main + PR 30 (c. josvbh), after = this branch; same compiler, libraries Arduino-FOC bench 5cfdabf / dev
+  ae7b3ad, drivers 1f67e02. Bit-identical outputs (diff of the whole output / trace files):
+  smoke.txt on gd32f130, esc1, f103, f103-dev, f103 6427 _cal; `benchsim compare`; F103 6427 ripple protocol of
+  16/12 (+-2 rad/s, seeds 1007/2007/3007, 22 s, CSV traces identical; vel sd .063-.070, true w sd .049-.060);
+  `offset_round.py 0.085`; `ideal_check.py` 32-bit, with and without `--wrap`; `big_angle.py`; `charac_check.py
+  --profile gd32f130 --quick`; `lowspeed_floor.py --fw simfw_f103_cal` (floor +-0.85 rad/s, ST2 SV5); duty 0 / 1
+  plant check. Edge cases (PR 28 branch merged into both sides, 32-bit sim-* builds): the 11 scripts, the three
+  `battery.py` motors x 3 sensors, `fuzz_campaign.py 0 100`: identical. (Seed 29 differs from the 17/12 stored
+  results file, before and after alike: that file predates the duty 0 / 1 fix.)
+- `tools/charac_run.py` against `simfw_f103_cal serve` (real time, not deterministic), before / after: R 0.1622 /
+  0.1620, KV fluxzero 17.19 / 17.24, tc 0.177 / 0.176, B 0.00296 / 0.00306, J 0.00583 / 0.00577 (inertia with
+  --no-edge-log), openloop KV 16.99 / 17.01, tc .1806 / .1806: within the run-to-run scatter.
+- Tool bug, before and after alike: `charac_run.py all` stops at the inertia step on the simulator with "hall_edges
+  buffer overflow: ~6100 entries lost" (`free_coasts` drains the driven edges with `read_hall_edges()`, which raises
+  on overflow instead of dropping them). Not fixed here.

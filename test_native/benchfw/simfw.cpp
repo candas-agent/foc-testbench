@@ -1,6 +1,6 @@
 // Native firmware: the bench firmware (src/main.cpp + lib/testbench) and SimpleFOC compiled for the PC, the
 // hardware replaced at the lowest SimpleFOC level (hardware_api: 6PWM, low side ADC) and the Arduino pins by the
-// model of the power stage + motor (../benchsim/plant.cpp). The board (include/board_*.h, chosen at build time as
+// model of the power stage + motor (plant.cpp of the Arduino-FOC-sim submodule, ext/arduino-foc-sim/sim/model). The board (include/board_*.h, chosen at build time as
 // on the MCU) sets the firmware side; the board profile below sets the model side. Commands come from a script or
 // the keyboard. See README.md.
 #include <cstdio>
@@ -13,16 +13,12 @@
 #include <iostream>
 #include <chrono>
 #include <thread>
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-#else
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <cerrno>
-#endif
 #include "plant.h"
 #include "vscope.h"
 #include "bench.h"
@@ -194,7 +190,7 @@ static const double sim_hall_err[7] = {SIM_HALL_ERR};
 #endif
 #ifndef SIM_ADC_EMPTY
 #ifdef BOARD_SIM
-#define SIM_ADC_EMPTY 0  // web page (plain dev library, without the #94 fix): previous behaviour kept until decided (#104)
+#define SIM_ADC_EMPTY 0  // simulated board: previous behaviour kept, as in Arduino-FOC-websim (#104)
 #else
 #define SIM_ADC_EMPTY 1
 #endif
@@ -283,7 +279,7 @@ double simNow() { return g_plant ? g_plant->time() : 0; }
 
 // ---------------------------------------------------------------- Arduino core
 // Serial port of every board (built with BENCH_FORCE_SERIAL: no RTT in the simulation): input from the script /
-// the server / the page, output to the console with the sim time
+// the server, output to the console with the sim time
 class SimSerial : public Stream {
  public:
   static inline std::deque<char> in;   // commands typed / read from the script
@@ -319,12 +315,7 @@ unsigned long micros() {
   return (unsigned long)(uint32_t)(uint64_t)(g_plant->time() * 1e6 + us0);
 }
 unsigned long millis() { return micros() / 1000; }
-#ifdef __EMSCRIPTEN__
-static void blockingAdvance(double s);  // page: the time a blocking command waits is recorded too (sim_run)
-#define SIM_ADVANCE(s) blockingAdvance(s)
-#else
 #define SIM_ADVANCE(s) g_plant->advance(s)
-#endif
 void delay(unsigned long ms) { if (g_plant) SIM_ADVANCE(ms * 1e-3); }
 void delayMicroseconds(unsigned int us) { if (g_plant) SIM_ADVANCE(us * 1e-6); }
 static int self_hold = -1;
@@ -539,7 +530,7 @@ static void printState() {
          std::fmod(g_plant->th, 2 * M_PI) * 180 / M_PI, g_plant->vb, g_plant->isup);
 }
 
-// plant parameters that can change while running (`set key=value`, page sliders)
+// plant parameters that can change while running (`set key=value`)
 static double* plantParam(const std::string& k) {
   if (!g_plant) return nullptr;  // before the start-up: the cfg values (board profile)
   PlantParams& P = g_plant->P;
@@ -611,8 +602,8 @@ static void startFirmware() {
   sim_align_voltage = (float)cfg["fw_align"]; sim_current_bandwidth = (float)cfg["fw_cbw"];
   sim_cs_cal_driver = cfg["fw_csdrv"] != 0;
   currentSense = LowsideCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);  // constructed before these values were known
-  // the firmware knows the motor: R, Ld, Lq, KV of the model at the start-up (changed later in the page: model only,
-  // a wrong motor data set for the firmware, until "Copy to the firmware" or the next start-up)
+  // the firmware knows the motor: R, Ld, Lq, KV of the model at the start-up (changed later with `set`: model only,
+  // a wrong motor data set for the firmware, until the motor commands MR, MID, MIQ, MK or the next start-up)
   motor.phase_resistance = (float)(cfg["fw_R"] > 0 ? cfg["fw_R"] : cfg["R"]);
   motor.axis_inductance = {(float)cfg["Ld"], (float)cfg["Lq"]};
   motor.phase_inductance = (float)cfg["Lq"];
@@ -638,7 +629,6 @@ static void startFirmware() {
   plant.P.offa = cfg["offa"]; plant.P.offb = cfg["offb"]; plant.P.gaina = cfg["gaina"]; plant.P.gainb = cfg["gainb"];
 }
 
-#ifndef __EMSCRIPTEN__
 // ---------------------------------------------------------------- server for the Python tools (tools/board_mem.py)
 // One client at a time, text protocol, one request line -> one reply line:
 //   S                      symbols: "name size ..." (dbg, rec_buf, rec_n, rec_running, hall_edges, hall_edge_n,
@@ -859,141 +849,4 @@ int main(int argc, char** argv) {
   if (g_trace) fclose(g_trace);
   return 0;
 }
-#endif  // !__EMSCRIPTEN__
 
-#ifdef __EMSCRIPTEN__
-// ---------------------------------------------------------------- browser API (web/index.html)
-// One sample per firmware loop, read by the page from the wasm memory after each sim_run().
-enum { S_T, S_IA, S_IB, S_IC, S_MIA, S_MIB, S_ID, S_IQ, S_MID, S_MIQ, S_UD, S_UQ, S_W, S_WEST, S_TH, S_THFOC,
-       S_HALL, S_EN, S_TARGET, S_SP, S_THM, S_ANG, S_IQA, S_I2A, S_VB, S_ISUP, S_N };
-static std::vector<float> g_buf;
-static bool g_rec = false;  // inside sim_run: samples recorded
-static size_t g_out_pos = 0;
-static float g_status[12];
-extern "C" {
-EMSCRIPTEN_KEEPALIVE int sim_init(const char* kv) {  // "key=value key=value", then start-up
-  std::string a = kv ? kv : "";
-  size_t p = 0;
-  while (p < a.size()) {
-    size_t e = a.find(' ', p);
-    std::string t = a.substr(p, e == std::string::npos ? std::string::npos : e - p);
-    auto q = t.find('=');
-    if (q != std::string::npos && cfg.count(t.substr(0, q))) cfg[t.substr(0, q)] = atof(t.c_str() + q + 1);
-    if (e == std::string::npos) break;
-    p = e + 1;
-  }
-  cfg["stamp"] = 0;
-  SimSerial::show = false;
-  startFirmware();
-  return 0;
-}
-EMSCRIPTEN_KEEPALIVE void sim_cmd(const char* c) {
-  for (const char* x = c; *x; x++) SimSerial::in.push_back(*x);
-  SimSerial::in.push_back('\n');
-}
-}  // extern "C"
-// one sample: the model and the firmware after a step from (t0, accumulators q0 e0 s0)
-static void pushSample(double t0, double q0, double e0, double s0) {
-    const double dt = std::max(1e-9, g_plant->time() - t0);  // loop averages: no PWM ripple folded into the sound
-    double ia, ib, ic;
-    g_plant->phaseCurrents(ia, ib, ic);
-    float r[S_N] = {(float)g_plant->time(), (float)ia, (float)ib, (float)ic, dbg.ia, dbg.ib, (float)g_plant->id,
-                    (float)g_plant->iq, dbg.id, dbg.iq, dbg.ud, dbg.uq, (float)g_plant->w, dbg.velocity,
-                    (float)std::fmod(g_plant->th, 2 * M_PI), dbg.electrical_angle, (float)dbg.hall, (float)dbg.enabled,
-                    motor.target, motor.current_sp,
-                    (float)std::fmod(std::fmod(g_plant->th / g_plant->P.pp, 2 * M_PI) + 2 * M_PI, 2 * M_PI),
-                    motor.shaft_angle, (float)((g_plant->iq_acc - q0) / dt), (float)((g_plant->i2_acc - e0) / dt),
-                    (float)(g_plant->vb - g_plant->P.vbus), (float)((g_plant->isup_acc - s0) / dt)};  // bus - supply
-    g_buf.insert(g_buf.end(), r, r + S_N);
-}
-// a command that blocks the firmware (delay() in SA / initFOC, DC, XM...): the model runs on, one sample per loop
-// time, so that the page shows the motor move (it replays the samples in real time)
-static void blockingAdvance(double s) {
-  if (!g_rec) { g_plant->advance(s); return; }
-  const double h = cfg["loop_us"] * 1e-6;
-  while (s > 1e-12) {
-    const double d = std::min(s, h), t0 = g_plant->time(), q0 = g_plant->iq_acc, e0 = g_plant->i2_acc, s0 = g_plant->isup_acc;
-    g_plant->advance(d); s -= d;
-    if (d >= 0.5 * h) pushSample(t0, q0, e0, s0);
-  }
-}
-extern "C" {
-// runs the firmware for s seconds of sim time, one sample per loop; returns the number of samples
-EMSCRIPTEN_KEEPALIVE int sim_run(double s) {
-  g_buf.clear(); g_rec = true;
-  const double end = g_plant->time() + s;
-  while (g_plant->time() < end) {
-    const double t0 = g_plant->time(), q0 = g_plant->iq_acc, e0 = g_plant->i2_acc, s0 = g_plant->isup_acc;
-    step();
-    pushSample(t0, q0, e0, s0);
-  }
-  g_rec = false;
-  return (int)(g_buf.size() / S_N);
-}
-EMSCRIPTEN_KEEPALIVE float* sim_samples() { return g_buf.data(); }
-EMSCRIPTEN_KEEPALIVE int sim_stride() { return S_N; }
-// firmware text printed since the last call
-EMSCRIPTEN_KEEPALIVE const char* sim_output() {
-  static std::string o;
-  o = SimSerial::out_log.substr(g_out_pos);
-  g_out_pos = SimSerial::out_log.size();
-  return o.c_str();
-}
-// plain SimpleFOC (BENCH_NO_DEADTIME): no dead-time compensation, NaN for the page (fields hidden)
-#ifdef BENCH_NO_DEADTIME
-#define DT_COMP ((float)NAN)
-#define DT_THR ((float)NAN)
-#else
-#define DT_COMP motor.deadtime_compensation
-#define DT_THR motor.deadtime_comp_threshold
-#endif
-// controller, torque mode, target, compensation, voltage limit, fault, observer, sensor aligned, sim time, vbus
-EMSCRIPTEN_KEEPALIVE float* sim_status() {
-  float v[12] = {(float)motor.controller, (float)motor.torque_controller, motor.target, DT_COMP,
-                 motor.voltage_limit, (float)dbg.fault, (float)observer_on, (float)sensor_aligned,
-                 (float)g_plant->time(), (float)g_plant->vb, (float)g_plant->P.tl, (float)dbg.enabled};
-  memcpy(g_status, v, sizeof v);
-  return g_status;
-}
-EMSCRIPTEN_KEEPALIVE int sim_set(const char* k, double v) { return setPlant(k, v) ? 1 : 0; }
-// half-bridge view: record the next whole PWM period, then read it: [n, Ts, dead time (programmed + switching delay)
-// / Ts, programmed / Ts, bus V, duty a b c, enable mask, ADC samples, their times a b c], then n x (t, node V a b c,
-// current a b c, state a b c: 1 high side on, 0 low side on, 2 both off); 0 until the period is complete
-EMSCRIPTEN_KEEPALIVE void sim_scope_req() { if (g_plant) { g_plant->scope_req = true; g_plant->scope_ready = false; } }
-EMSCRIPTEN_KEEPALIVE float* sim_scope() {
-  static std::vector<float> o;
-  if (!g_plant || !g_plant->scope_ready) return nullptr;
-  const Plant& p = *g_plant;
-  o.assign({(float)p.scope.size(), (float)p.scope_Ts, (float)p.scope_tdf, (float)(p.P.td / p.scope_Ts), (float)p.scope_vb,
-            (float)p.scope_D[0], (float)p.scope_D[1], (float)p.scope_D[2], (float)p.scope_en, (float)p.scope_nadc,
-            (float)p.scope_adc[0], (float)p.scope_adc[1], (float)p.scope_adc[2]});
-  for (const auto& q : p.scope) o.insert(o.end(), {q.t, q.v[0], q.v[1], q.v[2], q.i[0], q.i[1], q.i[2], (float)q.st[0], (float)q.st[1], (float)q.st[2]});
-  g_plant->scope_ready = false;
-  return o.data();
-}
-// firmware state and parameters, read from the motor object (the page's Studio view shows them as a device would
-// answer its commands): see the PARAMS list in web/index.html for the order
-static float g_params[64];
-extern float overspeed_rad_s;  // bench.cpp
-EMSCRIPTEN_KEEPALIVE float* sim_params() {
-  auto pid = [](float* o, PIDController& c, LowPassFilter& f) { o[0] = c.P; o[1] = c.I; o[2] = c.D; o[3] = c.output_ramp; o[4] = c.limit; o[5] = f.Tf; };
-  float* o = g_params;
-  o[0] = (float)motor.controller; o[1] = (float)motor.torque_controller; o[2] = motor.target; o[3] = (float)motor.enabled;
-  pid(o + 4, motor.PID_velocity, motor.LPF_velocity);
-  pid(o + 10, motor.P_angle, motor.LPF_angle);
-  pid(o + 16, motor.PID_current_q, motor.LPF_current_q);
-  pid(o + 22, motor.PID_current_d, motor.LPF_current_d);
-  o[28] = (float)motor.motion_downsample; o[29] = motor.current_limit; o[30] = motor.velocity_limit; o[31] = motor.voltage_limit;
-  o[32] = motor.shaft_angle; o[33] = motor.shaft_velocity; o[34] = motor.current.q; o[35] = motor.sensor_offset;
-  o[36] = motor.zero_electric_angle; o[37] = motor.phase_resistance; o[38] = motor.axis_inductance.d;
-  o[39] = motor.axis_inductance.q; o[40] = motor.KV_rating; o[41] = DT_COMP;
-  o[42] = DT_THR; o[43] = (float)motor.foc_modulation; o[44] = motor.voltage.q; o[45] = motor.voltage.d;
-  o[46] = overspeed_rad_s;  // bench safety: overspeed cut [rad/s], 0 = off (XS)
-  o[47] = overcurrent_a;    // bench safety: overcurrent cut [A], 0 = off in the simulator (XI)
-  o[48] = openloop_voltage; // open loop voltage amplitude [V] (DB)
-  return g_params;
-}
-// current value of a model / simulation parameter (board profile defaults included), NaN if unknown
-EMSCRIPTEN_KEEPALIVE double sim_get(const char* k) { double v; return getParam(k, v) ? v : NAN; }
-}
-#endif

@@ -5,7 +5,7 @@
 # feat/deadtime-compensation, same generic code as test/gd32-deadtime, which only adds the GD32 driver;
 # candas-agent/Arduino-FOC-drivers fix/mxlemming-checks).
 set -e
-# EXTRA_DEFS="-DBENCH_NO_DEADTIME": plain SimpleFOC on a simulated board (as the web page's -dev builds)
+# EXTRA_DEFS="-DBENCH_NO_DEADTIME": plain SimpleFOC on a simulated board
 # ARCH="-m32 -msse2 -mfpmath=sse": 32-bit build, long and unsigned long are 32 bits as on the MCU (overflow and
 # micros() wrap behave as on the board; needs g++-multilib). SSE keeps float arithmetic in float32 (no x87).
 LIB=${1:?path to the Arduino-FOC checkout}
@@ -16,6 +16,7 @@ ROOT=../..
 S=$LIB/src
 D=$DRV/src
 T=$ROOT/lib/testbench/src
+M=$ROOT/ext/arduino-foc-sim/sim/model  # motor and power stage model: Arduino-FOC-sim submodule (git submodule update --init)
 # flags of the gd32f130 env without the MCU-only ones (BENCH_PROFILE: DWT cycle counter, RTT buffer size)
 case "$BOARD" in
   gd32f130) DEFS="-DBOARD_GD32F130_SPLIT -DSIMPLEFOC_PWM_LOWSIDE_ACTIVE_HIGH=false -DBENCH_FAST_MATH -DBENCH_SMALL_ATOF" ;;
@@ -31,7 +32,7 @@ case "$BOARD" in
   *) echo "board: gd32f130, esc1, f103, f103-dev, sim-hall, sim-encoder or sim-sensorless"; exit 2 ;;
 esac
 DEFS="$DEFS -DBENCH_FORCE_SERIAL -DBENCH_SIMULATOR $EXTRA_DEFS"  # all boards on Serial (RTT not simulated); simulator-only bench settings (MLU)
-INC="-I stub -I ../benchsim/stub -I ../benchsim -I $ROOT/include -I $T -I $S -I $D"
+INC="-I stub -I ../benchsim/stub -I $M -I $ROOT/include -I $T -I $S -I $D"
 OBJ=obj/$BOARD${OBJTAG:+-$OBJTAG}
 mkdir -p $OBJ
 OBJS=""
@@ -42,7 +43,7 @@ for f in "$S/BLDCMotor.cpp" "$S/common/base_classes/FOCMotor.cpp" "$S/common/bas
   "$S/sensors/Encoder.cpp" \
   "$D/encoders/smoothing/SmoothingSensor.cpp" "$D/encoders/MXLEMMING_observer/MXLEMMINGObserverSensor.cpp" \
   "$T/bench.cpp" "$T/hall_glitch.cpp" "$T/hall_table.cpp" "$T/fastmath.cpp" "$T/small_atof.c" \
-  "$ROOT/src/main.cpp" ../benchsim/plant.cpp simfw.cpp; do
+  "$ROOT/src/main.cpp" $M/plant.cpp simfw.cpp; do
   o=$OBJ/$(echo "$f" | tr '/.' '__').o
   case "$f" in
     *.c) gcc $ARCH -O2 -ffp-contract=off $DEFS $INC -c "$f" -o "$o" ;;

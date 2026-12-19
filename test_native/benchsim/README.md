@@ -27,8 +27,9 @@ control algorithms in the library itself without the board; validate on the boar
   2-6-4-5-1-3 forward: with the bench alignment the library sees the sector centres at the true angle (the
   SmoothingSensor -pi/6 correction then puts the angle on the edge in motion). `hoff`, `hea/heb/hec` and `hhyst`
   add an offset, placement errors and hysteresis.
-- **Board and motor (model, plant.cpp)**: center-aligned PWM 16 kHz, duties applied at the next update event,
-  dead time 0.83 us + 0.75 us turn-on/turn-off delay, phase node 5 nF charged by the phase current during the dead
+- **Board and motor (model, plant.cpp of the Arduino-FOC-sim submodule, `ext/arduino-foc-sim/sim/model`)**: center-aligned PWM 16 kHz, duties applied at the next update event,
+  dead time 0.83 us + 0.75 us turn-on/turn-off delay (none at a duty of exactly 0 or 1: no compare edge, one side on all
+  period), phase node 5 nF charged by the phase current during the dead
   time then clamped by the body diodes (0.8 V), R_ds_on 5 mOhm, real bus 25.8 V; phase currents sampled at the
   start of each period (low sides on) with 0.20 A gaussian noise, 2 phases measured; dq motor R 0.48 Ohm,
   L 0.369 mH, KV 17, 15 pole pairs, sinusoidal back-EMF; wheel J 0.01, dry friction 0.05 Nm (estimates).
