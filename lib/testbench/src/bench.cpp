@@ -746,6 +746,13 @@ static void adrcPrint() {
 // given as velocity feed-forward. The angle loop catches up what is lost while the wheel sticks.
 static int8_t ramp_on = 0;
 static float ramp_v = 0;
+#ifdef BENCH_SIMULATOR
+// XU<vff>[,<iq A>]: feed-forward study (virtual bench): vff 0 removes the velocity feed-forward of the V ramp (1,
+// default: ramp_v given as feed_forward_velocity); <iq A> is added to feed_forward_current.q in the closed loop
+// motion modes (e.g. J * acceleration / Kt sent by a script along a velocity profile). XU: print
+static int8_t ramp_vff = 1;
+static float extra_iq_ff = 0;
+#endif
 static uint32_t ramp_us = 0;
 static void doRamp(char* cmd) {
   if (cmd[0] == 'O' || !hasArg(cmd)) {  // VO: stop, back to velocity mode at 0
@@ -1137,6 +1144,15 @@ static void doSafety(char* cmd) {
         adrc_run = false;
       }
       adrcPrint();
+      return;
+    case 'U':  // XU<vff>[,<iq A>]: feed-forward study (see ramp_vff), XU print
+      if (hasArg(cmd + 1)) {
+        ramp_vff = atoi(cmd + 1) ? 1 : 0;
+        const char* c2 = strchr(cmd + 1, ',');
+        if (c2) extra_iq_ff = (float)atof(c2 + 1);
+      }
+      bench_io.print(F("ramp velocity ff ")); bench_io.print(ramp_vff);
+      bench_io.print(F(" extra iq ff [A] ")); bench_io.println(extra_iq_ff, 3);
       return;
     case 'L':  // XL<Tf>: current low pass filter time constant [s] (virtual bench, default CURRENT_LPF_TF), XL print
       if (hasArg(cmd + 1)) motor.LPF_current_q.Tf = motor.LPF_current_d.Tf = (float)atof(cmd + 1);
@@ -1586,6 +1602,9 @@ static void bench_step_impl(bool profiled) {
     if (motor.enabled) {
       motor.target += ramp_v * (now - ramp_us) * 1e-6f;
       motor.feed_forward_velocity = ramp_v;
+#ifdef BENCH_SIMULATOR
+      if (!ramp_vff) motor.feed_forward_velocity = 0;
+#endif
     } else {
       motor.target = motor.shaft_angle;  // keep in step while disabled: no jump when enabled again
     }
@@ -1593,6 +1612,13 @@ static void bench_step_impl(bool profiled) {
   }
   motor.feed_forward_current.q = (motor.controller == MotionControlType::velocity)
       ? friction_ff_a * _constrain(motor.target / 0.5f, -1.0f, 1.0f) : 0.0f;
+#ifdef BENCH_SIMULATOR
+  // friction feed-forward along the V ramp too (sign of the ramp velocity), and the script's current feed-forward
+  if (ramp_on && motor.controller == MotionControlType::angle)
+    motor.feed_forward_current.q = friction_ff_a * _constrain(ramp_v / 0.5f, -1.0f, 1.0f);
+  if (motor.controller == MotionControlType::velocity || motor.controller == MotionControlType::angle)
+    motor.feed_forward_current.q += extra_iq_ff;
+#endif
   motor.feed_forward_current.d = (motor.enabled && !isOpenLoop() && motor.torque_controller == TorqueControlType::foc_current)
       ? id_target_a : 0.0f;
   if (ff_mode && motor.torque_controller == TorqueControlType::foc_current && !isOpenLoop()) {
