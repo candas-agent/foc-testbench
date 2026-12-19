@@ -1,0 +1,54 @@
+=== gimbal / hall
+hall vel foc 5                               w end     4.20 (tgt 5) sd 17.224 min   -23.51 max    33.69 | |i| max   0.81 end  0.41 TRACK I>1.5lim
+hall vel volt 5                              w end     5.00 (tgt 5) sd  0.000 min     5.00 max     5.00 | |i| max   0.03 end  0.02 
+hall vel dc 5                                w end     4.42 (tgt 5) sd 16.452 min   -22.03 max    32.48 | |i| max   0.80 end  0.41 TRACK I>1.5lim
+hall vel foc -5                              w end    -5.13 (tgt -5) sd 17.243 min   -33.45 max    22.98 | |i| max   0.80 end  0.41 I>1.5lim
+hall vel volt -5                             w end    -5.00 (tgt -5) sd  0.000 min    -5.00 max    -5.00 | |i| max   0.03 end  0.02 
+hall vel dc -5                               w end    -4.16 (tgt -5) sd 16.110 min   -31.57 max    22.17 | |i| max   0.80 end  0.41 TRACK I>1.5lim
+hall vel foc 50                              w end    50.00 (tgt 50) sd  0.003 min    49.99 max    50.01 | |i| max   0.04 end  0.03 
+hall vel volt 50                             w end    50.00 (tgt 50) sd  0.000 min    50.00 max    50.00 | |i| max   0.05 end  0.04 
+hall vel dc 50                               w end    50.00 (tgt 50) sd  0.002 min    49.99 max    50.01 | |i| max   0.05 end  0.04 
+hall vel foc -50                             w end   -50.00 (tgt -50) sd  0.003 min   -50.01 max   -49.99 | |i| max   0.04 end  0.03 
+hall vel volt -50                            w end   -50.00 (tgt -50) sd  0.000 min   -50.00 max   -50.00 | |i| max   0.05 end  0.05 
+hall vel dc -50                              w end   -50.00 (tgt -50) sd  0.002 min   -50.01 max   -49.99 | |i| max   0.05 end  0.04 
+hall foc re-enable at 50                     w end    50.00 (tgt 50) sd  0.002 min    37.80 max    71.32 | |i| max   0.67 end  0.03 
+hall foc reverse 50                          w end   -50.00 (tgt -50) sd  0.003 min   -78.44 max    50.01 | |i| max   0.73 end  0.03 
+hall volt re-enable at 50                    w end    49.97 (tgt 50) sd  0.038 min    24.30 max    50.00 | |i| max   0.23 end  0.04 
+hall volt reverse 50                         w end   -50.00 (tgt -50) sd  0.001 min   -50.00 max    50.00 | |i| max   0.91 end  0.05 I>1.5lim
+hall angle foc +/-3                          travel   5.915 (exp 6) |i| max 0.82
+=== gimbal / encoder
+encoder vel foc 5                            w end     5.00 (tgt 5) sd  0.002 min     5.00 max     5.00 | |i| max   0.03 end  0.02 
+encoder vel volt 5                           w end     5.00 (tgt 5) sd  0.000 min     5.00 max     5.00 | |i| max   0.03 end  0.02 
+encoder vel dc 5                             w end     5.00 (tgt 5) sd  0.002 min     5.00 max     5.00 | |i| max   0.03 end  0.02 
+encoder vel foc -5                           w end    -5.00 (tgt -5) sd  0.002 min    -5.00 max    -4.99 | |i| max   0.03 end  0.02 
+encoder vel volt -5                          w end    -5.00 (tgt -5) sd  0.000 min    -5.00 max    -5.00 | |i| max   0.03 end  0.02 
+encoder vel dc -5                            w end    -5.00 (tgt -5) sd  0.012 min    -5.12 max    -4.94 | |i| max   0.06 end  0.02 
+encoder vel foc 50                           w end    50.00 (tgt 50) sd  0.002 min    50.00 max    50.01 | |i| max   0.04 end  0.03 
+encoder vel volt 50                          w end    50.00 (tgt 50) sd  0.001 min    50.00 max    50.00 | |i| max   0.06 end  0.05 
+encoder vel dc 50                            w end    50.00 (tgt 50) sd  0.003 min    49.99 max    50.01 | |i| max   0.05 end  0.04 
+encoder vel foc -50                          w end   -50.00 (tgt -50) sd  0.001 min   -50.00 max   -50.00 | |i| max   0.04 end  0.03 
+encoder vel volt -50                         w end   -50.00 (tgt -50) sd  0.001 min   -50.00 max   -50.00 | |i| max   0.05 end  0.04 
+encoder vel dc -50                           w end   -50.00 (tgt -50) sd  0.009 min   -50.07 max   -49.97 | |i| max   0.06 end  0.04 
+encoder foc re-enable at 50                  w end    50.00 (tgt 50) sd  0.002 min    37.83 max    66.96 | |i| max   0.63 end  0.03 
+encoder foc reverse 50                       w end   -50.00 (tgt -50) sd  0.002 min   -74.76 max    50.00 | |i| max   0.51 end  0.03 
+encoder volt re-enable at 50                 w end    49.97 (tgt 50) sd  0.041 min    25.62 max    50.00 | |i| max   0.23 end  0.05 
+encoder volt reverse 50                      w end   -50.00 (tgt -50) sd  0.001 min   -50.00 max    50.00 | |i| max   0.91 end  0.04 I>1.5lim
+encoder angle foc +/-3                       travel   6.002 (exp 6) |i| max 0.26
+=== gimbal / sensorless
+sensorless vel foc 5                         w end     5.00 (tgt 5) sd  0.029 min     4.97 max     5.08 | |i| max   0.03 end  0.02 
+sensorless vel volt 5                        w end     5.00 (tgt 5) sd  0.011 min     4.98 max     5.02 | |i| max   0.03 end  0.02 
+sensorless vel dc 5                          w end     5.00 (tgt 5) sd  0.029 min     4.97 max     5.08 | |i| max   0.03 end  0.02 
+sensorless vel foc -5                        w end    -5.00 (tgt -5) sd  0.029 min    -5.06 max    -4.96 | |i| max   0.03 end  0.02 
+sensorless vel volt -5                       w end    -5.00 (tgt -5) sd  0.011 min    -5.02 max    -4.98 | |i| max   0.03 end  0.02 
+sensorless vel dc -5                         w end    -5.00 (tgt -5) sd  0.028 min    -5.06 max    -4.96 | |i| max   0.03 end  0.02 
+sensorless vel foc 50                        w end    50.00 (tgt 50) sd  0.007 min    49.98 max    50.02 | |i| max   0.04 end  0.03 
+sensorless vel volt 50                       w end    50.00 (tgt 50) sd  0.001 min    50.00 max    50.00 | |i| max   0.06 end  0.05 
+sensorless vel dc 50                         w end    50.00 (tgt 50) sd  0.017 min    49.97 max    50.03 | |i| max   0.05 end  0.04 
+sensorless vel foc -50                       w end   -50.00 (tgt -50) sd  0.007 min   -50.02 max   -49.98 | |i| max   0.04 end  0.03 
+sensorless vel volt -50                      w end   -50.00 (tgt -50) sd  0.001 min   -50.00 max   -50.00 | |i| max   0.06 end  0.05 
+sensorless vel dc -50                        w end   -50.00 (tgt -50) sd  0.016 min   -50.03 max   -49.96 | |i| max   0.05 end  0.04 
+sensorless foc re-enable at 50               w end    50.00 (tgt 50) sd  0.007 min    37.66 max    78.35 | |i| max   0.50 end  0.03 
+sensorless foc reverse 50                    w end   -50.00 (tgt -50) sd  0.007 min   -74.79 max    50.02 | |i| max   0.53 end  0.03 
+sensorless volt re-enable at 50              w end    49.98 (tgt 50) sd  0.022 min    35.02 max    50.00 | |i| max   0.78 end  0.05 I>1.5lim
+sensorless volt reverse 50                   w end   -50.00 (tgt -50) sd  0.001 min   -50.00 max    50.00 | |i| max   0.92 end  0.05 I>1.5lim
+sensorless angle foc +/-3                    travel   6.009 (exp 6) |i| max 0.96

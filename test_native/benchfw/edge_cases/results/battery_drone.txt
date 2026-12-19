@@ -1,0 +1,54 @@
+=== drone / hall
+hall vel foc 50                              w end    50.00 (tgt 50) sd  0.001 min    50.00 max    50.00 | |i| max   0.22 end  0.22 
+hall vel volt 50                             w end    50.00 (tgt 50) sd  0.000 min    50.00 max    50.00 | |i| max   0.22 end  0.22 
+hall vel dc 50                               w end    50.00 (tgt 50) sd  0.001 min    50.00 max    50.00 | |i| max   0.22 end  0.22 
+hall vel foc -50                             w end   -50.00 (tgt -50) sd  0.001 min   -50.00 max   -50.00 | |i| max   0.22 end  0.22 
+hall vel volt -50                            w end   -50.00 (tgt -50) sd  0.000 min   -50.00 max   -50.00 | |i| max   0.23 end  0.23 
+hall vel dc -50                              w end   -50.00 (tgt -50) sd  0.003 min   -50.01 max   -49.99 | |i| max   0.23 end  0.23 
+hall vel foc 500                             w end   500.00 (tgt 500) sd  0.002 min   499.99 max   500.00 | |i| max   0.81 end  0.53 
+hall vel volt 500                            w end   500.00 (tgt 500) sd  0.036 min   499.88 max   500.12 | |i| max   8.09 end  7.30 
+hall vel dc 500                              w end   500.00 (tgt 500) sd  0.060 min   499.85 max   500.18 | |i| max   9.08 end  7.60 
+hall vel foc -500                            w end  -500.00 (tgt -500) sd  0.002 min  -500.00 max  -499.99 | |i| max   0.84 end  0.53 
+hall vel volt -500                           w end  -500.00 (tgt -500) sd  0.037 min  -500.14 max  -499.90 | |i| max   8.56 end  7.75 
+hall vel dc -500                             w end  -500.01 (tgt -500) sd  0.047 min  -500.19 max  -499.85 | |i| max   9.49 end  7.94 
+hall foc re-enable at 500                    w end   500.00 (tgt 500) sd  0.002 min   482.86 max   502.57 | |i| max  19.80 end  0.53 I>1.5lim
+hall foc reverse 500                         w end  -500.00 (tgt -500) sd  0.002 min  -828.66 max   500.00 | |i| max  22.26 end  0.53 I>1.5lim
+hall volt re-enable at 500                   w end   499.98 (tgt 500) sd  0.051 min   370.39 max   500.14 | |i| max  21.41 end  7.30 I>1.5lim
+hall volt reverse 500                        w end  -500.00 (tgt -500) sd  0.041 min  -500.14 max   500.08 | |i| max  76.61 end  7.75 I>1.5lim
+hall angle foc +/-3                          travel   5.979 (exp 6) |i| max 0.25
+=== drone / encoder
+encoder vel foc 50                           w end    50.01 (tgt 50) sd  0.005 min    49.99 max    50.02 | |i| max   0.22 end  0.22 
+encoder vel volt 50                          w end    50.00 (tgt 50) sd  0.008 min    49.97 max    50.03 | |i| max   0.24 end  0.23 
+encoder vel dc 50                            w end    50.01 (tgt 50) sd  0.005 min    49.99 max    50.02 | |i| max   0.23 end  0.22 
+encoder vel foc -50                          w end   -50.00 (tgt -50) sd  0.003 min   -50.01 max   -49.99 | |i| max   0.22 end  0.22 
+encoder vel volt -50                         w end   -50.00 (tgt -50) sd  0.009 min   -50.03 max   -49.98 | |i| max   0.23 end  0.23 
+encoder vel dc -50                           w end   -50.00 (tgt -50) sd  0.005 min   -50.02 max   -49.99 | |i| max   0.30 end  0.22 
+encoder vel foc 500                          w end   500.01 (tgt 500) sd  0.002 min   500.00 max   500.01 | |i| max   0.85 end  0.53 
+encoder vel volt 500                         w end   500.01 (tgt 500) sd  0.007 min   499.99 max   500.04 | |i| max   8.18 end  7.37 
+encoder vel dc 500                           w end   500.01 (tgt 500) sd  0.016 min   499.96 max   500.06 | |i| max   9.16 end  7.66 
+encoder vel foc -500                         w end  -500.01 (tgt -500) sd  0.002 min  -500.01 max  -500.00 | |i| max   0.84 end  0.53 
+encoder vel volt -500                        w end  -500.01 (tgt -500) sd  0.008 min  -500.04 max  -499.99 | |i| max   8.16 end  7.35 
+encoder vel dc -500                          w end  -500.01 (tgt -500) sd  0.058 min  -500.53 max  -499.64 | |i| max   9.13 end  7.65 
+encoder foc re-enable at 500                 w end   500.01 (tgt 500) sd  0.002 min   481.58 max   502.80 | |i| max  18.98 end  0.53 I>1.5lim
+encoder foc reverse 500                      w end  -500.01 (tgt -500) sd  0.002 min  -827.75 max   500.01 | |i| max  10.33 end  0.53 
+encoder volt re-enable at 500                w end   500.00 (tgt 500) sd  0.029 min   369.51 max   500.04 | |i| max  21.35 end  7.36 I>1.5lim
+encoder volt reverse 500                     w end  -500.01 (tgt -500) sd  0.008 min  -500.04 max   500.04 | |i| max  76.73 end  7.35 I>1.5lim
+encoder angle foc +/-3                       travel   6.002 (exp 6) |i| max 0.21
+=== drone / sensorless
+sensorless vel foc 50                        w end    50.00 (tgt 50) sd  0.001 min    50.00 max    50.00 | |i| max   0.09 end  0.09 
+sensorless vel volt 50                       w end    50.00 (tgt 50) sd  0.002 min    50.00 max    50.01 | |i| max   0.10 end  0.09 
+sensorless vel dc 50                         w end    50.00 (tgt 50) sd  0.001 min    50.00 max    50.00 | |i| max   0.09 end  0.09 
+sensorless vel foc -50                       w end   -50.00 (tgt -50) sd  0.001 min   -50.00 max   -50.00 | |i| max   0.09 end  0.09 
+sensorless vel volt -50                      w end   -50.00 (tgt -50) sd  0.002 min   -50.01 max   -50.00 | |i| max   0.10 end  0.09 
+sensorless vel dc -50                        w end   -50.00 (tgt -50) sd  0.001 min   -50.00 max   -50.00 | |i| max   0.09 end  0.09 
+sensorless vel foc 500                       w end   500.00 (tgt 500) sd  0.006 min   499.99 max   500.01 | |i| max   0.30 end  0.15 
+sensorless vel volt 500                      w end     0.00 (tgt 500) sd  6.484 min    -9.90 max     9.82 | |i| max  39.19 end 36.62 TRACK I>1.5lim
+sensorless vel dc 500                        w end   500.10 (tgt 500) sd  4.013 min   483.80 max   518.28 | |i| max   7.02 end  5.39 
+sensorless vel foc -500                      w end  -500.00 (tgt -500) sd  0.006 min  -500.01 max  -499.99 | |i| max   0.30 end  0.15 
+sensorless vel volt -500                     w end     0.00 (tgt -500) sd  6.873 min   -10.18 max    10.46 | |i| max  40.57 end 38.12 TRACK I>1.5lim
+sensorless vel dc -500                       w end  -500.22 (tgt -500) sd  3.982 min  -552.93 max  -471.69 | |i| max   8.05 end  5.38 
+sensorless foc re-enable at 500              w end   500.00 (tgt 500) sd  0.011 min   418.88 max   673.58 | |i| max  36.36 end  0.15 I>1.5lim
+sensorless foc reverse 500                   w end  -500.00 (tgt -500) sd  0.006 min  -826.61 max   500.01 | |i| max  11.01 end  0.15 
+sensorless volt re-enable at 500             w end    -0.01 (tgt 500) sd  6.482 min    -9.92 max     9.79 | |i| max  47.93 end 36.63 TRACK I>1.5lim
+sensorless volt reverse 500                  w end    -0.00 (tgt -500) sd  6.866 min   -19.69 max    15.88 | |i| max  43.33 end 38.11 TRACK I>1.5lim
+sensorless angle foc +/-3                    travel   6.085 (exp 6) |i| max 2.23

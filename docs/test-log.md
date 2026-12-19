@@ -3544,6 +3544,29 @@ disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*
   motor disabled. Files (Vaio): data/2026-12-17/adc_burst_gd32_3946_b{1_233950,2_233955}.{npy,json},
   adc_sync_sync_2340{08,11,17}.{csv,json}.
 
+## 2026-12-17 23:05-00:30: #107 edge cases on the ideal plant, virtual bench only
+
+SimpleFOC dev ae7b3add, drivers 624b9125, 32-bit native builds (f103-dev, sim-hall / sim-encoder / sim-sensorless
+with BENCH_NO_DEADTIME), XR1, safety cuts off. Hub (F103 6427), gimbal and drone motor sets; halls, encoder,
+MXLEMMING. Full table by severity: [edge-cases-2026-12-17.md](edge-cases-2026-12-17.md); scripts
+`test_native/benchfw/edge_cases/`. Main numbers: sensorless voltage mode drone 0 -> 500 rad/s loses the rotor, 37-48 A
+continuous; one lost hall interrupt stalls the raw HallSensor for good at 2 rad/s (fix "read the 3 pins in each
+handler": no stall, 13 -> 4 A peak at 10 rad/s); voltage mode transients 10-77 A; enable() while turning 4.7-8.5 A
+(hub, limit 2), 19-36 A (drone, limit 10); torque mode change at speed 11 A; encoder pp check blind to +-1 above 12 pp.
+
+## 2026-12-18 00:45-01:40: #107 random edge case campaign, virtual bench only
+
+`edge_cases/fuzz_campaign.py 0 2000` (same builds as the entry above): 102 / 2000 runs with an anomaly, 71 after a
+hall fault; without fault: sensorless drone stalls with 12-56 A continuous in 28 / 203 runs; drone torque reversal at
+full speed 25-62 A (limit 10). No NaN, no current while disabled. Details: docs/edge-cases-2026-12-17.md (random campaign).
+
+## 2026-12-18 08:00: #107 current-limited supply (CC), virtual bench only
+
+`edge_cases/supply_limit.py` (f103-dev dev32, ideal plant, cbus 1 mF, supply limit isrc, absorbs nothing): foc_current,
+MLC5, 10 -> 30 rad/s with isrc 0.3 A: bus collapses to 3.8 V and stays there, uq latched at the 13 V limit, speed stuck
+at 5.7 rad/s even after the target goes back to 10; only target 0 releases it. isrc 0.15 A, MLC2: bus 0.1 V, motor stopped,
+uq 13 V. isrc >= 0.5 A: recovers, but deceleration pumps the bus to 64-67 V. Voltage mode: bus 2-4 V while above the
+supply's power. No runaway above the target in these runs.
 ## 2026-12-18: virtual bench, duty of exactly 0 or 1 (no issue yet), plant.cpp fix
 
 - Found by the Arduino-FOC-sim thread on its own copy of plant.cpp: with a duty of exactly 0 or 1 the timer has no
