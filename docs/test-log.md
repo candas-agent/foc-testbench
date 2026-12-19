@@ -3694,3 +3694,41 @@ Reference model: score 4.27, as built 2.37.
   static D 0.37 V fixes the mean dead time: the id h6 gap stays a shape question (node capacitance, 16/12 entry).
 - Confirms the linear fit: no set of leg dead times reproduces the board's swapped-wiring edge pattern, and the
   best one removes only ~10 % of the as-built gap. Leg differences above ~0.2 us make the as-built fit worse.
+
+## 2026-12-19: feed-forward on the slow F103 loop (virtual bench, no issue yet)
+
+Question (Candas): does SimpleFOC's feed-forward (dev: `feed_forward_voltage`, `feed_forward_current`,
+`feed_forward_velocity`) make up for the slow F103 loop (505 us)? Model simfw_f103_cal (BENCH_BOARD_6427 +
+BENCH_6427_CS_CAL; Arduino-FOC bench/deadtime-compensation-dev 5cfdabf, drivers 624b912), current sense read exactly
+(gaina 0.35, gainb 0.425), D0.38 DT0.2, foc_current 100 Hz, true motor state, mean of 6 seeds.
+Tool `test_native/benchfw/ff_compare.py` (scenarios in its header); new simulator-only command `XU<vff>,<iq>`
+(velocity feed-forward of the V ramp off, extra current feed-forward sent by the script: J a / Kt along a profile).
+Configurations: XK1 back-EMF, XK2 back-EMF + R i (voltage feed-forward); "+I" = friction XF0.367 (tc / Kt) + J a / Kt
+along the velocity profile; fast MCU = loop 100 us, same gains, then current loop retuned at 300 Hz.
+
+| metric (velocity PI 0.2/0.3) | slow | +U bemf | +U bemf,Ri | +I | +U +I | fast same gains | fast 300 Hz |
+|---|---|---|---|---|---|---|---|
+| current step 0.6 A locked: rise [ms] / overshoot | 1.43 / 11 % | 1.43 / 11 % | 0.54 / 29 % | 1.43 / 12 % | 0.54 / 30 % | 1.74 / 4 % | 0.56 / 10 % |
+| torque 0.6 A accelerating: iq shortfall [A] | 0.047 | -0.002 | -0.004 | 0.045 | -0.005 | 0.045 | 0.015 |
+| velocity step 0->3: rise [s] / overshoot | 1.06 / -3 % | 1.11 / -4 % | 1.09 / -4 % | 0.069 / 20 % | 0.067 / 37 % | 1.08 / -4 % | 1.06 / -4 % |
+| velocity profile 8 rad/s^2: RMS error [rad/s] | 1.04 | 1.06 | 1.05 | 0.25 | 0.32 | 1.08 | 1.06 |
+| 2 rad/s: true speed sd / load step dip [rad/s] | 0.054 / 1.14 | 0.059 / 1.35 | 0.061 / 1.31 | 0.055 / 1.16 | 0.060 / 1.31 | 0.050 / 1.14 | 0.059 / 1.27 |
+| position ramp 2 rad/s: RMS lag [mrad] | 19.7 | 74 | 69 | 13.1 | 60 | 18.2 | 24.5 |
+
+Velocity PI 0.4/1: step overshoot 27 % (slow) -> 41 / 38 / 54 / 68 % (+U bemf / +U bemf,Ri / +I / +U +I), fast
+24 / 29 %; profile RMS 0.38 -> 0.46 / 0.44 / 0.36 / 0.43, fast 0.41; load dip 0.78 -> 1.07 / 1.11 / 0.99 / 1.18, fast
+0.74 / 1.06; position ramp lag 48 -> 50 / 51 / 55 / 58 mrad. Position ramp without the bench's velocity feed-forward
+(XU0): lag 113 mrad (mean 111) against 19.7 (mean 11): the velocity feed-forward of the V command is what makes the
+ramp follow. XK3 (dq decoupling) = XK2 within 1 % at these speeds.
+- The 505 us loop is not what limits this motor: a 5x faster MCU with the same gains gives the same velocity and
+  angle results; at 100 Hz the current loop already rises in 1.4 ms. With halls the limit is the velocity estimate,
+  which forces the soft velocity PI.
+- Back-EMF voltage feed-forward removes the current lag while the speed changes (0.047 A = 8 % short at up to
+  6 rad/s -> 0), better than the fast MCU retuned at 300 Hz (0.015), but in velocity and angle modes it makes things
+  worse: that lag acted as extra damping (~0.008 A per rad/s = 0.004 Nm s, more than the wheel's B 0.0029); without
+  it the soft PI overshoots more and the load dip grows (as on the board, test-log 2026-11-22). The R i term only
+  speeds up the current step with 30 % overshoot.
+- Current feed-forward from the known trajectory (friction + J a / Kt) is the useful one: with the soft PI the
+  profile error drops 4x (1.04 -> 0.25 rad/s), a step reaches 3 rad/s in 0.07 s instead of 1.06 s, the position ramp
+  lag 19.7 -> 13.1 mrad (mean 0). With PI 0.4/1 the gain is small (0.38 -> 0.36) for more overshoot.
+- No feed-forward helps a load step or the speed ripple (unknown in advance): those stay with the feedback.

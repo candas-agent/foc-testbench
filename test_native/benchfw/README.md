@@ -15,6 +15,7 @@ tool before flashing. Not a replacement for the board: validate there (CLAUDE.md
     ./lowspeed_compare.py                              # the 17 low speed rows of the F103 bench (test-log 2026-12-09)
     ./lowspeed_floor.py --fw ./simfw_f103 --xa keep    # lowest velocity held without stall, both directions (#67)
     ./leg_deadtime.py --fw ./simfw_f103_cal --fw-swab ./simfw_f103_swab  # per leg dead time vs the board's running edge pattern (#99)
+    ./ff_compare.py --angle-novff [--vpi 0.4,1]           # voltage / current / velocity feed-forward on the slow F103 loop vs a fast MCU
     ./simfw script=examples/smoke.txt                  # calibration, open/closed loop, safety cuts
     ./ideal_check.py ./simfw_f103-dev_dev32 [--wrap]   # ideal plant: what the library itself leaves (32-bit build, ARCH in build.sh)
     ./offset_round.py 0.085 ./simfw_f103-dev_A ./simfw_f103-dev_B   # calibrateOffsets offset error per library version (#103)
