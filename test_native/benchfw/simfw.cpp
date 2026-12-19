@@ -234,7 +234,16 @@ static Cfg cfg = {
     {"offa", sim_offs[0]}, {"offb", sim_offs[1]}, {"gaina", sim_gains[0]}, {"gainb", sim_gains[1]},
     // run time bus voltage read: true = vbus_k x read + vbus_off (board divider and input diode; 1, 0 = exact)
     {"vbus_k", sim_vbus_read[0]}, {"vbus_off", sim_vbus_read[1]},
+    // hall wiring faults (edge case tests, edge_cases.py): hall_wire = which motor hall wire is on which board pin
+    // (0 A B C as wired, 1 A and B swapped, 2 B and C swapped, 3 A and C swapped, 4 rotated: pin A gets wire B, ...);
+    // hall_stuck_a / _b / _c: -1 connected, 0 / 1 the pin reads that level (wire unplugged: pull-up 1), changed
+    // while running = one edge; hall_drop / hall_dup: probability that an edge interrupt is lost / called twice;
+    // hall_dropn: the next n edge interrupts are lost (set while running)
+    // set hall_pulse=<0..2>: a short glitch on pin A / B / C now (two edges, the level back as it was)
+    {"hall_wire", 0}, {"hall_stuck_a", -1}, {"hall_stuck_b", -1}, {"hall_stuck_c", -1}, {"hall_drop", 0}, {"hall_dup", 0}, {"hall_dropn", 0},
 #ifdef BOARD_SIM
+    // pole pairs the firmware is given (0: the model's pp), wrong motor data test
+    {"fw_pp", 0},
     // firmware side of the simulated board (include/board_sim.h), applied at the start-up: supply voltage the
     // firmware assumes, PWM frequency, dead zone (fraction of the period), sense resistor, amplifier gain
     // (inverting), measured phases (2 or 3), encoder lines
@@ -328,13 +337,24 @@ void digitalWrite(int pin, int v) {
 #define SIM_HALL_PIN_A HALL_A_PIN
 #define SIM_HALL_PIN_B HALL_B_PIN
 #endif
+#ifdef HALL_A_PIN
+// hall wiring faults (cfg hall_*): wire on each board pin, stuck pins, glitch
+static const int hall_perm[5][3] = {{0, 1, 2}, {1, 0, 2}, {0, 2, 1}, {2, 1, 0}, {1, 2, 0}};
+static int hall_glitch_pin = -1;  // pin inverted during a glitch (hall_pulse)
+static int hallWire(int pin_k) { int w = (int)cfg["hall_wire"]; return hall_perm[w >= 0 && w < 5 ? w : 0][pin_k]; }
+static int hallPinLevel(int pin_k) {  // pin_k 0..2 = board pin A, B, C
+  static const char* st[3] = {"hall_stuck_a", "hall_stuck_b", "hall_stuck_c"};
+  double s = cfg[st[pin_k]];
+  int v = s >= 0 ? (int)s : g_plant->hallCode() >> (2 - hallWire(pin_k)) & 1;
+  return pin_k == hall_glitch_pin ? !v : v;
+}
+#endif
 int digitalRead(int pin) {
 #ifdef HALL_A_PIN
   if (!g_plant) return 0;
-  int c = g_plant->hallCode();
-  if (pin == SIM_HALL_PIN_A) return c >> 2 & 1;  // the motor's hall A / B / C wires (board pins)
-  if (pin == SIM_HALL_PIN_B) return c >> 1 & 1;
-  if (pin == HALL_C_PIN) return c & 1;
+  if (pin == SIM_HALL_PIN_A) return hallPinLevel(0);  // the motor's hall A / B / C wires (board pins)
+  if (pin == SIM_HALL_PIN_B) return hallPinLevel(1);
+  if (pin == HALL_C_PIN) return hallPinLevel(2);
 #endif
 #ifdef ENCODER_A_PIN
   if (!g_plant) return 0;
@@ -369,13 +389,27 @@ float _readRegularADCVoltage(const int pin) {
 #endif
 static std::map<int, void (*)()> g_isr;
 void attachInterrupt(int irq, void (*isr)(), int) { g_isr[irq] = isr; }
-static void hallEdge(int k) {  // interrupt at the edge time
 #ifdef HALL_A_PIN
+static void hallIsr(int pin_k) {  // interrupt of board pin A, B, C
   const int pins[3] = {SIM_HALL_PIN_A, SIM_HALL_PIN_B, HALL_C_PIN};
-  auto it = g_isr.find(pins[k]);
+  auto it = g_isr.find(pins[pin_k]);
   g_in_isr = true;
   if (it != g_isr.end() && it->second) it->second();
   g_in_isr = false;
+}
+static std::mt19937 hall_rng(7);
+#endif
+static void hallEdge(int k) {  // interrupt at the edge time of the motor's hall wire k
+#ifdef HALL_A_PIN
+  int pin_k = 0;
+  while (pin_k < 2 && hallWire(pin_k) != k) pin_k++;
+  static const char* st[3] = {"hall_stuck_a", "hall_stuck_b", "hall_stuck_c"};
+  if (cfg[st[pin_k]] >= 0) return;  // pin not connected to the wire: no edge
+  std::uniform_real_distribution<double> u(0, 1);
+  if (cfg["hall_drop"] > 0 && u(hall_rng) < cfg["hall_drop"]) return;  // interrupt lost
+  if (cfg["hall_dropn"] >= 1) { cfg["hall_dropn"] -= 1; return; }
+  hallIsr(pin_k);
+  if (cfg["hall_dup"] > 0 && u(hall_rng) < cfg["hall_dup"]) hallIsr(pin_k);  // called twice
 #endif
   (void)k;
 }
@@ -456,11 +490,11 @@ static double g_trace_dt = 0, g_trace_next = 0;
 static void traceRow() {
   double ia, ib, ic;
   g_plant->phaseCurrents(ia, ib, ic);
-  fprintf(g_trace, "%.5f,%d,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.9g,%.9g\n",
+  fprintf(g_trace, "%.5f,%d,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%u,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.9g,%.9g,%.4f\n",
           g_plant->time(), (int)dbg.enabled, (int)dbg.fault, dbg.ia, dbg.ib, dbg.ic, dbg.iq, dbg.id, dbg.uq, dbg.ud,
           dbg.electrical_angle, dbg.velocity, dbg.sensor_angle, (unsigned)dbg.hall, ia, ib, g_plant->id, g_plant->iq,
           g_plant->w, std::fmod(g_plant->th, 2 * M_PI), dbg.obs_angle,
-          motor.shaft_angle, motor.target);
+          motor.shaft_angle, motor.target, g_plant->vb);
 }
 
 // one firmware loop: loop() then the time it takes on the MCU
@@ -530,6 +564,22 @@ static bool setPlant(const std::string& k, double v) {
   PlantParams& P = g_plant->P;
   if (k == "brake") { P.brake = v != 0; return true; }
   if (k == "locked") { P.locked = v != 0; if (P.locked) g_plant->w = 0; return true; }
+#ifdef HALL_A_PIN
+  if (k == "hall_stuck_a" || k == "hall_stuck_b" || k == "hall_stuck_c" || k == "hall_wire") {
+    int before[3], pin_k;
+    for (pin_k = 0; pin_k < 3; pin_k++) before[pin_k] = hallPinLevel(pin_k);
+    cfg[k] = v;
+    for (pin_k = 0; pin_k < 3; pin_k++) if (hallPinLevel(pin_k) != before[pin_k]) hallIsr(pin_k);  // the pin changes
+    return true;
+  }
+  if (k == "hall_pulse") {  // glitch: the pin flips and comes back (two interrupts)
+    int pin_k = (int)v;
+    if (pin_k < 0 || pin_k > 2) return false;
+    hall_glitch_pin = pin_k; hallIsr(pin_k);
+    hall_glitch_pin = -1; hallIsr(pin_k);
+    return true;
+  }
+#endif
   if (cfg.count(k)) { cfg[k] = v; return true; }  // loop_us, adc_*, ...
   return false;
 }
@@ -572,7 +622,7 @@ static void startFirmware() {
   motor.axis_inductance = {(float)cfg["Ld"], (float)cfg["Lq"]};
   motor.phase_inductance = (float)cfg["Lq"];
   motor.KV_rating = (float)cfg["kv"];
-  sim_pole_pairs = (int)cfg["pp"];  // hall cpr: bench_setup()
+  sim_pole_pairs = (int)(cfg["fw_pp"] > 0 ? cfg["fw_pp"] : cfg["pp"]);  // hall cpr: bench_setup()
   motor.pole_pairs = sim_pole_pairs;
   observer.flux_linkage = 60 / (_SQRT3 * _PI * motor.KV_rating * motor.pole_pairs * 2);  // as its constructor
 #endif
@@ -803,7 +853,7 @@ int main(int argc, char** argv) {
       if (sscanf(l.c_str(), "trace %255s %lf", f, &ms) >= 1 && strcmp(f, "off") != 0) {
         g_trace = fopen(f, "w");
         if (!g_trace) { perror(f); continue; }
-        fputs("t,enabled,fault,ia,ib,ic,iq,id,uq,ud,angle,velocity,sensor_angle,hall,true_ia,true_ib,true_id,true_iq,true_w,true_angle,obs_angle,shaft_angle,target\n", g_trace);
+        fputs("t,enabled,fault,ia,ib,ic,iq,id,uq,ud,angle,velocity,sensor_angle,hall,true_ia,true_ib,true_id,true_iq,true_w,true_angle,obs_angle,shaft_angle,target,vbus\n", g_trace);
         g_trace_dt = ms * 1e-3; g_trace_next = plant.time();
       }
       continue;

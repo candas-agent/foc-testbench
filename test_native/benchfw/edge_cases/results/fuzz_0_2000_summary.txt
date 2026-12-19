@@ -1,0 +1,25 @@
+2000 runs; 102 with anomalies; counts = runs
+  26 stall     hall       hub     hall fault before  ex seed 140 2.0 A, 2.6 s
+  13 over      hall       drone   hall fault before  ex seed 240 31.7 A / 10
+  10 runaway   hall       gimbal  hall fault before  ex seed 25 w 44 tgt 15
+   9 runaway   hall       drone   hall fault before  ex seed 197 w 193 tgt 0
+   8 stall     hall       gimbal  hall fault before  ex seed 115 0.5 A, 2.9 s
+   4 over      hall       hub     hall fault before  ex seed 466 16.7 A / 2
+   1 stall     hall       drone   hall fault before  ex seed 1685 56.0 A, 1.6 s
+   1 over      hall       drone   load               ex seed 525 59.4 A / 10
+   3 over      hall       drone   mc                 ex seed 990 25.5 A / 10
+   2 stall     sensorless drone   mc                 ex seed 390 29.9 A, 1.9 s
+   1 over      encoder    drone   mc                 ex seed 1008 61.9 A / 10
+  10 stall     sensorless drone   mt                 ex seed 20 35.3 A, 1.3 s
+   1 over      hall       drone   mt                 ex seed 495 29.0 A / 10
+   1 over      encoder    drone   mt                 ex seed 1856 26.3 A / 10
+   2 over      encoder    drone   pause              ex seed 502 34.2 A / 10
+   3 stall     sensorless hub     reenable           ex seed 86 2.1 A, 1.9 s
+   3 stall     sensorless drone   reenable           ex seed 390 21.0 A, 1.2 s
+   2 stall     sensorless gimbal  reenable           ex seed 299 0.5 A, 1.4 s
+   1 over      encoder    drone   reenable           ex seed 1008 26.7 A / 10
+   1 over      hall       drone   reenable           ex seed 1045 26.1 A / 10
+   8 stall     sensorless drone   target only        ex seed 376 39.4 A, 1.9 s
+   1 over      hall       drone   target only        ex seed 1045 56.2 A / 10
+   5 stall     sensorless drone   vbus               ex seed 129 11.6 A, 1.3 s
+   2 over      sensorless hub     vbus               ex seed 438 9.7 A / 2
