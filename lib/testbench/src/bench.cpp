@@ -1084,7 +1084,64 @@ static void adcSettings(char* arg) {
 }
 #endif
 
+// pyOCD writes DEMCR = 0 when it disconnects (resume on disconnect, e.g. after a board_mem read): TRCENA off stops
+// the DWT cycle counter, and the STM32 core's delayMicroseconds() (a CYCCNT loop) then never returns (#110: XM hung
+// in the inductance step, XO the same). Restart the counter before the X commands that use it.
+static void dwtOn() {
+#if defined(ARDUINO_ARCH_STM32) && !defined(BENCH_SIMULATOR)
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+#endif
+}
+
+// #110: per-phase dead-time compensation during XM only (characteriseMotor does not run loopFOC, so the library
+// compensation has no current direction). Each phase voltage gets sign(i_k) * P * tanh(|i_k| / Ic), with i_k estimated
+// from the commanded phase voltage (phase-to-neutral = u_k - mean) divided by R. P, Ic per phase: ESC1 fit of the
+// 20/12 sweep without the module (P 0.218 V, Ic 0.493 A, rms 4.6 mV); not the composite curve (0.287 / 0.69).
+#ifndef BENCH_XM_DT_P
+#define BENCH_XM_DT_P 0.0f    // 0 = off; XQ<P>,<Ic>[,<R>] sets it at run time
+#endif
+#ifndef BENCH_XM_DT_IC
+#define BENCH_XM_DT_IC 0.493f
+#endif
+#ifndef BENCH_XM_DT_R
+#define BENCH_XM_DT_R 0.16f
+#endif
+static float xm_dt_p = BENCH_XM_DT_P, xm_dt_ic = BENCH_XM_DT_IC, xm_dt_r = BENCH_XM_DT_R;
+static int xm_dt_shape = 0;  // 0 tanh (physical shape), 1 linear ramp P * clamp(i / Ic) as the library compensation (#7)
+
+class XmCompDriver : public BLDCDriver {
+ public:
+  BLDCDriver* d = nullptr;
+  void wrap(BLDCDriver* real) {
+    d = real;
+    pwm_frequency = d->pwm_frequency;
+    voltage_power_supply = d->voltage_power_supply;
+    voltage_limit = d->voltage_limit;
+    initialized = d->initialized;
+    params = d->params;
+    enable_active_high = d->enable_active_high;
+  }
+  int init() override { return d->init(); }
+  void enable() override { d->enable(); }
+  void disable() override { d->disable(); }
+  void setPhaseState(PhaseState sa, PhaseState sb, PhaseState sc) override { d->setPhaseState(sa, sb, sc); }
+  void setPwm(float Ua, float Ub, float Uc) override {
+    float u[3] = {Ua, Ub, Uc};
+    float m = (Ua + Ub + Uc) / 3.0f;
+    for (int k = 0; k < 3; k++) {
+      float i = (u[k] - m) / xm_dt_r;
+      float g = xm_dt_shape ? fminf(fabsf(i) / xm_dt_ic, 1.0f) : tanhf(fabsf(i) / xm_dt_ic);
+      u[k] += copysignf(xm_dt_p * g, i);
+    }
+    d->setPwm(u[0], u[1], u[2]);
+    dc_a = d->dc_a; dc_b = d->dc_b; dc_c = d->dc_c;
+  }
+};
+static XmCompDriver xm_comp_driver;
+
 static void doSafety(char* cmd) {
+  dwtOn();
   switch (cmd[0]) {
     case 'T': if (hasArg(cmd + 1)) run_timeout_s = (uint32_t)atol(cmd + 1); break;
     case 'I': if (hasArg(cmd + 1)) overcurrent_a = (float)atof(cmd + 1); break;
@@ -1098,8 +1155,14 @@ static void doSafety(char* cmd) {
       return;
     case 'M': {  // XM<volt>[,<comp V>]: characteriseMotor(volt) as the SimpleFOC command MFP, optionally with the
                  // dead-time compensation forced along +d (the measurement only applies positive d voltages; loopFOC,
-                 // which normally gives the current direction, does not run during the measurement)
-      float v = hasArg(cmd + 1) ? (float)atof(cmd + 1) : 0.8f;
+                 // which normally gives the current direction, does not run during the measurement).
+                 // Run from ME0 only: XM switches the driver on at 0 V for the measurement and off again (enabled
+                 // without an aligned sensor, the firmware is in open loop and holds a static vector before XM).
+                 // The voltage must be given (no default: 0.8 V is ~5 A in 0.155 Ohm).
+      if (!hasArg(cmd + 1)) { bench_io.println(F("XM: give the voltage, e.g. XM0.3")); return; }
+      if (motor.enabled) { bench_io.println(F("XM: disable the motor first (ME0), XM switches the driver on itself")); return; }
+      float v = (float)atof(cmd + 1);
+      if (!(v > 0.0f && v <= FOC_VOLTAGE_LIMIT)) { bench_io.println(F("XM: voltage out of range")); return; }
       const char* c2 = strchr(cmd + 1, ',');
       float comp = c2 ? (float)atof(c2 + 1) : 0.0f;
 #ifndef BENCH_NO_DEADTIME
@@ -1109,7 +1172,25 @@ static void doSafety(char* cmd) {
 #else
       if (comp != 0.0f) bench_io.println(F("no dead-time compensation in this build: measured without"));
 #endif
+      // characteriseMotor() clips the voltage to motor.voltage_limit, which is the open loop voltage (0.3 V) in
+      // open loop voltage mode: the asked voltage is used for the measurement only, then the limit is restored
+      float vlim_prev = motor.voltage_limit;
+      motor.voltage_limit = v;
+      bench_io.print(F("characterise: Ud [V] ")); bench_io.println(v, 3);
+      BLDCDriver* drv_prev = motor.driver;
+      if (xm_dt_p > 0.0f) {                   // per-phase tanh compensation (XQ), forced comp above stays as given
+        xm_comp_driver.wrap(drv_prev);
+        motor.driver = &xm_comp_driver;
+        bench_io.print(F("characterise: per-phase comp P [V] ")); bench_io.print(xm_dt_p, 3);
+        bench_io.print(F(", Ic [A] ")); bench_io.print(xm_dt_ic, 3);
+        bench_io.print(F(", R [Ohm] ")); bench_io.println(xm_dt_r, 3);
+      }
+      motor.enable();                         // driver on, 0 V
+      bench_io.print(F("characterise: el. angle [rad] ")); bench_io.println(motor.electricalAngle(), 3);
       int res = motor.characteriseMotor(v);   // BLDCMotor: correction factor 1.5, as MFP (1.0 with the #110 fix)
+      motor.disable();
+      motor.driver = drv_prev;
+      motor.voltage_limit = vlim_prev;
 #ifndef BENCH_NO_DEADTIME
       motor.deadtime_compensation = comp_prev;
 #endif
@@ -1119,6 +1200,24 @@ static void doSafety(char* cmd) {
       bench_io.print(F(", Lq [mH] ")); bench_io.println(motor.axis_inductance.q * 1000.0f, 4);
       return;
     }
+    case 'Q':  // XQ<P>,<Ic>[,<R>[,<shape>]]: per-phase dead-time compensation used by XM (#110), shape 0 tanh, 1 ramp;
+               // XQ0 off, XQ print (Commander line max 19 characters: XQ.221,.483,.16,1)
+      if (hasArg(cmd + 1)) {
+        float p = (float)atof(cmd + 1);
+        const char* c2 = strchr(cmd + 1, ',');
+        const char* c3 = c2 ? strchr(c2 + 1, ',') : nullptr;
+        float ic = c2 ? (float)atof(c2 + 1) : xm_dt_ic;
+        float r = c3 ? (float)atof(c3 + 1) : xm_dt_r;
+        const char* c4 = c3 ? strchr(c3 + 1, ',') : nullptr;
+        if (c4) xm_dt_shape = atoi(c4 + 1) ? 1 : 0;
+        if (p >= 0.0f && p <= 0.5f && ic > 0.0f && r > 0.0f) { xm_dt_p = p; xm_dt_ic = ic; xm_dt_r = r; }
+        else bench_io.println(F("XQ: out of range (P 0..0.5 V, Ic > 0, R > 0)"));
+      }
+      bench_io.print(F("XM per-phase comp P [V] ")); bench_io.print(xm_dt_p, 3);
+      bench_io.print(F(", Ic [A] ")); bench_io.print(xm_dt_ic, 3);
+      bench_io.print(F(", R [Ohm] ")); bench_io.print(xm_dt_r, 3);
+      bench_io.println(xm_dt_shape ? F(", ramp") : F(", tanh"));
+      return;
     case 'V':  // XV<Ud>,<i0>: observer voltage with the dead-time loss (virtual bench), XV0 off, XV print
       if (hasArg(cmd + 1)) {
         obsv_ud = (float)atof(cmd + 1);

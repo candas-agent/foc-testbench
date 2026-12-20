@@ -3741,6 +3741,22 @@ Reference model: score 4.27, as built 2.37.
   0.27-0.34 with the dead time); start XM from a mode that applies no voltage (MLV0 or a voltage torque mode at 0 V).
 - Log (local): data/2026-12-20/xm110_esc1.log.
 
+## 2026-12-20 22:30: #110 why the ESC1 XM try failed (code reading + virtual bench, no board)
+- Hang in the L step: pyOCD writes DEMCR = 0 when its session closes (pyocd 0.47 `CortexM.disconnect`, resume on
+  disconnect); TRCENA off stops the DWT cycle counter; stm32duino 2.12 `delayMicroseconds()` is a CYCCNT loop
+  (wiring_time.h) and never returns. The R step uses only `_delay()` (SysTick), the L step `delayMicroseconds()`:
+  matches "Est. R printed, then stuck in Meas L". The virtual bench has no SWD: XM never hangs there (13 s per XM).
+  XO (offset re-centre) has the same trap. Fix in bench.cpp: `dwtOn()` (TRCENA + CYCCNTENA) before every X command.
+- Same sequence on the virtual ESC1 (reference motor, `MT2 MC0 M0 ME1`, then XM0.3, XM0.4): MC0 refused, open loop
+  holds a 2.0 A static vector (as the board), XM0.3 R 0.344, XM0.4 0.272. Board R 0.58 at 0.3 V = ~0.52 A, i.e. ~0.22 V
+  lost instead of the model's 0.16 V near the dead-time knee (model knee shape not fitted at < 1 A): XM0.3 + XM0.4
+  (incremental R) will tell.
+- XM now runs from ME0 only (the static vector before is gone): it switches the driver on at 0 V, measures, switches it
+  off. The voltage is required (no 0.8 V default) and used as the voltage limit during XM: in open loop voltage mode
+  the limit is OPENLOOP_VOLTAGE 0.3 V and characteriseMotor() silently clipped XM0.4 to 0.3 V. Virtual ESC1 from ME0:
+  XM0.3 R 0.340, XM0.4 0.265, incremental 0.160 (true 0.160).
+
+
 ## 2026-12-20 21:37: #110 ESC1 characteriseMotor (XM) with the fix, from ME0 (12 V, owner at the bench, go typed)
 - Firmware `esc1_xm110` d770d33 (cloud 50676246150: DWT counter restarted before X commands, XM only from ME0),
   12 V limited to 1 A, motor 6427 wheel free. No hang, result 0 both times, ME0 after.
@@ -3824,3 +3840,92 @@ Reference model: score 4.27, as built 2.37.
 - **R 0.159-0.164 at 0.3-0.6 V** (motor 0.155 + MOSFET / shunt ~0.16; virtual bench 0.162): the fix + the tanh
   compensation give the right R in one point. Without compensation 0.449. L closer (LCR 0.370 mH; Ld 0.29-0.38,
   Lq 0.38-0.51), still grows with the voltage: the L step is not fully corrected.
+
+## 2026-12-20 22:45: #110 per-phase tanh dead-time compensation during XM, virtual ESC1 (no board)
+Bench firmware: `XQ<P>,<Ic>[,<R>]` sets a per-phase compensation used by XM only (wrapper driver: each phase voltage
+gets sign(i_k)·P·tanh(|i_k|/Ic), i_k = (u_k − mean)/R from the commanded voltages; loopFOC does not run during XM).
+`XQ0` off. Env esc1_xm110 defaults P 0.218, Ic 0.493, R 0.16 (board fit of 22:10). Library f75196c (fix), drivers 624b912.
+Virtual ESC1 (reference motor R .155 + rds 5 mΩ → .160, Ld .358, Lq .430 mH; sim per-phase loss: P = 3/4 × 0.158
+plateau = 0.1185 V), XM from ME0:
+
+| XQ (P, Ic, R) | XM0.2 R / Ld / Lq | XM0.3 | XM0.4 |
+|---|---|---|---|
+| off | .581 / .602 / .845 | .339 / .562 / .756 | .268 / .577 / .617 |
+| .1185, .05, .16 | .162 / .320 / .401 | .162 / .362 / .395 | .163 / .382 / .392 |
+| .1185, .10, .16 | .162 / .322 / .406 | .162 / .355 / .409 | .163 / .376 / .397 |
+| .095 (−20 %) | .191 / .368 / .441 | | .177 / .383 / .430 |
+| .142 (+20 %) | .140 / .294 / .362 | | .151 / .386 / .362 |
+| .1185, .05, R .2 | .162 / .324 / .379 | | .163 / .391 / .395 |
+
+R within 1.5 % of the model at every voltage (fix without dead time: .1612); L −10..+3 % (no-dead-time floor .378/.440).
+P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error barely matters. Board next (Vaio).
+
+## 2026-12-20 23:30: #110 #7 dead-time compensation ramp vs physical shape, ESC1 model fitted to the board (no board)
+- Model dead time refitted on the 21:52 board loss curve (static vector, no module): tsw -8e-8, coss 1.5e-8 (ESC1
+  profile was -4.3e-7 / 2e-9, plateau 0.16 V): loss vs current rms 3.2 mV from the board. XM without compensation on
+  it: 0.3 / 0.4 / 0.6 V → R 0.550 / 0.452 / 0.314 (board 0.558 / 0.449 / 0.265).
+- Per-phase fits of the model loss (composite, vector on A): tanh P .221 Ic .483 (rms 7.6 mV), physical knee
+  (patch dt-physical-shape, D .240 i0 .280, rms 6.0 mV), linear ramp D .215 th .558 (rms 11.6 mV).
+- XM with XQ (new 4th argument: 0 tanh, 1 ramp; Commander line max 19 characters), 0.2..0.8 V: tanh R .162-.165,
+  ramp .154-.167 (true .160); Ld .21-.38, Lq .26-.36 for both (true .358/.430; L still off at low V).
+- Running, simulated board = ESC1 values + 6427 motor + halls (simfw sim-hall on bench/deadtime-compensation-dev +
+  dt-physical-shape patch), velocity PI 0.2/0.3, scripts /mnt/project-files/issue-110/run_*.py:
+  - foc_current 300 Hz, 0 load (iq 0.4 A): none, ramp and physical identical (iq 6th harmonic <= 1.5 mA, noise same).
+    0.3 Nm (iq 1 A), 6th harmonic 2 / 5 rad/s: none 6.8 / 10.4, ramp 1.0 / 1.7, physical 1.7 / 0.9 mA.
+  - foc_current 100 Hz, 0.3 Nm: none 16 / 26, ramp 1.3 / 4.7, physical 2.8 / 3.0 mA. estimated_current: none 5.8 / 8.6,
+    ramp 1.2 / 0.7, physical 1.5 / 0.9 mA. Speed sd and measured-current noise: no difference ramp vs physical.
+  - Current step at standstill 0 → 0.15 → -0.15 A (300 Hz): time to 90 % none 8.9 / 7.2, ramp 2.6 / 4.4, physical
+    1.2 / 2.6 ms (nominal 1.2 ms). 100 Hz: 22.7 / 20.2, 16.3 / 11.3, 16.1 / 9.1. estimated_current: 9.8 / 8.2,
+    9.2 / 5.5, 2.6 / 4.5. Velocity steps 1 → 3 → 1 rad/s: no difference.
+  - Voltage mode: both compensations worsen the ripple at 0 load (6th harmonic 2 → 30-40 mA): the library takes
+    Uq / R as the current, which includes the back-EMF (saturated, hard sign): a library issue of #7, not of the shape.
+- Conclusion: the shape only matters while the current stays inside the knee (< ~0.5 A) and the PI must react
+  (current steps through zero at standstill: physical gives the nominal PI response, ramp 2x slower). Running ripple
+  and noise: ramp ≈ physical. Graph /mnt/project-files/issue-110/ramp_vs_physical_esc1.png.
+
+## 2026-12-20 23:50: #110 #7 regulation at 0 A while turning, ramp vs physical shape (ESC1 model fitted to the board, no board)
+- Same model as 23:30. Velocity mode to w, then torque mode foc_current target 0. Driven wheel: `set J=1000` (speed held);
+  free wheel: normal J, coast. Compensation sign from the setpoints (default) and from the measured currents (DM1).
+  Scripts /mnt/project-files/issue-110/run_zero*.py.
+- Driven, 1-12 rad/s (12 V tops out near 12 rad/s), current loop 300 and 100 Hz: none, ramp, physical, ramp DM1,
+  physical DM1 all the same: mean true iq -0.6..-2.2 mA, id <= 0.4 mA (drag <= 1 mNm), true iq sd 7-26 mA (grows with
+  speed, same without compensation), measured iq sd 15 mA (300 Hz) / 10 mA (100 Hz).
+- Free wheel 2 / 5 / 10 rad/s: time to half speed 34 / 81 / 153 ms in all compensated cases (35 / 82 / 155 none),
+  driver off 30 / 74 / 141 ms (dry friction dominates).
+- Why: at 0 A the dead-time loss itself is ~0 (inside the knee, loss ∝ current), and with setpoint sign the library
+  compensation is 0 too. Nothing to compensate; shape irrelevant.
+
+## 2026-12-21 00:10: #110 #7 MXLEMMING observer at low speed, ramp vs physical shape (ESC1 model fitted to the board, no board)
+- Same model as 23:30 (ESC1 12 V 25 kHz, 6427, dead time fitted to the board), observer R 0.16 (MR0.16), KV = model.
+  Compensation: none / ramp D0.215 DT0.558 / physical D0.240 DT-0.280 (library bench/deadtime-shape a37687b =
+  f75196c + dt-physical-shape patch). Scripts /mnt/project-files/issue-110/obs_pass.py, obs_act.py.
+- Passive (halls drive, obs_floor.py), p95 |angle error| [deg el.] at 0.5 / 1 / 2 / 5 rad/s, no load: none 64 / 31 /
+  19 / 9 (floor 2 rad/s), ramp 22 / 7 / 4 / 2, physical 15 / 5 / 3 / 1 (floor 0.5 for both; DM1 sign same values).
+  0.3 Nm: hall drive stalls below 2 rad/s (not an observer result); from 2 rad/s ramp 1 / physical 2 deg, none 24.
+- Sensorless (observer drives the FOC, sim-sensorless build), start at 5 rad/s then steps down, speed held 4 s:
+  floor none 1.5 rad/s (p95 30 deg; fails at 1), ramp 0.3 (0.2 with 0.15 Nm load), physical 0.3 (both loads).
+  p95 error 0.5 rad/s: ramp 13 / physical 9 deg (no load), ramp 4 / physical 7 deg (0.15 Nm).
+- Conclusion: the compensation itself lowers the sensorless floor 1.5 → 0.3 rad/s; ramp and physical shape are equivalent.
+- Board test prepared: env esc1_sensorless (OBSERVER_LINKED on the ESC1, library a37687b). Not run.
+
+## 2026-12-20 22:53-22:58: #110 #7 sensorless floor on the ESC1, no comp vs ramp vs physical shape (12 V, owner at the bench, go typed)
+- Env `esc1_sensorless` (foc-testbench 7f1cf50, cloud 50684279038, library a37687b, drivers 624b912), MXLEMMING observer
+  drives the FOC, motor 6427 free wheel, Vbus 12.10 V, flashed with OpenOCD (probe 0669FF485671664867233960), magic ok.
+- `tools/sensorless_steps.py` (new: setup, XT60 for the run then XT30, M5 ME1, 10 s start, 5 s steps 3 / 2 / 1.5 / 1 /
+  0.7 / 0.5 / 0.3 / 0.2 rad/s spoken by the PC, dbg logged over SWD at ~20 Hz, ME0). Setup ME0 MR0.16 MT2 MC1 MVP0.2 MVI0.3.
+- Observer velocity, mean / sd of the last 3 s of each step (iq ~0.41-0.45 A while turning):
+
+| step [rad/s] | none (D0) | ramp (D0.215 DT0.558) | physical (D0.240 DT-0.280) |
+|---|---|---|---|
+| 3 | 2.99 / 0.31 | 3.01 / 0.06 | 3.00 / 0.06 |
+| 1.5 | 1.49 / 0.32 | 1.50 / 0.07 | 1.51 / 0.07 |
+| 1 | lost (±100 rad/s, iq 0) | 0.98 / 0.08 | 1.02 / 0.09 |
+| 0.7 | lost | 0.69 / 0.11 | 0.68 / 0.10 |
+| 0.5 | lost | 0.52 / 0.13 | 0.52 / 0.14 |
+| 0.3 | 0.27 (iq 0.05, not turning) | 0.35 / 0.21 | 0.02, iq 0.60 (stalled) |
+| 0.2 | 0.19 (iq 0.08) | -0.06, iq 0.59 (stalled) | spikes to 2.7, iq 0.84 |
+
+- Owner's eyes: none stops at 1 rad/s; ramp jerks a little at 0.7, still turns, stops at 0.2; physical stops at 0.3.
+- Floor on the board: none 1.5, ramp 0.3, physical 0.5 rad/s (simulation: 1.5 / 0.3 / 0.3). The compensation gain is
+  confirmed (1.5 → 0.3-0.5); the ramp held one step lower than the physical shape here (one run each, not repeated).
+  Compensation also cuts the speed noise at 3 rad/s 5x (sd 0.31 → 0.06). CSVs: .pio/runs110 on the Vaio (not in git).

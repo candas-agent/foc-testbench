@@ -44,6 +44,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `static_vector.py` ⚡: static voltage vector on phase A (angle open loop), plateaus at given firmware ia, to check the current sense gain against a meter in series.
 - `campaign.py` ⚡: open loop campaign over modes / speeds / compensation values.
 - `lowspeed_campaign.py` ⚡: low speed comparison (velocity estimates, position ramp, dead-time A/B).
+- `sensorless_steps.py` ⚡: sensorless floor, descending speed steps spoken by the PC, observer velocity logged over SWD (#110).
 - `coast_down.py` ⚡: coast-down after ME0 (board-time hall edges) -> tc/J, B/J; J with `--tc`, #68.
 - `rigol_visa.py`: Rigol DS1104Z over VXI-11 (same interface as bemf_capture.Scope), for unattended runs: settings checked, invalid memory depths refused, reconnect on a timeout (port 5555 stays stuck until a power cycle, pitfalls.md). #90.
 - `adc_sync.py` ⚡ (with --cmds): board current readings vs the AMC1301 module at the same instants, env `dt_f103_6427_cal_sync` (PB11 pulse at each reading on CH4, x10 probe), board / module sd, fit and residual per phase. With `dt_f103_6427_cal_vref`: VREFINT (rank 3) sd, correlation and ratiometric sd; `--no-scope` = board readings only. #64 #90 #106.
