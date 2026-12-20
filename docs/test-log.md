@@ -3694,3 +3694,14 @@ Reference model: score 4.27, as built 2.37.
   static D 0.37 V fixes the mean dead time: the id h6 gap stays a shape question (node capacitance, 16/12 entry).
 - Confirms the linear fit: no set of leg dead times reproduces the board's swapped-wiring edge pattern, and the
   best one removes only ~10 % of the as-built gap. Leg differences above ~0.2 us make the as-built fit worse.
+
+## 2026-12-20: simplefoc/Arduino-FOC#529 `_sign` = `__builtin_signbit` on the ESC1 (no issue, project thread; USB only, no motor)
+- Envs sign529_dev (simplefoc dev ae7b3ad) / sign529_pr (PR head 309c294), foc-testbench 75d4006, cloud build
+  50671810250, flashed with OpenOCD (probe 0669FF485671664867233960), compute only (no driver), serial COM8.
+  Board on USB only (Vbus read 3.88 V by the previous firmware, ME0 before the flash).
+- `_sign(x)` for -2.5 / -0.1 / -0.0 / 0 / 0.1 / 2.5 (float) and -2.5 / 0.1 (double):
+  dev -1 / -1 / 0 / 0 / 1 / 1, -1 / 1; PR -2147483648 / -2147483648 / -2147483648 / 0 / 0 / 0, -2147483648 / 0.
+- angleOpenloop() step as in absoluteZeroSearch() (target 1.5*2PI, stop at 2PI, 1 rad/s, Ts 1 ms):
+  dev 6284 steps to 6.2837 rad; PR still 0.0000 rad after 20000 steps (index search never ends without an index).
+  Target -1.5*2PI: dev 6284 steps to -6.2837; PR -2147483.75 rad after one step.
+- Bug confirmed on the target: `__builtin_signbit` gives 0 for positives and INT_MIN (arm-none-eabi) for negatives.
