@@ -32,6 +32,11 @@ Traps that cost time on this bench, with the way around them. One line each; det
   sense dead. Solder a thin flexible wire (wire-wrap) with a dab of hot glue / Kapton as strain relief, or use a micro-grip.
 - **Scope ground**: the GND pin of the split board serial connector is not a clean ground for the scope (1.8 V of
   noise against the SWD G). Clip on a sure ground; check it first by reading the 3.3 V pin (flat 3.3 V expected).
+- **pyOCD stops `delayMicroseconds()` on STM32** (20/12, #110): when a pyOCD session closes (board_mem, static_vector...)
+  it writes DEMCR = 0; TRCENA off stops the DWT cycle counter, and the STM32 core's `delayMicroseconds()` (a CYCCNT
+  loop) never returns. `_delay()` (SysTick) is not affected. Seen as `XM` hanging in its inductance step on the ESC1.
+  The bench firmware restarts the counter before each X command (`dwtOn()` in bench.cpp); any other code that calls
+  `delayMicroseconds()` after a pyOCD session needs the same.
 - **ST-Link 54FF67065072495023531087**: a SWD read hung on it (25/11), so it was removed from the bench. Use the
   530066000700004E51544E4E probe; check which one pyOCD lists before flashing.
 - Only one tool on the ST-Link at a time (pyOCD, OpenOCD or an upload).

@@ -3740,3 +3740,19 @@ Reference model: score 4.27, as built 2.37.
 - To find before another try: why the L step hangs on the board (not on the virtual bench), and why R 0.58 (expected
   0.27-0.34 with the dead time); start XM from a mode that applies no voltage (MLV0 or a voltage torque mode at 0 V).
 - Log (local): data/2026-12-20/xm110_esc1.log.
+
+## 2026-12-20 22:30: #110 why the ESC1 XM try failed (code reading + virtual bench, no board)
+- Hang in the L step: pyOCD writes DEMCR = 0 when its session closes (pyocd 0.47 `CortexM.disconnect`, resume on
+  disconnect); TRCENA off stops the DWT cycle counter; stm32duino 2.12 `delayMicroseconds()` is a CYCCNT loop
+  (wiring_time.h) and never returns. The R step uses only `_delay()` (SysTick), the L step `delayMicroseconds()`:
+  matches "Est. R printed, then stuck in Meas L". The virtual bench has no SWD: XM never hangs there (13 s per XM).
+  XO (offset re-centre) has the same trap. Fix in bench.cpp: `dwtOn()` (TRCENA + CYCCNTENA) before every X command.
+- Same sequence on the virtual ESC1 (reference motor, `MT2 MC0 M0 ME1`, then XM0.3, XM0.4): MC0 refused, open loop
+  holds a 2.0 A static vector (as the board), XM0.3 R 0.344, XM0.4 0.272. Board R 0.58 at 0.3 V = ~0.52 A, i.e. ~0.22 V
+  lost instead of the model's 0.16 V near the dead-time knee (model knee shape not fitted at < 1 A): XM0.3 + XM0.4
+  (incremental R) will tell.
+- XM now runs from ME0 only (the static vector before is gone): it switches the driver on at 0 V, measures, switches it
+  off. The voltage is required (no 0.8 V default) and used as the voltage limit during XM: in open loop voltage mode
+  the limit is OPENLOOP_VOLTAGE 0.3 V and characteriseMotor() silently clipped XM0.4 to 0.3 V. Virtual ESC1 from ME0:
+  XM0.3 R 0.340, XM0.4 0.265, incremental 0.160 (true 0.160).
+

@@ -1084,7 +1084,18 @@ static void adcSettings(char* arg) {
 }
 #endif
 
+// pyOCD writes DEMCR = 0 when it disconnects (resume on disconnect, e.g. after a board_mem read): TRCENA off stops
+// the DWT cycle counter, and the STM32 core's delayMicroseconds() (a CYCCNT loop) then never returns (#110: XM hung
+// in the inductance step, XO the same). Restart the counter before the X commands that use it.
+static void dwtOn() {
+#if defined(ARDUINO_ARCH_STM32) && !defined(BENCH_SIMULATOR)
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+#endif
+}
+
 static void doSafety(char* cmd) {
+  dwtOn();
   switch (cmd[0]) {
     case 'T': if (hasArg(cmd + 1)) run_timeout_s = (uint32_t)atol(cmd + 1); break;
     case 'I': if (hasArg(cmd + 1)) overcurrent_a = (float)atof(cmd + 1); break;
@@ -1098,8 +1109,14 @@ static void doSafety(char* cmd) {
       return;
     case 'M': {  // XM<volt>[,<comp V>]: characteriseMotor(volt) as the SimpleFOC command MFP, optionally with the
                  // dead-time compensation forced along +d (the measurement only applies positive d voltages; loopFOC,
-                 // which normally gives the current direction, does not run during the measurement)
-      float v = hasArg(cmd + 1) ? (float)atof(cmd + 1) : 0.8f;
+                 // which normally gives the current direction, does not run during the measurement).
+                 // Run from ME0 only: XM switches the driver on at 0 V for the measurement and off again (enabled
+                 // without an aligned sensor, the firmware is in open loop and holds a static vector before XM).
+                 // The voltage must be given (no default: 0.8 V is ~5 A in 0.155 Ohm).
+      if (!hasArg(cmd + 1)) { bench_io.println(F("XM: give the voltage, e.g. XM0.3")); return; }
+      if (motor.enabled) { bench_io.println(F("XM: disable the motor first (ME0), XM switches the driver on itself")); return; }
+      float v = (float)atof(cmd + 1);
+      if (!(v > 0.0f && v <= FOC_VOLTAGE_LIMIT)) { bench_io.println(F("XM: voltage out of range")); return; }
       const char* c2 = strchr(cmd + 1, ',');
       float comp = c2 ? (float)atof(c2 + 1) : 0.0f;
 #ifndef BENCH_NO_DEADTIME
@@ -1109,7 +1126,15 @@ static void doSafety(char* cmd) {
 #else
       if (comp != 0.0f) bench_io.println(F("no dead-time compensation in this build: measured without"));
 #endif
+      // characteriseMotor() clips the voltage to motor.voltage_limit, which is the open loop voltage (0.3 V) in
+      // open loop voltage mode: the asked voltage is used for the measurement only, then the limit is restored
+      float vlim_prev = motor.voltage_limit;
+      motor.voltage_limit = v;
+      bench_io.print(F("characterise: Ud [V] ")); bench_io.println(v, 3);
+      motor.enable();                         // driver on, 0 V
       int res = motor.characteriseMotor(v);   // BLDCMotor: correction factor 1.5, as MFP (1.0 with the #110 fix)
+      motor.disable();
+      motor.voltage_limit = vlim_prev;
 #ifndef BENCH_NO_DEADTIME
       motor.deadtime_compensation = comp_prev;
 #endif
