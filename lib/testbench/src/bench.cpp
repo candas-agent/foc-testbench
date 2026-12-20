@@ -1218,6 +1218,33 @@ static void doSafety(char* cmd) {
       bench_io.print(F(", R [Ohm] ")); bench_io.print(xm_dt_r, 3);
       bench_io.println(xm_dt_shape ? F(", ramp") : F(", tanh"));
       return;
+#ifdef BENCH_CHARAC_3PT
+    case 'W': {  // XW<volt>[,<tol>]: resistance only with the 3-point ramp (library bench/characterise-3pt, #110), from ME0.
+                 // Ramp to <volt> in 100 steps, stops at motor.current_limit; prints the 3 points, both slopes, the
+                 // verdict, R, the intercept (dead-time drop) and the max current. tol: slope agreement (default 0.05).
+      if (!hasArg(cmd + 1)) { bench_io.println(F("XW: give the voltage, e.g. XW0.6")); return; }
+      if (motor.enabled) { bench_io.println(F("XW: disable the motor first (ME0)")); return; }
+      float v = (float)atof(cmd + 1);
+      if (!(v > 0.0f && v <= FOC_VOLTAGE_LIMIT)) { bench_io.println(F("XW: voltage out of range")); return; }
+      const char* c2 = strchr(cmd + 1, ',');
+      if (c2) motor.characterise_slope_tolerance = (float)atof(c2 + 1);
+      float vlim_prev = motor.voltage_limit, r_prev = motor.phase_resistance;
+      motor.voltage_limit = v;
+      bench_io.print(F("characterise R: Ud [V] ")); bench_io.print(v, 3);
+      bench_io.print(F(", current limit [A] ")); bench_io.print(motor.current_limit, 2);
+      bench_io.print(F(", tolerance ")); bench_io.println(motor.characterise_slope_tolerance, 3);
+      motor.characterise_r_only = true;
+      motor.enable();
+      int res = motor.characteriseMotor(v);
+      motor.disable();
+      motor.characterise_r_only = false;
+      motor.voltage_limit = vlim_prev;
+      bench_io.print(F("characterise R: result ")); bench_io.print(res);
+      bench_io.print(F(", R [Ohm] ")); bench_io.println(motor.phase_resistance, 4);
+      motor.phase_resistance = r_prev;  // measurement only: the firmware keeps its R
+      return;
+    }
+#endif
     case 'V':  // XV<Ud>,<i0>: observer voltage with the dead-time loss (virtual bench), XV0 off, XV print
       if (hasArg(cmd + 1)) {
         obsv_ud = (float)atof(cmd + 1);

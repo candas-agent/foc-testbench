@@ -3929,3 +3929,20 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
 - Floor on the board: none 1.5, ramp 0.3, physical 0.5 rad/s (simulation: 1.5 / 0.3 / 0.3). The compensation gain is
   confirmed (1.5 → 0.3-0.5); the ramp held one step lower than the physical shape here (one run each, not repeated).
   Compensation also cuts the speed noise at 3 rad/s 5x (sd 0.31 → 0.06). CSVs: .pio/runs110 on the Vaio (not in git).
+
+## 2026-12-21 00:40: #110 3-point R measurement on the ramp (Candas' algorithm), virtual ESC1 fitted to the board (no board)
+- Library bench/characterise-3pt c43421b (f75196c + algorithm): ramp 100 steps (each step read, 4 samples), stops at
+  motor.current_limit; upper half of the part reached cut in 3 segments, mean (V, I) each; slopes 1-2 / 2-3 agree within
+  characterise_slope_tolerance (0.05) × slope 1-3 → R = slope 1-3 (high confidence), intercept printed (dead-time drop,
+  not stored); else warning + V / I at the end. Bench `XW<V>[,<tol>]` (env esc1_r3, BENCH_CHARAC_3PT): R only.
+- Model: board-fitted ESC1 dead time (tsw -8e-8, coss 1.5e-8), noise 0 / 0.04 / 0.1 A, motors 6427 (circuit 0.160),
+  gimbal (5.005), drone (0.065). Errors vs circuit R. Scripts and data /mnt/project-files/issue-110/r3*.py, r3sweep2.json.
+- 6427, current limit 2 A: never high confidence from 0.3 V (slope 1-3 over ~1-2 A still +29..+35 %: the knee is not
+  finished at 2 A); fallback V/I +88..+96 % from 0.7 V (ramp cut at 2 A), worse than the fix alone (+28..+76 %, no cut).
+  False high confidence at 0.2 V, no noise (+269 %): at 0.3 A the curve is straight inside the knee.
+- 6427, current limit 4 A: high confidence from 1.0 V, R +4.9..+5.9 %, drop 280-291 mV (board static vector: 0.29 V);
+  with noise 0.1 A two cases fall to low (gap 6.0 %).
+- Gimbal (2 A): high from 2 V without noise (R +2..+9 %), from 4 V with 0.04 A noise; with 0.1 A noise the gap stays
+  6.6-12 % (low, but V/I is then +2..+10 %).
+- Drone: never on the plateau even at 4 A (slope +27 %), always low confidence (correct).
+- Gap (|s12 - s23| / s13): plateau cases 0-6 %, knee cases >= 7.9 % (6427): a 7 % threshold would separate them here.
