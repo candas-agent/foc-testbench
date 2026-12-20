@@ -3740,3 +3740,20 @@ Reference model: score 4.27, as built 2.37.
 - To find before another try: why the L step hangs on the board (not on the virtual bench), and why R 0.58 (expected
   0.27-0.34 with the dead time); start XM from a mode that applies no voltage (MLV0 or a voltage torque mode at 0 V).
 - Log (local): data/2026-12-20/xm110_esc1.log.
+
+## 2026-12-20 21:37: #110 ESC1 characteriseMotor (XM) with the fix, from ME0 (12 V, owner at the bench, go typed)
+- Firmware `esc1_xm110` d770d33 (cloud 50676246150: DWT counter restarted before X commands, XM only from ME0),
+  12 V limited to 1 A, motor 6427 wheel free. No hang, result 0 both times, ME0 after.
+
+| XM | R [Ohm] | Id [A] (= U/R) | Ld / Lq [mH] |
+|---|---|---|---|
+| 0.3 | 0.6133 | 0.489 | 0.459 / 0.483 |
+| 0.4 | 0.5729 | 0.698 | 0.515 / 0.549 |
+
+- Incremental R 0.1 / (0.698 - 0.489) = **0.48 Ohm**, not 0.16 as on the virtual bench. Same currents as the static
+  vectors of the same evening (0.30 V -> 0.51 A, 0.48 V -> 1.01 A, 0.55 V -> 1.27 A): the board loses ~0.22-0.29 V at
+  these currents (model: ~0.16 V), and the loss still grows with current below ~1 A (dead-time / Coss zone, not a
+  constant offset), so the two-point method does not cancel it. The fix itself is not in question (factor 4/3 checked on
+  the virtual bench); on this board the measurement needs a higher test current (> ~1.5 A: XM >= 0.6 V, owner to decide)
+  or the dead time compensated during the measurement.
+- Log (local): data/2026-12-20/xm110_esc1.log.
