@@ -3726,3 +3726,17 @@ Reference model: score 4.27, as built 2.37.
   (17/12): ESC1 / F103 ~1.06. Module accurate -> ESC1 +1.5 %, F103 -4 %; F103 accurate -> ESC1 ~+6 % (matches R read
   5 % low, 14/12). Not settled without a reference better than 1 % (#91).
 - Raw (local, data/ ignored): data/2026-12-20/amc_sv_{a,b}.csv, amc_zero_sv_{a,b}.json, static_vector_esc1_{a,b}.log.
+
+## 2026-12-20 21:20-21:30: #110 ESC1 characteriseMotor (XM) with the fix, first try failed (12 V, owner at the bench, go typed)
+- Same firmware `esc1_xm110` (cloud 50667024052), supply 12 V limited to 1 A, motor 6427 wheel free.
+- Try 1, motor disabled (ME0) before `XM0.3` / `XM0.4`: `Fail. current too low` (result 3) both times: the driver is off
+  while disabled, no current. R/L printed are the previous values, not a reading.
+- Try 2, as on the virtual bench (`MT2 MC0 M0 ME1` then XM): MC0 refused without an aligned sensor, the firmware fell
+  back to **velocity open loop**, so ME1 applied the voltage limit (0.55 V, left by static_vector) as a static vector:
+  dbg showed ia -1.01, ib 1.93, ic -1.04 A before XM (more than the planned 1.5 A; supply limit 1 A at 12 V not reached).
+  `XM0.3` printed `Est. R: 0.58` then `Meas L...` and **never returned** (no reply for > 50 s; loop stopped). PWM
+  CCR1-3 all 1700 (zero differential voltage) when read; board reset over SWD (OpenOCD `reset run`): restarts
+  disabled, enabled 0, currents ~0. XM0.4 not run.
+- To find before another try: why the L step hangs on the board (not on the virtual bench), and why R 0.58 (expected
+  0.27-0.34 with the dead time); start XM from a mode that applies no voltage (MLV0 or a voltage torque mode at 0 V).
+- Log (local): data/2026-12-20/xm110_esc1.log.
