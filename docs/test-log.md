@@ -4001,3 +4001,19 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
 - Limit: a ramp entirely inside the knee (board 0.2-0.3 V, ~0.3-0.5 A) and a board without dead time both give a
   straight line through 0: no ramp criterion can tell them apart; the new criterion only makes the verdict honest
   (low), V / I stays wrong in the knee case. Graph /mnt/project-files/issue-110/r3_criterion.png, script crit.py.
+
+## 2026-12-21 01:40: #110 3-point R with the ramp starting at the programmed dead-time drop V_dt (sim + board curve replay)
+- Library bench/characterise-3pt + characterise_ramp_start / characterise_min_intercept_ratio (XW<V>,<tol>,<start>,<rel>,
+  sim only, not pushed yet). V_dt = 0.02 × 12 V = 0.24 V. Verdict: slopes within 7 % and intercept / V1 >= 30 %.
+  Sim ESC1 boards: fitted to the board, "little" dead time (tsw -0.7e-6, coss 2e-9), none; 6427, gimbal, drone; noise
+  0.04 A; V 0.3-1.44 (gimbal 2-8); limits 2 / 4 A. Data rs3.json, graph r3_vdt_start.png (project files issue-110).
+- 6427, board-fitted: from V_dt, **false high at 0.48 V (+42 %)** with 2 and 4 A; from 0 V low there. 4 A: from V_dt
+  high from 0.72 V (+11 %), from 0 V from 0.96 V (+6 %); both +3..+5 % at 0.96-1.44 V. 2 A: both low, V/I +89..+90 %.
+- Drone, board-fitted: from V_dt false high at 1.44 V / 2 A (+43 %), high at 0.72 V / 4 A (+11 %); from 0 V never high.
+- Little / no dead time: never high (rel < 30 %); V/I within +15 % (little) / ±4 % (none). Gimbal: always low, V/I ±5 %.
+- Start step: on the board without dead time the drone gets 3.7 A at the first step with a 2 A limit (the ramp can only
+  stop after it): starting at V_dt is a current step on good boards and low-R motors.
+- Board replay (no new board run): 3-point algorithm run offline on the board loss curve (tanh fit of the 21:52 static
+  vector, vector on phase A): from V_dt at 0.3 V gap 3.3 %, rel 28.3 % (just under 30: marginal), from 0 V gap 14 %.
+  4 A: from V_dt +1 % at 0.96-1.44 V and +8 % high at 0.72 V; from 0 V +4 % from 0.96 V.
+- Conclusion: starting at V_dt does not remove the false highs (it adds some), gains ~0.25 V of test voltage at 4 A.
