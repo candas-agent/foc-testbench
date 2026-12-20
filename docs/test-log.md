@@ -3972,3 +3972,19 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   A 7 % threshold would not reject it: at 0.3-0.5 A the curve is straight inside the knee. A minimum current (or a
   minimum share of the ramp above the knee) is needed, not only the slope agreement.
 - Slope 2-3 at 1.2-1.8 A: 0.19-0.20 Ω (plateau slope from the static vector 0.175): still in the knee at 2 A.
+
+## 2026-12-20 23:44: #110 3-point R measurement on the ESC1, current limit 4 A (12 V, owner at the bench, go for 4 A)
+- Same setup as 23:41; `MLC4`, `tools/r3_steps.py` XW0.8 / 1.0 / 1.2 / 1.5, then `MLC2` (limit back to 2 A). No fault.
+
+| XW [V] | P1 | P2 | P3 | s12 / s23 / s13 [mΩ] | gap | verdict | R [Ω] | intercept [mV] | Imax [A] | sim |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0.8 | 464 / 1.211 | 600 / 1.932 | 736 / 2.709 | 189 / 175 / 182 | 7.4 % | low | 0.256 | 244 | 3.07 | 0.26 / 3.0, low |
+| 1.0 | 560 / 1.707 | 725 / 2.629 | 885 / 3.559 | 179 / 172 / 176 | 3.8 % | high | 0.1755 | 260 | 4.00 (step 96) | 0.169 high, 0.28 V |
+| 1.2 | 558 / 1.672 | 726 / 2.633 | 894 / 3.614 | 175 / 171 / 173 | 2.0 % | high | 0.1730 | 269 | 4.07 (81) | 0.168 |
+| 1.5 | 563 / 1.713 | 735 / 2.689 | 900 / 3.646 | 177 / 172 / 175 | 2.6 % | high | 0.1746 | 264 | 4.10 (65) | 0.168 or low |
+
+- High confidence from 1.0 V as predicted; R 0.173-0.176 (sim 0.168-0.169, i.e. +3-4 %), the same as the static
+  vector plateau slope without the module (0.175, test-log ed15c56); the known ESC1 gain error is not removed here.
+  Dead-time drop 0.26-0.27 V (sim 0.28-0.29, static vector 0.275-0.296). Spread of R over 3 runs: 1.5 %.
+- 0.8 V: gap 7.4 %, low (V/I 0.256 as predicted): just above a 7 % threshold too.
+- Ramp end overshoots the 4 A limit by up to 0.1 A (one ramp step at 1.5 V = 15 mV ≈ 0.09 A).
