@@ -4055,3 +4055,22 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   there. Little dead time: low, V/I +5..+47 %.
 - Gimbal 5 Ω: k 3 (and k 4 on the ESC1 model) end in the library error "current too low" (< 0.25 A); k 5 low with
   V/I -3..+5 %.
+
+## 2026-12-21 03:20: #110 MESC-style inductance vs characteriseMotor (sim only)
+- New virtual-bench command `XY<Vsq>[,<Ibias>[,<periods>]]` (BENCH_SIMULATOR only): d voltage raised until id >= Ibias
+  (1.5 A, above the dead-time knee), then +-Vsq square on top, <periods> PWM periods per half, on d (Ld) then q (Lq),
+  400 cycles; L = 2 Vsq t_half / (mean rise - mean fall) (R, back-EMF and dead-time drop cancel). Reads are taken one
+  PWM period after each switch (the new duty applies from the next period: without that, L x n/(n-2)).
+  Compared with XM (characteriseMotor) on lib dev 5cfdabf and with the fix (bench/characterise-3pt 3e229d6), 6427
+  model, ESC1 fitted / little / no dead time, noise 0.04 A, V 0.1-1.0. Data lysweep.json, graph
+  /mnt/project-files/issue-110/l_mesc_vs_characterise.png. Model truth Ld 0.358, Lq 0.430 mH.
+- MESC-style, 3 periods per half (120 us): Ld 0.341-0.359, Lq 0.399-0.471 on all three boards; from 0.2 V within
+  -1..+4 % (Ld) and -5..+4 % (Lq), flat with the voltage. Bias 0.3-2 A at 0.5 V: Ld .352-.366, Lq .412-.440.
+- MESC-style, 1 period per half (40 us, as MESC): same without noise (±7 %), with 0.04 A noise scatter up to -28 %
+  (Ld 0.1 V, no dead time) / +21 % (Lq 0.1 V): the current swing (~0.05 A at 0.5 V) is close to the noise.
+- characteriseMotor with the fix: board-fitted Ld .41-.51 / Lq .49-.62 (+15..+44 %), rises then falls with V (as the
+  board 20/12: Ld .29-.38, Lq .38-.51, rising with V); little dead time +7..+16 %; no dead time ±5 %.
+- characteriseMotor dev: -20..-30 % without dead time (the /1.5); on the fitted board the dead time cancels it by
+  chance (Ld .36-.40, Lq .37-.50, 0.1 V .56 / .95).
+- Caveat: in the sim the delays are exact multiples of the PWM period; on an MCU the square and the reads must be
+  synchronised with the PWM (MESC does it in the ADC interrupt), which characteriseMotor cannot do with delays.

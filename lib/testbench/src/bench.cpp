@@ -1252,6 +1252,64 @@ static void doSafety(char* cmd) {
       return;
     }
 #endif
+#ifdef BENCH_SIMULATOR
+    case 'Y': {  // XY<Vsq>[,<Ibias>[,<periods>]]: MESC-style inductance (virtual bench study, #110), from ME0.
+                 // d voltage raised until id >= Ibias (default 1.5 A, above the dead-time knee), then a +-Vsq square
+                 // wave on top of it, <periods> PWM periods per half (default 1), first on d (Ld) then on q (Lq),
+                 // 400 cycles each. L = 2 Vsq t_half / (mean rise - mean fall): R, back-EMF and the dead-time drop
+                 // are the same in both halves (current never crosses zero) and cancel. Sim only: the delays are
+                 // exact multiples of the PWM period here, not on an MCU.
+      if (!hasArg(cmd + 1)) { bench_io.println(F("XY: give the square voltage, e.g. XY0.5")); return; }
+      if (motor.enabled) { bench_io.println(F("XY: disable the motor first (ME0)")); return; }
+      float vsq = (float)atof(cmd + 1);
+      const char* c2 = strchr(cmd + 1, ',');
+      const char* c3 = c2 ? strchr(c2 + 1, ',') : nullptr;
+      float ib = c2 ? (float)atof(c2 + 1) : 1.5f;
+      int np = c3 ? atoi(c3 + 1) : 1;
+      if (!(vsq > 0.0f && vsq <= 3.0f && ib > 0.0f && ib <= motor.current_limit && np >= 1 && np <= 20)) {
+        bench_io.println(F("XY: out of range (Vsq 0..3 V, Ibias 0..current limit, periods 1..20)")); return;
+      }
+      float vlim_prev = motor.voltage_limit;
+      motor.voltage_limit = FOC_VOLTAGE_LIMIT;
+      motor.enable();
+      float th = motor.electricalAngle();
+      auto dq = [&]() { return motor.current_sense->getDQCurrents(
+                          motor.current_sense->getABCurrents(motor.current_sense->getPhaseCurrents()), th); };
+      float ub = 0.0f;
+      DQCurrent_s c = {0, 0};
+      while (ub < 3.0f) { motor.setPhaseVoltage(0, ub, th); _delay(1); c = dq(); if (c.d >= ib) break; ub += 0.002f; }
+      _delay(20);
+      bench_io.print(F("XY: bias Ud [V] ")); bench_io.print(ub, 3); bench_io.print(F(", id [A] ")); bench_io.println(dq().d, 3);
+      unsigned int th_us = (unsigned int)(np * 1000000L / BENCH_PWM_FREQUENCY);
+      float L[2] = {0, 0};
+      for (int ax = 0; ax < 2 && ub < 3.0f; ax++) {
+        const int N = 400;
+        float up = 0, dn = 0;
+        // the new duty applies from the next PWM period and the current is sampled once per period: each read is
+        // taken one period after the switch, i.e. at the true start / end of each half of the applied square
+        unsigned int t1 = 1000000L / BENCH_PWM_FREQUENCY, trest = th_us - t1;
+        DQCurrent_s a0 = {0, 0};
+        for (int k = 0; k <= N; k++) {
+          motor.setPhaseVoltage(ax ? vsq : 0.0f, ub + (ax ? 0.0f : vsq), th); delayMicroseconds(t1);
+          DQCurrent_s a = dq(); if (trest) delayMicroseconds(trest);
+          if (k > 0) dn += ax ? (a.q - a0.q) : (a.d - a0.d);
+          if (k == N) break;
+          motor.setPhaseVoltage(ax ? -vsq : 0.0f, ub - (ax ? 0.0f : vsq), th); delayMicroseconds(t1);
+          a0 = dq(); if (trest) delayMicroseconds(trest);
+          up += ax ? (a0.q - a.q) : (a0.d - a.d);
+        }
+        float swing = (up - dn) / N;
+        L[ax] = swing > 0.0f ? 2.0f * vsq * th_us * 1e-6f / swing : 0.0f;
+        motor.setPhaseVoltage(0, ub, th); _delay(5);
+      }
+      motor.setPhaseVoltage(0, 0, th);
+      motor.disable();
+      motor.voltage_limit = vlim_prev;
+      bench_io.print(F("XY: Vsq [V] ")); bench_io.print(vsq, 3); bench_io.print(F(", half [us] ")); bench_io.print(th_us);
+      bench_io.print(F(", Ld [mH] ")); bench_io.print(L[0] * 1000.0f, 4); bench_io.print(F(", Lq [mH] ")); bench_io.println(L[1] * 1000.0f, 4);
+      return;
+    }
+#endif
     case 'V':  // XV<Ud>,<i0>: observer voltage with the dead-time loss (virtual bench), XV0 off, XV print
       if (hasArg(cmd + 1)) {
         obsv_ud = (float)atof(cmd + 1);
