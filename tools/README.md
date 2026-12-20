@@ -10,6 +10,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `pc_sample.py`: statistical profiler (DWT_PCSR samples, share per function), CPU not stopped.
 - `catch_halt.py`: recovery when a firmware disabled SWD (attach and halt as soon as it answers).
 - `gd32_drv_regs.py`: GD32F130 TIMER0/GPIO registers set by the driver, to compare two firmwares.
+- `speech.py`: spoken step announcements (Windows speech, French voice) for multi-step bench runs (CLAUDE.md safety rules).
 - `example_swd.py`: GD32 split example (env gd32_example_split) over SWD: init results.
 
 ## Equivalence ("same behaviour" checks)

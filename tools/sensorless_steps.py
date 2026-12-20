@@ -6,19 +6,13 @@ per-step stats (last 3 s). ME0 on any error, Ctrl+C, or if the firmware disables
 
   BENCH_PROBE=<serial> python tools/sensorless_steps.py --port COM8 --elf <elf> --comp "D0" --csv out.csv
 """
-import argparse, csv, statistics, subprocess, sys, threading, time
+import argparse, csv, statistics, sys, threading, time
 import serial
 from board_mem import BoardMemory
+from speech import Speaker, number
 
 SETUP = ["ME0", "MR0.16", "MT2", "MC1", "MVP0.2", "MVI0.3"]
 
-
-def say(text):
-    """speak without blocking (Windows SAPI); fr-FR voice if installed"""
-    ps = ("Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-          "try{$s.SelectVoiceByHints('NotSet','NotSet',0,[Globalization.CultureInfo]'fr-FR')}catch{}; "
-          f"$s.Rate=1; $s.Speak('{text}')")
-    subprocess.Popen(["powershell", "-NoProfile", "-Command", ps], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def main():
@@ -34,7 +28,7 @@ def main():
     p.add_argument("--csv", required=True)
     p.add_argument("--no-voice", action="store_true")
     a = p.parse_args()
-    speak = (lambda t: None) if a.no_voice else say
+    speak = Speaker(enabled=not a.no_voice)
 
     ser = serial.Serial(a.port, 115200, timeout=0.1)
     out = []
@@ -70,12 +64,12 @@ def main():
                                            + "".join(out)[-300:])
                     time.sleep(0.05)
 
-            speak(f"démarrage à {a.start:g} radians par seconde")
+            speak(f"démarrage à {number(a.start)} radians par seconde")
             print(f"[{time.strftime('%H:%M:%S')}] start {a.start} rad/s")
             send(f"M{a.start:g}", 0.05); send("ME1", 0.05)
             log_until(time.time() + a.startup, a.start)
             for v in a.steps:
-                speak(f"{v:g}".replace(".", " virgule "))
+                speak(number(v))
                 print(f"[{time.strftime('%H:%M:%S')}] step {v} rad/s")
                 send(f"M{v:g}", 0.0)
                 phase.append((v, len(rows)))

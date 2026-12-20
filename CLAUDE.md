@@ -18,6 +18,9 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
 - Keep the safety features (run timeout, overcurrent cut, heartbeat) enabled; never weaken them without asking.
 - The firmware starts with the motor disabled; `ME0` after each test (in open loop the current flows at target 0).
   On an error or unexpected behaviour: `ME0` before investigating.
+- Multi-step bench runs (speed steps, multimeter points, plateaus...): the bench computer announces each step
+  aloud through its speaker (`tools/speech.py`, as in sensorless_steps.py), so the person at the bench knows which
+  step is running without looking at the screen. New tools use it, with a `--no-voice` option.
 - Calibration (`DC<amps>`) keeps a DC current for seconds: max 2 A unless the user says otherwise. `XM`
   (characteriseMotor) is blocking, the overcurrent cut does not run: ask first.
 - What moves the motor: `ME1`, `DC`, `SA`, `V<rad/s>`, `pio test -f test_motor`, and the tools campaign.py,
