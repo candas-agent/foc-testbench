@@ -3879,3 +3879,16 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   driver off 30 / 74 / 141 ms (dry friction dominates).
 - Why: at 0 A the dead-time loss itself is ~0 (inside the knee, loss ∝ current), and with setpoint sign the library
   compensation is 0 too. Nothing to compensate; shape irrelevant.
+
+## 2026-12-21 00:10: #110 #7 MXLEMMING observer at low speed, ramp vs physical shape (ESC1 model fitted to the board, no board)
+- Same model as 23:30 (ESC1 12 V 25 kHz, 6427, dead time fitted to the board), observer R 0.16 (MR0.16), KV = model.
+  Compensation: none / ramp D0.215 DT0.558 / physical D0.240 DT-0.280 (library bench/deadtime-shape a37687b =
+  f75196c + dt-physical-shape patch). Scripts /mnt/project-files/issue-110/obs_pass.py, obs_act.py.
+- Passive (halls drive, obs_floor.py), p95 |angle error| [deg el.] at 0.5 / 1 / 2 / 5 rad/s, no load: none 64 / 31 /
+  19 / 9 (floor 2 rad/s), ramp 22 / 7 / 4 / 2, physical 15 / 5 / 3 / 1 (floor 0.5 for both; DM1 sign same values).
+  0.3 Nm: hall drive stalls below 2 rad/s (not an observer result); from 2 rad/s ramp 1 / physical 2 deg, none 24.
+- Sensorless (observer drives the FOC, sim-sensorless build), start at 5 rad/s then steps down, speed held 4 s:
+  floor none 1.5 rad/s (p95 30 deg; fails at 1), ramp 0.3 (0.2 with 0.15 Nm load), physical 0.3 (both loads).
+  p95 error 0.5 rad/s: ramp 13 / physical 9 deg (no load), ramp 4 / physical 7 deg (0.15 Nm).
+- Conclusion: the compensation itself lowers the sensorless floor 1.5 → 0.3 rad/s; ramp and physical shape are equivalent.
+- Board test prepared: env esc1_sensorless (OBSERVER_LINKED on the ESC1, library a37687b). Not run.
