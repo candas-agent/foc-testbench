@@ -3867,3 +3867,15 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
 - Conclusion: the shape only matters while the current stays inside the knee (< ~0.5 A) and the PI must react
   (current steps through zero at standstill: physical gives the nominal PI response, ramp 2x slower). Running ripple
   and noise: ramp ≈ physical. Graph /mnt/project-files/issue-110/ramp_vs_physical_esc1.png.
+
+## 2026-12-20 23:50: #110 #7 regulation at 0 A while turning, ramp vs physical shape (ESC1 model fitted to the board, no board)
+- Same model as 23:30. Velocity mode to w, then torque mode foc_current target 0. Driven wheel: `set J=1000` (speed held);
+  free wheel: normal J, coast. Compensation sign from the setpoints (default) and from the measured currents (DM1).
+  Scripts /mnt/project-files/issue-110/run_zero*.py.
+- Driven, 1-12 rad/s (12 V tops out near 12 rad/s), current loop 300 and 100 Hz: none, ramp, physical, ramp DM1,
+  physical DM1 all the same: mean true iq -0.6..-2.2 mA, id <= 0.4 mA (drag <= 1 mNm), true iq sd 7-26 mA (grows with
+  speed, same without compensation), measured iq sd 15 mA (300 Hz) / 10 mA (100 Hz).
+- Free wheel 2 / 5 / 10 rad/s: time to half speed 34 / 81 / 153 ms in all compensated cases (35 / 82 / 155 none),
+  driver off 30 / 74 / 141 ms (dry friction dominates).
+- Why: at 0 A the dead-time loss itself is ~0 (inside the knee, loss ∝ current), and with setpoint sign the library
+  compensation is 0 too. Nothing to compensate; shape irrelevant.
