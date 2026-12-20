@@ -1109,7 +1109,7 @@ static void doSafety(char* cmd) {
 #else
       if (comp != 0.0f) bench_io.println(F("no dead-time compensation in this build: measured without"));
 #endif
-      int res = motor.characteriseMotor(v);   // BLDCMotor: correction factor 1.5, as MFP
+      int res = motor.characteriseMotor(v);   // BLDCMotor: correction factor 1.5, as MFP (1.0 with the #110 fix)
 #ifndef BENCH_NO_DEADTIME
       motor.deadtime_compensation = comp_prev;
 #endif
