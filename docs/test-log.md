@@ -3800,3 +3800,12 @@ Reference model: score 4.27, as built 2.37.
   ESC1 gain (1.5-6 % high). Without the fix (x 4/3) it would be 0.233. 0.3 -> 0.4: 0.17 (crosses the knee, not usable).
 - L grows with the test voltage (Lq 0.50 -> 0.86 mH; LCR meter 0.370 mH): the L step is also disturbed on the board
   (dead time during the voltage steps); not a check of the L fix.
+
+## 2026-12-20 22:10: #110 #99 tanh model of the ESC1 dead-time loss, offline (no board)
+- Fit of the 21:52 static vector sweep (no module): loss(I) = P tanh(I / Ic). R fixed 0.16: P 0.287 V, Ic 0.691 A, rms 5.3 mV
+  (max 9.2); R free: P 0.262 V, Ic 0.618 A, R 0.171, rms 3.0 mV (max 6.7). The shape fits well.
+- XM 0.3 / 0.4 / 0.6 R corrected with it, (U - loss(U/R)) / (U/R): 0.210 / 0.120 / 0.139 (R fixed), 0.217 / 0.136 / 0.150
+  (R free): not consistent. The curve is for a vector on phase A (currents I, -I/2, -I/2: composite of 3 phase losses);
+  XM applies its vector at the current electrical angle, other phase currents, other loss. A per-phase model
+  (sign(i) g(|i|) on each leg) is needed to correct XM; L cannot be corrected offline (no time data).
+- Plot (local): data/2026-12-20/esc1_deadtime_tanh.png.
