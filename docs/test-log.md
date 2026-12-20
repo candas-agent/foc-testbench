@@ -3757,3 +3757,20 @@ Reference model: score 4.27, as built 2.37.
   the virtual bench); on this board the measurement needs a higher test current (> ~1.5 A: XM >= 0.6 V, owner to decide)
   or the dead time compensated during the measurement.
 - Log (local): data/2026-12-20/xm110_esc1.log.
+
+## 2026-12-20 21:42: #110 #99 ESC1 lost voltage vs current (dead-time shape), static vector to 3 A (12 V, owner at the bench, go typed)
+- Firmware `esc1_xm110` d770d33 (cloud 50676246150), 12 V limited to 1 A, motor 6427 wheel free, AMC module in series.
+- `static_vector.py --port COM8 --targets 0.25 0.5 0.75 1 1.5 2 2.5 3 --hold 3 --off 3 --imax 3.5 --umax 1.1 --owner-ok`
+  (new flag: owner allowed > 0.8 V for this run). No fault, ME0 after. U steps 0.01 V.
+
+| ia [A] | 0.247 | 0.503 | 0.759 | 1.006 | 1.542 | 2.014 | 2.553 | 3.004 |
+|---|---|---|---|---|---|---|---|---|
+| U [V] | 0.15 | 0.30 | 0.40 | 0.48 | 0.62 | 0.73 | 0.86 | 0.97 |
+| U - 0.155 I | 0.112 | 0.222 | 0.282 | 0.324 | 0.381 | 0.418 | 0.464 | 0.504 |
+| U - 0.21 I | 0.098 | 0.194 | 0.241 | 0.269 | 0.296 | 0.307 | 0.324 | 0.339 |
+
+- Slope above 1.5 A 0.240 Ohm: the AMC module adds 2 x R100 in parallel = 0.05 Ohm in series per phase, so the circuit
+  is ~0.21 Ohm (motor 0.155 + module 0.05 + MOSFET / shunt), not 0.155. With 0.21: the loss rises steeply to ~0.27 V at
+  1 A, then flattens to ~0.30-0.34 V from 1.5 to 3 A (slow rise left: R a little above 0.21, or board gain).
+  Also explains part of XM R being high tonight (module in series).
+- Plot (local): data/2026-12-20/esc1_deadtime_shape.png; log static_vector_esc1_dt.log, amc_dt.csv.
