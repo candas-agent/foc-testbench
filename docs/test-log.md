@@ -3825,3 +3825,22 @@ Reference model: score 4.27, as built 2.37.
   XM applies its vector at the current electrical angle, other phase currents, other loss. A per-phase model
   (sign(i) g(|i|) on each leg) is needed to correct XM; L cannot be corrected offline (no time data).
 - Plot (local): data/2026-12-20/esc1_deadtime_tanh.png.
+
+## 2026-12-20 22:45: #110 per-phase tanh dead-time compensation during XM, virtual ESC1 (no board)
+Bench firmware: `XQ<P>,<Ic>[,<R>]` sets a per-phase compensation used by XM only (wrapper driver: each phase voltage
+gets sign(i_k)·P·tanh(|i_k|/Ic), i_k = (u_k − mean)/R from the commanded voltages; loopFOC does not run during XM).
+`XQ0` off. Env esc1_xm110 defaults P 0.218, Ic 0.493, R 0.16 (board fit of 22:10). Library f75196c (fix), drivers 624b912.
+Virtual ESC1 (reference motor R .155 + rds 5 mΩ → .160, Ld .358, Lq .430 mH; sim per-phase loss: P = 3/4 × 0.158
+plateau = 0.1185 V), XM from ME0:
+
+| XQ (P, Ic, R) | XM0.2 R / Ld / Lq | XM0.3 | XM0.4 |
+|---|---|---|---|
+| off | .581 / .602 / .845 | .339 / .562 / .756 | .268 / .577 / .617 |
+| .1185, .05, .16 | .162 / .320 / .401 | .162 / .362 / .395 | .163 / .382 / .392 |
+| .1185, .10, .16 | .162 / .322 / .406 | .162 / .355 / .409 | .163 / .376 / .397 |
+| .095 (−20 %) | .191 / .368 / .441 | | .177 / .383 / .430 |
+| .142 (+20 %) | .140 / .294 / .362 | | .151 / .386 / .362 |
+| .1185, .05, R .2 | .162 / .324 / .379 | | .163 / .391 / .395 |
+
+R within 1.5 % of the model at every voltage (fix without dead time: .1612); L −10..+3 % (no-dead-time floor .378/.440).
+P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error barely matters. Board next (Vaio).

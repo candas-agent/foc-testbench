@@ -1094,6 +1094,50 @@ static void dwtOn() {
 #endif
 }
 
+// #110: per-phase dead-time compensation during XM only (characteriseMotor does not run loopFOC, so the library
+// compensation has no current direction). Each phase voltage gets sign(i_k) * P * tanh(|i_k| / Ic), with i_k estimated
+// from the commanded phase voltage (phase-to-neutral = u_k - mean) divided by R. P, Ic per phase: ESC1 fit of the
+// 20/12 sweep without the module (P 0.218 V, Ic 0.493 A, rms 4.6 mV); not the composite curve (0.287 / 0.69).
+#ifndef BENCH_XM_DT_P
+#define BENCH_XM_DT_P 0.0f    // 0 = off; XQ<P>,<Ic>[,<R>] sets it at run time
+#endif
+#ifndef BENCH_XM_DT_IC
+#define BENCH_XM_DT_IC 0.493f
+#endif
+#ifndef BENCH_XM_DT_R
+#define BENCH_XM_DT_R 0.16f
+#endif
+static float xm_dt_p = BENCH_XM_DT_P, xm_dt_ic = BENCH_XM_DT_IC, xm_dt_r = BENCH_XM_DT_R;
+
+class XmCompDriver : public BLDCDriver {
+ public:
+  BLDCDriver* d = nullptr;
+  void wrap(BLDCDriver* real) {
+    d = real;
+    pwm_frequency = d->pwm_frequency;
+    voltage_power_supply = d->voltage_power_supply;
+    voltage_limit = d->voltage_limit;
+    initialized = d->initialized;
+    params = d->params;
+    enable_active_high = d->enable_active_high;
+  }
+  int init() override { return d->init(); }
+  void enable() override { d->enable(); }
+  void disable() override { d->disable(); }
+  void setPhaseState(PhaseState sa, PhaseState sb, PhaseState sc) override { d->setPhaseState(sa, sb, sc); }
+  void setPwm(float Ua, float Ub, float Uc) override {
+    float u[3] = {Ua, Ub, Uc};
+    float m = (Ua + Ub + Uc) / 3.0f;
+    for (int k = 0; k < 3; k++) {
+      float i = (u[k] - m) / xm_dt_r;
+      u[k] += copysignf(xm_dt_p * tanhf(fabsf(i) / xm_dt_ic), i);
+    }
+    d->setPwm(u[0], u[1], u[2]);
+    dc_a = d->dc_a; dc_b = d->dc_b; dc_c = d->dc_c;
+  }
+};
+static XmCompDriver xm_comp_driver;
+
 static void doSafety(char* cmd) {
   dwtOn();
   switch (cmd[0]) {
@@ -1131,9 +1175,18 @@ static void doSafety(char* cmd) {
       float vlim_prev = motor.voltage_limit;
       motor.voltage_limit = v;
       bench_io.print(F("characterise: Ud [V] ")); bench_io.println(v, 3);
+      BLDCDriver* drv_prev = motor.driver;
+      if (xm_dt_p > 0.0f) {                   // per-phase tanh compensation (XQ), forced comp above stays as given
+        xm_comp_driver.wrap(drv_prev);
+        motor.driver = &xm_comp_driver;
+        bench_io.print(F("characterise: per-phase comp P [V] ")); bench_io.print(xm_dt_p, 3);
+        bench_io.print(F(", Ic [A] ")); bench_io.print(xm_dt_ic, 3);
+        bench_io.print(F(", R [Ohm] ")); bench_io.println(xm_dt_r, 3);
+      }
       motor.enable();                         // driver on, 0 V
       int res = motor.characteriseMotor(v);   // BLDCMotor: correction factor 1.5, as MFP (1.0 with the #110 fix)
       motor.disable();
+      motor.driver = drv_prev;
       motor.voltage_limit = vlim_prev;
 #ifndef BENCH_NO_DEADTIME
       motor.deadtime_compensation = comp_prev;
@@ -1144,6 +1197,20 @@ static void doSafety(char* cmd) {
       bench_io.print(F(", Lq [mH] ")); bench_io.println(motor.axis_inductance.q * 1000.0f, 4);
       return;
     }
+    case 'Q':  // XQ<P>,<Ic>[,<R>]: per-phase dead-time compensation used by XM (#110), XQ0 off, XQ print
+      if (hasArg(cmd + 1)) {
+        float p = (float)atof(cmd + 1);
+        const char* c2 = strchr(cmd + 1, ',');
+        const char* c3 = c2 ? strchr(c2 + 1, ',') : nullptr;
+        float ic = c2 ? (float)atof(c2 + 1) : xm_dt_ic;
+        float r = c3 ? (float)atof(c3 + 1) : xm_dt_r;
+        if (p >= 0.0f && p <= 0.5f && ic > 0.0f && r > 0.0f) { xm_dt_p = p; xm_dt_ic = ic; xm_dt_r = r; }
+        else bench_io.println(F("XQ: out of range (P 0..0.5 V, Ic > 0, R > 0)"));
+      }
+      bench_io.print(F("XM per-phase comp P [V] ")); bench_io.print(xm_dt_p, 3);
+      bench_io.print(F(", Ic [A] ")); bench_io.print(xm_dt_ic, 3);
+      bench_io.print(F(", R [Ohm] ")); bench_io.println(xm_dt_r, 3);
+      return;
     case 'V':  // XV<Ud>,<i0>: observer voltage with the dead-time loss (virtual bench), XV0 off, XV print
       if (hasArg(cmd + 1)) {
         obsv_ud = (float)atof(cmd + 1);
