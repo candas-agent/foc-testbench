@@ -3774,3 +3774,14 @@ Reference model: score 4.27, as built 2.37.
   1 A, then flattens to ~0.30-0.34 V from 1.5 to 3 A (slow rise left: R a little above 0.21, or board gain).
   Also explains part of XM R being high tonight (module in series).
 - Plot (local): data/2026-12-20/esc1_deadtime_shape.png; log static_vector_esc1_dt.log, amc_dt.csv.
+
+## 2026-12-20 21:52: #110 #99 ESC1 dead-time shape again, AMC module removed (12 V, owner at the bench, go typed)
+- Same firmware and command as 21:42 (to 3 A, --umax 1.1 --owner-ok), ESC1 wired to the motor directly. No fault, ME0 after.
+
+| ia [A] | 0.238 | 0.514 | 0.751 | 1.036 | 1.533 | 2.051 | 2.507 | 3.022 |
+|---|---|---|---|---|---|---|---|---|
+| U [V] | 0.13 | 0.27 | 0.35 | 0.42 | 0.52 | 0.61 | 0.69 | 0.78 |
+| U - 0.16 I | 0.092 | 0.188 | 0.230 | 0.254 | 0.275 | 0.282 | 0.289 | 0.296 |
+
+- Fit above 1.5 A: slope 0.175 Ohm, intercept 0.252 V. Loss with R 0.16: steep to ~0.25 V at 1 A, then flat
+  0.275-0.296 V from 1.5 to 3 A (the module run gave the same shape, +0.03 V). Plot (local): data/2026-12-20/esc1_deadtime_shape2.png.
