@@ -3844,3 +3844,26 @@ plateau = 0.1185 V), XM from ME0:
 
 R within 1.5 % of the model at every voltage (fix without dead time: .1612); L −10..+3 % (no-dead-time floor .378/.440).
 P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error barely matters. Board next (Vaio).
+
+## 2026-12-20 23:30: #110 #7 dead-time compensation ramp vs physical shape, ESC1 model fitted to the board (no board)
+- Model dead time refitted on the 21:52 board loss curve (static vector, no module): tsw -8e-8, coss 1.5e-8 (ESC1
+  profile was -4.3e-7 / 2e-9, plateau 0.16 V): loss vs current rms 3.2 mV from the board. XM without compensation on
+  it: 0.3 / 0.4 / 0.6 V → R 0.550 / 0.452 / 0.314 (board 0.558 / 0.449 / 0.265).
+- Per-phase fits of the model loss (composite, vector on A): tanh P .221 Ic .483 (rms 7.6 mV), physical knee
+  (patch dt-physical-shape, D .240 i0 .280, rms 6.0 mV), linear ramp D .215 th .558 (rms 11.6 mV).
+- XM with XQ (new 4th argument: 0 tanh, 1 ramp; Commander line max 19 characters), 0.2..0.8 V: tanh R .162-.165,
+  ramp .154-.167 (true .160); Ld .21-.38, Lq .26-.36 for both (true .358/.430; L still off at low V).
+- Running, simulated board = ESC1 values + 6427 motor + halls (simfw sim-hall on bench/deadtime-compensation-dev +
+  dt-physical-shape patch), velocity PI 0.2/0.3, scripts /mnt/project-files/issue-110/run_*.py:
+  - foc_current 300 Hz, 0 load (iq 0.4 A): none, ramp and physical identical (iq 6th harmonic <= 1.5 mA, noise same).
+    0.3 Nm (iq 1 A), 6th harmonic 2 / 5 rad/s: none 6.8 / 10.4, ramp 1.0 / 1.7, physical 1.7 / 0.9 mA.
+  - foc_current 100 Hz, 0.3 Nm: none 16 / 26, ramp 1.3 / 4.7, physical 2.8 / 3.0 mA. estimated_current: none 5.8 / 8.6,
+    ramp 1.2 / 0.7, physical 1.5 / 0.9 mA. Speed sd and measured-current noise: no difference ramp vs physical.
+  - Current step at standstill 0 → 0.15 → -0.15 A (300 Hz): time to 90 % none 8.9 / 7.2, ramp 2.6 / 4.4, physical
+    1.2 / 2.6 ms (nominal 1.2 ms). 100 Hz: 22.7 / 20.2, 16.3 / 11.3, 16.1 / 9.1. estimated_current: 9.8 / 8.2,
+    9.2 / 5.5, 2.6 / 4.5. Velocity steps 1 → 3 → 1 rad/s: no difference.
+  - Voltage mode: both compensations worsen the ripple at 0 load (6th harmonic 2 → 30-40 mA): the library takes
+    Uq / R as the current, which includes the back-EMF (saturated, hard sign): a library issue of #7, not of the shape.
+- Conclusion: the shape only matters while the current stays inside the knee (< ~0.5 A) and the PI must react
+  (current steps through zero at standstill: physical gives the nominal PI response, ramp 2x slower). Running ripple
+  and noise: ramp ≈ physical. Graph /mnt/project-files/issue-110/ramp_vs_physical_esc1.png.

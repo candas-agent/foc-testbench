@@ -1108,6 +1108,7 @@ static void dwtOn() {
 #define BENCH_XM_DT_R 0.16f
 #endif
 static float xm_dt_p = BENCH_XM_DT_P, xm_dt_ic = BENCH_XM_DT_IC, xm_dt_r = BENCH_XM_DT_R;
+static int xm_dt_shape = 0;  // 0 tanh (physical shape), 1 linear ramp P * clamp(i / Ic) as the library compensation (#7)
 
 class XmCompDriver : public BLDCDriver {
  public:
@@ -1130,7 +1131,8 @@ class XmCompDriver : public BLDCDriver {
     float m = (Ua + Ub + Uc) / 3.0f;
     for (int k = 0; k < 3; k++) {
       float i = (u[k] - m) / xm_dt_r;
-      u[k] += copysignf(xm_dt_p * tanhf(fabsf(i) / xm_dt_ic), i);
+      float g = xm_dt_shape ? fminf(fabsf(i) / xm_dt_ic, 1.0f) : tanhf(fabsf(i) / xm_dt_ic);
+      u[k] += copysignf(xm_dt_p * g, i);
     }
     d->setPwm(u[0], u[1], u[2]);
     dc_a = d->dc_a; dc_b = d->dc_b; dc_c = d->dc_c;
@@ -1184,6 +1186,7 @@ static void doSafety(char* cmd) {
         bench_io.print(F(", R [Ohm] ")); bench_io.println(xm_dt_r, 3);
       }
       motor.enable();                         // driver on, 0 V
+      bench_io.print(F("characterise: el. angle [rad] ")); bench_io.println(motor.electricalAngle(), 3);
       int res = motor.characteriseMotor(v);   // BLDCMotor: correction factor 1.5, as MFP (1.0 with the #110 fix)
       motor.disable();
       motor.driver = drv_prev;
@@ -1197,19 +1200,23 @@ static void doSafety(char* cmd) {
       bench_io.print(F(", Lq [mH] ")); bench_io.println(motor.axis_inductance.q * 1000.0f, 4);
       return;
     }
-    case 'Q':  // XQ<P>,<Ic>[,<R>]: per-phase dead-time compensation used by XM (#110), XQ0 off, XQ print
+    case 'Q':  // XQ<P>,<Ic>[,<R>[,<shape>]]: per-phase dead-time compensation used by XM (#110), shape 0 tanh, 1 ramp;
+               // XQ0 off, XQ print (Commander line max 19 characters: XQ.221,.483,.16,1)
       if (hasArg(cmd + 1)) {
         float p = (float)atof(cmd + 1);
         const char* c2 = strchr(cmd + 1, ',');
         const char* c3 = c2 ? strchr(c2 + 1, ',') : nullptr;
         float ic = c2 ? (float)atof(c2 + 1) : xm_dt_ic;
         float r = c3 ? (float)atof(c3 + 1) : xm_dt_r;
+        const char* c4 = c3 ? strchr(c3 + 1, ',') : nullptr;
+        if (c4) xm_dt_shape = atoi(c4 + 1) ? 1 : 0;
         if (p >= 0.0f && p <= 0.5f && ic > 0.0f && r > 0.0f) { xm_dt_p = p; xm_dt_ic = ic; xm_dt_r = r; }
         else bench_io.println(F("XQ: out of range (P 0..0.5 V, Ic > 0, R > 0)"));
       }
       bench_io.print(F("XM per-phase comp P [V] ")); bench_io.print(xm_dt_p, 3);
       bench_io.print(F(", Ic [A] ")); bench_io.print(xm_dt_ic, 3);
-      bench_io.print(F(", R [Ohm] ")); bench_io.println(xm_dt_r, 3);
+      bench_io.print(F(", R [Ohm] ")); bench_io.print(xm_dt_r, 3);
+      bench_io.println(xm_dt_shape ? F(", ramp") : F(", tanh"));
       return;
     case 'V':  // XV<Ud>,<i0>: observer voltage with the dead-time loss (virtual bench), XV0 off, XV print
       if (hasArg(cmd + 1)) {
