@@ -1219,26 +1219,26 @@ static void doSafety(char* cmd) {
       bench_io.println(xm_dt_shape ? F(", ramp") : F(", tanh"));
       return;
 #ifdef BENCH_CHARAC_3PT
-    case 'W': {  // XW<volt>[,<tol>[,<start>[,<rel>]]]: resistance only with the 3-point ramp (library bench/characterise-3pt, #110), from ME0.
+    case 'W': {  // XW<volt>[,<tol>[,<from>[,<rel>]]]: resistance only with the 3-point ramp (library bench/characterise-3pt, #110), from ME0.
                  // Ramp to <volt> in 100 steps, stops at motor.current_limit; prints the 3 points, both slopes, the
                  // verdict, R, the intercept (dead-time drop) and the max current. tol: slope agreement (default 0.05).
       if (!hasArg(cmd + 1)) { bench_io.println(F("XW: give the voltage, e.g. XW0.6")); return; }
       if (motor.enabled) { bench_io.println(F("XW: disable the motor first (ME0)")); return; }
       float v = (float)atof(cmd + 1);
       if (!(v > 0.0f && v <= FOC_VOLTAGE_LIMIT)) { bench_io.println(F("XW: voltage out of range")); return; }
-      // optional: ,<tol>,<ramp start V>,<min intercept / V1> (each kept for the next XW; Commander line max 19 chars)
+      // optional: ,<tol>,<measure from V>,<min intercept / V1> (measure from: points only above it, 0 = upper half) (each kept for the next XW; Commander line max 19 chars)
       const char* c2 = strchr(cmd + 1, ',');
       const char* c3 = c2 ? strchr(c2 + 1, ',') : nullptr;
       const char* c4 = c3 ? strchr(c3 + 1, ',') : nullptr;
       if (c2) motor.characterise_slope_tolerance = (float)atof(c2 + 1);
-      if (c3) motor.characterise_ramp_start = (float)atof(c3 + 1);
+      if (c3) motor.characterise_measure_from = (float)atof(c3 + 1);
       if (c4) motor.characterise_min_intercept_ratio = (float)atof(c4 + 1);
       float vlim_prev = motor.voltage_limit, r_prev = motor.phase_resistance;
       motor.voltage_limit = v;
       bench_io.print(F("characterise R: Ud [V] ")); bench_io.print(v, 3);
       bench_io.print(F(", current limit [A] ")); bench_io.print(motor.current_limit, 2);
       bench_io.print(F(", tolerance ")); bench_io.print(motor.characterise_slope_tolerance, 3);
-      bench_io.print(F(", ramp start [V] ")); bench_io.print(motor.characterise_ramp_start, 3);
+      bench_io.print(F(", measure from [V] ")); bench_io.print(motor.characterise_measure_from, 3);
       bench_io.print(F(", min intercept/V1 ")); bench_io.println(motor.characterise_min_intercept_ratio, 2);
       motor.characterise_r_only = true;
       motor.enable();

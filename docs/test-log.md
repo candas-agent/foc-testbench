@@ -4017,3 +4017,22 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   vector, vector on phase A): from V_dt at 0.3 V gap 3.3 %, rel 28.3 % (just under 30: marginal), from 0 V gap 14 %.
   4 A: from V_dt +1 % at 0.96-1.44 V and +8 % high at 0.72 V; from 0 V +4 % from 0.96 V.
 - Conclusion: starting at V_dt does not remove the false highs (it adds some), gains ~0.25 V of test voltage at 4 A.
+
+## 2026-12-21 02:10: #110 3-point R, ramp from 0 V but points only above V_dt (sim + board curve replay)
+- Candas' idea, corrected: the ramp still starts at 0 V; only the measuring window changes: steps whose voltage is
+  >= V_dt (0.24 V) up to the ramp end (test voltage or current-limit cut) are split in 3, instead of the upper half.
+  Library bench/characterise-3pt 3e229d6 (characterise_measure_from), XW<V>,<tol>,<from>,<rel> (3rd arg = measure from,
+  0 = upper half), env esc1_r3 pinned on it. Same sim grid as 01:40 (data rs3.json; the jump version kept as
+  rs3_jump.json), graph /mnt/project-files/issue-110/r3_window_vdt.png.
+- Sim false high (verdict high, error > 10 %): upper half 0; window from V_dt **1: drone, board-fitted, 0.3 V,
+  +232 %** (2 and 4 A: window 0.24-0.3 V is entirely in the knee, straight, rel 49 %).
+- True high lost: 6427 board-fitted 4 A at 0.96 / 1.44 V (upper half +6 / +4 %): from V_dt the window starts at ~0.2 A,
+  inside the knee, slopes disagree (gap > 7 %) → low, V/I +48 / +47 %. Drone little dead time 1.44 V / 2 A (upper
+  half +3 % high) → low. From V_dt never gives a correct high anywhere.
+- 6427 0.48 V board-fitted (false high +42 % with the jump version): low now (rel 47 %, gap > 7 %).
+- Little / no dead time, gimbal: low with both windows, V/I unchanged (same ramp).
+- Board replay (offline, board loss tanh fit and raw 21:52 static curve, 0.2-1.5 V, 2 / 4 A): from V_dt never high
+  (0 false, but 4 A 0.96-1.5 V low with V/I +33..+35 % vs .175); upper half 0 false high, high from 0.8-0.96 V at 4 A,
+  R .166 (fit) / .174 (raw, extrapolated above 0.78 V with slope 0.17). Script board_replay2.py.
+- Conclusion: measuring from V_dt puts the knee inside the window (the knee lies above V_dt, not below), so it loses
+  the good highs and adds a false one at low voltage. Upper half + intercept criterion stays the best of the three.
