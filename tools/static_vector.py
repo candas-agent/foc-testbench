@@ -8,6 +8,7 @@ For each target current the open loop voltage is ramped (0.01 V steps) until the
 target, then held; the motor is disabled between the plateaus (the meter shows 0) and at the end.
 
   python tools/static_vector.py --port rtt --elf <firmware.elf> --targets 0.5 1 1.5 --hold 7
+  BENCH_PROBE=<ESC1 probe> python tools/static_vector.py --port COM8 --elf <esc1 firmware.elf> ...
 
 Vector on phase A: electrical angle 3*pi/2 in SimpleFOC (Ualpha = -sin(angle) * Uq), so ia = I, ib = ic = -I/2.
 The shaft target is the angle closest to the current open loop angle (MMG6) with that electrical angle, and >= 0
@@ -29,7 +30,7 @@ POLE_PAIRS = 15
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--port", default="rtt", help='only "rtt" (F103 / GD32 boards)')
+    p.add_argument("--port", default="rtt", help='command port: "rtt" (F103 / GD32 boards) or a serial port (ESC1: COM8); dbg is read over SWD in both cases')
     p.add_argument("--elf", required=True, help="firmware ELF of the flashed firmware")
     p.add_argument("--targets", type=float, nargs="+", default=[0.5, 1.0, 1.5], help="firmware current targets on the --phase phase [A]")
     p.add_argument("--hold", type=float, default=7.0, help="plateau duration [s]")
@@ -45,7 +46,11 @@ def main():
 
     results = []
     with BoardMemory(a.elf) as mem:
-        ser = RttPort(mem, timeout=0.2)
+        if a.port.lower() == "rtt":
+            ser = RttPort(mem, timeout=0.2)
+        else:
+            import serial
+            ser = serial.Serial(a.port, 115200, timeout=0.2)
 
         def send(cmd):
             ser.write((cmd + "\n").encode())

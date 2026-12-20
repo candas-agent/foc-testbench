@@ -3694,3 +3694,49 @@ Reference model: score 4.27, as built 2.37.
   static D 0.37 V fixes the mean dead time: the id h6 gap stays a shape question (node capacitance, 16/12 entry).
 - Confirms the linear fit: no set of leg dead times reproduces the board's swapped-wiring edge pattern, and the
   best one removes only ~10 % of the as-built gap. Leg differences above ~0.2 us make the as-built fit worse.
+
+## 2026-12-20: simplefoc/Arduino-FOC#529 `_sign` = `__builtin_signbit` on the ESC1 (no issue, project thread; USB only, no motor)
+- Envs sign529_dev (simplefoc dev ae7b3ad) / sign529_pr (PR head 309c294), foc-testbench 75d4006, cloud build
+  50671810250, flashed with OpenOCD (probe 0669FF485671664867233960), compute only (no driver), serial COM8.
+  Board on USB only (Vbus read 3.88 V by the previous firmware, ME0 before the flash).
+- `_sign(x)` for -2.5 / -0.1 / -0.0 / 0 / 0.1 / 2.5 (float) and -2.5 / 0.1 (double):
+  dev -1 / -1 / 0 / 0 / 1 / 1, -1 / 1; PR -2147483648 / -2147483648 / -2147483648 / 0 / 0 / 0, -2147483648 / 0.
+- angleOpenloop() step as in absoluteZeroSearch() (target 1.5*2PI, stop at 2PI, 1 rad/s, Ts 1 ms):
+  dev 6284 steps to 6.2837 rad; PR still 0.0000 rad after 20000 steps (index search never ends without an index).
+  Target -1.5*2PI: dev 6284 steps to -6.2837; PR -2147483.75 rad after one step.
+- Bug confirmed on the target: `__builtin_signbit` gives 0 for positives and INT_MIN (arm-none-eabi) for negatives.
+
+## 2026-12-20 21:12-21:20: #110 #68 ESC1 current sense vs AMC1301 module, static vectors (12 V, owner at the bench, go typed)
+- Env `esc1_xm110` (foc-testbench 01e3367, cloud 50667024052, library f75196c), flashed with OpenOCD, motor 6427 (15 pp),
+  12 V supply limited to 1 A, Vbus read 12.10 V. AMC1301 module in series in the ESC1 phases (CH1-3, x1, 0.41 V/A
+  nominal); zeros 1.6440 / 1.6458 / 1.6445 V (+0 / +4 / +1 mA), sd 12-14 mA at 1 ms/div. Scope 169.254.58.172.
+- `static_vector.py --port COM8` (new option, 6671676: commands on serial, dbg over SWD) `--targets 0.25 0.5 1.0 1.25
+  --hold 10 --imax 1.85 --umax 0.6`, phase a then b, with `amc_scope.py --zero --log 130` in parallel. No fault, ME0 after.
+  Open loop U for ia 0.26 / 0.51 / 1.01 / 1.27 A: 0.15 / 0.30 / 0.48 / 0.55 V.
+- **Module channel order differs from the board**: CH3 = board A, CH2 = B, CH1 = C (same sign).
+- Fit module = k x board + c over the 8 plateaus (both runs, 0.12-1.3 A):
+
+| phase | k | offset | max residual |
+|---|---|---|---|
+| A (CH3) | 0.984 | +0.006 A | 16 mA |
+| B (CH2) | 0.974 | -0.008 A | 11 mA |
+| C (CH1) | 1.002 | -0.007 A | 26 mA |
+
+- Against the module, the ESC1 reads ~1.5 % high (not 5 %). The same module read 1.035-1.043 x the F103 6427 board
+  (17/12): ESC1 / F103 ~1.06. Module accurate -> ESC1 +1.5 %, F103 -4 %; F103 accurate -> ESC1 ~+6 % (matches R read
+  5 % low, 14/12). Not settled without a reference better than 1 % (#91).
+- Raw (local, data/ ignored): data/2026-12-20/amc_sv_{a,b}.csv, amc_zero_sv_{a,b}.json, static_vector_esc1_{a,b}.log.
+
+## 2026-12-20 21:20-21:30: #110 ESC1 characteriseMotor (XM) with the fix, first try failed (12 V, owner at the bench, go typed)
+- Same firmware `esc1_xm110` (cloud 50667024052), supply 12 V limited to 1 A, motor 6427 wheel free.
+- Try 1, motor disabled (ME0) before `XM0.3` / `XM0.4`: `Fail. current too low` (result 3) both times: the driver is off
+  while disabled, no current. R/L printed are the previous values, not a reading.
+- Try 2, as on the virtual bench (`MT2 MC0 M0 ME1` then XM): MC0 refused without an aligned sensor, the firmware fell
+  back to **velocity open loop**, so ME1 applied the voltage limit (0.55 V, left by static_vector) as a static vector:
+  dbg showed ia -1.01, ib 1.93, ic -1.04 A before XM (more than the planned 1.5 A; supply limit 1 A at 12 V not reached).
+  `XM0.3` printed `Est. R: 0.58` then `Meas L...` and **never returned** (no reply for > 50 s; loop stopped). PWM
+  CCR1-3 all 1700 (zero differential voltage) when read; board reset over SWD (OpenOCD `reset run`): restarts
+  disabled, enabled 0, currents ~0. XM0.4 not run.
+- To find before another try: why the L step hangs on the board (not on the virtual bench), and why R 0.58 (expected
+  0.27-0.34 with the dead time); start XM from a mode that applies no voltage (MLV0 or a voltage torque mode at 0 V).
+- Log (local): data/2026-12-20/xm110_esc1.log.
