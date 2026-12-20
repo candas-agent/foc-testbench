@@ -3809,3 +3809,18 @@ Reference model: score 4.27, as built 2.37.
   XM applies its vector at the current electrical angle, other phase currents, other loss. A per-phase model
   (sign(i) g(|i|) on each leg) is needed to correct XM; L cannot be corrected offline (no time data).
 - Plot (local): data/2026-12-20/esc1_deadtime_tanh.png.
+
+## 2026-12-20 22:15: #110 #99 ESC1 XM with per-phase tanh dead-time compensation (12 V, owner at the bench, go typed)
+- Firmware `esc1_xm110` foc-testbench ee16a10 (cloud 50680481243, XQ: per-phase comp sign(i) P tanh(|i|/Ic) during XM
+  only), XQ P 0.218 V, Ic 0.493 A, R 0.16 (fit of the 21:52 sweep). No AMC module. From ME0, ME0 after each, no fault.
+
+| run | R [Ohm] | Ld / Lq [mH] |
+|---|---|---|
+| XM0.3, tanh | 0.1594 | 0.293 / 0.384 |
+| XM0.4, tanh | 0.1633 | 0.333 / 0.440 |
+| XM0.6, tanh | 0.1639 | 0.377 / 0.509 |
+| XQ0, XM0.4 (no comp) | 0.4488 | 0.476 / 0.556 |
+
+- **R 0.159-0.164 at 0.3-0.6 V** (motor 0.155 + MOSFET / shunt ~0.16; virtual bench 0.162): the fix + the tanh
+  compensation give the right R in one point. Without compensation 0.449. L closer (LCR 0.370 mH; Ld 0.29-0.38,
+  Lq 0.38-0.51), still grows with the voltage: the L step is not fully corrected.
