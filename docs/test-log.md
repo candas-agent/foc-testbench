@@ -4036,3 +4036,22 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   R .166 (fit) / .174 (raw, extrapolated above 0.78 V with slope 0.17). Script board_replay2.py.
 - Conclusion: measuring from V_dt puts the knee inside the window (the knee lies above V_dt, not below), so it loses
   the good highs and adds a false one at low voltage. Upper half + intercept criterion stays the best of the three.
+
+## 2026-12-21 02:40: #110 3-point R, ramp from 0 up to k × V_dt or the current limit (sim + board replay)
+- Candas' variant (voice call): no fixed test voltage; ramp from 0 until k × V_dt (V_dt = 0.24 V on the ESC1) or
+  current_limit; verdict on the upper half of the reached ramp (slopes within 7 %, intercept >= 30 % of V1); proposed
+  rule: cut by the current limit before k × V_dt, or verdict low → "low confidence: raise current_limit". Simulated
+  with the existing XW (100-step ramp to k × 0.24 V = same ramp): k 3 / 4 / 5, limits 1-4 A, 6427 / drone / gimbal,
+  boards ESC1-fitted / little / no dead time, noise 0.04 A (rk.json, 108 runs), + offline replay on the 21:52 board
+  curve (rk_board.json). Graph /mnt/project-files/issue-110/r3_ramp_kvdt.png.
+- **0 false high** anywhere.
+- Correct highs only for the 6427 on the ESC1 at 4 A, k 4 and 5 (sim +6 / +4 %, board replay -1 %), and drone little
+  dead time k5 / 2 A (+7 %). All of them are cut by the current limit (step 99, 80, 15): the "cut → low" rule would
+  reject every correct high. Tonight's board XW agrees: 4 A at 1.0 V (cut step 96) and 1.2 V (cut 81) high, R .1755 /
+  .1730; every 2 A run and 0.8 V / 4 A low.
+- k matters little; the current does: 6427 on ESC1 needs >= 4 A (3 A: gap 8-14 %, V/I +47..+62 %). Drone on ESC1
+  never high up to 4 A (V/I +114 %).
+- No dead time: always low (intercept < 30 %) but V/I within ±5 %: the "raise current_limit" message is wrong advice
+  there. Little dead time: low, V/I +5..+47 %.
+- Gimbal 5 Ω: k 3 (and k 4 on the ESC1 model) end in the library error "current too low" (< 0.25 A); k 5 low with
+  V/I -3..+5 %.
