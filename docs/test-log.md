@@ -3988,3 +3988,16 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   Dead-time drop 0.26-0.27 V (sim 0.28-0.29, static vector 0.275-0.296). Spread of R over 3 runs: 1.5 %.
 - 0.8 V: gap 7.4 %, low (V/I 0.256 as predicted): just above a 7 % threshold too.
 - Ramp end overshoots the 4 A limit by up to 0.1 A (one ramp step at 1.5 V = 15 mV ≈ 0.09 A).
+
+## 2026-12-21 01:10: #110 3-point R verdict: criterion on the intercept (sim + the 23:41 / 23:44 board points, offline)
+- Added sim cases without dead time (tsw -0.8e-6, coss ~0): 6427, gimbal, drone, noise 0 / 0.04 / 0.1 A, 2 A limit
+  (data /mnt/project-files/issue-110/r3nodt.json). rel = intercept / V of point 1 = 1 - s13 / (V1 / I1): how much
+  steeper the bottom of the ramp is than its upper part.
+- Slope agreement alone (5 % or 7 %): 4 false high (sim 0.2 V +269 % ×2, board 0.2 V +273 %, board 0.3 V +178 %).
+  + rel >= 0.3 (or 0.2..0.4, same result): 0 false high; all board and sim plateau cases keep high (rel 46-53 %).
+  rel of the false cases: sim 15.5 %, board -29 % and +19.5 % (0.2 would be too close to the board 0.3 V case).
+- Without dead time rel stays within -9..+18 % → low, but then V / I is right (-2.8..+3.9 %), as slope ≈ V / I.
+  Gimbal with dead time: rel 1-5 % → low, V / I +1..+13 %.
+- Limit: a ramp entirely inside the knee (board 0.2-0.3 V, ~0.3-0.5 A) and a board without dead time both give a
+  straight line through 0: no ramp criterion can tell them apart; the new criterion only makes the verdict honest
+  (low), V / I stays wrong in the knee case. Graph /mnt/project-files/issue-110/r3_criterion.png, script crit.py.
