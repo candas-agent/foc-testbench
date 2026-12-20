@@ -3946,3 +3946,29 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   6.6-12 % (low, but V/I is then +2..+10 %).
 - Drone: never on the plateau even at 4 A (slope +27 %), always low confidence (correct).
 - Gap (|s12 - s23| / s13): plateau cases 0-6 %, knee cases >= 7.9 % (6427): a 7 % threshold would separate them here.
+
+## 2026-12-20 23:41: #110 3-point R measurement on the ESC1, current limit 2 A (12 V, owner at the bench, go)
+- Env esc1_r3 (foc-testbench 5938048, cloud 50689240904, library bench/characterise-3pt c43421b), flashed with OpenOCD
+  (probe 0669FF485671664867233960), magic ok, Vbus 12.12 V, motor 6427, free wheel, AMC module removed.
+  `tools/r3_steps.py --port COM8` (ME0, XW<V>, ME0 per step, spoken), tolerance 0.05, current limit 2 A. No fault.
+- Points = mean (V mV, I A) of the 3 segments; gap = |s12 - s23| / s13; sim = simulator prediction (R / Imax).
+
+| XW [V] | P1 | P2 | P3 | s12 / s23 / s13 [mΩ] | gap | verdict | R [Ω] | intercept [mV] | Imax [A] | sim |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0.2 | 116 / 0.230 | 150 / 0.281 | 184 / 0.334 | 663 / 643 / 653 | 3.0 % | high | 0.653 | -34 | 0.38 | 0.66 / 0.34 |
+| 0.3 | 174 / 0.289 | 225 / 0.392 | 276 / 0.499 | 495 / 477 / 486 | 3.7 % | high | 0.486 | 34 | 0.57 | 0.56 / 0.55 (low) |
+| 0.4 | 232 / 0.401 | 300 / 0.571 | 368 / 0.780 | 399 / 327 / 359 | 20 % | low | 0.448 | 88 | 0.92 | 0.45 / 0.88 |
+| 0.5 | 290 / 0.537 | 375 / 0.797 | 460 / 1.153 | 327 / 239 / 276 | 32 % | low | 0.355 | 142 | 1.36 | 0.37 / 1.3 |
+| 0.6 | 348 / 0.700 | 450 / 1.105 | 552 / 1.636 | 252 / 192 / 218 | 27 % | low | 0.313 | 196 | 1.92 | 0.31 / 1.9 |
+| 0.7 | 350 / 0.742 | 455 / 1.163 | 560 / 1.710 | 249 / 192 / 217 | 26 % | low | 0.304 | 189 | 2.00 (step 87) | 0.31 / 2 |
+| 0.8 | 356 / 0.772 | 464 / 1.216 | 568 / 1.744 | 243 / 197 / 218 | 21 % | low | 0.305 | 188 | 2.02 (77) | 0.31 / 2 |
+| 1.0 | 360 / 0.752 | 470 / 1.221 | 575 / 1.765 | 234 / 193 / 212 | 19 % | low | 0.309 | 200 | 2.01 (62) | 0.31 / 2 |
+| 1.2 | 360 / 0.775 | 468 / 1.220 | 576 / 1.771 | 243 / 196 / 217 | 22 % | low | 0.302 | 192 | 2.07 (52) | 0.31 / 2 |
+| 1.5 | 368 / 0.768 | 480 / 1.250 | 585 / 1.799 | 233 / 191 / 211 | 20 % | low | 0.308 | 206 | 2.05 (42) | 0.31 / 2 |
+
+- From 0.4 V the board follows the simulator within 2-5 % (R and Imax); from 0.7 V the ramp is cut at 2 A, the three
+  points stay at ~0.36-0.58 V / 0.75-1.8 A whatever the voltage, R (V/I) 0.30-0.31.
+- Difference: false high confidence at 0.3 V too (gap 3.7 %), the simulator gave low there (only 0.2 V was false high).
+  A 7 % threshold would not reject it: at 0.3-0.5 A the curve is straight inside the knee. A minimum current (or a
+  minimum share of the ramp above the knee) is needed, not only the slope agreement.
+- Slope 2-3 at 1.2-1.8 A: 0.19-0.20 Ω (plateau slope from the static vector 0.175): still in the knee at 2 A.
