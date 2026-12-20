@@ -3705,3 +3705,24 @@ Reference model: score 4.27, as built 2.37.
   dev 6284 steps to 6.2837 rad; PR still 0.0000 rad after 20000 steps (index search never ends without an index).
   Target -1.5*2PI: dev 6284 steps to -6.2837; PR -2147483.75 rad after one step.
 - Bug confirmed on the target: `__builtin_signbit` gives 0 for positives and INT_MIN (arm-none-eabi) for negatives.
+
+## 2026-12-20 21:12-21:20: #110 #68 ESC1 current sense vs AMC1301 module, static vectors (12 V, owner at the bench, go typed)
+- Env `esc1_xm110` (foc-testbench 01e3367, cloud 50667024052, library f75196c), flashed with OpenOCD, motor 6427 (15 pp),
+  12 V supply limited to 1 A, Vbus read 12.10 V. AMC1301 module in series in the ESC1 phases (CH1-3, x1, 0.41 V/A
+  nominal); zeros 1.6440 / 1.6458 / 1.6445 V (+0 / +4 / +1 mA), sd 12-14 mA at 1 ms/div. Scope 169.254.58.172.
+- `static_vector.py --port COM8` (new option, 6671676: commands on serial, dbg over SWD) `--targets 0.25 0.5 1.0 1.25
+  --hold 10 --imax 1.85 --umax 0.6`, phase a then b, with `amc_scope.py --zero --log 130` in parallel. No fault, ME0 after.
+  Open loop U for ia 0.26 / 0.51 / 1.01 / 1.27 A: 0.15 / 0.30 / 0.48 / 0.55 V.
+- **Module channel order differs from the board**: CH3 = board A, CH2 = B, CH1 = C (same sign).
+- Fit module = k x board + c over the 8 plateaus (both runs, 0.12-1.3 A):
+
+| phase | k | offset | max residual |
+|---|---|---|---|
+| A (CH3) | 0.984 | +0.006 A | 16 mA |
+| B (CH2) | 0.974 | -0.008 A | 11 mA |
+| C (CH1) | 1.002 | -0.007 A | 26 mA |
+
+- Against the module, the ESC1 reads ~1.5 % high (not 5 %). The same module read 1.035-1.043 x the F103 6427 board
+  (17/12): ESC1 / F103 ~1.06. Module accurate -> ESC1 +1.5 %, F103 -4 %; F103 accurate -> ESC1 ~+6 % (matches R read
+  5 % low, 14/12). Not settled without a reference better than 1 % (#91).
+- Raw (local, data/ ignored): data/2026-12-20/amc_sv_{a,b}.csv, amc_zero_sv_{a,b}.json, static_vector_esc1_{a,b}.log.
