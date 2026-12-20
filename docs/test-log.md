@@ -3785,3 +3785,18 @@ Reference model: score 4.27, as built 2.37.
 
 - Fit above 1.5 A: slope 0.175 Ohm, intercept 0.252 V. Loss with R 0.16: steep to ~0.25 V at 1 A, then flat
   0.275-0.296 V from 1.5 to 3 A (the module run gave the same shape, +0.03 V). Plot (local): data/2026-12-20/esc1_deadtime_shape2.png.
+
+## 2026-12-20 21:55: #110 ESC1 XM0.3 / 0.4 / 0.6 with the fix, AMC module removed (12 V, owner at the bench, go typed)
+- Firmware `esc1_xm110` d770d33 (cloud 50676246150), from ME0, ME0 after each, no fault, no hang.
+
+| XM | R [Ohm] | Id [A] (= U/R) | Ld / Lq [mH] |
+|---|---|---|---|
+| 0.3 | 0.5578 | 0.538 | 0.408 / 0.498 |
+| 0.4 | 0.3575 | 1.119 | 0.503 / 0.665 |
+| 0.6 | 0.2653 | 2.262 | 0.570 / 0.862 |
+
+- **Incremental R 0.4 -> 0.6: 0.2 / (2.262 - 1.119) = 0.175 Ohm**, same as the static vector slope above 1.5 A (0.175):
+  above the dead-time knee the two-point method works. Expected 0.16 (motor 0.155 + MOSFET / shunt): +9 %, partly the
+  ESC1 gain (1.5-6 % high). Without the fix (x 4/3) it would be 0.233. 0.3 -> 0.4: 0.17 (crosses the knee, not usable).
+- L grows with the test voltage (Lq 0.50 -> 0.86 mH; LCR meter 0.370 mH): the L step is also disturbed on the board
+  (dead time during the voltage steps); not a check of the L fix.
