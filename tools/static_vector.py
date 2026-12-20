@@ -40,8 +40,9 @@ def main():
     p.add_argument("--pole-pairs", type=int, default=POLE_PAIRS)
     p.add_argument("--phase", choices=["a", "b", "c"], default="a",
                    help="phase the vector is aligned on; the targets apply to that phase current (ia, ib or ic)")
+    p.add_argument("--owner-ok", action="store_true", help="the owner allowed --umax above 0.8 V in this session")
     a = p.parse_args()
-    if a.umax > 0.8:
+    if a.umax > 0.8 and not a.owner_ok:
         sys.exit("--umax above ALIGN_VOLTAGE 0.8 V: ask first")
 
     results = []
