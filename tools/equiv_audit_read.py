@@ -72,6 +72,7 @@ CHECKS = {
     72: ("Commander WT9 (invalid modulation), target 2 V then 0: applied voltage", "foc_modulation, max applied"),
     73: ("Commander LC-1 (negative current limit), target 0 A: true current", "current_limit, max |iq|, current_sp"),
     74: ("Commander LV-5 (negative velocity limit), angle mode +3 rad: error", "velocity_limit, shaft_angle, velocity"),
+    75: ("trapezoid setPhaseVoltage just below -PI/6 and NaN: a table row (#118)", "angle, modulation, Ua, phase states"),
 }
 REC = "<3If4f"
 

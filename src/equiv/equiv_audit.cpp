@@ -200,6 +200,36 @@ static void check_sector() {
   }
 }
 
+// ---------------------------------------------------------------- 75: trapezoid setPhaseVoltage near -PI/6 and NaN
+// (simplefoc-work #118) the library's own sector index: the 200 floats just below -PI/6 must give the output of
+// sector 5 (11) or of sector 0 (angle rounded up to 2PI), a NaN angle the output of sector 0 (a table row, not the
+// memory after the table).
+static void trap_out(FOCModulationType mod, float a, float* o) {
+  m->foc_modulation = mod;
+  m->setPhaseVoltage(2.0f, 0.0f, a);
+  o[0] = fdriver.Ua; o[1] = fdriver.Ub; o[2] = fdriver.Uc;
+  o[3] = (int)fdriver.st[0] * 100 + (int)fdriver.st[1] * 10 + (int)fdriver.st[2];
+}
+static bool same4(const float* x, const float* y) { return x[0] == y[0] && x[1] == y[1] && x[2] == y[2] && x[3] == y[3]; }
+static void check_trap_index() {
+  AuditRec& r = rec(75);
+  new_motor(MotionControlType::torque, TorqueControlType::voltage, false);
+  static const FOCModulationType mods[] = {FOCModulationType::Trapezoid_120, FOCModulationType::Trapezoid_150};
+  for (int mi = 0; mi < 2; mi++) {
+    float s0[4], s_last[4], o[4];
+    trap_out(mods[mi], -_PI_6 + 0.01f, s0);      // sector 0
+    trap_out(mods[mi], -_PI_6 - 0.01f, s_last);  // sector 5 / 11
+    float a = -_PI_6;
+    for (int k = 0; k < 201; k++) {
+      a = k < 200 ? nextafterf(a, -10.0f) : NAN;
+      trap_out(mods[mi], a, o);
+      bool ok = same4(o, s0) || (k < 200 && same4(o, s_last));
+      r.cases++;
+      if (!ok) { r.fails++; worse(r, (float)r.fails, a, (float)(int)mods[mi], o[0], o[3]); }
+    }
+  }
+}
+
 // ---------------------------------------------------------------- 15-16: current sense transforms
 static void check_current() {
   AuditRec& dq = rec(15);   // getFOCCurrents vs exact Park/Clarke, 2 and 3 measured phases
@@ -772,6 +802,7 @@ void equiv_audit_setup() {
   check_openloop();
   check_modulation();
   check_sector();
+  check_trap_index();
   check_current();
   check_sensor();
   check_closed_loop();
