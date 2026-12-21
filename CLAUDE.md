@@ -25,8 +25,9 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
   request 2026-12-21): what to wire or read on a meter, "ready, your go is needed", results of a step, errors and
   stops, end of the session. Short French sentences, plain words, no command names; the same text is also written in
   the thread. From a session: `python tools/speech.py "texte"`; a new sentence takes about 20 s on the bench laptop,
-  then it is kept, so never as a live alarm. Tools call `speak.prepare([...])` with all their sentences before the
-  motor starts. The voice never replaces the go: it is still typed by the owner after the question.
+  then it is kept, so never as a live alarm. Always speak through this file (not PowerShell speech): the owner wants
+  one voice, and "[voice Windows]" in the output is a problem to report. Tools call `speak.prepare([...])` with ALL
+  their sentences before the motor starts (one missing = Windows voice). The voice never replaces the go: it is still typed by the owner after the question.
 - Calibration (`DC<amps>`) keeps a DC current for seconds: max 2 A unless the user says otherwise. `XM`
   (characteriseMotor) is blocking, the overcurrent cut does not run: ask first.
 - What moves the motor: `ME1`, `DC`, `SA`, `V<rad/s>`, `pio test -f test_motor`, and the tools campaign.py,
