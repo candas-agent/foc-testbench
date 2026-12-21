@@ -4147,3 +4147,7 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   +2.04 rad in 1.06 s: the open-loop field angle advances again after the refused bandwidths (dev: motor stuck in
   motor_calibrating, field frozen). The wheel only OSCILLATED (owner): plain SimpleFOC, no dead-time compensation,
   ~0.16 V of the 0.3 V lost to the ESC1 dead time (voltage open loop known to be weak on this motor, 14/12). M0, ME0. Board left on esc1_onlylq_combo, motor disabled.
+- Repeated 13:24 / 13:26 with the open-loop voltage raised (DB, owner's choice), same sequence after MFC0 /
+  MFC100000 (codes 1 / 2): 0.5 V field +2.26 rad in ~1 s, wheel still oscillated; 0.8 V field +2.23 rad in ~1 s,
+  wheel "better than before" (owner). The oscillation shrinks with voltage: weak open-loop torque (dead time), not
+  the fix. #116 confirmed on the board (dev: field frozen, wheel still). Board left on esc1_onlylq_combo, ME0.
