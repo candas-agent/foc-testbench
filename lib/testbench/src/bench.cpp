@@ -15,7 +15,12 @@ Stream& bench_io = Serial;
 
 // Ld must be given: with 4 arguments only Lq is set, Ld stays NOT_SET (-12345) and tuneCurrentController()
 // then computes PID_current_d.P = -12345 * 2*pi*BW (positive feedback, instant overcurrent in foc_current)
+#ifdef BENCH_ONLY_LQ
+// Candas1/simplefoc-work#120: no inductance in the constructor, only axis_inductance.q set in setup (as MIQ)
+BLDCMotor motor = BLDCMotor(POLE_PAIRS, PHASE_RESISTANCE, KV_RATING);
+#else
 BLDCMotor motor = BLDCMotor(POLE_PAIRS, PHASE_RESISTANCE, KV_RATING, PHASE_INDUCTANCE, PHASE_INDUCTANCE);
+#endif
 BLDCDriver6PWM driver = BLDCDriver6PWM(DRIVER_PINS);
 LowsideCurrentSense currentSense = LowsideCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);
 Commander command = Commander(bench_io);
@@ -1801,6 +1806,9 @@ void bench_setup() {
   motor.init();
 #if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
   recalAt(3);
+#endif
+#ifdef BENCH_ONLY_LQ
+  motor.axis_inductance.q = PHASE_INDUCTANCE;
 #endif
   motor.tuneCurrentController(CURRENT_BANDWIDTH);
   // current sense alignment skipped, sensor alignment known (hall board) or no sensor: the motor does not move here
