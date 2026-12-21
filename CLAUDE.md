@@ -13,6 +13,11 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
   is disabled (`dbg.enabled` 0, `ME0` first) and not turning; never flash during a ⚡ tool run. The ELF given to the
   tools must be the flashed one (`dbg.magic` 0: wrong ELF or not running, not a reading). Never enable the motor or run
   a ⚡ tool in the user's absence.
+- One go line can cover a whole named test sequence (owner's decision 2026-12-22): the go names the sequence and its
+  limits; each step starts only if the previous one succeeded, and the sequence stops with the motor disabled on any
+  failed step or protection (overcurrent, speed, temperature, driver fault, heartbeat). Anything outside the named
+  sequence (new step, new limits, rewiring, reflash, rerun) needs a new go. Steps the overcurrent cut cannot stop
+  (alignment, dead-time calibration, `XM`) must be named in the go question.
 - Never raise ALIGN_VOLTAGE, OPENLOOP_VOLTAGE, FOC_VOLTAGE_LIMIT or CURRENT_LIMIT without asking: phase resistance
   ~0.17 Ohm, 1 V is ~6 A.
 - Keep the safety features (run timeout, overcurrent cut, heartbeat) enabled; never weaken them without asking.
