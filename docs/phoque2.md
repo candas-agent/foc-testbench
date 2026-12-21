@@ -48,6 +48,31 @@ Environment notes for the next session (Claude's cloud container):
   the mechanics README.
 - OpenSCAD: `apt-get install -y openscad xvfb`, PNG renders with `xvfb-run -a openscad --render ...`.
 
+## Bench firmware (env phoque2_bench, #124)
+The ESC1 bench firmware (src/main.cpp + lib/testbench, same STM32G431) with `include/board_phoque2.h` and
+`lib/testbench/src/board_phoque2.cpp`: DRV8323RS set over SPI1 before the PWM (CSA gain 40, gate drive of the
+Moddingear example, CSA calibration), halls on J5 as the motor sensor (SmoothingSensor, SA to align), SC60228 read every
+loop as the reference (`enc_pos`, `enc_t_us`; each hall edge also stores the last encoder sample: `hall_edge_enc_t`,
+`hall_edge_enc_pos`), nFAULT low = motor disabled. `E`: encoder + DRV8323 status, `E0`/`E1`: encoder read off/on.
+USB-C serial for the commands, dbg over SWD as on the other boards. Core 2.12 generic G431CB variant (HSI + PLL,
+USB on HSI48): the Phoque2 variant exists only in core 3.1.0, which SimpleFOC dev does not support yet.
+Motor limits are provisional (R 0.012 estimated): ALIGN/OPENLOOP 0.03 V, FOC limit 0.6 V, 2 A, cut 4 A, 10 rad/s.
+To check first on the board: USB enumerates, DRV status clean (`E`), current sign with a static vector and the
+AMC1301 module, Vbus vs multimeter.
+
+## What Moddingear added for this board (21/12)
+- Board variant PHOQUE2 (and PHOQUE1): merged in stm32duino (#3047, #3088), released in core **3.1.0** (HSE 8 MHz
+  PLL by default, `PHOQUE_PLL_HSI` option, USB on HSI48). Our env `phoque2` still pins his core fork 309332a.
+- SimpleFOC on core 3: his fork dev (e40c42d) = upstream dev + 14 commits; upstream PRs simplefoc/Arduino-FOC #601
+  (HALv2 port, needed for core 3), #602 (stm32 findtimer, inverted channels), #597 (shared timestep), #598
+  (Commander parse once), #554 (opamp internal channel), #546 (ADC interrupts), #586 (Phoque example). #550 (core 3
+  compatibility, no HardwareTimer) merged 4/10.
+- Drivers: Phoque_CurrentSense (regular ADC group + DMA, sample centring, Vbus/temperature/back-EMF in the same
+  sequence; drivers PR #102 open), phoque_brake (COMP4 + DAC3, PR #105 open), drv832x (merged), SC60228 (merged),
+  STM32G4 CORDIC sin/cos.
+- Board facts from the variant: back-EMF dividers 10 k to the phase, 1 k to 3.3 V, 1 k to ground (Vpin = (V + 33) / 21,
+  0..36 V), on comparators and ADC (PA0, PA1, PA3); NTC 100 k B 4250 with 22 k; CAN transceiver powered by PC13.
+
 ## Phoque2 pins (variant_PHOQUE2.h, Moddingear core fork)
 | Function | Pins |
 |---|---|
