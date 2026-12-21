@@ -12,8 +12,10 @@ Windows the text is only printed.
 
 Kokoro runs on this computer, without network, in its own virtual environment (~/.bench-voice, about 500 MB), so the
 bench .venv is not touched. It is too slow to speak live (bench laptop: 4 to 17 s per sentence), so prepare()
-synthesizes the sentences once and keeps them in ~/.bench-voice/cache. A sentence that was not prepared is spoken
-at once by the Windows voice: an announcement is never late. Same when Kokoro is not installed or fails.
+synthesizes the sentences once and keeps them in ~/.bench-voice/cache. A sentence that was not prepared:
+- without any call to prepare() (no run going on): synthesized first, so spoken late but by the same voice;
+- after prepare() (in a run): spoken at once by the Windows voice, never late. Prepare every sentence to avoid it.
+The Windows voice also speaks when Kokoro is not installed or fails. The voice used is printed each time.
 
     python tools/speech.py --install              # once (again after an update of this file), Python 3.10 to 3.13
     python tools/speech.py "séquence terminée"    # synthesize if needed, then say it
@@ -65,19 +67,20 @@ class Speaker:
     def __init__(self, enabled=True, culture="fr-FR", rate=1, echo=True):
         self.enabled = enabled and sys.platform == "win32" and shutil.which("powershell") is not None
         self.culture, self.rate, self.echo = culture, rate, echo
-        self._last = None
+        self._last, self._in_run = None, False
 
     def prepare(self, texts):
         """synthesize the sentences not in the cache yet; blocking and slow: call it before the motor is started"""
+        self._in_run = True
         if self.enabled and kokoro_installed():
             prepare(texts)
 
     def __call__(self, text, wait=False):
         """announce text; wait=True blocks until it has been spoken (before a step that must not start earlier)"""
         text = str(text)
-        if self.echo:
-            print(f"[voice] {text}", flush=True)
         if not self.enabled:
+            if self.echo:
+                print(f"[voice] {text}", flush=True)
             return
         # not a daemon: the last announcement is finished when the tool ends
         self._last = threading.Thread(target=self._say, args=(text, self._last))
@@ -85,16 +88,24 @@ class Speaker:
         if wait:
             self._last.join()
 
+    def _print(self, voice, text):
+        if self.echo:
+            print(f"[voice {voice}] {text}", flush=True)
+
     def _say(self, text, previous):
         if previous:
             previous.join()             # one at a time, in order
+        if not self._in_run and kokoro_installed():
+            prepare([text])
         if os.path.exists(cached(text)):
             try:
                 import winsound
+                self._print("Kokoro", text)
                 winsound.PlaySound(cached(text), winsound.SND_FILENAME | winsound.SND_NODEFAULT)
                 return
             except RuntimeError as e:
                 print(f"[voice] {e}: Windows voice used", flush=True)
+        self._print("Windows", text)
         _sapi(text, self.culture, self.rate).wait()
 
 
@@ -205,8 +216,9 @@ def main():
                 sys.exit("no Kokoro voice (not installed: --install)")
             shutil.copyfile(cached(a.text), a.wav)
         else:
-            print("voice:", "Kokoro" if kokoro else "Windows")
-            Speaker()(a.text, wait=True)
+            speak = Speaker()
+            speak.prepare([a.text])     # already tried above
+            speak(a.text, wait=True)
     elif not a.install:
         p.print_help()
 
