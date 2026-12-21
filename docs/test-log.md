@@ -4198,3 +4198,22 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
 - Gimbal (0.18 A plateau = 2 counts of noise): 3-33 %, no reliable duration. Drone: trips at 1.48 A (dV x H / 15 uH
   >> limit); with 4 A and dV 5 %: +17..+40 %. Not measurable this way on this board.
 - Eddy-current lead (board L low at 110-250 us): Candas measures the motor alone with the DE-5000 at 1 and 10 kHz.
+
+## 2026-12-21 08:30: #110 relay identification of the current loop (sim only)
+- New bench commands (BENCH_SIMULATOR or BENCH_ZIGZAG_L): `XX<Ic>,<dV>[,<h1 mA>[,<h2 mA>[,<ms>]]]` relay on d around Ic
+  (plateau voltage found by a ramp as XU, cap 4 V_dt), d at Ic / 1.5 Ic, q around 0 A with d held; self trip at
+  1.3 x current limit. `XXW<from>,<to>[,<ms>]` fit window (default 0.25..0.6 of the previous half of that sign), run
+  length. `XXS<P>,<I>[,<i0>,<i1>]` d current step with given PI gains (loopFOC-like loop, bench LPF), prints rise and
+  overshoot. Sim: trace rows now also on ADC reads (blocking commands appear in traces).
+- First version (L and delay from switching times with two hysteresis widths) failed: PWM 40 us locks the cycle, ±20 %.
+  Line fit per half from 1/3 to the end: +8..+20 % with noise (noise-triggered switching biases the last reads); window
+  0.25..0.6 + R x mean-current gap term: fixed.
+- ESC1 model (fit board, 6427, noise 0.04, adc_read_us 3.3, Ic 1, dV -0.5, h 250/500 mA, 0.5 s), 6 seeds:
+  Ld -4.8..+1.1 %, Lq -4.9..+1.6 %, delay 72-84 us, R 0.20 (truth 0.16: 1-1.5 A still in the dead-time knee; V/I 0.425).
+- F103 model (CS_CAL, read 45 us, noise 0.085, Ic 0.7): 100 ms runs Ld -12..+23 %, Lq -8..+39 %; 500 ms runs
+  Ld -2..+12 %, Lq -7..+17 %; delay 170-250 us; R 0.28-0.29.
+- ESC1 drone: halves ~120 us = 3 PWM periods, L wrong (+800 %). ESC1/F103 gimbal at 0.1 A: noise-level, fails.
+- PI from the relay (wc = (pi/6)/(delay + LPF Tf), P = L wc, I = R wc), XXS step true id: ESC1 P 1.02 I 591 rise 420 us,
+  overshoot 6 % (library default P 2 I 100: 140 us, 23 %); F103 P 0.335 I 272 rise 1300 us, 10 % (default: 90 %,
+  ringing). Gains from true L/R with assumed delay 0-150 us give 5-19 % overshoot: the delay guess matters less than Tf.
+- Commit see git log (bench.cpp XX/XXS, simfw.cpp traceTick). Graph /mnt/project-files/issue-110/relay_current_loop.png.

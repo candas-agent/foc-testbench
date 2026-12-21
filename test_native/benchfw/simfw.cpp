@@ -461,6 +461,7 @@ void _startADC3PinConversionLowSide() {}
 // adc_empty 1: 0 V until the ADC has made its first conversion after _configureADCLowSide, as the data register of the
 // boards (STM32F1 / G4 injected conversions, measured: the library's first calibrateOffsets read was 0, #94); without
 // it the first read returned the last sample, taken while the driver was still disabled (+adc_off_shift, #104)
+static void traceTick();
 float _readADCVoltageLowSide(const int pin, const void*) {
   // adc_read_us > 0: time one channel read costs on the MCU (register read + conversion to volts + the library's share
   // of getPhaseCurrents / getDQCurrents), so that blocking routines that read in a loop (XU, characteriseMotor) see the
@@ -468,6 +469,7 @@ float _readADCVoltageLowSide(const int pin, const void*) {
   if (cfg["adc_read_us"] > 0) {
     g_plant->advance(cfg["adc_read_us"] * 1e-6);
     if (g_in_loop) g_loop_used += cfg["adc_read_us"];
+    traceTick();                                // blocking routines (XX step): trace on their reads too
   }
   if (cfg["adc_empty"] != 0 && g_plant->nconv == g_adc.nconv0) return 0;
   double i = 0;
@@ -503,6 +505,7 @@ static void traceRow() {
           g_plant->w, std::fmod(g_plant->th, 2 * M_PI), dbg.obs_angle,
           motor.shaft_angle, motor.target, g_plant->vb);
 }
+static void traceTick() { if (g_trace && g_plant->time() >= g_trace_next) { traceRow(); g_trace_next += g_trace_dt; } }
 
 // one firmware loop: loop() then the time it takes on the MCU
 static VScope* g_vscope = nullptr;  // serve mode with scpi=<port>
