@@ -4105,7 +4105,7 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
 
 ## 2026-12-21 01:17: #110 ESC1 zigzag inductance XU, 7 steps (12 V, owner at the bench, wheel free)
 - ESC1, env esc1_zigzag (foc-testbench 4b9c914, lib 3e229d6, cloud 50699306842), OpenOCD flash, magic ok; 6427
-  motor, 12 V, current limit 2 A, `tools/xu_steps.py` (dV 25 % of the plateau), ME0 after each step and at the end.
+  motor, 12 V, AMC1301 module removed from the phases (owner), current limit 2 A, `tools/xu_steps.py` (dV 25 % of the plateau), ME0 after each step and at the end.
   Raw replies on the Vaio (C:/Dev/notes/issue-110/xu_esc1_2026-12-21.txt). LCR (DE-5000): Ld 0.358, Lq 0.430 mH.
 
 | step | plateau | half us | reads/half | Ld mH (vs LCR) | Lq mH (vs LCR) | sim Ld / Lq |
