@@ -73,12 +73,12 @@
 // Motor: 5065 320 KV outrunner, 12N14P assumed. Provisional values (docs/phoque2.md, provisional model): replace by
 // the DE-5000 / bench values (#124 steps 1 and 6)
 #define POLE_PAIRS          7
-#define PHASE_RESISTANCE    0.012f  // [Ohm] estimate
+#define PHASE_RESISTANCE    0.030f  // [Ohm] DE-5000 DCR 0.06 line-line, all pairs (21/12, 2-digit display: +-10 %)
 #define KV_RATING           320.0f  // [rpm/V] label
-#define PHASE_INDUCTANCE    10.0e-6f // [H] estimate
+#define PHASE_INDUCTANCE    14.0e-6f // [H] DE-5000 1 kHz line-line min 22.4 / max ~33 uH: Ld ~11, Lq ~16.5 uH (21/12)
 
-// Limits: 1 V on this motor is ~80 A at standstill. All far below the other boards; never raise without asking.
-#define ALIGN_VOLTAGE       0.03f   // [V] ~2.5 A with R 0.012 and no dead-time loss
+// Limits: 1 V on this motor is ~33 A at standstill (1.5 R in the path, no dead-time loss). All far below the other boards; never raise without asking.
+#define ALIGN_VOLTAGE       0.03f   // [V] ~1 A with R 0.030 without dead-time loss; ~0 A with it (~0.2 V lost)
 #define OPENLOOP_VOLTAGE    0.03f   // [V]
 #define FOC_VOLTAGE_LIMIT   0.6f    // [V] back-EMF ~0.03 V per rad/s: enough for VELOCITY_LIMIT
 #define CURRENT_LIMIT       2.0f    // [A]
