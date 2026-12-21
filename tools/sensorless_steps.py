@@ -29,6 +29,8 @@ def main():
     p.add_argument("--no-voice", action="store_true")
     a = p.parse_args()
     speak = Speaker(enabled=not a.no_voice)
+    start = f"démarrage à {number(a.start)} radians par seconde"
+    speak.prepare([start, *map(number, a.steps), "arrêt"])
 
     ser = serial.Serial(a.port, 115200, timeout=0.1)
     out = []
@@ -64,7 +66,7 @@ def main():
                                            + "".join(out)[-300:])
                     time.sleep(0.05)
 
-            speak(f"démarrage à {number(a.start)} radians par seconde")
+            speak(start)
             print(f"[{time.strftime('%H:%M:%S')}] start {a.start} rad/s")
             send(f"M{a.start:g}", 0.05); send("ME1", 0.05)
             log_until(time.time() + a.startup, a.start)
