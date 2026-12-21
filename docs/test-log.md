@@ -4144,5 +4144,6 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
 - Motor disabled: MQP 0.695, MDP 0.695; MFC0 "Fail. BW <= 0", err code 1; MFC100000 "Fail. BW too high, current loop
   freq:55555.55", err code 2; MQP/MDP unchanged after.
 - Then M0, ME1 (Status 1), M2 (open loop 2 rad/s, 0.3 V), 3 s: MMG6 angle 0.233 at 4.81 s, 2.270 at 5.87 s =
-  +2.04 rad in 1.06 s: the target is followed after the refused bandwidths (dev: motor stuck in motor_calibrating).
-  M0, ME0. Board left on esc1_onlylq_combo, motor disabled.
+  +2.04 rad in 1.06 s: the open-loop field angle advances again after the refused bandwidths (dev: motor stuck in
+  motor_calibrating, field frozen). The wheel only OSCILLATED (owner): plain SimpleFOC, no dead-time compensation,
+  ~0.16 V of the 0.3 V lost to the ESC1 dead time (voltage open loop known to be weak on this motor, 14/12). M0, ME0. Board left on esc1_onlylq_combo, motor disabled.
