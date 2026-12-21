@@ -4385,3 +4385,5 @@ XXF: STOPPED. f [Hz] 200.0, Ib [A] -2.00, A [V] 0.180, d R 0.0000 L [mH] 0.0000 
 - Step 1: comp Ld 0.387 mH at -2 A (vs 0.395 / 0.373 at -1.6 A in the two earlier runs), Lq 0.455.
 - Step 2 tripped (|d| or |q| above 1.3 x 2 A = 2.6 A) before any measurement; the sequence stopped there, step 3 not run.
   ME0 sent, dbg.enabled 0 checked afterwards. Cause not known (2 A bias + ~0.34 A sine leaves ~0.25 A margin).
+- Owner after the 18:13 run: the clamp slipped and came off during step 2, so the rotor jumped at -2 A: this explains the
+  trip.
