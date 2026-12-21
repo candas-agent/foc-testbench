@@ -4328,3 +4328,32 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   current. Something that depends on more than the instantaneous phase current (gate drive with the duty, bootstrap,
   per-leg timing with the current direction) is not in the model. Check at the bench (scope, soldered points of #99):
   node voltage of one leg in the dead time at 0.1, 0.3, 0.6 A, static and turning at 2 rad/s.
+
+## 2026-12-21 18:00: #110 #125 ESC1 eddy currents refitted on the wheel-locked LCR values, R/L methods on the new model (sim only)
+- DE-5000 per phase, wheel locked (#125, test-log aaa11b9), 100 Hz / 1 kHz / 10 kHz: Ld 0.357 / 0.347 / 0.302 mH,
+  Lq 0.513 / 0.423 / 0.353 mH. One branch per axis, exact on the 3 points: Ld 0.357 mH, ed 0.162, fe 2170 Hz; Lq 0.515
+  mH, eq 0.317, feq 880 Hz (afternoon by hand: 0.366 / 0.165 / 2 kHz, 0.495 / 0.283 / 1 kHz). ESC1 profile of simfw updated.
+- Replay of the 7 board XU steps (3 seeds): rms 4.4 % (Ld -6 / +4..+7 / 0 %, Lq 0 / -2..-4 / +6..+7 % at 110 / 250 / 530 us;
+  1030 us Ld -6, Lq +15 %).
+- Methods on the new virtual ESC1 (6427, noise 0.04 A, reads 3.3 us per channel, 3 seeds). Truth: circuit R 0.166,
+  L at 100 Hz 0.357 / 0.515, and L(f) of the model at the method's frequency (zigzag: f = 1 / 2 half):
+
+| method | R | Ld (vs 100 Hz / vs L(f)) | Lq (vs 100 Hz / vs L(f)) |
+|---|---|---|---|
+| XXC 2 A (holds + zigzag ~1.1 ms halves, exponential) | 0.162 (-2 %) | 0.353 (-1 %) | 0.510 (-1 %) |
+| XXC 4 A | 0.164 (-1 %) | 0.353 (-1 %) | 0.508 (-1 %) |
+| XXF 200 Hz | | 0.352 (-2 / -1 %) | 0.489 (-5 / -4 %) |
+| XXF 500 Hz | | 0.349 (-2 / -2 %) | 0.465 (-10 / -2 %) |
+| XXF 1 kHz | | 0.338 (-5 / -3 %) | 0.414 (-20 / -2 %) |
+| XU 250 us | | 0.342 (-4 / +4 %) | 0.390 (-24 / +3 %) |
+| XU 530 us | | 0.350 (-2 / +1 %) | 0.434 (-16 / +1 %) |
+| XU 1030 us | | 0.357 (0 / +1 %) | 0.484 (-6 / +1 %) |
+| characteriseMotor fixed, XM0.6 | 0.301 (+81 %) | 0.484 (+36 %) | 0.706 (+37 %) |
+| XM1.0 | 0.231 (+39 %) | 0.466 (+31 %) | 0.598 (+16 %) |
+
+- Each L method reads the model's L at its own frequency within ±4 %; against the 100 Hz value, short pulses / high
+  frequencies read low (Lq -16..-24 % at 250-530 us halves), as the board does. XXC stays within 2 % of R and of L at
+  100 Hz. characteriseMotor (fix) is still dominated by the dead time (+31..+81 %).
+- Board vs sim: XU 530 us board Ld 0.356 / 0.351, Lq 0.437 / 0.436, sim 0.350 / 0.434; XXF 1 kHz board (zero-amplitude
+  extrapolation, cd71bf3) Lq 0.425 vs sim 0.414 (L(1 kHz) 0.423), Ld 0.38 vs sim 0.338: board Ld +12 % still unexplained.
+- Scripts /mnt/project-files/issue-110/eddy/meth.py, data meth.json.

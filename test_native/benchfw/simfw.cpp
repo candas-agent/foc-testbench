@@ -155,13 +155,13 @@ void loop();
 // above the knee, 0.175, is that plus the dead-time loss still rising, ~+0.015 Ohm at 2 A); current sense gain errors
 // from the AMC1301 module (20/12 21:12: board reads +1.6 % on A, +2.7 % on B, C exact).
 // Before: tsw -0.43e-6, coss 2e-9, rds 0.005, no gain error (calibration 0.113 V, 2026-11-18, old motor).
-// Eddy currents (inductance falling with frequency): DE-5000 on the motor alone, 2026-12-21, line to line between
-// two phases at the min / max Ls rotor positions, 100 Hz / 1 kHz / 10 kHz: 731 / 707 / 615 uH and 986 / 850 / 712 uH.
-// One branch per axis fitted on these L values: Ld 0.366 mH, ed 0.165, fe 2 kHz; Lq 0.495 mH, eq 0.283, feq 1 kHz.
-// Not tuned on the board, it matches the board's 7 zigzag XU steps within 4.4 % rms (constant L: 11.6 %).
+// Eddy currents (inductance falling with frequency): DE-5000 on the motor alone, wheel locked, per phase at the
+// d / q positions (#125, 2026-12-21 evening), 100 Hz / 1 kHz / 10 kHz: Ld 0.357 / 0.347 / 0.302 mH, Lq 0.513 / 0.423 /
+// 0.353 mH. One branch per axis, exact on these 3 points: Ld 0.357 mH, ed 0.162, fe 2170 Hz; Lq 0.515 mH, eq 0.317,
+// feq 880 Hz. (Afternoon, wheel free, extrema by hand: ed 0.165 / 2 kHz, eq 0.283 / 1 kHz, Lq 0.495.)
 // Not modelled: the large ESR at 10 kHz (9.5 / 12.4 Ohm line to line; needs a second, faster branch, ~20 kHz,
-// with little effect on L below 5 kHz). Lq at 100 Hz: 0.493 here, 0.430 on 2026-12-14 (cogging moves the rotor).
-#define SIM_EDDY 0.165, 0.283, 2000, 1000
+// with little effect on L below 5 kHz).
+#define SIM_EDDY 0.162, 0.317, 2170, 880
 // Loop time not measured on this board: estimate for a 170 MHz Cortex-M4F (FPU).
 #define SIM_BOARD "esc1"
 #define SIM_LOOP_US 60
@@ -175,8 +175,8 @@ void loop();
 #define SIM_RDS 0.011
 #define SIM_GAINS 0.016, 0.027
 #define SIM_R 0.155
-#define SIM_LD 0.366e-3
-#define SIM_LQ 0.495e-3
+#define SIM_LD 0.357e-3
+#define SIM_LQ 0.515e-3
 #define SIM_KV 17.17
 // bus capacitance: estimate (small board, ceramics + a small electrolytic), not measured
 #define SIM_CBUS 100e-6
