@@ -38,7 +38,7 @@
 // Bus voltage at start-up (VBUS_PIN, as esc1_vbus): A_VBUS PB0, VBUS_MUL_FACTOR 23 (variant), to check against a
 // multimeter (#124 step 3)
 #define VBUS_PIN            PB0
-#define VBUS_GAIN           23.0f
+#define VBUS_GAIN           24.2f  // 23 (variant) x 1.052: board read 11.45 V for 12.05 V (multimeter, 21/12)
 #define VBUS_TOLERANCE      0.15f
 
 // Brake MOSFET (BRAKE_RESISTOR PB1, gate held low by board_phoque2.cpp: the comparator brake is not used)
