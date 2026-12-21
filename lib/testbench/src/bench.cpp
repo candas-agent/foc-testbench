@@ -1142,6 +1142,7 @@ static XmCompDriver xm_comp_driver;
 // #110 XU repetitions: max cycles per axis (0: 0.4 s worth) and auto-stop tolerance (0: off), set by XE<max>[,<tol>]
 static int xu_maxcyc = 0;
 static float xu_tol = 0.0f;
+static float xu_sim_proc_us = 0.0f;  // virtual bench: MCU time of the per-half step [us] (XE 3rd argument)
 
 static void doSafety(char* cmd) {
   dwtOn();
@@ -1320,6 +1321,8 @@ static void doSafety(char* cmd) {
         xu_maxcyc = atoi(cmd + 1);
         const char* c2 = strchr(cmd + 1, ',');
         if (c2) xu_tol = (float)atof(c2 + 1);
+        const char* c3 = c2 ? strchr(c2 + 1, ',') : nullptr;
+        if (c3) xu_sim_proc_us = (float)atof(c3 + 1);
       }
       bench_io.print(F("XU max cycles ")); bench_io.print(xu_maxcyc); bench_io.print(F(", auto stop tol ")); bench_io.println(xu_tol, 4);
       return;
@@ -1373,7 +1376,6 @@ static void doSafety(char* cmd) {
       // value, slope R/L): (1) R_inc (motor.phase_resistance, e.g. the 3-point ramp slope) x mean current of the
       // reads in each half: L = (2 dV - R (i_up - i_dn)) / (b_up - b_dn); (2) exponential from the curvature,
       // no R needed: tau = -(b_up - b_dn) / (2 (c_up - c_dn)), L = 2 dV / ((b_up - b_dn) + (i_up - i_dn) / tau).
-      static float rt[512], ri[512];
       float L[2] = {0, 0}, LR[2] = {0, 0}, LE[2] = {0, 0}, TAU[2] = {0, 0}, imin = 1e9f, imax = -1e9f;
       const long skip = 80;
       const float rinc = _isset(motor.phase_resistance) ? motor.phase_resistance : 0.0f;
@@ -1429,32 +1431,36 @@ static void doSafety(char* cmd) {
             float sgn = h ? -dv : dv;
             motor.setPhaseVoltage(ax ? sgn : 0.0f, ub + (ax ? 0.0f : sgn), th);
             unsigned long t0 = micros();
+            // running sums (O(1) per read, nothing heavy between halves: on a slow MCU the voltage stays applied
+            // while the half is processed): u = time from the middle of the read window [ms], i relative to id0
+            const long w0 = skip < hu / 2 ? skip : hu / 2;
+            const float tmid = 0.5e-3f * (w0 + hu);
             int n = 0;
-            delayMicroseconds(skip < hu / 2 ? skip : hu / 2);
+            float Su = 0, Su2 = 0, Su3 = 0, Su4 = 0, Si = 0, Siu = 0, Siu2 = 0;
+            delayMicroseconds(w0);
             while ((long)(micros() - t0) < hu) {
               DQCurrent_s c = dq();
-              float t = (micros() - t0) * 1e-3f, i = ax ? c.q : c.d;  // t in ms
+              float u = (micros() - t0) * 1e-3f - tmid, i = (ax ? c.q : c.d - id0);
               if (c.d < imin) imin = c.d;
               if (c.d > imax) imax = c.d;
               if (fabsf(c.d) > itrip || fabsf(c.q) > itrip) { trip = true; break; }
-              if (n < 512) { rt[n] = t; ri[n] = i; n++; }
+              float u2 = u * u;
+              Su += u; Su2 += u2; Su3 += u2 * u; Su4 += u2 * u2; Si += i; Siu += i * u; Siu2 += i * u2; n++;
               delayMicroseconds(step);
             }
             nreads += n;
+#ifdef BENCH_SIMULATOR
+            if (xu_sim_proc_us > 0.0f) delayMicroseconds((unsigned int)xu_sim_proc_us);  // MCU time of the per-half step
+#endif
             if (n < 3) continue;
-            double tm = 0, im = 0; for (int j = 0; j < n; j++) { tm += rt[j]; im += ri[j]; } tm /= n; im /= n;
-            double s2 = 0, s3 = 0, s4 = 0, siu = 0, siu2 = 0;
-            for (int j = 0; j < n; j++) { double u = rt[j] - tm, di = ri[j] - im, u2 = u * u;
-              s2 += u2; s3 += u2 * u; s4 += u2 * u2; siu += di * u; siu2 += di * u2; }
-            if (s2 <= 0) continue;
-            sb[h] += siu / s2; sm[h] += im; nh[h]++;            // line slope [A/ms], mean current
-            bb[h] += siu / s2; nbh[h]++;
-            if (n >= 4) {                                      // parabola on centred data (mean of i - im is 0)
-              double d = n * (s2 * s4 - s3 * s3) - s2 * s2 * s2;  // det of [[n,0,s2],[0,s2,s3],[s2,s3,s4]]
-              if (fabs(d) > 0) {
-                double cc = (n * (s2 * siu2 - s3 * siu)) / d;   // c from Cramer (first column of i sums is 0)
-                sc[h] += cc; nc[h]++; cb[h] += cc; ncb[h]++;
-              }
+            float dl = n * Su2 - Su * Su;
+            if (dl <= 0.0f) continue;
+            float bl = (n * Siu - Su * Si) / dl;                 // line slope [A/ms]
+            sb[h] += bl; sm[h] += Si / n; nh[h]++; bb[h] += bl; nbh[h]++;
+            if (n >= 4) {                                        // parabola i = a + b u + c u^2, c by Cramer
+              float D = n * (Su2 * Su4 - Su3 * Su3) - Su * (Su * Su4 - Su3 * Su2) + Su2 * (Su * Su3 - Su2 * Su2);
+              float Dc = n * (Su2 * Siu2 - Siu * Su3) - Su * (Su * Siu2 - Siu * Su2) + Si * (Su * Su3 - Su2 * Su2);
+              if (fabsf(D) > 0.0f) { float cc = Dc / D; sc[h] += cc; nc[h]++; cb[h] += cc; ncb[h]++; }
             }
           }
         }

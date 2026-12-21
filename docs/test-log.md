@@ -4182,3 +4182,19 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   shifts the reads, unbiased over the unsynchronised phase). Remaining lead: the motor's inductance falls with
   frequency (eddy currents in the laminations; a 110 us half = ~4.5 kHz square, LCR at 100 Hz); the sim has a
   constant L. Check: DE-5000 at 1 kHz and 10 kHz on the motor alone.
+
+## 2026-12-21 07:40: #110 zigzag XU on a slow board (simulated F103), running sums
+- XU per-half fit now uses running sums (O(1) per read, u from the middle of the read window, i relative to id0, all
+  float): on a slow MCU the old store-then-fit step ran between halves with the voltage still applied (sim, F103,
+  45 reads: line -7 %, exp +8 %). ESC1 results unchanged (530 us .362 / .431, 1030 us exp .363 / .429). XE 3rd
+  argument (sim only): MCU time of the per-half step [us].
+- Simulated F103 hoverboard (build f103 + BENCH_6427_CS_CAL, 26 V, PWM 16 kHz, 2 shunts, ~40 mA per count, noise
+  0.085 A), limit 1.48 A, read cost 25 / 45 (estimate, ~2900 cycles of soft-float read + Clarke/Park + sums) / 90 us
+  per read + 10 us delay, 25 us per half; 1 s per axis and auto stop 2 %. Data lf103.json, graph
+  /mnt/project-files/issue-110/l_zigzag_f103.png.
+- 6427 (1 A): works from 400 us halves (>= ~6 reads): worst 1-6 %; 530-2000 us 1-4 % at any read cost; auto stop
+  2 % ends in 0.25-0.4 s at 1500-2000 us (0.16-0.84 s at 400-1030 us, one +8 % Lq at 1030 us / 45 us reads).
+  Below 400 us: < 3 reads (nothing) or +16 %.
+- Gimbal (0.18 A plateau = 2 counts of noise): 3-33 %, no reliable duration. Drone: trips at 1.48 A (dV x H / 15 uH
+  >> limit); with 4 A and dV 5 %: +17..+40 %. Not measurable this way on this board.
+- Eddy-current lead (board L low at 110-250 us): Candas measures the motor alone with the DE-5000 at 1 and 10 kHz.
