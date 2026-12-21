@@ -4122,3 +4122,16 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   3 reads per half on the board (~25 us per read; the sim assumed 10 us), the slope fit has too few points. 250 us
   still low on Ld (-8..-11 %). 1030 us high (+7..+10 %, sim +4..+5 %): the current starts to settle (tau ~2.5 ms).
 - Plateau 1 A vs 2 A: same result at 530 us, so the plateau choice matters little here, as in the sim. No trip.
+
+## 2026-12-21 21:00-21:35: #124 Phoque2 first power-up (12 V, no motor command)
+- Flash: USB DFU (dfu-util, WinUSB via Zadig) needs the 12 V (BOOT button). Old shipped firmware not kept.
+- env phoque2 (step-1 fw): SC60228 0 errors, zero read noise at rest; 2 hand turns each way = 2.07 encoder turns, back
+  to 0.07 turn. Vbus read 11.45 V vs multimeter 12.05 V on the board (H2-H1) → VBUS_GAIN 23 → 24.2 (680abca).
+- env phoque2_enc (b6038d9 parent): froze at start-up. Cause: generic G4 low-side current sense needs all pins on one
+  ADC; U PA2 is on ADC1, V PA7 / W PC4 on ADC2 (the ESC1 has its own 2-ADC b_g431 code). Fix (owner's choice): 2 shunts
+  V, W (CS_PINS _NC, PA7, PC4), bench refuses the loop / motor commands if currentSense.init() fails (b6038d9).
+- env phoque2_enc, build 50891283935 (e14e3e6): Vbus 12.15 V (meter 12.05, +0.8 %), DRV8323 no fault (gain 40 V/V),
+  current sense init OK, FOC init "Ready", E: encoder 0 errors. EB (jump to the system DFU bootloader) works: DFU
+  device in ~1 s, reflashed without buttons, back on COM7 (dfu-util exit code 74 on :leave, write OK). Script on the
+  Vaio C:\Dev\notes\phoque2-fw\dfu_cycle.py. Not done: phase currents at rest, current gain / sign, temperature
+  (old fw showed ~100 °C on a cold board).
