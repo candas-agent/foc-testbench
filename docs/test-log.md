@@ -4130,3 +4130,9 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   fix 1.257 (= MQP); full series fix 829 passed / 0 failed (dev 828, only that known bug differs).
 - Bench firmware on the virtual ESC1 (`EXTRA_DEFS="-DBENCH_NO_DEADTIME -DBENCH_ONLY_LQ"`, 300 Hz): MQP 0.695,
   MDP dev -23269778, fix 0.695. Board envs esc1_onlylq_dev / _fix, cloud build 50762027470. Board not tested yet.
+
+## 2026-12-21 10:20: #120 d axis P gain with only Lq set, ESC1 board (motor never enabled)
+
+- ESC1, 12 V on (Vbus read 12.13 V), cloud build 50762027470, flashed with OpenOCD, only ME0 and gain reads.
+  esc1_onlylq_dev: MQP 0.695, MQI 313.657, MDP -23269778, MDI 313.657. esc1_onlylq_fix: MQP 0.695, MQI 313.657,
+  MDP 0.695, MDI 313.657. Same as the virtual ESC1. Board left on esc1_onlylq_fix, motor disabled.
