@@ -4136,3 +4136,13 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
 - ESC1, 12 V on (Vbus read 12.13 V), cloud build 50762027470, flashed with OpenOCD, only ME0 and gain reads.
   esc1_onlylq_dev: MQP 0.695, MQI 313.657, MDP -23269778, MDI 313.657. esc1_onlylq_fix: MQP 0.695, MQI 313.657,
   MDP 0.695, MDI 313.657. Same as the virtual ESC1. Board left on esc1_onlylq_fix, motor disabled.
+
+## 2026-12-21 11:16: #120 + #116 combined fix (upstream PR candidate), ESC1 board
+
+- Env esc1_onlylq_combo (library candas-agent/Arduino-FOC abe480d = dev + #116 status restore + #120 Lq for the d gain),
+  cloud build 50776356415, 12 V (Vbus read 12.13 V), owner at the bench with the go.
+- Motor disabled: MQP 0.695, MDP 0.695; MFC0 "Fail. BW <= 0", err code 1; MFC100000 "Fail. BW too high, current loop
+  freq:55555.55", err code 2; MQP/MDP unchanged after.
+- Then M0, ME1 (Status 1), M2 (open loop 2 rad/s, 0.3 V), 3 s: MMG6 angle 0.233 at 4.81 s, 2.270 at 5.87 s =
+  +2.04 rad in 1.06 s: the target is followed after the refused bandwidths (dev: motor stuck in motor_calibrating).
+  M0, ME0. Board left on esc1_onlylq_combo, motor disabled.
