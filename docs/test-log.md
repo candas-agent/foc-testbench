@@ -4102,3 +4102,23 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   XU-1,-.25,110: 0.434 V / 1.04 A, .351 / .416; XU0,-.25,250: .360 / .424 (17 reads per half); limit 4 A:
   0.950 V / 3.98 A, .346 / .414; XU0.9 with 2 A limit: stopped at the trip (3.5 A) as intended.
 - tools/xu_steps.py: steps `S:<frac>:<half>` (stop point), `I<A>:<frac>:<half>`, `V<V>:<frac>:<half>`, spoken.
+
+## 2026-12-21 01:17: #110 ESC1 zigzag inductance XU, 7 steps (12 V, owner at the bench, wheel free)
+- ESC1, env esc1_zigzag (foc-testbench 4b9c914, lib 3e229d6, cloud 50699306842), OpenOCD flash, magic ok; 6427
+  motor, 12 V, current limit 2 A, `tools/xu_steps.py` (dV 25 % of the plateau), ME0 after each step and at the end.
+  Raw replies on the Vaio (C:/Dev/notes/issue-110/xu_esc1_2026-12-21.txt). LCR (DE-5000): Ld 0.358, Lq 0.430 mH.
+
+| step | plateau | half us | reads/half | Ld mH (vs LCR) | Lq mH (vs LCR) | sim Ld / Lq |
+|---|---|---|---|---|---|---|
+| 1 | 0.42 V / 0.99 A | 110 | 3 | 0.302 (-16 %) | 0.329 (-24 %) | .351 / .416 |
+| 2 | 0.42 V / 1.01 A | 250 | 9 | 0.328 (-8 %) | 0.417 (-3 %) | .365 / .419 |
+| 3 | 0.42 V / 0.98 A | 530 | 23 | 0.356 (-1 %) | 0.437 (+2 %) | .363 / .434 |
+| 4 | 0.61 V / 2.03 A | 110 | 3 | 0.316 (-12 %) | 0.337 (-22 %) | .364 / .416 |
+| 5 | 0.61 V / 2.03 A | 250 | 9 | 0.317 (-11 %) | 0.398 (-7 %) | .360 / .424 |
+| 6 | 0.61 V / 2.04 A | 530 | 23 | 0.351 (-2 %) | 0.436 (+1 %) | .364 / .433 |
+| 7 | 0.42 V / 0.99 A | 1030 | 48 | 0.395 (+10 %) | 0.459 (+7 %) | .375 / .448 |
+
+- 530 us is right on both plateaus (within 2 % of the LCR, matches the sim). 110 us reads low (-12..-24 %): only
+  3 reads per half on the board (~25 us per read; the sim assumed 10 us), the slope fit has too few points. 250 us
+  still low on Ld (-8..-11 %). 1030 us high (+7..+10 %, sim +4..+5 %): the current starts to settle (tau ~2.5 ms).
+- Plateau 1 A vs 2 A: same result at 530 us, so the plateau choice matters little here, as in the sim. No trip.
