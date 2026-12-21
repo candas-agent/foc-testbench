@@ -4330,3 +4330,27 @@ XXF: f [Hz] 200.0, Ib [A] 1.60, A [V] 0.220, d R 0.1694 L [mH] 0.4020 (comp R 0.
 - 1 A -> 1.6 A: comp Ld 0.396 -> 0.388 mH (1 kHz, -2 %) and 0.399 -> 0.388 (200 Hz, -3 %); still +10 % above the 1 kHz
   LCR (0.354). Comp Lq barely moves (0.444 -> 0.450, 0.411 -> 0.418). Comp R lower (d 0.23-0.25 -> 0.21; q at 1 kHz
   0.23 -> 0.14). The dead-time knee explains only a small part of the Ld excess.
+
+## 2026-12-21 17:57-18:05: #110 ESC1 XXF with a negative d bias, wheel clamped (12 V, owner at the bench)
+- Ld saturation check: is the XXF Ld excess (+10 % vs LCR) magnetic? Env esc1_zigzag, OpenOCD flash, magic ok, limit 2 A.
+  Raw replies on the Vaio: C:/Dev/notes/issue-110/xxf_sat_esc1_2026-12-21.txt.
+- Build 50845286355 (a264f05), wheel free, reference. First try with sandpaper on the clamp part touching: d/q swapped
+  (rotor not aligned), discarded; sandpaper removed, second try:
+
+```
+XXF: f [Hz] 1000.0, Ib [A] 1.60, A [V] 1.000, d R -1.1062 L [mH] 0.4325 (comp R 0.2170 L 0.4656), q R -0.9672 L [mH] 0.3640 (comp R 0.1503 L 0.3944), read [us] 33.3   (sandpaper, discarded)
+XXF: f [Hz] 1000.0, Ib [A] 1.60, A [V] 1.000, d R -0.9274 L [mH] 0.3648 (comp R 0.1880 L 0.3924), q R -1.1618 L [mH] 0.4150 (comp R 0.1182 L 0.4539), read [us] 33.3
+```
+- Build 50852733293 (abdb2ff, XXF 4th arg = hold at +|Ib|): `XXF1000,1,-1.6,10` from wheel free, the owner clamped the
+  wheel during the 10 s hold (current kept, no ME0), then the two other runs clamped. No STOPPED.
+
+```
+XXF: HOLD
+XXF: f [Hz] 1000.0, Ib [A] -1.60, A [V] 1.000, d R -0.9857 L [mH] 0.3387 (comp R 0.0642 L 0.3731), q R -1.1639 L [mH] 0.4228 (comp R 0.1397 L 0.4610), read [us] 33.4
+XXF: f [Hz] 200.0, Ib [A] -1.60, A [V] 0.220, d R 0.1393 L [mH] 0.3845 (comp R 0.1825 L 0.3728), q R 0.1766 L [mH] 0.4351 (comp R 0.2254 L 0.4205), read [us] 32.3
+XXF: f [Hz] 1000.0, Ib [A] 1.60, A [V] 1.000, d R -0.9761 L [mH] 0.3789 (comp R 0.1856 L 0.4084), q R -1.1620 L [mH] 0.4240 (comp R 0.1453 L 0.4619), read [us] 33.4   (clamped check)
+```
+- Comp Ld at -1.6 A: 0.373 mH (1 kHz and 200 Hz), vs +1.6 A free 0.392 / 0.388 and clamped 0.408. Ld is LOWER against
+  the magnet, the opposite of magnetic saturation (less flux should give a higher L): saturation does not explain the
+  excess. -1.6 A is still +5 % above the 1 kHz LCR (0.354). Comp Lq 0.461 / 0.421, unchanged within 2 %.
+- The clamped +1.6 A check is +4 % on Ld vs free (0.408 vs 0.392): small rotor shift at clamping, or the clamp itself.
