@@ -4122,3 +4122,28 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   3 reads per half on the board (~25 us per read; the sim assumed 10 us), the slope fit has too few points. 250 us
   still low on Ld (-8..-11 %). 1030 us high (+7..+10 %, sim +4..+5 %): the current starts to settle (tau ~2.5 ms).
 - Plateau 1 A vs 2 A: same result at 530 us, so the plateau choice matters little here, as in the sim. No trip.
+
+## 2026-12-21 11:02: #119 sensorless_steps on the ESC1 with KV set in setup() (12 V, owner at the bench, go typed)
+- Env `esc1_sensorless_latekv` (foc-testbench 0d388f3, cloud 50771357463, library a37687b, drivers
+  bench/mxlemming-late-kv 6d76e14: flux linkage recomputed in update() when KV changes, motor built with KV NOT_SET,
+  `motor.KV_rating = KV_RATING` in setup()), flashed with OpenOCD (probe 0669FF485671664867233960), magic ok,
+  Vbus 12.13 V, motor 6427, free wheel. Before the run, motor disabled: `D` prints `observer flux [Wb]: 0.02162` (ok).
+- `tools/sensorless_steps.py --comp "D0.215 DT0.558"` (ramp, same setup / steps as the 2026-12-20 22:53 run, voice on).
+  CSV .pio/runs119/latekv_ramp.csv on the Vaio (not in git).
+- Result: FAILED, the observer never took over. From 0.2 s to the end (start 5 rad/s and every step 3 ... 0.2) observer
+  velocity 0.000 ± 0.006 rad/s, iq 2.00 A (current limit, velocity PI saturated); no fault. After ME0: angle_err
+  1.57 rad (90 deg el.). 20/12 ramp run on esc1_sensorless (drivers 624b912, KV in the constructor): 4.5 rad/s at
+  1.1 s, iq ~0.42 A, every step tracked down to 0.3 rad/s.
+
+| step [rad/s] | 20/12 esc1_sensorless, ramp | 21/12 esc1_sensorless_latekv, ramp |
+|---|---|---|
+| 5 (start) | 5.00 at 3 s, iq 0.42 | 0.00, iq 2.00 |
+| 3 | 3.01 / 0.06 | 0.00 / 0.006, iq 2.00 |
+| 1.5 | 1.50 / 0.07 | 0.00 / 0.006, iq 2.00 |
+| 1 | 0.98 / 0.08 | 0.00 / 0.007, iq 2.00 |
+| 0.5 | 0.52 / 0.13 | 0.00 / 0.005, iq 2.00 |
+| 0.3 | 0.35 / 0.21 | 0.00 / 0.006, iq 2.00 |
+
+- Cause not known yet: the flux value is the same (0.02162) and the firmware differs only by the late KV and the
+  drivers commit; the bench may also have changed since 20/12 (#120 tests). Next: same run with the old
+  esc1_sensorless ELF (cloud 50684279038) to tell firmware from bench (needs a new go).
