@@ -4431,3 +4431,8 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   Likely cause: ADC2 injected sequence V then W at 2.5 cycles sampling (lib default) does not settle. Next: env with
   SIMPLEFOC_STM32G4_INJ_SAMPLETIME 24.5 cycles (lib bench/g4-sampletime 479ff25), same two vectors. No closed loop or
   rotation until then (the overcurrent cut reads these values).
+- 22:25 env phoque2_enc build 50901978575 (24.5-cycle injected sampling, lib 479ff25), new go, vectors U then V at
+  0.38 V, board / module [A]: vector U: U +0.534/+0.538, V -0.270/-0.269, W -0.264/-0.258; vector V: U -0.285/-0.270,
+  V +0.562/+0.540, W -0.277/-0.258. W now right: cause confirmed = 2.5-cycle sampling (59 ns at 42.5 MHz ADC clock;
+  ESC1 ~235 ns, F103 >=107 ns). Signs OK on 3 phases; max gap 0.022 A (~scope step); gain within ~7 %, 0.5 A too low
+  to conclude (needs > 0.4 V for 1-2 A).
