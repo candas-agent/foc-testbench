@@ -83,7 +83,7 @@
 #define BENCH_EA_CS_ALIGN           // EA also runs the library current sense alignment (initFOC with skip_align = false)
 #define OPENLOOP_VOLTAGE    0.03f   // [V]
 #define FOC_VOLTAGE_LIMIT   0.6f    // [V] back-EMF ~0.03 V per rad/s: enough for VELOCITY_LIMIT
-#define CURRENT_LIMIT       2.0f    // [A]
+#define CURRENT_LIMIT       3.0f    // [A] owner OK 21/12 (bell breaks away at 1.5-2 A); cut OVERCURRENT_A 4 A kept
 #define OVERCURRENT_A       4.0f    // [A]
 #define VELOCITY_LIMIT      10.0f   // [rad/s]
 
