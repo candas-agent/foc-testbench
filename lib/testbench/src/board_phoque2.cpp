@@ -114,6 +114,7 @@ void board_hall_edge(uint32_t k) {
 // the encoder as the motor sensor: angle of the read done in board_step (before loopFOC), no second SPI read
 class EncSensor : public Sensor {
  public:
+  void begin() { Sensor::init(); }  // init() is protected in this library version
   float getSensorAngle() override {
     int32_t a = enc_last < 0 ? 0 : enc_last;
     return a * _2PI / SC60228_CPR;
@@ -127,7 +128,7 @@ void board_command(char* cmd) {
 #ifdef BENCH_BOARD_SENSOR
   if (cmd[0] == 'A') {  // EA: link the encoder as the motor sensor and align it (THE MOTOR MOVES at ALIGN_VOLTAGE)
     if (!enc_on) { enc_on = 1; encRead(); }
-    enc_sensor.init();
+    enc_sensor.begin();
     bench_align_sensor(&enc_sensor);
     return;
   }
