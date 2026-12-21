@@ -4162,3 +4162,22 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   Run 1 was a start-up failure (stalled from standstill at the current limit, angle error 90 deg el.), not reproduced
   on run 2; first enable after the flash. One failure in two starts: open question for the sensorless start, not
   linked to the flux fix (flux value identical).
+- Run 3 11:22 (owner at the bench, 12 V, free wheel, go typed): reflashed esc1_sensorless_latekv (same cloud 50771357463
+  ELF, OpenOCD verify ok, magic ok, `D` flux 0.02162), then the first enable after that flash, same command and steps
+  (copy of the tool with one addition: stop + dbg read if still at 0 rad/s and iq > 1.8 A 2 s after ME1; not
+  triggered). NO stall: observer took over at once (2.9 rad/s at 0.06 s, 4.2 rad/s at 0.5 s, iq 0.45 A; start
+  5.00 rad/s, iq 0.42). CSV .pio/runs119/latekv_ramp_3.csv. After ME0: enabled 0, velocity 0, no fault.
+
+| step [rad/s] | run 2 | run 3 (1st enable after reflash) |
+|---|---|---|
+| 3 | 2.99 / 0.06, iq 0.42 | 2.99 / 0.06, iq 0.41 |
+| 2 | 2.02 / 0.06, iq 0.40 | 2.01 / 0.06, iq 0.41 |
+| 1.5 | 1.50 / 0.07, iq 0.41 | 1.50 / 0.07, iq 0.40 |
+| 1 | 1.01 / 0.10, iq 0.40 | 1.00 / 0.10, iq 0.40 |
+| 0.7 | 0.71 / 0.12, iq 0.42 | 0.73 / 0.10, iq 0.40 |
+| 0.5 | 0.49 / 0.15, iq 0.42 | 0.49 / 0.16, iq 0.41 |
+| 0.3 | 0.29 / 0.19, iq 0.44 | 0.18 / 0.26, iq 0.50 (losing it) |
+| 0.2 | -0.05, iq 0.64 (stalled) | -0.03, iq 0.87 (stalled) |
+
+- So "first enable after a flash" alone does not cause the run 1 stall: 1 failure in 3 starts, cause still unknown
+  (start position of the rotor is the likely variable).
