@@ -4405,3 +4405,27 @@ XXF: f [Hz] 1000.0, Ib [A] 2.00, A [V] 0.800, d R -0.8783 L [mH] 0.3480 (comp R 
   direction saturation predicts, but the spread between runs (rotor position, clamping) is the same size. With a
   positive bias, comp Ld goes down with the current: 0.396 (1 A), 0.388 (1.6 A), 0.374 (2 A clamped). Every value stays
   +5 to +12 % above the 1 kHz LCR (0.354, near zero current), so saturation does not explain the excess.
+
+## 2026-12-21 18:40: #110 ESC1 XXF Ld vs sine amplitude (12 V, owner at the bench, wheel free)
+- Does Ld grow with the sine amplitude (Rayleigh region / minor hysteresis loop)? Env esc1_zigzag, build 50852733293
+  (foc-testbench abdb2ff), OpenOCD flash (probe 0669FF485671664867233960, COM8), magic ok, enabled 0 before the flash
+  (ME0), Vbus 12.13 V, limit 2 A unchanged, phases reconnected, no clamp. Go typed by the owner after the question.
+  bench_cmd.py one command per step, steps announced aloud, ME0 after each, no STOPPED, dbg.enabled 0 at the end.
+  Raw replies on the Vaio: C:/Dev/notes/issue-110/xxf_amp_esc1_2026-12-21.txt.
+
+```
+XXF1000,.3,1
+XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 0.300, d R -0.7979 L [mH] 0.3694 (comp R 0.3182 L 0.3873), q R -1.0618 L [mH] 0.3967 (comp R 0.1581 L 0.4304), read [us] 33.4
+XXF1000,.6,1
+XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 0.600, d R -0.9169 L [mH] 0.3741 (comp R 0.2246 L 0.3999), q R -1.0324 L [mH] 0.4057 (comp R 0.2095 L 0.4364), read [us] 33.4
+XXF1000,1,1
+XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 1.000, d R -0.9507 L [mH] 0.3724 (comp R 0.1899 L 0.4008), q R -1.0582 L [mH] 0.4124 (comp R 0.2055 L 0.4442), read [us] 33.4
+XXF1000,1.4,1
+XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 1.400, d R -0.9927 L [mH] 0.3853 (comp R 0.1880 L 0.4153), q R -1.0515 L [mH] 0.4195 (comp R 0.2309 L 0.4501), read [us] 33.4
+```
+- Comp Ld 0.387 / 0.400 / 0.401 / 0.415 mH for 0.3 / 0.6 / 1 / 1.4 V (sine current ~0.12 to ~0.55 A at 1 kHz):
+  +7 % from the smallest to the largest amplitude. Comp Lq 0.430 / 0.436 / 0.444 / 0.450 (+5 %). Raw L moves the
+  same way (d 0.369 -> 0.385, q 0.397 -> 0.420). The 1 V point repeats the 17:02 run (0.401 vs 0.396).
+- L rises with the amplitude, as a Rayleigh (minor loop) behaviour predicts. A straight line through the four Ld points
+  gives ~0.38 mH at zero amplitude, still ~+7 % above the 1 kHz LCR (0.354, small signal): the amplitude explains
+  part of the excess, not all. At 0.3 V the signal is smallest, so the noisiest point (comp R d 0.32).
