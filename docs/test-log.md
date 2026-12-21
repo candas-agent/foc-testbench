@@ -4144,6 +4144,21 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
 | 0.5 | 0.52 / 0.13 | 0.00 / 0.005, iq 2.00 |
 | 0.3 | 0.35 / 0.21 | 0.00 / 0.006, iq 2.00 |
 
-- Cause not known yet: the flux value is the same (0.02162) and the firmware differs only by the late KV and the
-  drivers commit; the bench may also have changed since 20/12 (#120 tests). Next: same run with the old
-  esc1_sensorless ELF (cloud 50684279038) to tell firmware from bench (needs a new go).
+- Second run 11:07 (owner asked to run it again, same ELF, no reflash, no reset): the observer took over at once
+  (4.1 rad/s at 0.5 s) and tracked like the 20/12 run. CSV .pio/runs119/latekv_ramp_2.csv.
+
+| step [rad/s] | 20/12 esc1_sensorless, ramp | 21/12 latekv run 1 | 21/12 latekv run 2 |
+|---|---|---|---|
+| 3 | 3.01 / 0.06 | 0.00, iq 2.00 | 2.99 / 0.06, iq 0.42 |
+| 2 | - | 0.00, iq 2.00 | 2.02 / 0.06, iq 0.40 |
+| 1.5 | 1.50 / 0.07 | 0.00, iq 2.00 | 1.50 / 0.07, iq 0.41 |
+| 1 | 0.98 / 0.08 | 0.00, iq 2.00 | 1.01 / 0.10, iq 0.40 |
+| 0.7 | 0.69 / 0.11 | 0.00, iq 2.00 | 0.71 / 0.12, iq 0.42 |
+| 0.5 | 0.52 / 0.13 | 0.00, iq 2.00 | 0.49 / 0.15, iq 0.42 |
+| 0.3 | 0.35 / 0.21 | 0.00, iq 2.00 | 0.29 / 0.19, iq 0.44 |
+| 0.2 | -0.06, iq 0.59 (stalled) | 0.00, iq 2.00 | -0.05, iq 0.64 (stalled) |
+
+- Conclusion: with KV set in setup() the observer tracks as with KV in the constructor (same floor 0.3 rad/s).
+  Run 1 was a start-up failure (stalled from standstill at the current limit, angle error 90 deg el.), not reproduced
+  on run 2; first enable after the flash. One failure in two starts: open question for the sensorless start, not
+  linked to the flux fix (flux value identical).
