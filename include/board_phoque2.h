@@ -88,7 +88,7 @@
 // Commands and messages: USB-C CDC (PIO_FRAMEWORK_ARDUINO_ENABLE_CDC in the env), any baud rate
 #define BENCH_SERIAL_BAUD   115200
 
-// Board hooks (board_phoque2.cpp): DRV8323 set-up before the driver init, encoder read every loop, E command
+// Board hooks (board_phoque2.cpp): DRV8323 set-up before the driver init, encoder read every loop, E command (EB: restart into the USB DFU bootloader, no buttons)
 #define BENCH_BOARD_HOOKS
 
 // Recorder (R command): 32 KB of RAM, 16 bytes per sample

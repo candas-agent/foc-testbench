@@ -124,7 +124,37 @@ static EncSensor enc_sensor;
 Sensor* board_sensor() { return &enc_sensor; }
 #endif
 
+// EB: restart into the STM32 system bootloader (USB DFU) without the BOOT / RESET buttons, motor disabled only.
+// The USB device is detached first (internal D+ pull-up off) so the PC sees the DFU device enumerate.
+static void jumpToBootloader() {
+  const uint32_t sys = 0x1FFF0000u;  // G431 system memory
+  driver.disable();
+  bench_io.println(F("restarting into the USB DFU bootloader"));
+  bench_io.flush();
+  delay(100);
+  USB->BCDR &= ~USB_BCDR_DPPU;  // D+ pull-up off: USB detach
+  USB->CNTR = USB_CNTR_FRES | USB_CNTR_PDWN;
+  delay(200);
+  __disable_irq();
+  SysTick->CTRL = 0;
+  SysTick->LOAD = 0;
+  SysTick->VAL = 0;
+  for (int i = 0; i < 8; i++) { NVIC->ICER[i] = 0xFFFFFFFFu; NVIC->ICPR[i] = 0xFFFFFFFFu; }
+  HAL_RCC_DeInit();
+  __HAL_RCC_SYSCFG_CLK_ENABLE();
+  __HAL_SYSCFG_REMAPMEMORY_SYSTEMFLASH();
+  __set_MSP(*(volatile uint32_t*)sys);
+  __enable_irq();
+  void (*boot)(void) = (void (*)(void))(*(volatile uint32_t*)(sys + 4));
+  boot();
+  while (1) { }
+}
+
 void board_command(char* cmd) {
+  if (cmd[0] == 'B') {
+    if (motor.enabled) { bench_io.println(F("EB refused: motor enabled (ME0 first)")); return; }
+    jumpToBootloader();
+  }
 #ifdef BENCH_BOARD_SENSOR
   if (cmd[0] == 'A' && !cs_init_ok) {
     bench_io.println(F("EA refused: current sense init failed"));
