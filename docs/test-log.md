@@ -4181,3 +4181,17 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
 
 - So "first enable after a flash" alone does not cause the run 1 stall: 1 failure in 3 starts, cause still unknown
   (start position of the rotor is the likely variable).
+
+- Run 4 13:16 (owner at the bench, 12 V, free wheel, go typed): FINAL #119 version, env `esc1_sensorless_latekv`
+  (foc-testbench 9feef7b, cloud 50808002143, drivers bench/mxlemming-late-kv fbe1cbd = observer files of the PR branch
+  issue-119-mxlemming-flux-kv: flux recomputed when KV changes, checks `<= 0`, fabsf), flashed with OpenOCD (verify ok),
+  magic ok, Vbus 12.13 V, `D` flux 0.02162 before the run. Same command and steps, voice on, plain tool (no guard copy),
+  first enable after the flash. CSV .pio/runs119/final_ramp.csv.
+- Result: bad start, cut by the safety. 0 to 1.36 s: observer velocity ~0 (-0.02 .. +0.05 rad/s), iq rising to the
+  2.0 A limit at 0.78 s (stalled like run 1). At 1.42 s the observer took over suddenly: 7.0 rad/s, then 10.3 ... 11.5
+  rad/s peak at 1.58 s (velocity PI wound up during the stall), iq down to 0.3-0.4 A, slowing only to 9.2 rad/s at
+  1.90 s. Fault 5 "wrong direction" (> target + 2 rad/s without slowing by 0.5 rad/s in 500 ms) disabled the motor at
+  1.95 s, so no step data. Speed at 0.5 s: -0.01 rad/s, iq 1.65 A. After ME0: enabled 0, velocity 0, last fault 5.
+- Start-ups with the late-KV / final drivers today: run 1 stalled (never took over), runs 2 and 3 immediate, run 4
+  stalled 1.4 s then overshoot to 11.5 rad/s: 2 bad starts in 4, flux value identical (0.02162) in all. The start-up
+  from standstill is the open problem; the steady tracking (runs 2, 3) is unchanged.
