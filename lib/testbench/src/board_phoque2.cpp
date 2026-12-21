@@ -144,7 +144,7 @@ static void currentWindowStep() {
 // hand or with a drill), for the KV; EW: the same while driven (a static vector: phase voltage vs commanded, dead time).
 // EJ<amps>,<ms>,<vmax>: inertia / friction run: torque mode at <amps> until <ms>
 // or <vmax> rad/s, then the transistors off (coast) until the bell stops, logged at the EL period.
-// EC<duty>: the 3 phases at one duty (no current, divider calibration), EC: off. EU: commanded phase voltages.
+// EN<period_us>: phase currents logged (ADC noise). EC<duty>: the 3 phases at one duty (no current, divider calibration), EC: off. EU: commanded phase voltages.
 // The board protections (overcurrent, overspeed, heartbeat, run timeout) stay active during EJ.
 #define EL_N 800
 struct ElSample {
@@ -152,7 +152,7 @@ struct ElSample {
   int32_t pos;     // enc_pos [counts, 4096 per turn]
   int16_t a, b, c; // EL/EJ: iq [mA], uq [mV], target [mA or mrad/s]; EV: ADC counts of the U, V, W dividers
   uint8_t en;      // motor enabled
-  uint8_t kind;    // 0 EL/EJ, 1 EV
+  uint8_t kind;    // 0 EL/EJ, 1 EV/EW, 2 EN
 };
 static ElSample el_buf[EL_N];
 static int el_n = 0;
@@ -188,6 +188,8 @@ static void elStep() {
   e.kind = el_kind;
   if (el_kind == 1) {
     e.a = analogRead(PHOQUE_BEMF_U); e.b = analogRead(PHOQUE_BEMF_V); e.c = analogRead(PHOQUE_BEMF_W);
+  } else if (el_kind == 2) {  // EN: phase currents [mA] (noise of the current sense, ADC sampling time)
+    e.a = clip16(dbg.ia * 1000.0f); e.b = clip16(dbg.ib * 1000.0f); e.c = clip16(dbg.ic * 1000.0f);
   } else {
     e.a = clip16(motor.current.q * 1000.0f);
     e.b = clip16(motor.voltage.q * 1000.0f);
@@ -202,7 +204,8 @@ static void elStep() {
 
 static void elDump() {
   bench_io.println(F("EL_BEGIN"));
-  bench_io.println(el_n && el_buf[0].kind == 1 ? F("t_us,pos,u_adc,v_adc,w_adc,en") : F("t_us,pos,iq_ma,uq_mv,target_m,en"));
+  bench_io.println(el_n && el_buf[0].kind == 1 ? F("t_us,pos,u_adc,v_adc,w_adc,en")
+                   : el_n && el_buf[0].kind == 2 ? F("t_us,pos,ia_ma,ib_ma,ic_ma,en") : F("t_us,pos,iq_ma,uq_mv,target_m,en"));
   for (int k = 0; k < el_n; k++) {
     const ElSample& e = el_buf[k];
     bench_io.print(e.t_us); bench_io.print(',');
@@ -353,6 +356,7 @@ void board_command(char* cmd) {
   }
   if (cmd[0] == 'L') { long p = atol(cmd + 1); elStart(0, p > 0 ? (uint32_t)p : el_period); return; }
   if (cmd[0] == 'D') { elDump(); return; }
+  if (cmd[0] == 'N') { long p = atol(cmd + 1); elStart(2, p > 0 ? (uint32_t)p : el_period); return; }
   if (cmd[0] == 'V' || cmd[0] == 'W') {  // EV: back-EMF, motor disabled only; EW: phase voltages while driven (dead time)
     if (cmd[0] == 'V' && motor.enabled) { bench_io.println(F("EV refused: motor enabled (ME0 first)")); return; }
     long p = atol(cmd + 1);

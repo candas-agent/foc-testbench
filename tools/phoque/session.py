@@ -6,6 +6,8 @@ Steps (--steps, in this order):
   status    DRV8323 without fault, board temperature, bus voltage (nothing moves)
   phasecal  back-EMF dividers (U PA0, V PA1, W PA3) calibrated: the 3 phases at the same duty 10..90 % (EC, no current,
             motor disabled), divider reading against duty x Vbus -> gain / offset per phase
+  adcnoise  current sense noise, motor disabled (nothing moves): phase currents logged (EN) with the transistors off,
+            then with the 3 phases at 50 % duty (EC0.5, no current: PWM running as in a run); sd in mA and in ADC steps
   zero      EZ: encoder zero / direction stored in the firmware (nothing moves); `align` instead runs EA (BLOCKING:
             the protections do not run, ~5 s at ALIGN_VOLTAGE)
   deadtime  DC2: library dead-time calibration at 2 A (BLOCKING, ~6 s, rotor held at ALIGN_VOLTAGE first); the measured
@@ -30,7 +32,7 @@ import numpy as np
 PP, CPR = 7, 4096
 p = argparse.ArgumentParser()
 p.add_argument("log"); p.add_argument("--port", default="COM7")
-p.add_argument("--steps", default="status,phasecal,zero,deadtime,deadtime_div,rotate,kv,inertia,tune,verify")
+p.add_argument("--steps", default="status,adcnoise,phasecal,zero,deadtime,deadtime_div,rotate,kv,inertia,tune,verify")
 p.add_argument("--speeds", default="3,5,7,9"); p.add_argument("--hold", type=float, default=5.0)
 p.add_argument("--ej-amps", type=float, default=2.0); p.add_argument("--ej-ms", type=int, default=400)
 p.add_argument("--ej-vmax", type=float, default=8.0); p.add_argument("--ej-period", type=int, default=250)
@@ -44,7 +46,7 @@ assert max(SPEEDS) <= 9 and a.hold * len(SPEEDS) < 26 and 0 < abs(a.ej_amps) <= 
 NAMES = dict(status="Vérification de la carte.", zero="Zéro de l'encodeur.", align="Alignement de l'encodeur, le moteur bouge.",
              deadtime="Mesure du temps mort, le moteur va bouger un peu.", rotate="Rotation lente dans les deux sens.",
              kv="Mesure du KV, le moteur va tourner de plus en plus vite.", inertia="Mesure de l'inertie, lancers et roues libres.",
-             tune="Calcul du réglage de vitesse.", phasecal="Calibration des mesures de tension de phase, le moteur ne bouge pas.",
+             tune="Calcul du réglage de vitesse.", adcnoise="Mesure du bruit de mesure du courant, le moteur ne bouge pas.", phasecal="Calibration des mesures de tension de phase, le moteur ne bouge pas.",
              deadtime_div="Temps mort mesuré par les tensions de phase, le moteur bouge un peu.",
              bemf="Fais tourner la cloche à la perceuse, maintenant, pendant quinze secondes.", verify="Rotation lente avec le nouveau réglage.")
 S = dict(ok="Étape réussie.", bad="Étape ratée, séquence arrêtée, moteur coupé.", end="Séquence terminée, moteur coupé.",
@@ -247,6 +249,19 @@ def step_phasecal(b):
     if np.any(abs(g / ADC_NOM[0] - 1) > 0.1) or max(rms) > 0.1: raise Stop("divider calibration out of +-10 % or not linear")
     R["cal"] = (g, o)
 
+LSB_MA = 3.3 / 4096 / (0.003 * 40) * 1e3   # one ADC step [mA]: 3 mOhm shunt, gain 40
+
+def step_adcnoise(b):
+    for name, c in (("transistors off", "EC"), ("PWM 50 %, no current", "EC0.5")):
+        b.ask(c, r"EC [^\n]*\n", 2); time.sleep(0.3)
+        b.s.reset_input_buffer(); b.cmd(f"EN{EV_PERIOD}"); b.read(r"EL full", 3); d = b.dump()
+        sd = d[:, 3:5].std(axis=0) * 1e3; mean = d[:, 3:5].mean(axis=0) * 1e3
+        out(f"  {name}: V mean {mean[0]:+.1f} sd {sd[0]:.1f} mA ({sd[0] / LSB_MA:.2f} steps), W mean {mean[1]:+.1f} sd {sd[1]:.1f} mA "
+            f"({sd[1] / LSB_MA:.2f} steps), U = -V-W sd {d[:, 2].std() * 1e3:.1f} mA; 1 step = {LSB_MA:.1f} mA")
+        np.savetxt(f"{a.log}.adcnoise_{c}.csv", d, delimiter=",", fmt="%.6g", header="t_s,pos_rad,ia_A,ib_A,ic_A,en")
+        R[f"noise_{'off' if c == 'EC' else 'pwm'}_mA"] = float(sd.mean())
+    b.cmd("EC")
+
 def step_deadtime_div(b):
     if "cal" not in R: raise Stop("deadtime_div needs phasecal first")
     rows = []
@@ -294,7 +309,7 @@ def step_bemf(b):
 
 STEP_FN = dict(status=step_status, zero=step_zero, align=step_align, deadtime=step_deadtime, rotate=step_rotate,
                kv=step_kv, inertia=step_inertia, tune=step_tune, verify=step_verify,
-               phasecal=step_phasecal, deadtime_div=step_deadtime_div, bemf=step_bemf)
+               phasecal=step_phasecal, adcnoise=step_adcnoise, deadtime_div=step_deadtime_div, bemf=step_bemf)
 assert all(s in STEP_FN for s in STEPS), STEPS
 b = Board(a.port); good = False
 out(f"session {STEPS}{' (dry)' if a.dry else ''}")
