@@ -4371,3 +4371,17 @@ XXF: f [Hz] 1000.0, Ib [A] 1.60, A [V] 1.000, d R -0.9032 L [mH] 0.3531 (comp R 
 - Comp Ld at -1.6 A: 0.395 mH (1 kHz and 200 Hz), clamped +1.6 A check 0.380. The order is reversed vs the 17:57 run
   (-1.6 A 0.373, +1.6 A clamped 0.408): the run-to-run spread (4-5 %, rotor position / clamping) is as large as the
   effect looked for. No sign of saturation; Lq unchanged (0.461 / 0.423 / 0.458).
+- 18:13, d bias 2 A (owner asked for a stronger alignment so the wheel moves less at clamping; go typed by the owner;
+  2 A = current_limit, no limit or firmware change, smaller sine so the peak stays under the 2.6 A self trip).
+  Same firmware, steps announced aloud, ME0 after each.
+
+```
+XXF1000,.8,-2,10
+XXF: HOLD
+XXF: f [Hz] 1000.0, Ib [A] -2.00, A [V] 0.800, d R -1.0120 L [mH] 0.3522 (comp R 0.0785 L 0.3871), q R -1.1735 L [mH] 0.4150 (comp R 0.1094 L 0.4547), read [us] 33.4
+XXF200,.18,-2
+XXF: STOPPED. f [Hz] 200.0, Ib [A] -2.00, A [V] 0.180, d R 0.0000 L [mH] 0.0000 (comp R 0.0000 L 0.0000), q R 0.0000 L [mH] 0.0000 (comp R 0.0000 L 0.0000), read [us] inf
+```
+- Step 1: comp Ld 0.387 mH at -2 A (vs 0.395 / 0.373 at -1.6 A in the two earlier runs), Lq 0.455.
+- Step 2 tripped (|d| or |q| above 1.3 x 2 A = 2.6 A) before any measurement; the sequence stopped there, step 3 not run.
+  ME0 sent, dbg.enabled 0 checked afterwards. Cause not known (2 A bias + ~0.34 A sine leaves ~0.25 A margin).
