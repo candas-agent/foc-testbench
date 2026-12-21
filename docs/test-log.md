@@ -4425,3 +4425,9 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   +0.697/-0.361/-0.336 vs -0.359/-0.363/+0.722. Board U = module CH3 (channel or wire order to check); signs agree;
   ia (= -ib-ic) / module 0.96-0.97 (module gain nominal). Dead-time knee: ~0.35 V before current flows (DEAD_ZONE
   0.02 x 12 V = 0.24 V + DRV8323 dead time). No fault, no cut.
+- 22:19 same setup, --phase b --targets 0.5 (new go): 0.37 V: board U(-V-W)/V/W -0.520/+0.464/+0.056, module
+  U(CH3)/V(CH2)/W(CH1) -0.236/+0.460/-0.224 A. Channel map U=CH3, V=CH2, W=CH1. V right within 1 %, W wrong (sign):
+  W_read ≈ W + 0.41 (V - W), also consistent with the 1st run (V ≈ W there, so its 4 % did not validate the gain).
+  Likely cause: ADC2 injected sequence V then W at 2.5 cycles sampling (lib default) does not settle. Next: env with
+  SIMPLEFOC_STM32G4_INJ_SAMPLETIME 24.5 cycles (lib bench/g4-sampletime 479ff25), same two vectors. No closed loop or
+  rotation until then (the overcurrent cut reads these values).
