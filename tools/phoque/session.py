@@ -6,7 +6,7 @@ Steps (--steps, in this order):
   status    DRV8323 without fault, board temperature, bus voltage (nothing moves)
   phasecal  back-EMF dividers (U PA0, V PA1, W PA3) calibrated: the 3 phases at the same duty 10..90 % (EC, no current,
             motor disabled), divider reading against duty x Vbus -> gain / offset per phase
-  adcnoise  current sense noise, motor disabled (nothing moves): phase currents logged (EN) with the transistors off,
+  adcnoise  current sense offsets (start-up calibration, EO) and noise, motor disabled (nothing moves): phase currents logged (EN) with the transistors off,
             then with the 3 phases at 50 % duty (EC0.5, no current: PWM running as in a run); sd in mA and in ADC steps
   zero      EZ: encoder zero / direction stored in the firmware (nothing moves); `align` instead runs EA (BLOCKING:
             the protections do not run, ~5 s at ALIGN_VOLTAGE)
@@ -252,6 +252,10 @@ def step_phasecal(b):
 LSB_MA = 3.3 / 4096 / (0.003 * 40) * 1e3   # one ADC step [mA]: 3 mOhm shunt, gain 40
 
 def step_adcnoise(b):
+    t = b.ask("EO", r"O [^\n]*\n", 2); o = [float(x) for x in re.search(r"O ([^\n]*)", t)[1].split()]
+    out(f"  start-up offsets V W: {o[1]:.4f} {o[2]:.4f} V (mid-scale 1.65 V: {1e3 * (o[1] - 1.65):+.1f} / {1e3 * (o[2] - 1.65):+.1f} mV); "
+        "the means below are the residual zero errors after the calibration")
+    R.update(offset_v=o[1], offset_w=o[2])
     for name, c in (("transistors off", "EC"), ("PWM 50 %, no current", "EC0.5")):
         b.ask(c, r"EC [^\n]*\n", 2); time.sleep(0.3)
         b.s.reset_input_buffer(); b.cmd(f"EN{EV_PERIOD}"); b.read(r"EL full", 3); d = b.dump()

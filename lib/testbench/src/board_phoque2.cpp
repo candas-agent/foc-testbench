@@ -356,6 +356,11 @@ void board_command(char* cmd) {
   }
   if (cmd[0] == 'L') { long p = atol(cmd + 1); elStart(0, p > 0 ? (uint32_t)p : el_period); return; }
   if (cmd[0] == 'D') { elDump(); return; }
+  if (cmd[0] == 'O') {  // EO: current sense offsets of the start-up calibration [V] (ideal: VREF/2 of the DRV8323 amplifiers)
+    bench_io.print(F("O ")); bench_io.print(currentSense.offset_ia, 5); bench_io.print(' ');
+    bench_io.print(currentSense.offset_ib, 5); bench_io.print(' '); bench_io.println(currentSense.offset_ic, 5);
+    return;
+  }
   if (cmd[0] == 'N') { long p = atol(cmd + 1); elStart(2, p > 0 ? (uint32_t)p : el_period); return; }
   if (cmd[0] == 'V' || cmd[0] == 'W') {  // EV: back-EMF, motor disabled only; EW: phase voltages while driven (dead time)
     if (cmd[0] == 'V' && motor.enabled) { bench_io.println(F("EV refused: motor enabled (ME0 first)")); return; }
