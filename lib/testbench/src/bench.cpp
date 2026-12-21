@@ -1309,57 +1309,73 @@ static void doSafety(char* cmd) {
       bench_io.print(F(", Ld [mH] ")); bench_io.print(L[0] * 1000.0f, 4); bench_io.print(F(", Lq [mH] ")); bench_io.println(L[1] * 1000.0f, 4);
       return;
     }
-    case 'U': {  // XU<Ub>,<dV>,<half us> (dV < 0: fraction of Ub): zigzag inductance with plain delays, no PWM sync (virtual bench study, #110).
-                 // Ub > 0: d voltage plateau [V]; Ub < 0: d voltage raised until id >= -Ub [A]. Then +-dV square on
-                 // top (d: Ld, then q: Lq), each half <half us> long; the current is read every 10 us from 80 us after
-                 // the switch (PWM update + sample age) to the end of the half, slope by least squares against micros();
-                 // L = 2 dV / (mean slope up - mean slope down). ~0.4 s per axis.
-      if (!hasArg(cmd + 1)) { bench_io.println(F("XU: XU<Ub or -Ibias>,<dV>,<half us>")); return; }
+#endif
+#if defined(BENCH_SIMULATOR) || defined(BENCH_ZIGZAG_L)
+    case 'U': {  // XU<Ub>,<dV>,<half us>: zigzag inductance with plain delays, no PWM sync (#110), from ME0.
+                 // Plateau on d (voltage mode, as characteriseMotor): Ub > 0 voltage [V]; Ub < 0 voltage raised until
+                 // id >= -Ub [A]; Ub = 0 the R ramp stop point (raised until id >= current_limit). The plateau voltage
+                 // never exceeds 4 x V_dt (V_dt = DEAD_ZONE x SUPPLY_VOLTAGE, 0.96 V on the ESC1).
+                 // Then +-dV square on top (dV < 0: fraction of the plateau voltage), d first (Ld) then q (Lq), each
+                 // half <half us> (>= 100) long; the current is read every 10 us from 80 us after the switch to the end
+                 // of the half, slope by least squares against micros(); L = 2 dV / (slope up - slope down); ~0.4 s
+                 // per axis. Blocking: the bench overcurrent cut does not run, so XU stops itself (driver off) when
+                 // |i| > 1.3 x current_limit.
+      if (!hasArg(cmd + 1)) { bench_io.println(F("XU: XU<Ub or -Ibias or 0>,<dV>,<half us>")); return; }
       if (motor.enabled) { bench_io.println(F("XU: disable the motor first (ME0)")); return; }
       float ub = (float)atof(cmd + 1);
       const char* c2 = strchr(cmd + 1, ',');
       const char* c3 = c2 ? strchr(c2 + 1, ',') : nullptr;
-      float dv = c2 ? (float)atof(c2 + 1) : 0.1f;
-      long hu = c3 ? atol(c3 + 1) : 200;
-      if (!(ub != 0.0f && ub <= 3.0f && ub >= -motor.current_limit && dv != 0.0f && dv <= 3.0f && dv >= -1.0f && hu >= 100 && hu <= 20000)) {
-        bench_io.println(F("XU: out of range")); return;
+      float dv = c2 ? (float)atof(c2 + 1) : -0.25f;
+      long hu = c3 ? atol(c3 + 1) : 110;
+      const float ucap = 4.0f * DEAD_ZONE * SUPPLY_VOLTAGE;
+      const float itrip = 1.3f * motor.current_limit;
+      if (!(ub <= ucap && ub >= -motor.current_limit && dv != 0.0f && dv <= 1.0f && dv >= -0.5f && hu >= 100 && hu <= 20000)) {
+        bench_io.print(F("XU: out of range (Ub <= ")); bench_io.print(ucap, 2);
+        bench_io.println(F(" V or -Ibias >= -current limit, dV -0.5..1, half 100..20000 us)")); return;
       }
       float vlim_prev = motor.voltage_limit;
-      motor.voltage_limit = FOC_VOLTAGE_LIMIT;
+      motor.voltage_limit = ucap + (dv > 0 ? dv : 0.5f * ucap);
       motor.enable();
       float th = motor.electricalAngle();
       auto dq = [&]() { return motor.current_sense->getDQCurrents(
                           motor.current_sense->getABCurrents(motor.current_sense->getPhaseCurrents()), th); };
-      if (ub < 0.0f) {
-        float it = -ub; ub = 0.0f;
-        while (ub < 3.0f) { motor.setPhaseVoltage(0, ub, th); _delay(1); if (dq().d >= it) break; ub += 0.002f; }
+      bool trip = false;
+      if (ub <= 0.0f) {
+        float it = ub < 0.0f ? -ub : motor.current_limit; ub = 0.0f;
+        while (ub < ucap) { motor.setPhaseVoltage(0, ub, th); _delay(1); DQCurrent_s c = dq();
+                            if (fabsf(c.d) > itrip) { trip = true; break; } if (c.d >= it) break; ub += 0.002f; }
       } else {
-        for (float u = 0.0f; u < ub; u += 0.002f) { motor.setPhaseVoltage(0, u, th); _delay(1); }  // same ramp speed
+        for (float u = 0.0f; u < ub && !trip; u += 0.002f) { motor.setPhaseVoltage(0, u, th); _delay(1); trip = fabsf(dq().d) > itrip; }
       }
-      motor.setPhaseVoltage(0, ub, th);
-      _delay(20);
-      if (dv < 0.0f) dv = -dv * ub;  // dV < 0: fraction of the plateau voltage
-      float id0 = 0; for (int k = 0; k < 20; k++) { id0 += dq().d; delayMicroseconds(97); } id0 /= 20;
-      bench_io.print(F("XU: plateau Ud [V] ")); bench_io.print(ub, 3); bench_io.print(F(", id [A] ")); bench_io.println(id0, 3);
-      float L[2] = {0, 0}, imin[2] = {1e9f, 1e9f};
+      if (!trip) { motor.setPhaseVoltage(0, ub, th); _delay(20); }
+      if (dv < 0.0f) dv = -dv * ub;  // fraction of the plateau voltage
+      float id0 = 0; for (int k = 0; k < 20 && !trip; k++) { id0 += dq().d; delayMicroseconds(97); } id0 /= 20;
+      if (fabsf(id0) > itrip) trip = true;
+      bench_io.print(F("XU: plateau Ud [V] ")); bench_io.print(ub, 3); bench_io.print(F(", id [A] ")); bench_io.print(id0, 3);
+      bench_io.print(F(", dV [V] ")); bench_io.println(dv, 3);
+      float L[2] = {0, 0}, imin = 1e9f, imax = -1e9f;
       const long skip = 80, step = 10;
       int N = (int)(400000L / (2 * hu)); if (N < 20) N = 20;
-      for (int ax = 0; ax < 2; ax++) {
+      long nreads = 0;
+      for (int ax = 0; ax < 2 && !trip; ax++) {
         float sup = 0, sdn = 0; int nup = 0, ndn = 0;
-        for (int k = 0; k < N; k++) {
-          for (int h = 0; h < 2; h++) {
-            float s = h ? -dv : dv;
-            motor.setPhaseVoltage(ax ? s : 0.0f, ub + (ax ? 0.0f : s), th);
+        for (int k = 0; k < N && !trip; k++) {
+          for (int h = 0; h < 2 && !trip; h++) {
+            float sgn = h ? -dv : dv;
+            motor.setPhaseVoltage(ax ? sgn : 0.0f, ub + (ax ? 0.0f : sgn), th);
             unsigned long t0 = micros();
             float st = 0, si = 0, stt = 0, sti = 0; int n = 0;
             delayMicroseconds(skip < hu / 2 ? skip : hu / 2);
             while ((long)(micros() - t0) < hu) {
               DQCurrent_s c = dq();
               float t = (micros() - t0) * 1e-6f, i = ax ? c.q : c.d;
-              if (c.d < imin[ax]) imin[ax] = c.d;
+              if (c.d < imin) imin = c.d;
+              if (c.d > imax) imax = c.d;
+              if (fabsf(c.d) > itrip || fabsf(c.q) > itrip) { trip = true; break; }
               st += t; si += i; stt += t * t; sti += t * i; n++;
               delayMicroseconds(step);
             }
+            nreads += n;
             float den = n * stt - st * st;
             if (n >= 3 && den > 0.0f) {
               float slope = (n * sti - st * si) / den;
@@ -1369,13 +1385,14 @@ static void doSafety(char* cmd) {
         }
         float sw = (nup && ndn) ? sup / nup - sdn / ndn : 0.0f;
         L[ax] = sw > 0.0f ? 2.0f * dv / sw : 0.0f;
-        motor.setPhaseVoltage(0, ub, th); _delay(5);
+        if (!trip) { motor.setPhaseVoltage(0, ub, th); _delay(5); }
       }
       motor.setPhaseVoltage(0, 0, th);
       motor.disable();
       motor.voltage_limit = vlim_prev;
-      bench_io.print(F("XU: dV [V] ")); bench_io.print(dv, 3); bench_io.print(F(", half [us] ")); bench_io.print(hu);
-      bench_io.print(F(", min id [A] ")); bench_io.print(imin[0] < imin[1] ? imin[0] : imin[1], 3);
+      if (trip) { bench_io.print(F("XU: STOPPED, current above ")); bench_io.print(itrip, 2); bench_io.println(F(" A")); }
+      bench_io.print(F("XU: half [us] ")); bench_io.print(hu); bench_io.print(F(", reads/half ")); bench_io.print(N ? (float)nreads / (4.0f * N) : 0.0f, 1);
+      bench_io.print(F(", id min/max [A] ")); bench_io.print(imin, 3); bench_io.print(F("/")); bench_io.print(imax, 3);
       bench_io.print(F(", Ld [mH] ")); bench_io.print(L[0] * 1000.0f, 5); bench_io.print(F(", Lq [mH] ")); bench_io.println(L[1] * 1000.0f, 5);
       return;
     }

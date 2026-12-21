@@ -4092,3 +4092,13 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   before the measurement -> start short (~100 us) and lengthen while L / R allows, or fit the exponential.
 - Plain delays are enough in the sim: the PWM update lag and the sample age only shift the reads in time (skipped
   80 us), they do not bias a slope. Real MCU: each read costs time (fewer points), not simulated.
+
+## 2026-12-21 04:30: #110 zigzag inductance ready for the ESC1 (env esc1_zigzag, tools/xu_steps.py), virtual ESC1 check
+- XU now also on the board (`BENCH_ZIGZAG_L`, env esc1_zigzag = esc1_r3 + flag, same library 3e229d6):
+  `XU<Ub|-Ibias|0>,<dV>,<half us>`, Ub = 0: plateau at the R ramp stop point (id >= current_limit); plateau voltage
+  capped at 4 x V_dt (0.96 V); XU switches the driver off itself if |id| or |iq| > 1.3 x current_limit (blocking
+  command: the bench overcurrent cut does not run). Prints plateau V / I, dV, reads per half, id min/max, Ld, Lq.
+- Virtual ESC1 (board-fitted, 6427, noise 0.04 A, limit 2 A): XU0,-.25,110: plateau 0.618 V / 2.01 A, Ld .364 Lq .416;
+  XU-1,-.25,110: 0.434 V / 1.04 A, .351 / .416; XU0,-.25,250: .360 / .424 (17 reads per half); limit 4 A:
+  0.950 V / 3.98 A, .346 / .414; XU0.9 with 2 A limit: stopped at the trip (3.5 A) as intended.
+- tools/xu_steps.py: steps `S:<frac>:<half>` (stop point), `I<A>:<frac>:<half>`, `V<V>:<frac>:<half>`, spoken.
