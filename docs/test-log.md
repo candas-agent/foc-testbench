@@ -4294,7 +4294,7 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   magic ok, Vbus 12.13 V, current limit 2 A (unchanged), 6427 motor reconnected after the LCR measurements, no clamp.
   bench_cmd.py on COM8, one command per step, spoken steps, ME0 after each. No STOPPED, no odd noise reported.
   Raw replies on the Vaio: C:/Dev/notes/issue-110/xxcf_esc1_2026-12-21.txt.
-- References (owner, DE-5000, motor alone, same day): 100 Hz Ld 0.366 Lq 0.493 mH, R 0.15 Ohm; 1 kHz Ld 0.354 Lq 0.425 mH.
+- References (owner, DE-5000, motor alone, same day, already per phase = line-line / 2): 100 Hz Ld 0.366 Lq 0.493 mH, R 0.15 Ohm; 1 kHz Ld 0.354 Lq 0.425 mH.
 
 ```
 XXC2,1.5
@@ -4318,3 +4318,15 @@ XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 1.000, d R -0.9045 L [mH] 0.3711 (comp R 
   dominates, only the "comp" values are usable. Comp Ld 0.396 / 0.405 / 0.399 mH (1000 / 500 / 200 Hz), +12 % above the
   1 kHz LCR; comp Lq 0.444 / 0.447 / 0.411 mH. Comp R_inc 0.23-0.32 Ohm, above the XXC R (0.16): the delay model
   (one PWM period + one read) is probably not exact, which moves both R and L.
+- 17:20, follow-up (go typed by the owner for these two commands): is the Ld excess caused by phases B/C at -0.5 A
+  (dead-time knee) with a 1 A bias? Same firmware, d bias 1.6 A (B/C at -0.8 A), ME0 after each, no STOPPED.
+
+```
+XXF1000,1,1.6
+XXF: f [Hz] 1000.0, Ib [A] 1.60, A [V] 1.000, d R -0.9015 L [mH] 0.3621 (comp R 0.2083 L 0.3881), q R -1.1318 L [mH] 0.4126 (comp R 0.1434 L 0.4496), read [us] 33.6
+XXF200,.22,1.6
+XXF: f [Hz] 200.0, Ib [A] 1.60, A [V] 0.220, d R 0.1694 L [mH] 0.4020 (comp R 0.2147 L 0.3881), q R 0.1732 L [mH] 0.4319 (comp R 0.2218 L 0.4175), read [us] 32.6
+```
+- 1 A -> 1.6 A: comp Ld 0.396 -> 0.388 mH (1 kHz, -2 %) and 0.399 -> 0.388 (200 Hz, -3 %); still +10 % above the 1 kHz
+  LCR (0.354). Comp Lq barely moves (0.444 -> 0.450, 0.411 -> 0.418). Comp R lower (d 0.23-0.25 -> 0.21; q at 1 kHz
+  0.23 -> 0.14). The dead-time knee explains only a small part of the Ld excess.
