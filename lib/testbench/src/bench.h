@@ -53,6 +53,7 @@ extern LowsideCurrentSense currentSense;
 extern Commander command;
 // commands and messages: Serial (ESC1 virtual COM port) or RTT (GD32 board, through the ST-Link)
 extern Stream& bench_io;
+extern bool cs_init_ok;  // false: current sense init failed, no motor command
 // MXLEMMING sensorless observer, NOT linked to the motor: runs in parallel to the open loop
 extern MXLEMMINGObserverSensor observer;
 

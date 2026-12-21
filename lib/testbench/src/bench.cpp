@@ -369,6 +369,8 @@ float angle_error_ripple(const Sample* s, int n) {
 // ---------------------------------------------------------------------------
 // Safety and debug
 // ---------------------------------------------------------------------------
+bool cs_init_ok = true;  // false: currentSense.init() failed (bench_setup), motor commands not registered
+
 void bench_disable(const __FlashStringHelper* reason) {
   motor.disable();
   was_enabled = 0;
@@ -1738,10 +1740,15 @@ void bench_setup() {
   // offsets measured with the low side MOSFETs switching (current sense init sets all phases to 50 %: 0 V)
   if (CS_CALIBRATE_DRIVER_ON) driver.enable();
 #endif
-  currentSense.init();
+  cs_init_ok = currentSense.init() == 1;
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
   if (CS_CALIBRATE_DRIVER_ON) driver.disable();
 #endif
+  if (!cs_init_ok) {
+    // no current reading = no overcurrent cut: the loop and the motor commands stay off (only P and E answer)
+    driver.disable();
+    bench_io.println(F("ERROR: current sense init failed, motor commands disabled"));
+  }
 #if defined(BENCH_ADC_SYNC) && defined(BENCH_ADC_VREF) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
   adcVrefSetup();
 #endif
@@ -1851,17 +1858,21 @@ void bench_setup() {
   recalAt(4);
 #endif
 
+  command.add('P', doPing, "ping");
+  if (cs_init_ok) {
   command.add('M', doMotor, "motor");
   command.add('D', doDeadtime, "deadtime comp");
   command.add('X', doSafety, "safety");
   command.add('R', doRecord, "record");
-  command.add('P', doPing, "ping");
+  }
 #ifdef BENCH_BOARD_HOOKS
   command.add('E', board_command, "board");
 #endif
 #ifdef HALL_A_PIN
+  if (cs_init_ok) {
   command.add('S', doSensor, "sensor");
   command.add('V', doRamp, "velocity by position ramp");
+  }
 #endif
   command.verbose = VerboseMode::user_friendly;
   last_rx_ms = millis();
@@ -1984,6 +1995,13 @@ static void readVbusRuntime() {
 #endif
 
 void bench_loop() {
+  if (!cs_init_ok) {  // current sense init failed: no control loop (it would read an unconfigured ADC), commands only
+#ifdef BENCH_BOARD_HOOKS
+    board_step();
+#endif
+    command.run();
+    return;
+  }
   PROF_T0();
   bench_step_impl(true);
 #ifdef BENCH_VBUS_RUNTIME_PIN

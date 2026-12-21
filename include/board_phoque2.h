@@ -33,7 +33,9 @@
 // module before any closed loop. Range +-11.25 A at 40 V/V (Phoque user manual, summary in mechanics/bench_5065_phoque).
 #define CS_SHUNT            0.003f
 #define CS_GAIN             40.0f
-#define CS_PINS             PA2, PA7, PC4
+// 2 shunts: the library G4 low-side sense needs all its pins on ONE ADC; phase U (PA2) is on ADC1, V (PA7) and
+// W (PC4) on ADC2, so U is left out and computed (-V-W). Three phases on two ADCs failed at init (21/12, board).
+#define CS_PINS             _NC, PA7, PC4
 
 // Bus voltage at start-up (VBUS_PIN, as esc1_vbus): A_VBUS PB0, VBUS_MUL_FACTOR 23 (variant), to check against a
 // multimeter (#124 step 3)

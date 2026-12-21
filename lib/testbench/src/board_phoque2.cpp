@@ -126,6 +126,10 @@ Sensor* board_sensor() { return &enc_sensor; }
 
 void board_command(char* cmd) {
 #ifdef BENCH_BOARD_SENSOR
+  if (cmd[0] == 'A' && !cs_init_ok) {
+    bench_io.println(F("EA refused: current sense init failed"));
+    return;
+  }
   if (cmd[0] == 'A') {  // EA: link the encoder as the motor sensor and align it (THE MOTOR MOVES at ALIGN_VOLTAGE)
     if (!enc_on) { enc_on = 1; encRead(); }
     enc_sensor.begin();
