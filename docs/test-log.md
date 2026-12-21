@@ -4391,3 +4391,13 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
 - So the motor's Ld does not depend on the rotor position (phase axis = line axis): the position hypothesis of 19:00 is
   rejected. The board's Ld +10 % (XXF 1 kHz 0.38) is on the board side, on the axis through phase A (sim pattern: an
   AC-only gain of phase A's sense ~-12 %). Next check: XXF with d on phase B or C.
+
+## 2026-12-21 20:27: #110 XXF 1 kHz with d on the phase A, B, C axes (12 V, owner at the bench, go typed)
+- esc1_zigzag build 50852733293, motor.electrical_angle written over SWD with the motor off before each run, XXF1000,1,1,
+  ME0 after each. Note: static_vector --phase a leaves the open-loop angle at 4.712 rad = 4.5 x 60 deg, XXF rounds it to
+  300 deg = the -B axis: all XXF runs of the day had d on -B, not A.
+- th 0 (A): d comp R 0.205, Ld 0.391; q comp R 0.210, Lq 0.454 mH. th 120 (B): STOPPED (over-current trip during the d
+  sine; rotor probably still swinging after the 120 deg move, 300 ms before the sine). th 240 (C): d R 0.120, Ld 0.392;
+  q R 0.191, Lq 0.442. Earlier on -B: Ld 0.396-0.401, Lq 0.444.
+- Ld ~0.39 on A, C and -B = +14 % over the LCR 0.342 (phase axis, 1 kHz): NOT a single phase's sense chain. Lq +4..+7 %.
+  Raw: Vaio C:/Dev/notes/issue-110/xxf_axes_esc1_2026-12-21.txt.
