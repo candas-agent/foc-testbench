@@ -73,7 +73,7 @@
 
 // Motor: 5065 320 KV outrunner, 12N14P assumed. Provisional values (docs/phoque2.md, provisional model): replace by
 // the DE-5000 / bench values (#124 steps 1 and 6)
-#define POLE_PAIRS          14  // 21/12 bench: static vectors U->V step 8.4 deg mech (= 120 deg el / 14); was a guess of 7
+#define POLE_PAIRS          7   // library PP check 21/12 (initFOC at 0.6 V): est. 7.98 with friction lag (14 impossible: 45 deg per el. turn); vector steps of 8.4 deg were cogging-limited
 #define PHASE_RESISTANCE    0.030f  // [Ohm] DE-5000 DCR 0.06 line-line, all pairs (21/12, 2-digit display: +-10 %)
 #define KV_RATING           320.0f  // [rpm/V] label
 #define PHASE_INDUCTANCE    14.0e-6f // [H] DE-5000 1 kHz line-line min 22.4 / max ~33 uH: Ld ~11, Lq ~16.5 uH (21/12)
