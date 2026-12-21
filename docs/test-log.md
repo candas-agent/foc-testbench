@@ -4233,3 +4233,22 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   line, ok at 4 A, unexplained), F103 gimbal +13..+19 %, F103 drone flagged (knee deeper than 1.48 A).
   L within ±7 % on every ESC1 case and F103 6427; drone ESC1 0-9 % (flagged, conservative); F103 gimbal/drone flagged.
 - Graph /mnt/project-files/issue-110/rl_best_method.png, data m5.json, scripts m2.py, plot_best.py.
+
+## 2026-12-21 10:40: #110 XXC robustness and sine injection for L (sim only)
+- Builds: sim `simfw_esc1_ly` / `simfw_f103_ly` (BENCH_CHARAC_3PT, F103 + BENCH_6427_CS_CAL), bench.cpp on this commit.
+- XXC changes: rotor aligned first (ramp to 0.7 Imax, 300 ms, then Imax), points taken on a DOWN ramp, angle rounded to a
+  multiple of 60 deg el (3rd arg = angle offset), curved model also when the line intercept > 20 % of the top voltage,
+  R flagged when the line slope <= 0, L flagged when <= 0.
+- XXC robustness (th0 0/60/150/270, angle 45/90, offset, gain, dead-time per phase, noise; 3 seeds): ESC1 6427 48/48 ok,
+  R -5.6..+4.7 %, L <= 5.2 %; ESC1 drone L always flagged (motor too fast); ESC1 gimbal R -3.6..+11 %, L <= 15 %, noise
+  0.15 A trips; F103 6427 R -3.9..+11.6 %, L <= 6 %; F103 gimbal flagged or trips.
+- XXC matrix (3 seeds): ESC1 6427 R/L +-2 %, drone R -8..+2 % (L flagged with dead time), gimbal R +-7 %, L <= 14 %;
+  F103 6427 R +1..+6 %, L <= 6 %; F103 drone trips (R flagged), gimbal flagged.
+- New XXF<f>,<A>,<Ib>: d bias Ib, sine A at f on d then q (max(20/f, 0.3 s) each), lock-in of current vs commanded
+  voltage, delay correction Z*exp(-j w tau), tau = 1 PWM period + read time. Results (3 seeds, A sized for ~0.4-0.5 A
+  ripple): ESC1 6427 200-1000 Hz Ld/Lq within 2.5 %; drone 300-3000 Hz within 1.3 % (no dead time), with dead time
+  Lq -10 % at bias 1 A, -2..-4 % at 2-3 A (bias must be >= 2x the ripple); gimbal 300 Hz within 2 %; F103 6427 within 3 %,
+  F103 gimbal within 8 %, F103 drone 11-31 % (too fast for 45 us reads). Without the delay correction L is -15..-75 %
+  off from ~800 Hz. Real part = incremental R (R + dead-time slope at Ib: 6427 0.22 at 1 A with dead time), not R.
+- Lq at 50 Hz is -20 % (rotor moves under q injection): use >= 200 Hz.
+- Graph /mnt/project-files/issue-110/l_sine_vs_zigzag.png, scripts xf.py, sw1-4.py, plot_sine.py there.
