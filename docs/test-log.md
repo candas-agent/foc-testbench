@@ -4167,3 +4167,18 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
 - Gimbal (0.96 V plateau, 0.18 A): 400-530 us ±4 % at 400-800 cycles (0.7-1 s); auto stop 2 % often ~1 s or stops
   early at +10..+20 %.
 - characteriseMotor (fix): ~12 s for the L part (both axes), 6427 +14..+43 %, gimbal +17..+23 %, drone fails / +178 %.
+
+## 2026-12-21 07:00: #110 board read rate in the sim, replay of the 01:17 XU board steps
+- Board read rate from the 01:17 counts (3 / 9 / 23 / 48 reads per half at 110 / 250 / 530 / 1030 us, first read at
+  min(80 us, H / 2)): one 3-phase read + dq + loop every ~20 us with the 10 us delay -> ~10 us per read (not 35 us).
+  Sim: new cfg `adc_read_us` (time per ADC channel read, advances the plant; added to the loop time inside loop()),
+  3.3 us per channel on the ESC1 (3 shunts). ADC quantisation already 12 bit: 3.3 V / 4096 / (0.003 x 64/7) = 29.4 mA
+  per count, as the board.
+- Replay of the 7 board steps (ESC1 fitted, noise 0.04 A, limit 2 A, XE0 = 0.4 s worth): reads per half now 3 / 9 /
+  23 / 48 = board. Line L, sim vs board: 110 us Ld +3 / -16 %, Lq +5 / -23 % (1 A), +3 / -12 %, +5 / -22 % (2 A);
+  250 us +2 / -8 %, -1 / -3 % (1 A), +2 / -11 %, +3 / -7 % (2 A); 530 us +1 / -1..-2 %, 0..+1 / +1..+2 %; 1030 us +4 / +10 %,
+  +4 / +7 % (exponential in the sim: +1 / 0 %). Data l7.json.
+- So the read count and the ADC steps do NOT explain the board's low L at 110-250 us (the stale ADC sample only
+  shifts the reads, unbiased over the unsynchronised phase). Remaining lead: the motor's inductance falls with
+  frequency (eddy currents in the laminations; a 110 us half = ~4.5 kHz square, LCR at 100 Hz); the sim has a
+  constant L. Check: DE-5000 at 1 kHz and 10 kHz on the motor alone.

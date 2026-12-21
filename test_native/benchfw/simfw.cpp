@@ -256,7 +256,7 @@ static Cfg cfg = {
     {"fw_csdrv", 1},
 #endif
     // ADC: mid-scale voltage, low side off shift (R_ds_on sense reads ~0.2 V high with the MOSFETs off), 12 bit
-    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_empty", SIM_ADC_EMPTY}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12},
+    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_empty", SIM_ADC_EMPTY}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12}, {"adc_read_us", 0},
     // console: time stamps on the firmware output, echo of the script commands
     {"stamp", 1}, {"echo", 1},
     // serve=<TCP port>: real time server for the Python tools (BENCH_SIM=127.0.0.1:<port>), speed = sim / wall time
@@ -462,6 +462,13 @@ void _startADC3PinConversionLowSide() {}
 // boards (STM32F1 / G4 injected conversions, measured: the library's first calibrateOffsets read was 0, #94); without
 // it the first read returned the last sample, taken while the driver was still disabled (+adc_off_shift, #104)
 float _readADCVoltageLowSide(const int pin, const void*) {
+  // adc_read_us > 0: time one channel read costs on the MCU (register read + conversion to volts + the library's share
+  // of getPhaseCurrents / getDQCurrents), so that blocking routines that read in a loop (XU, characteriseMotor) see the
+  // board's read rate (ESC1, #110: ~20 us per 3-phase read + dq with a 10 us delay -> ~3.3 us per channel)
+  if (cfg["adc_read_us"] > 0) {
+    g_plant->advance(cfg["adc_read_us"] * 1e-6);
+    if (g_in_loop) g_loop_used += cfg["adc_read_us"];
+  }
   if (cfg["adc_empty"] != 0 && g_plant->nconv == g_adc.nconv0) return 0;
   double i = 0;
   int x = -1;
