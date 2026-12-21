@@ -4357,3 +4357,23 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
 - Board vs sim: XU 530 us board Ld 0.356 / 0.351, Lq 0.437 / 0.436, sim 0.350 / 0.434; XXF 1 kHz board (zero-amplitude
   extrapolation, cd71bf3) Lq 0.425 vs sim 0.414 (L(1 kHz) 0.423), Ld 0.38 vs sim 0.338: board Ld +12 % still unexplained.
 - Scripts /mnt/project-files/issue-110/eddy/meth.py, data meth.json.
+
+## 2026-12-21 19:00: #110 why the board Ld is +10 % (XXF 1 kHz 0.38 vs sim 0.34 / LCR 0.347), d-only causes (sim only)
+- Virtual ESC1 (profile of 9aa56b7: eddy currents, dead time, AMC gains), XXF1000,1,1 (board conditions), 3 seeds.
+  Base: Ld 0.339, Lq 0.412 (A 0.3 / 0.6 / 1.4 V: Ld 0.341 / 0.341 / 0.337, flat; the board rises .387 -> .415).
+- XXF works at th = electrical angle rounded to 60 deg: d on a phase axis (A at start-up, open-loop angle 0), q on the
+  B-C line (ia = 0). So a cause acting on the d-aligned phase only moves Ld.
+- Rotor angle error (rotor locked at th0 from the d axis): 10 / 20 / 30 / 45 deg -> Ld 0.341 / 0.346 / 0.355 / 0.373,
+  Lq 0.411 / 0.403 / 0.393 / 0.374. +12 % needs ~50 deg and would drop Lq by ~10 %: rejected (board Lq ok). The real
+  wheel friction (tc 0.186) gives ~20 deg: Ld +2 %, Lq -2 %.
+- Current gain of the d-aligned phase A: -8 % -> Ld 0.362 (+7 %), -13 % -> 0.375 (+11 %), Lq unchanged, same at
+  200 Hz (0.390). Gain B -8 %: Ld +2 %, Lq +5 %. Reproduces the pattern, but a DC gain is excluded (AMC: A reads
+  +1.6 %; XXC R on the same axis 0.161 = circuit, would read +13 %). Only an AC-only error of A's sense could do it.
+- Per-leg dead time (A ±0.1-0.2 us, B +0.2 us): Ld within 1 %. Bias 2 A, no dead time: Ld 0.339-0.340. Delay
+  compensation error: L error = -R_d x delay error, +0.04 mH needs ~-110 us (fitted delay 74 us = model): rejected.
+- Not in the model, consistent with the data: the LCR "min of line to line" is Ld with d on a LINE axis (30 deg from
+  the phases), XXF measures with d on a PHASE axis. An inductance varying with rotor position (harmonic of period
+  60 deg el., or slot effects) of ±5 % would give the +10 % on d only. Board-free check (LCR, wheel clamped where XXF
+  aligns: d current on phase A, then motor unplugged): A vs (B and C shorted) = 1.5 Ld at that position -> 0.52 mH at
+  1 kHz if Ld = 0.347, ~0.57 if 0.38; A-B at the same position = 2 (0.75 Ld + 0.25 Lq) -> 0.73 / 0.78 mH.
+- Script /mnt/project-files/issue-110/eddy/ld.py.
