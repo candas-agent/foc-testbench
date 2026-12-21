@@ -4329,6 +4329,146 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   per-leg timing with the current direction) is not in the model. Check at the bench (scope, soldered points of #99):
   node voltage of one leg in the dead time at 0.1, 0.3, 0.6 A, static and turning at 2 rad/s.
 
+## 2026-12-21 17:02: #110 XXC and XXF on the ESC1, first board run (12 V, owner at the bench, wheel free)
+- ESC1, env esc1_zigzag (foc-testbench 534d260, branch claude/project-thread-fjtdx7, cloud 50839102199), OpenOCD flash,
+  magic ok, Vbus 12.13 V, current limit 2 A (unchanged), 6427 motor reconnected after the LCR measurements, no clamp.
+  bench_cmd.py on COM8, one command per step, spoken steps, ME0 after each. No STOPPED, no odd noise reported.
+  Raw replies on the Vaio: C:/Dev/notes/issue-110/xxcf_esc1_2026-12-21.txt.
+- References (owner, DE-5000, motor alone, same day, already per phase = line-line / 2): 100 Hz Ld 0.366 Lq 0.493 mH, R 0.15 Ohm; 1 kHz Ld 0.354 Lq 0.425 mH.
+
+```
+XXC2,1.5
+XXC points I/U: 0.6011/0.3020 0.8091/0.3640 0.9926/0.4140 1.1523/0.4500 1.3611/0.4900 1.5959/0.5340 1.7443/0.5620 1.9264/0.6000
+XXC: R [Ohm] 0.1606 (line 0.2176, curved 0.1606, used curved), drop [V] 0.325, Ld [mH] 0.3807, Lq [mH] 0.4362, half [us] 1021, dV [V] 0.172, read [us] 19.8, cycles 80/80
+XXC2,1.5
+XXC points I/U: 0.6185/0.3120 0.8126/0.3680 0.9759/0.4100 1.1709/0.4540 1.3567/0.4940 1.5923/0.5340 1.7336/0.5640 1.9975/0.6120
+XXC: R [Ohm] 0.1619 (line 0.2137, curved 0.1619, used curved), drop [V] 0.322, Ld [mH] 0.3839, Lq [mH] 0.4303, half [us] 1021, dV [V] 0.170, read [us] 19.8, cycles 80/80
+XXF1000,1,1
+XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 1.000, d R -0.9022 L [mH] 0.3714 (comp R 0.2341 L 0.3964), q R -1.0359 L [mH] 0.4140 (comp R 0.2337 L 0.4440), read [us] 33.6
+XXF500,.55,1
+XXF: f [Hz] 500.0, Ib [A] 1.00, A [V] 0.550, d R -0.0253 L [mH] 0.4137 (comp R 0.2716 L 0.4047), q R -0.0101 L [mH] 0.4583 (comp R 0.3182 L 0.4469), read [us] 33.2
+XXF200,.22,1
+XXF: f [Hz] 200.0, Ib [A] 1.00, A [V] 0.220, d R 0.2041 L [mH] 0.4152 (comp R 0.2507 L 0.3987), q R 0.2693 L [mH] 0.4318 (comp R 0.3175 L 0.4105), read [us] 32.5
+XXF1000,1,1
+XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 1.000, d R -0.9045 L [mH] 0.3711 (comp R 0.2309 L 0.3963), q R -1.0236 L [mH] 0.4146 (comp R 0.2462 L 0.4437), read [us] 33.6
+```
+- XXC: repeatable (R 0.161 / 0.162, Ld 0.381 / 0.384, Lq 0.436 / 0.430 mH). Curved fit used both times (line 0.21-0.22
+  Ohm, dead-time drop 0.32 V). Ld +5 to +8 % above the LCR (0.354-0.366), Lq +1 to +3 % above the 1 kHz LCR (0.425).
+- XXF: 1 kHz repeat within 0.1 % (L) and 6 % (q R comp). Raw R is negative at 1 kHz (-0.9 Ohm) and 500 Hz: the loop delay
+  dominates, only the "comp" values are usable. Comp Ld 0.396 / 0.405 / 0.399 mH (1000 / 500 / 200 Hz), +12 % above the
+  1 kHz LCR; comp Lq 0.444 / 0.447 / 0.411 mH. Comp R_inc 0.23-0.32 Ohm, above the XXC R (0.16): the delay model
+  (one PWM period + one read) is probably not exact, which moves both R and L.
+- 17:20, follow-up (go typed by the owner for these two commands): is the Ld excess caused by phases B/C at -0.5 A
+  (dead-time knee) with a 1 A bias? Same firmware, d bias 1.6 A (B/C at -0.8 A), ME0 after each, no STOPPED.
+
+```
+XXF1000,1,1.6
+XXF: f [Hz] 1000.0, Ib [A] 1.60, A [V] 1.000, d R -0.9015 L [mH] 0.3621 (comp R 0.2083 L 0.3881), q R -1.1318 L [mH] 0.4126 (comp R 0.1434 L 0.4496), read [us] 33.6
+XXF200,.22,1.6
+XXF: f [Hz] 200.0, Ib [A] 1.60, A [V] 0.220, d R 0.1694 L [mH] 0.4020 (comp R 0.2147 L 0.3881), q R 0.1732 L [mH] 0.4319 (comp R 0.2218 L 0.4175), read [us] 32.6
+```
+- 1 A -> 1.6 A: comp Ld 0.396 -> 0.388 mH (1 kHz, -2 %) and 0.399 -> 0.388 (200 Hz, -3 %); still +10 % above the 1 kHz
+  LCR (0.354). Comp Lq barely moves (0.444 -> 0.450, 0.411 -> 0.418). Comp R lower (d 0.23-0.25 -> 0.21; q at 1 kHz
+  0.23 -> 0.14). The dead-time knee explains only a small part of the Ld excess.
+
+## 2026-12-21 17:57-18:05: #110 ESC1 XXF with a negative d bias, wheel clamped (12 V, owner at the bench)
+- Ld saturation check: is the XXF Ld excess (+10 % vs LCR) magnetic? Env esc1_zigzag, OpenOCD flash, magic ok, limit 2 A.
+  Raw replies on the Vaio: C:/Dev/notes/issue-110/xxf_sat_esc1_2026-12-21.txt.
+- Build 50845286355 (a264f05), wheel free, reference. First try with sandpaper on the clamp part touching: d/q swapped
+  (rotor not aligned), discarded; sandpaper removed, second try:
+
+```
+XXF: f [Hz] 1000.0, Ib [A] 1.60, A [V] 1.000, d R -1.1062 L [mH] 0.4325 (comp R 0.2170 L 0.4656), q R -0.9672 L [mH] 0.3640 (comp R 0.1503 L 0.3944), read [us] 33.3   (sandpaper, discarded)
+XXF: f [Hz] 1000.0, Ib [A] 1.60, A [V] 1.000, d R -0.9274 L [mH] 0.3648 (comp R 0.1880 L 0.3924), q R -1.1618 L [mH] 0.4150 (comp R 0.1182 L 0.4539), read [us] 33.3
+```
+- Build 50852733293 (abdb2ff, XXF 4th arg = hold at +|Ib|): `XXF1000,1,-1.6,10` from wheel free, the owner clamped the
+  wheel during the 10 s hold (current kept, no ME0), then the two other runs clamped. No STOPPED.
+
+```
+XXF: HOLD
+XXF: f [Hz] 1000.0, Ib [A] -1.60, A [V] 1.000, d R -0.9857 L [mH] 0.3387 (comp R 0.0642 L 0.3731), q R -1.1639 L [mH] 0.4228 (comp R 0.1397 L 0.4610), read [us] 33.4
+XXF: f [Hz] 200.0, Ib [A] -1.60, A [V] 0.220, d R 0.1393 L [mH] 0.3845 (comp R 0.1825 L 0.3728), q R 0.1766 L [mH] 0.4351 (comp R 0.2254 L 0.4205), read [us] 32.3
+XXF: f [Hz] 1000.0, Ib [A] 1.60, A [V] 1.000, d R -0.9761 L [mH] 0.3789 (comp R 0.1856 L 0.4084), q R -1.1620 L [mH] 0.4240 (comp R 0.1453 L 0.4619), read [us] 33.4   (clamped check)
+```
+- Comp Ld at -1.6 A: 0.373 mH (1 kHz and 200 Hz), vs +1.6 A free 0.392 / 0.388 and clamped 0.408. Ld is LOWER against
+  the magnet, the opposite of magnetic saturation (less flux should give a higher L): saturation does not explain the
+  excess. -1.6 A is still +5 % above the 1 kHz LCR (0.354). Comp Lq 0.461 / 0.421, unchanged within 2 %.
+- The clamped +1.6 A check is +4 % on Ld vs free (0.408 vs 0.392): small rotor shift at clamping, or the clamp itself.
+- 18:10, repeat (go typed by the owner; the owner had moved the wheel by hand so the alignment is visible). Same
+  firmware (flash compared with the build 50852733293 firmware.bin: 0 bytes differ), same sequence, no STOPPED, ME0
+  after each, steps announced aloud.
+
+```
+XXF1000,1,-1.6,10
+XXF: HOLD
+XXF: f [Hz] 1000.0, Ib [A] -1.60, A [V] 1.000, d R -1.0519 L [mH] 0.3576 (comp R 0.0579 L 0.3947), q R -1.1871 L [mH] 0.4207 (comp R 0.1130 L 0.4608), read [us] 33.4
+XXF200,.22,-1.6
+XXF: f [Hz] 200.0, Ib [A] -1.60, A [V] 0.220, d R 0.1323 L [mH] 0.4060 (comp R 0.1780 L 0.3947), q R 0.1738 L [mH] 0.4372 (comp R 0.2228 L 0.4229), read [us] 32.3
+XXF1000,1,1.6
+XXF: f [Hz] 1000.0, Ib [A] 1.60, A [V] 1.000, d R -0.9032 L [mH] 0.3531 (comp R 0.1784 L 0.3802), q R -1.1702 L [mH] 0.4192 (comp R 0.1240 L 0.4582), read [us] 33.4   (clamped check)
+```
+- Owner: the wheel moved at alignment; clamping it probably moved it a tiny bit; it did not move during the sines.
+- Comp Ld at -1.6 A: 0.395 mH (1 kHz and 200 Hz), clamped +1.6 A check 0.380. The order is reversed vs the 17:57 run
+  (-1.6 A 0.373, +1.6 A clamped 0.408): the run-to-run spread (4-5 %, rotor position / clamping) is as large as the
+  effect looked for. No sign of saturation; Lq unchanged (0.461 / 0.423 / 0.458).
+- 18:13, d bias 2 A (owner asked for a stronger alignment so the wheel moves less at clamping; go typed by the owner;
+  2 A = current_limit, no limit or firmware change, smaller sine so the peak stays under the 2.6 A self trip).
+  Same firmware, steps announced aloud, ME0 after each.
+
+```
+XXF1000,.8,-2,10
+XXF: HOLD
+XXF: f [Hz] 1000.0, Ib [A] -2.00, A [V] 0.800, d R -1.0120 L [mH] 0.3522 (comp R 0.0785 L 0.3871), q R -1.1735 L [mH] 0.4150 (comp R 0.1094 L 0.4547), read [us] 33.4
+XXF200,.18,-2
+XXF: STOPPED. f [Hz] 200.0, Ib [A] -2.00, A [V] 0.180, d R 0.0000 L [mH] 0.0000 (comp R 0.0000 L 0.0000), q R 0.0000 L [mH] 0.0000 (comp R 0.0000 L 0.0000), read [us] inf
+```
+- Step 1: comp Ld 0.387 mH at -2 A (vs 0.395 / 0.373 at -1.6 A in the two earlier runs), Lq 0.455.
+- Step 2 tripped (|d| or |q| above 1.3 x 2 A = 2.6 A) before any measurement; the sequence stopped there, step 3 not run.
+  ME0 sent, dbg.enabled 0 checked afterwards. Cause not known (2 A bias + ~0.34 A sine leaves ~0.25 A margin).
+- Owner after the 18:13 run: the clamp slipped and came off during step 2, so the rotor jumped at -2 A: this explains the
+  trip.
+- 18:15, 2 A repeat (go typed by the owner, clamp tightened again), wheel free at alignment, no STOPPED, ME0 after each.
+
+```
+XXF1000,.8,-2,10
+XXF: HOLD
+XXF: f [Hz] 1000.0, Ib [A] -2.00, A [V] 0.800, d R -1.0642 L [mH] 0.3486 (comp R 0.0214 L 0.3875), q R -1.1847 L [mH] 0.4187 (comp R 0.1093 L 0.4588), read [us] 33.4
+XXF200,.18,-2
+XXF: f [Hz] 200.0, Ib [A] -2.00, A [V] 0.180, d R 0.1222 L [mH] 0.4032 (comp R 0.1676 L 0.3926), q R 0.1591 L [mH] 0.4345 (comp R 0.2079 L 0.4212), read [us] 32.3
+XXF1000,.8,2
+XXF: f [Hz] 1000.0, Ib [A] 2.00, A [V] 0.800, d R -0.8783 L [mH] 0.3480 (comp R 0.1867 L 0.3738), q R -1.1569 L [mH] 0.4166 (comp R 0.1289 L 0.4550), read [us] 33.4   (clamped check)
+```
+- Comp Ld at -2 A: 0.388 (1 kHz; 0.387 in the 18:13 run) and 0.393 mH (200 Hz); clamped +2 A check 0.374. Comp Lq
+  0.459 / 0.421 / 0.455, unchanged.
+- Summary of the clamped runs (comp Ld at 1 kHz, minus / plus bias): 17:57 0.373 / 0.408 (1.6 A), 18:10 0.395 / 0.380
+  (1.6 A), 18:15 0.388 / 0.374 (2 A). Two runs of three give Ld slightly higher against the magnet (+4 %), the
+  direction saturation predicts, but the spread between runs (rotor position, clamping) is the same size. With a
+  positive bias, comp Ld goes down with the current: 0.396 (1 A), 0.388 (1.6 A), 0.374 (2 A clamped). Every value stays
+  +5 to +12 % above the 1 kHz LCR (0.354, near zero current), so saturation does not explain the excess.
+
+## 2026-12-21 18:40: #110 ESC1 XXF Ld vs sine amplitude (12 V, owner at the bench, wheel free)
+- Does Ld grow with the sine amplitude (Rayleigh region / minor hysteresis loop)? Env esc1_zigzag, build 50852733293
+  (foc-testbench abdb2ff), OpenOCD flash (probe 0669FF485671664867233960, COM8), magic ok, enabled 0 before the flash
+  (ME0), Vbus 12.13 V, limit 2 A unchanged, phases reconnected, no clamp. Go typed by the owner after the question.
+  bench_cmd.py one command per step, steps announced aloud, ME0 after each, no STOPPED, dbg.enabled 0 at the end.
+  Raw replies on the Vaio: C:/Dev/notes/issue-110/xxf_amp_esc1_2026-12-21.txt.
+
+```
+XXF1000,.3,1
+XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 0.300, d R -0.7979 L [mH] 0.3694 (comp R 0.3182 L 0.3873), q R -1.0618 L [mH] 0.3967 (comp R 0.1581 L 0.4304), read [us] 33.4
+XXF1000,.6,1
+XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 0.600, d R -0.9169 L [mH] 0.3741 (comp R 0.2246 L 0.3999), q R -1.0324 L [mH] 0.4057 (comp R 0.2095 L 0.4364), read [us] 33.4
+XXF1000,1,1
+XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 1.000, d R -0.9507 L [mH] 0.3724 (comp R 0.1899 L 0.4008), q R -1.0582 L [mH] 0.4124 (comp R 0.2055 L 0.4442), read [us] 33.4
+XXF1000,1.4,1
+XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 1.400, d R -0.9927 L [mH] 0.3853 (comp R 0.1880 L 0.4153), q R -1.0515 L [mH] 0.4195 (comp R 0.2309 L 0.4501), read [us] 33.4
+```
+- Comp Ld 0.387 / 0.400 / 0.401 / 0.415 mH for 0.3 / 0.6 / 1 / 1.4 V (sine current ~0.12 to ~0.55 A at 1 kHz):
+  +7 % from the smallest to the largest amplitude. Comp Lq 0.430 / 0.436 / 0.444 / 0.450 (+5 %). Raw L moves the
+  same way (d 0.369 -> 0.385, q 0.397 -> 0.420). The 1 V point repeats the 17:02 run (0.401 vs 0.396).
+- L rises with the amplitude, as a Rayleigh (minor loop) behaviour predicts. A straight line through the four Ld points
+  gives ~0.38 mH at zero amplitude, still ~+7 % above the 1 kHz LCR (0.354, small signal): the amplitude explains
+  part of the excess, not all. At 0.3 V the signal is smallest, so the noisiest point (comp R d 0.32).
 ## 2026-12-21 18:00: #110 #125 ESC1 eddy currents refitted on the wheel-locked LCR values, R/L methods on the new model (sim only)
 - DE-5000 per phase, wheel locked (#125, test-log aaa11b9), 100 Hz / 1 kHz / 10 kHz: Ld 0.357 / 0.347 / 0.302 mH,
   Lq 0.513 / 0.423 / 0.353 mH. One branch per axis, exact on the 3 points: Ld 0.357 mH, ed 0.162, fe 2170 Hz; Lq 0.515
