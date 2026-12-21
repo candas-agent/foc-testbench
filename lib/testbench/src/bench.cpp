@@ -1311,7 +1311,7 @@ static void doSafety(char* cmd) {
     }
 #endif
 #if defined(BENCH_SIMULATOR) || defined(BENCH_ZIGZAG_L)
-    case 'U': {  // XU<Ub>,<dV>,<half us>: zigzag inductance with plain delays, no PWM sync (#110), from ME0.
+    case 'U': {  // XU<Ub>,<dV>,<half us>[,<read delay us>]: zigzag inductance with plain delays, no PWM sync (#110), from ME0.
                  // Plateau on d (voltage mode, as characteriseMotor): Ub > 0 voltage [V]; Ub < 0 voltage raised until
                  // id >= -Ub [A]; Ub = 0 the R ramp stop point (raised until id >= current_limit). The plateau voltage
                  // never exceeds 4 x V_dt (V_dt = DEAD_ZONE x SUPPLY_VOLTAGE, 0.96 V on the ESC1).
@@ -1325,8 +1325,11 @@ static void doSafety(char* cmd) {
       float ub = (float)atof(cmd + 1);
       const char* c2 = strchr(cmd + 1, ',');
       const char* c3 = c2 ? strchr(c2 + 1, ',') : nullptr;
+      const char* c4 = c3 ? strchr(c3 + 1, ',') : nullptr;
       float dv = c2 ? (float)atof(c2 + 1) : -0.25f;
       long hu = c3 ? atol(c3 + 1) : 110;
+      long step = c4 ? atol(c4 + 1) : 10;  // optional: delay between reads [us] (the read itself adds its own time)
+      if (step < 0 || step > 1000) step = 10;
       const float ucap = 4.0f * DEAD_ZONE * SUPPLY_VOLTAGE;
       const float itrip = 1.3f * motor.current_limit;
       if (!(ub <= ucap && ub >= -motor.current_limit && dv != 0.0f && dv <= 1.0f && dv >= -0.5f && hu >= 100 && hu <= 20000)) {
@@ -1354,7 +1357,7 @@ static void doSafety(char* cmd) {
       bench_io.print(F("XU: plateau Ud [V] ")); bench_io.print(ub, 3); bench_io.print(F(", id [A] ")); bench_io.print(id0, 3);
       bench_io.print(F(", dV [V] ")); bench_io.println(dv, 3);
       float L[2] = {0, 0}, imin = 1e9f, imax = -1e9f;
-      const long skip = 80, step = 10;
+      const long skip = 80;
       int N = (int)(400000L / (2 * hu)); if (N < 20) N = 20;
       long nreads = 0;
       for (int ax = 0; ax < 2 && !trip; ax++) {

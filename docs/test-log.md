@@ -4122,3 +4122,13 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   3 reads per half on the board (~25 us per read; the sim assumed 10 us), the slope fit has too few points. 250 us
   still low on Ld (-8..-11 %). 1030 us high (+7..+10 %, sim +4..+5 %): the current starts to settle (tau ~2.5 ms).
 - Plateau 1 A vs 2 A: same result at 530 us, so the plateau choice matters little here, as in the sim. No trip.
+
+## 2026-12-21 05:00: #110 zigzag XU, board vs sim graph; read spacing in the sim
+- XU 4th argument (optional): delay between reads [us] (default 10), to replay the board's read spacing in the sim.
+  Sim (ESC1 fitted, 6427, noise 0.04 A, limit 2 A), reads 25 us apart (board: 3 / 9 / 23 / 48 reads per half):
+  1 A plateau Ld .335 / .339 / .361 / .372, Lq .379 / .424 / .434 / .445 at 110 / 250 / 530 / 1030 us (10 us apart:
+  .351 / .365 / .363 / .375 and .416 / .419 / .434 / .448). So part of the board's low 110 us result is the read
+  count; the board is still lower (Ld .302, Lq .329): with 3 reads several fall on the same ADC sample (40 us).
+- Graph /mnt/project-files/issue-110/l_zigzag_esc1_board.png: top = square on the 1 A plateau (RL model with the ESC1
+  dead-time curve, PWM 40 us, duty from the next period, reads as many per half as on the board), bottom = Ld / Lq vs
+  half-period, board 1 A / 2 A, sim 25 / 10 us reads, LCR lines. Data lub.json, script plot_lboard.py.
