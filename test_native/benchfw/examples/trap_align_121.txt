@@ -1,0 +1,17 @@
+# Candas1/simplefoc-work#121: sensor alignment (SA, THE MOTOR MOVES at ALIGN_VOLTAGE) with each modulation.
+# MWT0 SinePWM, MWT1 SpaceVectorPWM, MWT2 Trapezoid_120, MWT3 Trapezoid_150; S prints the zero electric angle.
+# dev: the trapezoid zeros differ from the SinePWM one (field 30 el. deg off phase A); fix: all the same.
+# Build: EXTRA_DEFS="-DBENCH_BOARD_6427 -DBENCH_6427_CS_CAL" OBJTAG=dev|fix ./build.sh <Arduino-FOC> <drivers 1f67e02> f103-dev
+ME0
+MWT0
+SA
+S
+MWT2
+SA
+S
+MWT3
+SA
+S
+MWT1
+SA
+S
