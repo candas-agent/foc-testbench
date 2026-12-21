@@ -8,6 +8,9 @@ currents stay active), encoder read by the E command after each one, motor disab
 any error of static_vector.py.
 
   python tools/phoque_follow.py --scope 169.254.58.172 --targets 1.5 2 2.5 3 --umax 0.65 --log out.log
+
+--revs N: pole pairs instead, at the first target: vectors U, V, W, U... over 1 + N electrical turns in the same
+direction (the first turn takes up the friction lag, not counted); pole pairs = 360 * N / encoder movement.
 """
 import argparse
 import os
@@ -49,12 +52,14 @@ def main():
     p.add_argument("--targets", type=float, nargs="+", required=True)
     p.add_argument("--umax", type=float, required=True)
     p.add_argument("--log", required=True)
+    p.add_argument("--revs", type=int, default=0, help="measure the pole pairs over N electrical turns")
     p.add_argument("--prepare", action="store_true", help="voice and encoder read only, no motor command")
     a = p.parse_args()
     from speech import Speaker, number
     say = Speaker()
     ok, ko, err = "La cloche suit le champ, essai terminé, moteur coupé.", "Essai terminé, la cloche ne suit pas, moteur coupé.", "Essai arrêté, moteur coupé."
-    say.prepare([f"palier {number(i)} ampère" for i in a.targets] + [ok, ko, err])
+    turn, done = "Mesure du nombre de pôles, la cloche avance par petits pas.", "Mesure des pôles terminée, moteur coupé."
+    say.prepare([f"palier {number(i)} ampère" for i in a.targets] + [ok, ko, err, turn, done])
     log = open(a.log, "a", encoding="utf-8")
 
     def out(s):
@@ -67,25 +72,38 @@ def main():
     if a.prepare:
         return
     end = err
+
+    def vector(phase, i):
+        """one static vector, motor disabled after it; returns the encoder position"""
+        r = subprocess.run([sys.executable, os.path.join(HERE, "static_vector.py"), "--serial", "--port", a.port,
+                            "--scope", a.scope, "--pole-pairs", "7", "--umax", str(a.umax), "--owner-ok",
+                            "--targets", str(i), "--u-start", "0.35", "--hold", "2", "--off", "0.1",
+                            "--imax", str(min(i + 0.8, 3.8)), "--phase", phase, "--no-voice"],
+                           capture_output=True, text=True, errors="replace", timeout=60)
+        for line in r.stdout.splitlines():
+            if re.match(r"module \d|plateau|\s+(target|ramp|<)", line):
+                out(f"  {phase}: {line.strip()}")
+        if r.returncode or "enabled 1" not in r.stdout or "DISABLED" in r.stdout:
+            out(r.stdout[-600:] + r.stderr[-600:])
+            raise RuntimeError("static_vector.py stopped")
+        pos, temp = encoder(a.port)
+        out(f"  {phase}: encoder {pos:.2f} deg, board {temp} C")
+        return pos
+
     try:
+        if a.revs:
+            say(turn, wait=True)
+            where = [vector(ph, a.targets[0]) for ph in "a" + "bca" * (1 + a.revs)]
+            moved = where[-1] - where[3]
+            out("steps [deg]: " + " ".join(f"{y - x:+.2f}" for x, y in zip(where, where[1:])))
+            out(f"{a.revs} electrical turn(s): {moved:+.2f} deg, pole pairs " + (f"{360 * a.revs / abs(moved):.2f}" if abs(moved) > 5 else "not measured (the bell does not follow)"))
+            end = done
+            return
         for i in a.targets:
             say(f"palier {number(i)} ampère", wait=True)
             where = []
             for phase in "aba":
-                r = subprocess.run([sys.executable, os.path.join(HERE, "static_vector.py"), "--serial", "--port", a.port,
-                                    "--scope", a.scope, "--pole-pairs", "7", "--umax", str(a.umax), "--owner-ok",
-                                    "--targets", str(i), "--u-start", "0.35", "--hold", "2", "--off", "0.1",
-                                    "--imax", str(min(i + 0.8, 3.8)), "--phase", phase, "--no-voice"],
-                                   capture_output=True, text=True, errors="replace", timeout=60)
-                for line in r.stdout.splitlines():
-                    if re.match(r"module \d|plateau|\s+(target|ramp|<)", line):
-                        out(f"  {phase}: {line.strip()}")
-                if r.returncode or "enabled 1" not in r.stdout or "DISABLED" in r.stdout:
-                    out(r.stdout[-600:] + r.stderr[-600:])
-                    raise RuntimeError("static_vector.py stopped")
-                pos, temp = encoder(a.port)
-                where.append(pos)
-                out(f"  {phase}: encoder {pos:.2f} deg, board {temp} C")
+                where.append(vector(phase, i))
             steps = where[1] - where[0], where[2] - where[1]
             follows = all(abs(abs(d) - STEP) < 4 for d in steps) and steps[0] * steps[1] < 0
             out(f"{i} A: steps {steps[0]:+.2f} / {steps[1]:+.2f} deg (expected {STEP:.1f}), follows: {follows}")
