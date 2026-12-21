@@ -4176,3 +4176,11 @@ pos 2 = d at +60 deg (L_AB max).
   (asin(tc / (Kt I)) ~15 deg el. at 1.5 A), the wiggle halves it, 2 A halves it again. At an extreme the line L
   varies as cos(2 error): 8 deg = 4 % of the Ld-Lq swing (~3 µH line-line), negligible.
 - Expected line L (Ld 0.358, Lq 0.430): pos 1 AB 0.716, BC = CA 0.824 mH; pos 2 AB 0.860, BC = CA 0.752 mH.
+
+## 2026-12-21 15:35: #125 lock_angle.py on the ESC1, functional check, wheel free (12 V, owner at the bench, go typed)
+ESC1 env esc1_vbus (cloud 50819924560, foc-testbench 8907659, lib 5cfdabf), 6427 motor, `lock_angle.py --pair AB
+--current 2 --hold 3`, pos 1 then pos 2, ME0 after each, no fault. No LCR (wheel not blocked). Raw on the Vaio:
+C:/Dev/notes/issue-125/test_pos{1,2}.txt.
+- pos 1 (target -30 deg el.): ia +1.737 ib -1.720 ic +0.014 A -> |i| 1.996 A at -30.1 deg (end of hold -29.8).
+- pos 2 (target +60 deg el.): ia +1.005 ib +1.002 ic -2.001 A -> |i| 2.003 A at +59.9 deg (end of hold +59.9).
+- Current vector right within 0.2 deg on the board (as on the virtual bench). Rotor angle itself not measured (no sensor).
