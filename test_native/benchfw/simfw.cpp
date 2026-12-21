@@ -145,9 +145,13 @@ void loop();
 // above the knee, 0.175, is that plus the dead-time loss still rising, ~+0.015 Ohm at 2 A); current sense gain errors
 // from the AMC1301 module (20/12 21:12: board reads +1.6 % on A, +2.7 % on B, C exact).
 // Before: tsw -0.43e-6, coss 2e-9, rds 0.005, no gain error (calibration 0.113 V, 2026-11-18, old motor).
-// Eddy currents (not on by default, unconfirmed): the board's zigzag L at 110-250 us halves is 8-24 % low, matched
-// within 3 % rms by ed 0.12, eq 0.20, fe 2000 (sim 11.6 % without); to switch on once the DE-5000 at 1 / 10 kHz
-// confirms that L falls with frequency.
+// Eddy currents (inductance falling with frequency): DE-5000 on the motor alone, 2026-12-21, line to line between
+// two phases at the min / max Ls rotor positions, 100 Hz / 1 kHz / 10 kHz: 731 / 707 / 615 uH and 986 / 850 / 712 uH.
+// One branch per axis fitted on these L values: Ld 0.366 mH, ed 0.165, fe 2 kHz; Lq 0.495 mH, eq 0.283, feq 1 kHz.
+// Not tuned on the board, it matches the board's 7 zigzag XU steps within 4.4 % rms (constant L: 11.6 %).
+// Not modelled: the large ESR at 10 kHz (9.5 / 12.4 Ohm line to line; needs a second, faster branch, ~20 kHz,
+// with little effect on L below 5 kHz). Lq at 100 Hz: 0.493 here, 0.430 on 2026-12-14 (cogging moves the rotor).
+#define SIM_EDDY 0.165, 0.283, 2000, 1000
 // Loop time not measured on this board: estimate for a 170 MHz Cortex-M4F (FPU).
 #define SIM_BOARD "esc1"
 #define SIM_LOOP_US 60
@@ -161,8 +165,8 @@ void loop();
 #define SIM_RDS 0.011
 #define SIM_GAINS 0.016, 0.027
 #define SIM_R 0.155
-#define SIM_LD 0.358e-3
-#define SIM_LQ 0.430e-3
+#define SIM_LD 0.366e-3
+#define SIM_LQ 0.495e-3
 #define SIM_KV 17.17
 // bus capacitance: estimate (small board, ceramics + a small electrolytic), not measured
 #define SIM_CBUS 100e-6
@@ -193,6 +197,9 @@ static const double sim_hall_err[7] = {SIM_HALL_ERR};
 #ifndef SIM_COG
 #define SIM_COG 0, 270  // cogging amplitude [Nm] and periods per turn (27 slots / 30 poles), none by default
 #endif
+#ifndef SIM_EDDY
+#define SIM_EDDY 0, 0, 3000, 0  // eddy currents: ed, eq, fe, feq (none)
+#endif
 #ifndef SIM_HJIT
 #define SIM_HJIT 0
 #endif
@@ -209,7 +216,7 @@ static const double sim_hall_err[7] = {SIM_HALL_ERR};
 #define SIM_ADC_EMPTY 1
 #endif
 #endif
-static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS}, sim_cog[2] = {SIM_COG}, sim_gains[2] = {SIM_GAINS}, sim_vbus_read[2] = {SIM_VBUS_READ};
+static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS}, sim_cog[2] = {SIM_COG}, sim_gains[2] = {SIM_GAINS}, sim_vbus_read[2] = {SIM_VBUS_READ}, sim_eddy[4] = {SIM_EDDY};
 #ifndef SIM_LOOP_COMP_US
 #if defined(BOARD_STM32F103_SPLIT)
 #define SIM_LOOP_COMP_US 31  // extra loop time while the dead-time compensation is active (soft float)
@@ -232,7 +239,7 @@ static Cfg cfg = {
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
-    {"lsat", 0}, {"isat", 10}, {"ed", 0}, {"eq", 0}, {"fe", 3000}, {"h5", 0}, {"h7", 0}, {"tset", 0},
+    {"lsat", 0}, {"isat", 10}, {"ed", sim_eddy[0]}, {"eq", sim_eddy[1]}, {"fe", sim_eddy[2]}, {"feq", sim_eddy[3]}, {"h5", 0}, {"h7", 0}, {"tset", 0},
     // per board leg (channel A, B, C of the board, also with SIM_SWAP_PHASE_AB): extra dead time [s] and edge shift
     // [s per period, + = less high side time] (plant.h dta..dsc; Candas1/simplefoc-work#99)
     {"dta", 0}, {"dtb", 0}, {"dtc", 0}, {"dsa", 0}, {"dsb", 0}, {"dsc", 0},
@@ -566,7 +573,7 @@ static double* plantParam(const std::string& k) {
       {"B", &P.B}, {"tc", &P.tc}, {"ts", &P.ts}, {"vs", &P.vs}, {"tl", &P.tl}, {"cog", &P.cog}, {"ncog", &P.ncog}, {"cogph", &P.cogph},
       {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
       {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hda", &P.hda}, {"hdb", &P.hdb}, {"hdc", &P.hdc}, {"hhyst", &P.hhyst}, {"hjit", &P.hjit}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
-      {"isink", &P.isink}, {"isrc", &P.isrc}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"ed", &P.ed}, {"eq", &P.eq}, {"fe", &P.fe}, {"h5", &P.h5}, {"h7", &P.h7},
+      {"isink", &P.isink}, {"isrc", &P.isrc}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"ed", &P.ed}, {"eq", &P.eq}, {"fe", &P.fe}, {"feq", &P.feq}, {"h5", &P.h5}, {"h7", &P.h7},
       {"tset", &P.tset}, {"adc_sp", &P.adc_sp}, {"adc_tsamp", &P.adc_tsamp}, {"adc_tconv", &P.adc_tconv},
       {"adc_tau", &P.adc_tau}, {"adc_ring", &P.adc_ring}, {"adc_ring_t", &P.adc_ring_t}, {"adc_rail", &P.adc_rail}};
   // per leg values by board channel: board channel x drives plant phase sim_ph[x]
@@ -618,7 +625,7 @@ static void startFirmware() {
   PlantParams pp;
   pp.R = cfg["R"]; pp.Ld = cfg["Ld"]; pp.Lq = cfg["Lq"]; pp.kv = cfg["kv"]; pp.rds = cfg["rds"]; pp.tsw = cfg["tsw"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
   pp.cbus = cfg["cbus"]; pp.rsup = cfg["rsup"]; pp.isink = cfg["isink"]; pp.isrc = cfg["isrc"];
-  pp.lsat = cfg["lsat"]; pp.isat = cfg["isat"]; pp.ed = cfg["ed"]; pp.eq = cfg["eq"]; pp.fe = cfg["fe"]; pp.h5 = cfg["h5"]; pp.h7 = cfg["h7"]; pp.tset = cfg["tset"];
+  pp.lsat = cfg["lsat"]; pp.isat = cfg["isat"]; pp.ed = cfg["ed"]; pp.eq = cfg["eq"]; pp.fe = cfg["fe"]; pp.feq = cfg["feq"]; pp.h5 = cfg["h5"]; pp.h7 = cfg["h7"]; pp.tset = cfg["tset"];
   pp.adc_sp = cfg["adc_sp"]; pp.adc_tsamp = cfg["adc_tsamp"]; pp.adc_tconv = cfg["adc_tconv"]; pp.adc_tau = cfg["adc_tau"];
   pp.adc_ring = cfg["adc_ring"]; pp.adc_ring_t = cfg["adc_ring_t"];
   pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"]; pp.ts = cfg["ts"]; pp.vs = cfg["vs"];

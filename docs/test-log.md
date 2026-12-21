@@ -4276,3 +4276,18 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   740 uH (100 Hz) position: 1 kHz ~720 uH, ESR ~0.56 Ohm; 10 kHz ~645 uH, ESR ~1.5 Ohm line to line (ESR 0.31 at DC). Without
   eddy currents: L flat within ~2 %, ESR ~0.31-0.35. If confirmed: switch ed / eq on in the ESC1 profile.
 - Scripts /mnt/project-files/issue-110/eddy/ (sv.py, grid.py, xw.py, fit.py, l7.py, eg.py), data grid*.json, eg.json.
+
+## 2026-12-21 14:10: #110 ESC1 model: eddy currents from the DE-5000 at 100 Hz / 1 kHz / 10 kHz (owner's LCR readings, sim)
+- DE-5000 (owner, 13h, read by voice), motor 6427 alone, yellow-green pair, series Ls / Rs after open / short
+  calibration, wheel not moved within a series. Min Ls position: 100 Hz 731 (728) uH / 0.30 Ohm, 1 kHz 707 uH / 0.509,
+  10 kHz 615 uH / 9.51 Ohm. Max Ls position: 986 (987) uH / 0.48, 850 uH / 0.586, 712 uH / 12.37 Ohm. Cogging makes the
+  extrema uncertain by a few % (14/12 at 100 Hz: 715-860 uH).
+- L falls with frequency: confirmed. One branch per axis fitted on the L values (per phase = line to line / 2):
+  d 0.366 mH, ed 0.165, fe 1994 Hz (board-XU fit this morning: ed 0.12, fe 2000); q 0.495 mH, eq 0.283, fe 1006 Hz.
+  New plant key `feq` (q axis corner, 0 = fe). The 10 kHz ESR (+4.6 / +6.0 Ohm per phase) is far above one branch
+  (0.9 / 1.0): a second fast branch (~17-20 kHz) fits L + R together, with little effect on L below 5 kHz: not modelled.
+- Replay of the 7 board XU steps with these LCR values (not tuned on the board, 3 seeds): rms 4.4 % (Ld -4 / +6..+9 /
+  +2 %, Lq +1..+2 / -1..-3 / +5..+6 % at 110 / 250 / 530 us, 1030 us -4 / +11 %); constant L 11.6 %; board-tuned
+  ed 0.12 / eq 0.20 3.1 %. Lq 0.465-0.475 mH at 100 Hz (eq 0.24-0.26) gives 4.1-4.2 %: within the cogging uncertainty.
+- ESC1 profile of simfw now: Ld 0.366, Lq 0.495 mH, SIM_EDDY 0.165, 0.283, 2000, 1000 (static R sweep unchanged).
+  Script /mnt/project-files/issue-110/eddy/lcr.py.
