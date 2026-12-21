@@ -65,6 +65,10 @@
 // phoque2_enc) the motor sensor, linked and aligned only by the EA command (THE MOTOR MOVES), never at start-up
 #ifdef PHOQUE_ENC_MOTOR
 #define BENCH_BOARD_SENSOR
+// EZ: encoder alignment of 21/12 23:50 (EA, 7 pole pairs, motor 2, wires yellow-yellow, black-blue, red-green):
+// the SC60228 is absolute, so the zero stays valid while the magnet, the mount and the phase wiring are unchanged
+#define PHOQUE_ENC_ZERO       3.7368f
+#define PHOQUE_ENC_DIRECTION  Direction::CCW
 #endif
 #define PHOQUE_ENC_CS       PC6
 #define PHOQUE_ENC_MISO     PC11
@@ -93,5 +97,6 @@
 // Board hooks (board_phoque2.cpp): DRV8323 set-up before the driver init, encoder read every loop, E command (EB: restart into the USB DFU bootloader, no buttons)
 #define BENCH_BOARD_HOOKS
 
-// Recorder (R command): 32 KB of RAM, 16 bytes per sample
-#define RECORD_SAMPLES      500
+// Recorder (R command, 24 bytes per sample, read over SWD: not used on this board) kept small: the board log
+// (EL / EV / EJ, board_phoque2.cpp, 800 x 16 bytes, dumped over USB) needs the RAM
+#define RECORD_SAMPLES      100

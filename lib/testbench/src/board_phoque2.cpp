@@ -138,9 +138,152 @@ static void currentWindowStep() {
   }
 }
 
+// --- Board log, dumped over USB (no SWD on this board), #124 sequence -------------------------------------------------
+// EL<period_us>: log every <period_us> (encoder position + iq [mA], uq [mV], target [mA x 1000 / rad/s x 1000]),
+// ED: dump. EV<period_us>: same with the three back-EMF divider pins instead (motor disabled only: bell turned by
+// hand or with a drill), for the KV; EW: the same while driven (a static vector: phase voltage vs commanded, dead time).
+// EJ<amps>,<ms>,<vmax>: inertia / friction run: torque mode at <amps> until <ms>
+// or <vmax> rad/s, then the transistors off (coast) until the bell stops, logged at the EL period.
+// The board protections (overcurrent, overspeed, heartbeat, run timeout) stay active during EJ.
+#define EL_N 800
+struct ElSample {
+  uint32_t t_us;   // since the start of the log
+  int32_t pos;     // enc_pos [counts, 4096 per turn]
+  int16_t a, b, c; // EL/EJ: iq [mA], uq [mV], target [mA or mrad/s]; EV: ADC counts of the U, V, W dividers
+  uint8_t en;      // motor enabled
+  uint8_t kind;    // 0 EL/EJ, 1 EV
+};
+static ElSample el_buf[EL_N];
+static int el_n = 0;
+static bool el_on = false;
+static uint8_t el_kind = 0;
+static uint32_t el_period = 200, el_t0 = 0, el_last = 0;
+
+// back-EMF dividers (manual 5.3): Vphase = Vpin * 21 - 33 (10k / 1k / 1k), U PA0, V PA1, W PA3 (ADC1)
+#define PHOQUE_BEMF_U PA0
+#define PHOQUE_BEMF_V PA1
+#define PHOQUE_BEMF_W PA3
+
+static void elStart(uint8_t kind, uint32_t period) {
+  el_kind = kind;
+  el_period = period < 50 ? 50 : period;
+  el_n = 0;
+  el_t0 = el_last = micros();
+  el_on = true;
+  if (kind == 1) analogReadResolution(12);
+}
+
+static int16_t clip16(float x) { return (int16_t)_constrain(x, -32767.0f, 32767.0f); }
+
+static void elStep() {
+  if (!el_on) return;
+  uint32_t now = micros();
+  if (el_n > 0 && now - el_last < el_period) return;
+  el_last = now;
+  ElSample& e = el_buf[el_n];
+  e.t_us = now - el_t0;
+  e.pos = enc_pos;
+  e.en = motor.enabled ? 1 : 0;
+  e.kind = el_kind;
+  if (el_kind == 1) {
+    e.a = analogRead(PHOQUE_BEMF_U); e.b = analogRead(PHOQUE_BEMF_V); e.c = analogRead(PHOQUE_BEMF_W);
+  } else {
+    e.a = clip16(motor.current.q * 1000.0f);
+    e.b = clip16(motor.voltage.q * 1000.0f);
+    e.c = clip16(motor.target * 1000.0f);
+  }
+  if (++el_n >= EL_N) {
+    el_on = false;
+    if (el_kind == 1) analogReadResolution(10);
+    bench_io.println(F("EL full"));
+  }
+}
+
+static void elDump() {
+  bench_io.println(F("EL_BEGIN"));
+  bench_io.println(el_n && el_buf[0].kind == 1 ? F("t_us,pos,u_adc,v_adc,w_adc,en") : F("t_us,pos,iq_ma,uq_mv,target_m,en"));
+  for (int k = 0; k < el_n; k++) {
+    const ElSample& e = el_buf[k];
+    bench_io.print(e.t_us); bench_io.print(',');
+    bench_io.print(e.pos); bench_io.print(',');
+    bench_io.print(e.a); bench_io.print(',');
+    bench_io.print(e.b); bench_io.print(',');
+    bench_io.print(e.c); bench_io.print(',');
+    bench_io.println(e.en);
+  }
+  bench_io.println(F("EL_END"));
+}
+
+#ifdef BENCH_BOARD_SENSOR
+// EJ state: 0 idle, 1 driven, 2 coasting
+static int ej_state = 0;
+static float ej_amps = 0, ej_vmax = 0;
+static uint32_t ej_ms = 0, ej_t0 = 0, ej_tc = 0, ej_still = 0, ej_vt = 0;
+static int32_t ej_vpos = 0;
+static float ej_v = 0;  // encoder speed over 10 ms [rad/s]
+static MotionControlType ej_ctrl = MotionControlType::velocity;
+
+static void ejEnd(const __FlashStringHelper* why) {
+  motor.disable();
+  motor.target = 0;
+  motor.controller = ej_ctrl;
+  ej_state = 0;
+  bench_io.print(F("EJ done: ")); bench_io.println(why);
+}
+
+static void ejStep() {
+  if (!ej_state) return;
+  uint32_t now = millis();
+  if (now - ej_vt >= 10) {
+    ej_v = (enc_pos - ej_vpos) * _2PI / SC60228_CPR / ((now - ej_vt) * 1e-3f);
+    ej_vpos = enc_pos; ej_vt = now;
+  }
+  if (ej_state == 1) {
+    if (!motor.enabled) { ejEnd(F("motor disabled by a protection")); return; }
+    if (fabsf(ej_v) >= ej_vmax || now - ej_t0 >= ej_ms) {
+      motor.disable();  // transistors off: the bell coasts
+      ej_state = 2; ej_tc = now; ej_still = 0;
+    }
+    return;
+  }
+  // coasting: until the bell has stopped for 200 ms, the log is full, or 5 s
+  if (fabsf(ej_v) < 0.2f) { if (!ej_still) ej_still = now; } else ej_still = 0;
+  if ((ej_still && now - ej_still > 200) || !el_on || now - ej_tc > 5000) ejEnd(F("coast end"));
+}
+
+static void ejStart(char* arg) {
+  float amps = atof(arg);
+  char* c1 = strchr(arg, ',');
+  char* c2 = c1 ? strchr(c1 + 1, ',') : nullptr;
+  uint32_t ms = c1 ? (uint32_t)atol(c1 + 1) : 300;
+  float vmax = c2 ? atof(c2 + 1) : 8.0f;
+  if (!cs_init_ok || !sensor_aligned) { bench_io.println(F("EJ refused: encoder not aligned (EA / EZ first)")); return; }
+  if (motor.enabled || ej_state) { bench_io.println(F("EJ refused: motor enabled (ME0 first)")); return; }
+  if (fabsf(amps) > CURRENT_LIMIT || amps == 0 || ms > 2000 || vmax <= 0 || vmax > VELOCITY_LIMIT) {
+    bench_io.println(F("EJ refused: 0 < |amps| <= CURRENT_LIMIT, ms <= 2000, 0 < vmax <= VELOCITY_LIMIT"));
+    return;
+  }
+  ej_amps = amps; ej_ms = ms; ej_vmax = vmax;
+  ej_ctrl = motor.controller;
+  motor.controller = MotionControlType::torque;
+  motor.updateTorqueControlType(TorqueControlType::foc_current);
+  motor.target = amps;
+  elStart(0, el_period);
+  ej_vpos = enc_pos; ej_vt = ej_t0 = millis(); ej_v = 0;
+  ej_state = 1;
+  motor.enable();
+  bench_io.print(F("EJ: ")); bench_io.print(amps, 2); bench_io.print(F(" A for ")); bench_io.print(ms);
+  bench_io.print(F(" ms or ")); bench_io.print(vmax, 1); bench_io.println(F(" rad/s, then coast"));
+}
+#endif
+
 void board_step() {
   currentWindowStep();
   if (enc_on) encRead();
+  elStep();
+#ifdef BENCH_BOARD_SENSOR
+  ejStep();
+#endif
   if (digitalRead(PHOQUE_DRV_NFAULT) == LOW) {
     if (!nfault_seen && motor.enabled) bench_disable(F("DRV8323 nFAULT"));
     nfault_seen = 1;
@@ -207,6 +350,36 @@ void board_command(char* cmd) {
     ei_on = true;
     return;
   }
+  if (cmd[0] == 'L') { long p = atol(cmd + 1); elStart(0, p > 0 ? (uint32_t)p : el_period); return; }
+  if (cmd[0] == 'D') { elDump(); return; }
+  if (cmd[0] == 'V' || cmd[0] == 'W') {  // EV: back-EMF, motor disabled only; EW: phase voltages while driven (dead time)
+    if (cmd[0] == 'V' && motor.enabled) { bench_io.println(F("EV refused: motor enabled (ME0 first)")); return; }
+    long p = atol(cmd + 1);
+    elStart(1, p > 0 ? (uint32_t)p : 200);
+    return;
+  }
+#ifdef BENCH_BOARD_SENSOR
+  if (cmd[0] == 'J') { ejStart(cmd + 1); return; }
+#if defined(PHOQUE_ENC_ZERO) && defined(PHOQUE_ENC_DIRECTION)
+  if (cmd[0] == 'Z') {  // EZ: link the encoder with the stored zero / direction: no alignment, THE MOTOR DOES NOT MOVE
+    if (!cs_init_ok) { bench_io.println(F("EZ refused: current sense init failed")); return; }
+    if (motor.enabled) { bench_io.println(F("EZ refused: motor enabled (ME0 first)")); return; }
+    if (!enc_on) { enc_on = 1; encRead(); }
+    enc_sensor.begin();
+    motor.linkSensor(&enc_sensor);
+    motor.updateVoltageLimit(FOC_VOLTAGE_LIMIT);
+    motor.zero_electric_angle = PHOQUE_ENC_ZERO;
+    motor.sensor_direction = PHOQUE_ENC_DIRECTION;
+    int ok = motor.initFOC();  // zero and direction known: the library skips the alignment (no motion)
+    motor.disable();
+    sensor_aligned = ok ? 1 : 0;
+    bench_io.println(ok ? F("Stored alignment used") : F("ALIGNMENT FAILED"));
+    bench_io.print(F("zero el. angle: ")); bench_io.println(motor.zero_electric_angle, 4);
+    bench_io.print(F("direction: "));      bench_io.println((int)motor.sensor_direction);
+    return;
+  }
+#endif
+#endif
   if (cmd[0] == 'B') {
     if (motor.enabled) { bench_io.println(F("EB refused: motor enabled (ME0 first)")); return; }
     jumpToBootloader();
