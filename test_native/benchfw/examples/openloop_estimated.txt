@@ -1,0 +1,25 @@
+# velocity_openloop with estimated_current (MT3) at a negative speed (-0.5 rad/s, 0.8 A, under the 0.3 V open-loop voltage limit): dev adds the back-emf with the sign of the
+# speed (U = I R - |bemf|), the voltage is too low and the wheel does not follow; fix adds |bemf| (U = I R + |bemf|).
+# Candas1/simplefoc-work#122.
+# Build: EXTRA_DEFS=-DBENCH_NO_DEADTIME OBJTAG=dev|fix ./build.sh <Arduino-FOC> <drivers 624b912> esc1
+XR1
+MC3
+MT3
+MLC0.8
+M-0.5
+ME1
+@3
+?
+@1
+?
+M0.5
+@3
+?
+@1
+?
+M0
+@1
+ME0
+MT0
+MLC2
+XR0
