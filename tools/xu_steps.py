@@ -44,6 +44,7 @@ def main():
     p.add_argument("--port", required=True)
     p.add_argument("--steps", nargs="+", required=True, help="S:<frac>:<half us> (stop point = current limit), I<A>:<frac>:<half>, V<V>:<frac>:<half>")
     p.add_argument("--pred", nargs="*", default=[], help="step:Ld:Lq simulator predictions [mH], spoken with each step")
+    p.add_argument("--r", type=float, default=None, help="phase resistance sent first (MR<R>) for the R-corrected L")
     p.add_argument("--pause", type=float, default=3.0, help="pause between steps [s]")
     p.add_argument("--log", required=True)
     p.add_argument("--no-voice", action="store_true")
@@ -59,6 +60,8 @@ def main():
     ser = serial.Serial(a.port, 115200, timeout=0.1)
     log = open(a.log, "a", encoding="utf-8")
     try:
+        if a.r is not None:
+            send(ser, "ME0"); time.sleep(0.3); send(ser, f"MR{a.r:g}"); time.sleep(0.3); print(ser.read(4096).decode(errors="replace"))
         for i, (cmd, said) in enumerate(steps, 1):
             text = f"étape {i}, {said}"
             if i in pred:
@@ -67,7 +70,7 @@ def main():
             speak(text, wait=True)
             send(ser, "ME0"); time.sleep(0.3); ser.read(4096)
             send(ser, cmd)
-            out, ok = read_until(ser, "XU: half", 15)
+            out, ok = read_until(ser, "XU: half", 20)
             time.sleep(0.3); out += ser.read(4096).decode(errors="replace")
             send(ser, "ME0")
             block = f"--- {time.strftime('%H:%M:%S')} {cmd}\n{out.strip()}\n"
