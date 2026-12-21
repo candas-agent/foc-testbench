@@ -4159,3 +4159,20 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   current. Something that depends on more than the instantaneous phase current (gate drive with the duty, bootstrap,
   per-leg timing with the current direction) is not in the model. Check at the bench (scope, soldered points of #99):
   node voltage of one leg in the dead time at 0.1, 0.3, 0.6 A, static and turning at 2 rad/s.
+
+## 2026-12-21 15:25: #125 rotor locked at a known electrical angle for LCR Ld / Lq (virtual ESC1, no board)
+New tool `tools/lock_angle.py` (fixed current vector MC4 MT2, current angle from the three phase currents, decaying
+wiggle +-30 deg el. halved 6 times, spoken hold to block the wheel, ME0). `simfw_esc1` (lib 5cfdabf, drivers 624b912),
+`tc=0.18` (6427 dry friction), new server request `R` = model rotor angle. Pair AB: pos 1 = d at -30 deg (L_AB min),
+pos 2 = d at +60 deg (L_AB max).
+
+| case | current angle read (target) | model rotor d axis error |
+|---|---|---|
+| 1.5 A, no wiggle, pos 1 / 2 | -30.2 / +60.1 | +8.0 / -14.0 deg el. |
+| 1.5 A, wiggle, pos 1 / 2 | -30.0 / +60.1 | +4.7 / +7.7 |
+| 2.0 A, wiggle, pos 1 / 2 | -30.0 / +60.1 | +2.3 / +4.9 |
+
+- The current vector is where it is asked (0.2 deg); the rotor stops short by the dry friction band
+  (asin(tc / (Kt I)) ~15 deg el. at 1.5 A), the wiggle halves it, 2 A halves it again. At an extreme the line L
+  varies as cos(2 error): 8 deg = 4 % of the Ld-Lq swing (~3 µH line-line), negligible.
+- Expected line L (Ld 0.358, Lq 0.430): pos 1 AB 0.716, BC = CA 0.824 mH; pos 2 AB 0.860, BC = CA 0.752 mH.

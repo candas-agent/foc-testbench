@@ -42,6 +42,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
   applied line voltages vs the commanded |u| and |u - dead-time loss| (#93). Virtual bench: within 0.2 % (`--no-cal`).
 - `ol_refit.py`: offline refit of a saved openloop run (`<out>_ol.npz`), L and / or the read delay fixed (#93). No board.
 - `ol_run.py` ⚡: short open loop run with live current monitoring and software cut.
+- `lock_angle.py` ⚡: rotor locked at a chosen electrical angle by a fixed current vector (MC4 MT2, ESC1), real current angle read back (Clarke), decaying wiggle against dry friction, spoken hold to block the wheel, then ME0: LCR Ld / Lq between two phases at known d / q positions (#125). Virtual bench prints the model's rotor angle.
 - `static_vector.py` ⚡: static voltage vector on phase A (angle open loop), plateaus at given firmware ia, to check the current sense gain against a meter in series.
 - `campaign.py` ⚡: open loop campaign over modes / speeds / compensation values.
 - `lowspeed_campaign.py` ⚡: low speed comparison (velocity estimates, position ramp, dead-time A/B).
