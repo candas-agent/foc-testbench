@@ -1,0 +1,9 @@
+00:05:34 comp0_fwd: 1193 angles/s, max gap 3 ms, turned +742 deg, mean +1.99 rad/s, std 1.06, min -0.75, max +4.58, stopped 2 %, peak 1.78 A
+00:05:34    largest speed ripples: 14.1/turn 1.00, 13.6/turn 0.59, 42.4/turn 0.52, 14.6/turn 0.48, 41.9/turn 0.40, 28.2/turn 0.32, 42.9/turn 0.29, 56.5/turn 0.26
+00:05:43 comp0_rev: 583 angles/s, max gap 3 ms, turned -743 deg, mean -2.00 rad/s, std 1.04, min -4.76, max +0.67, stopped 3 %, peak 1.63 A
+00:05:43    largest speed ripples: 14.1/turn 0.94, 13.6/turn 0.69, 41.8/turn 0.56, 42.3/turn 0.38, 28.2/turn 0.35, 41.3/turn 0.33, 27.7/turn 0.33, 55.9/turn 0.32
+00:05:54 comp_fwd: 598 angles/s, max gap 3 ms, turned +746 deg, mean +2.00 rad/s, std 0.84, min +0.50, max +3.67, stopped 0 %, peak 1.50 A
+00:05:54    largest speed ripples: 14.0/turn 0.95, 13.6/turn 0.50, 14.5/turn 0.45, 42.1/turn 0.43, 28.1/turn 0.35, 41.7/turn 0.25, 12.1/turn 0.22, 27.6/turn 0.19
+00:06:04 comp_rev: 580 angles/s, max gap 3 ms, turned -744 deg, mean -2.00 rad/s, std 0.82, min -3.84, max -0.55, stopped 0 %, peak 1.44 A
+00:06:04    largest speed ripples: 14.1/turn 0.94, 13.6/turn 0.58, 14.6/turn 0.38, 42.3/turn 0.38, 41.8/turn 0.34, 28.2/turn 0.34, 27.7/turn 0.25, 12.1/turn 0.18
+00:06:05 after ME0: I -0.0093 0.0010 0.0082 0.215 5648 0

@@ -4446,3 +4446,48 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   expected: 1.5 A -0.8/+0.9°, 2 A -0.1/0.0°, 2.5 A +16.4/-5.6°, 3 A (0.61 V) +8.7/-8.6°. Holding torque (cogging +
   friction of the mount) ~1.5 A worth (~0.045 N·m with Kt 0.030): alignment at 1.5 A is at the limit. At 3 A the bell
   stops ~4° short each way. Encoder turns with the field. Board reads 2-4 % above the module up to 3 A.
+
+## 2026-12-21 23:10 - 2026-12-22 00:15: #124 Phoque2 2nd motor, first rotation, dead time, velocity PI, KV (12 V, owner at the bench, one go per test)
+Scripts as run: `tools/phoque/` (serial COM7 at 115200, voice). Raw logs and angle CSV: `data/2026-12-21/phoque2/`.
+Builds: 50916659442 (b5dc94b, POLE_PAIRS 14, wrong), then 50917734132 (778b211: 7 pole pairs, CURRENT_LIMIT 3 A, cut 4 A,
+ALIGN_VOLTAGE = FOC_VOLTAGE_LIMIT = 0.6 V), not reflashed or restarted from 23:47 on. 30.4-30.7 °C, 0 encoder error, no
+driver fault, no cut in all the runs below.
+- **2nd motor** (same label, turns more easily; 0.06 Ω line-line on all pairs, L 22.5-34.5 µH): bell-follow test, vector U -> V /
+  back: 0.5 A -0.2/0; 1 A -0.4/+0.2; 1.5 A -0.3/+0.2; 2 A -7.8/+7.8; 2.5 A -8.3/+8.3; 3 A -8.4/+8.4° (17.1 expected with
+  7 pole pairs). Breaks away between 1.5 and 2 A. Two phases swapped against the 1st motor (encoder direction reversed).
+- **Alignment** (`align.py`: `EA`, blocking, no protection runs): 23:43 with 14 pole pairs, done, 2.95 A max, zero 1.1904
+  (not valid). 23:50 with 7: done, direction CCW, zero 3.7368, current sense align 1, 2.91 / 2.92 / 2.95 A max. Both
+  times "PP check: fail - est. pp 7.98" (45.1° mechanical per electrical turn instead of 51.4: the bell lags).
+- **Open loop turn** 23:54 (`openloop_turn.py`: `MC3 MT0 D0 M0 DB0.35`, `ME1`, `DB` ramp to 0.6, `M0.8` / `M-0.8`): commanded
+  +361.0 / -362.6°, encoder -348.5 / +356.7° (~316 if 8): **7 pole pairs**. Peak 3.15 A.
+- **First closed loop** 23:57 (`rotate.py`: `MC1` (foc_current), `XH1`, `ME1`, `M0`, `M2` 10 s, `M0`, `M-2` 10 s, `ME0`; PI P 0.5 I 10
+  Tf 5 ms, D0): turns both ways, irregular. Its mean speeds (2.43 / -2.45) come from ~2 readings/s: not valid, see 00:05.
+- **Dead time** 00:02 (`deadtime.py`: `DC2` = calibrateDeadtimeCompensation, blocking, rotor held at 0.6 V first, then `D0`):
+  compensation **0.2492 V** (1.04 x Vbus x dead_zone 0.240; knee 0.332), min. threshold (measured) 2.62 A, so **R 0.095 Ω** per phase seen by the
+  board (DE-5000: 0.030). Module max 2.81 A.
+- **Without / with compensation** 00:05 (`rotate_cmp.py`: per run `D0` or `D0.249`, `XH1 M0 ME1 M2|M-2`, 8 s, `ME0`; angle polled
+  with `MMG6`, ~580-1190/s, first 1.5 s dropped, speed over 20 ms):
+
+  | 2 rad/s, P 0.5 I 10 | mean | sd [rad/s] | min / max | below 0.2 rad/s | peak [A] |
+  |---|---|---|---|---|---|
+  | D0 fwd / rev | +1.99 / -2.00 | 1.06 / 1.04 | -0.75..4.58 / -4.76..0.67 | 2 / 3 % | 1.78 / 1.63 |
+  | D0.249 fwd / rev | +2.00 / -2.00 | 0.84 / 0.82 | 0.50..3.67 / -3.84..-0.55 | 0 / 0 % | 1.50 / 1.44 |
+
+  Largest ripple 14 per mechanical turn (2 per electrical turn), ~1.0 -> 0.95 rad/s: not the dead time. 42 per turn 0.52-0.56 -> 0.38-0.43.
+  Nothing at 1 per turn among the 8 largest. Cause of the 14 not proven: cogging with unequal stator teeth is the
+  suspect; a gain error between phases would also give it (1-4 % measured, seems too small).
+- **Velocity PI** 00:08 (`rotate_pi.py`: same with `D0.249` and `MVP` / `MVI`; then `D0 MVP0.5 MVI10`): sd fwd / rev P 0.5 I 10
+  0.84 / 0.82, P 1 I 20 0.41 / 0.41, **P 2 I 40 0.20 / 0.20 rad/s**; peak 1.51 / 1.54 / 1.76 A; 14 per turn 0.95 -> 0.44 -> 0.20.
+  Owner: P 2 I 40 smoother but noisier. P 1 I 20 kept for the KV run.
+- **KV without the scope** 00:14 (`kv_run.py`: `MC1 D0.249 MVP1 MVI20 XH1 M0 ME1`, `M3 M5 M7 M9`, 5 s each, `ME0`, then negative;
+  mean `MMG1` (Vq) and `MMG3` (Iq) over whole turns; fit Vq = U0 sign(w) + R Iq + psi we):
+
+  | w [rad/s] | +3.00 | +5.01 | +7.01 | +9.02 | -3.01 | -5.01 | -7.01 | -9.01 |
+  |---|---|---|---|---|---|---|---|---|
+  | Vq [V] | .1225 | .1628 | .2070 | .2498 | -.1185 | -.1592 | -.2037 | -.2502 |
+  | Iq [A] | .582 | .565 | .570 | .566 | -.567 | -.555 | -.572 | -.559 |
+
+  psi 3.10 mWb ± 0.04 (fit only), **KV 254 rpm/V** (peak line-line; +: 257, -: 251; 255 with R 0.03), label 320: gap not
+  explained, back-EMF on the scope still to do. U0 0.000 V with R 0.095: agrees with the dead-time run. **Friction Iq ~0.57 A**, flat
+  from 3 to 9 rad/s. Peak 2.57 A.
+- Left on the board: defaults (D0, P 0.5 I 10); compensation, gains and alignment are lost at each restart.
