@@ -4436,3 +4436,13 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   V +0.562/+0.540, W -0.277/-0.258. W now right: cause confirmed = 2.5-cycle sampling (59 ns at 42.5 MHz ADC clock;
   ESC1 ~235 ns, F103 >=107 ns). Signs OK on 3 phases; max gap 0.022 A (~scope step); gain within ~7 %, 0.5 A too low
   to conclude (needs > 0.4 V for 1-2 A).
+- 22:30 gain at 1/1.5 A (vector U, 0.43/0.48 V), board/module [A]: U +1.033/+1.020, +1.569/+1.540; V -0.520/-0.514,
+  -0.785/-0.769; W -0.514/-0.504, -0.783/-0.763 → board reads 1-3 % above the (uncalibrated) module.
+- 22:36-22:43 build 50905153817 (232eb8a: encoder read on demand during blocking initFOC, NTC on PB12): temperature
+  30.5 °C with NTC high side / 22k low side (other topology 96.9 °C = the shipped firmware's ~100 °C). EA (SimpleFOC
+  alignment, ALIGN_VOLTAGE 0.45 V, ~1.5 A) failed twice "Failed to notice movement" (first run: encoder not read
+  during initFOC; second: encoder read, only 3.6° seen). Hand turn: encoder followed 103°, 0 errors.
+- 22:48 bell-follow test (tools/phoque_follow.py, 5ca4a4c; vectors U→V→U, 0.65 V max, owner OK): motion for 17.1°
+  expected: 1.5 A -0.8/+0.9°, 2 A -0.1/0.0°, 2.5 A +16.4/-5.6°, 3 A (0.61 V) +8.7/-8.6°. Holding torque (cogging +
+  friction of the mount) ~1.5 A worth (~0.045 N·m with Kt 0.030): alignment at 1.5 A is at the limit. At 3 A the bell
+  stops ~4° short each way. Encoder turns with the field. Board reads 2-4 % above the module up to 3 A.
