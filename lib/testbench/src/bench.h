@@ -35,6 +35,14 @@ extern "C" volatile uint32_t obs_log_n;
 #endif
 #endif
 
+#ifdef BENCH_BOARD_HOOKS
+// board specific code (lib/testbench/src/board_<board>.cpp), enabled by the board header
+void board_preinit();            // bench_setup, after the bus voltage read, before the driver init
+void board_step();               // every bench_step, before loopFOC
+void board_hall_edge(uint32_t k);  // hall interrupt, after hall_edges[k] is written
+void board_command(char* cmd);   // E command
+#endif
+
 extern BLDCMotor motor;
 extern BLDCDriver6PWM driver;
 extern LowsideCurrentSense currentSense;

@@ -1,0 +1,122 @@
+/**
+ * Phoque2 board code (include/board_phoque2.h, BENCH_BOARD_HOOKS), Candas1/simplefoc-work#124:
+ *  - brake MOSFET gate held low, DRV8323RS set up over SPI1 before the PWM init (current sense gain, gate drive,
+ *    dead time, current sense amplifier calibration), nFAULT watched every loop (motor disabled on a fault);
+ *  - SC60228 magnetic encoder on SPI3 read every loop as the REFERENCE angle (never linked to the motor), and its
+ *    last sample stored with every hall edge, for the hall edge errors and the real vs estimated speed;
+ *  - E command: E (encoder + DRV8323 status), E0 / E1 (encoder reading off / on, to measure its loop cost).
+ * Variables for tools/board_mem.py (C linkage): enc_t_us, enc_pos, enc_reads, enc_errors, hall_edge_enc_t,
+ * hall_edge_enc_pos (same index as hall_edges). Angle at an edge = enc_pos + speed x (edge t_us - hall_edge_enc_t).
+ */
+#include "bench.h"
+
+#if defined(BOARD_PHOQUE2) && defined(BENCH_BOARD_HOOKS) && !defined(BENCH_SIMULATOR)
+#include <SPI.h>
+#include "drivers/drv832x/drv832x.h"
+#include "encoders/sc60228/SC60228.h"
+
+// Settings of the Moddingear example (Phoque.ino, branch Phoque_example of Moddingear/Arduino-FOC): CSA gain 40,
+// IDRIVEP 1000 mA, IDRIVEN 2000 mA, TDRIVE 4000 ns; DRV dead time left at its default (100 ns), see board_phoque2.h
+static SPIClass drv_spi(PHOQUE_SPI1_MOSI, PHOQUE_SPI1_MISO, PHOQUE_SPI1_SCK);
+static DRV832xDriver drv(PHOQUE_DRV_CS, PHOQUE_DRV_NFAULT, 1000000);
+// SPI3: MOSI is not connected, PB5_ALT1 only because the SPI class needs a MOSI pin. PB5 is also SPI1 MOSI (DRV8323):
+// the encoder is set up first, the DRV8323 last, and drvSelectMosi() gives PB5 back to SPI1 before any DRV access.
+static SPIClass enc_spi(PHOQUE_ENC_MOSI, PHOQUE_ENC_MISO, PHOQUE_ENC_SCK);
+static SC60228 enc(SC60228SPISettings, PHOQUE_ENC_CS);
+
+extern "C" {
+volatile uint32_t enc_t_us = 0;     // micros() just before the last encoder read
+volatile int32_t enc_pos = 0;       // unwrapped encoder counts since boot (SC60228_CPR = 4096 per mechanical turn)
+volatile uint32_t enc_reads = 0;    // reads since boot
+volatile uint32_t enc_errors = 0;   // reads with the error flag (not used for enc_pos)
+uint32_t hall_edge_enc_t[HALL_EDGE_N];   // enc_t_us of the encoder sample before each hall edge
+int32_t hall_edge_enc_pos[HALL_EDGE_N];  // enc_pos of that sample
+}
+static int32_t enc_last = -1;
+static int enc_on = 1;
+static int nfault_seen = 0;
+
+static void drvSelectMosi() {
+  pinmap_pinout(digitalPinToPinName(PHOQUE_SPI1_MOSI), PinMap_SPI_MOSI);
+}
+
+static void encRead() {
+  uint32_t t = micros();
+  SC60228Angle r = enc.readRawAngle();
+  enc_reads++;
+  if (r.err) { enc_errors++; return; }
+  int32_t a = r.angle;
+  if (enc_last >= 0) {
+    int32_t d = a - enc_last;
+    if (d > SC60228_CPR / 2) d -= SC60228_CPR;
+    if (d < -SC60228_CPR / 2) d += SC60228_CPR;
+    enc_pos += d;
+  }
+  enc_last = a;
+  enc_t_us = t;
+}
+
+static void printDrvStatus() {
+  drvSelectMosi();
+  DRV832xStatus s = drv.getStatus();
+  bench_io.print(F("DRV8323 nFAULT pin ")); bench_io.print(digitalRead(PHOQUE_DRV_NFAULT));
+  bench_io.print(F(" fault ")); bench_io.print(s.isFault());
+  bench_io.print(F(" ocp ")); bench_io.print(s.isOverCurrent());
+  bench_io.print(F(" gdf ")); bench_io.print(s.isGateDriveFault());
+  bench_io.print(F(" uvlo ")); bench_io.print(s.isUndervoltageLockout());
+  bench_io.print(F(" otsd ")); bench_io.print(s.isOverTemperature());
+  bench_io.print(F(" cpuv ")); bench_io.print(s.isChargePumpUndervoltage());
+  bench_io.print(F(" csa_gain ")); bench_io.println((int)drv.getCurrentSenseGain());
+}
+
+void board_preinit() {
+  pinMode(PHOQUE_BRAKE_PIN, OUTPUT);  // brake MOSFET off (the comparator brake is not set up)
+  digitalWrite(PHOQUE_BRAKE_PIN, LOW);
+  pinMode(PHOQUE_LED_PIN, OUTPUT);
+  digitalWrite(PHOQUE_LED_PIN, HIGH);  // off (active low)
+
+  enc.init(&enc_spi);
+  encRead();
+
+  drv.init(&drv_spi);  // PB5 back to SPI1
+  drv.clearFault();
+  drv.setCurrentSenseGain(CSAGain_40);
+  drv.setHighSideChargeCurrent(IDRIVEP_1000mA);
+  drv.setHighSideDischargeCurrent(IDRIVEN_2000mA);
+  drv.setLowSideChargeCurrent(IDRIVEP_1000mA);
+  drv.setLowSideDischargeCurrent(IDRIVEN_2000mA);
+  drv.setDriveTime(TDRIVE_4000ns);
+  drv.calibrate_current_sense();  // amplifier offset calibration (no PWM yet: MOSFETs off)
+  printDrvStatus();
+}
+
+void board_step() {
+  if (enc_on) encRead();
+  if (digitalRead(PHOQUE_DRV_NFAULT) == LOW) {
+    if (!nfault_seen && motor.enabled) bench_disable(F("DRV8323 nFAULT"));
+    nfault_seen = 1;
+  } else {
+    nfault_seen = 0;
+  }
+}
+
+void board_hall_edge(uint32_t k) {
+  hall_edge_enc_t[k] = enc_t_us;
+  hall_edge_enc_pos[k] = enc_pos;
+}
+
+void board_command(char* cmd) {
+  if (cmd[0] == '0' || cmd[0] == '1') {
+    enc_on = cmd[0] == '1';
+    bench_io.print(F("encoder read every loop: ")); bench_io.println(enc_on);
+    return;
+  }
+  bench_io.print(F("encoder pos ")); bench_io.print(enc_pos);
+  bench_io.print(F(" (")); bench_io.print(enc_pos * 360.0f / SC60228_CPR, 2);
+  bench_io.print(F(" deg) reads ")); bench_io.print(enc_reads);
+  bench_io.print(F(" errors ")); bench_io.print(enc_errors);
+  bench_io.print(F(" on ")); bench_io.println(enc_on);
+  printDrvStatus();
+}
+
+#endif

@@ -63,6 +63,9 @@ static void hallLog() {
   uint32_t n = hall_edge_n;
   hall_edges[n % HALL_EDGE_N].t_us = micros();
   hall_edges[n % HALL_EDGE_N].count = c;
+#ifdef BENCH_BOARD_HOOKS
+  board_hall_edge(n % HALL_EDGE_N);  // board extra per edge (Phoque2: last encoder sample)
+#endif
   hall_edge_n = n + 1;                // published last: the PC never reads a half written entry as new
 }
 #else
@@ -1681,6 +1684,9 @@ void bench_setup() {
   _delay(1000);
   bench_io.println(F("FOC test bench, board: " BENCH_BOARD_NAME));
   measureVbus();
+#ifdef BENCH_BOARD_HOOKS
+  board_preinit();  // board set-up before the driver init (Phoque2: brake gate low, DRV8323 over SPI, encoder)
+#endif
 
   // no position sensor linked: open loop only
 
@@ -1762,6 +1768,9 @@ void bench_setup() {
 #endif
 #ifdef HALL_A_PIN
   // hall sensors linked at start-up with the known alignment: initFOC does not move the motor
+#ifdef HALL_PULLUP_INTERNAL
+  hall.pullup = Pullup::USE_INTERN;  // no pull-ups on the board (Phoque2 J5: unknown)
+#endif
   hall.init();
 #if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
   recalAt(6);
@@ -1826,6 +1835,9 @@ void bench_setup() {
   command.add('X', doSafety, "safety");
   command.add('R', doRecord, "record");
   command.add('P', doPing, "ping");
+#ifdef BENCH_BOARD_HOOKS
+  command.add('E', board_command, "board");
+#endif
 #ifdef HALL_A_PIN
   command.add('S', doSensor, "sensor");
   command.add('V', doRamp, "velocity by position ramp");
@@ -1846,6 +1858,9 @@ static void bench_step_impl(bool profiled) {
 #define LAP(part)
 #endif
   updateVoltageLimit();
+#ifdef BENCH_BOARD_HOOKS
+  board_step();  // board extra per loop (Phoque2: reference encoder read)
+#endif
   // observer before loopFOC: it integrates the voltage applied during the last period (motor.Ualpha/Ubeta)
 #ifndef OBSERVER_LINKED  // linked: loopFOC updates it
   if (observer_on) observerUpdate();
