@@ -4122,3 +4122,40 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   3 reads per half on the board (~25 us per read; the sim assumed 10 us), the slope fit has too few points. 250 us
   still low on Ld (-8..-11 %). 1030 us high (+7..+10 %, sim +4..+5 %): the current starts to settle (tau ~2.5 ms).
 - Plateau 1 A vs 2 A: same result at 530 us, so the plateau choice matters little here, as in the sim. No trip.
+
+## 2026-12-21 13:30: #77 6th harmonic of id on the F103 6427: real current, dead-time shape refit (virtual bench, no board)
+Board data already recorded (Vaio): `data/2026-12-16/trace_6427fix_p2/_m2` (trace_run, +-2 rad/s, D 0.409, PI
+0.2/0.3), `data/2026-12-17/xj_*` (same with id +-0.5 A), `data/2026-12-17/adc_sync_v5/_v15_*_scope.npz` (AMC1301
+module on the 3 phases, 120 ms at 0.4 us, 5 and 10.9 rad/s, default settings, dead-time compensation 0),
+`data/2026-12-16/static_vector_6427_cal94_a2/_b.log` (0.25-1.3 A on phases A, B) and `charac_6427_perf.json`
+(deadtime: R 0.1966, Ud 0.367, knee 0.126 A). Model simfw_f103_cal (Arduino-FOC 5cfdabf, drivers 1f67e02). Scripts:
+project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + running harmonics in one call).
+
+- **The h6 is in the true current, not in the sensing.** AMC module, true current vector against its own uniform
+  rotation, 6th harmonic across / along the current: 5 rad/s 0.051 / 0.043 A, 10.9 rad/s 0.067 / 0.084 (model with the
+  same commands 0.019 / 0.017 and 0.033 / 0.021). Board read vs module on the 150 synchronised samples: no error that
+  follows the current sign (fit 0.000-0.013 A, +-0.012), so the multimeter intercepts of 16/12 do not act while turning.
+- In the frame of the current (+2 rad/s, compensation 0.409 V, ramp 0.2 A), 6th harmonic across / along: board 0.044 /
+  0.001 at id 0 (|I| 0.38 A), 0.024-0.035 / 0.010-0.026 at id +-0.5 (|I| 0.63 A). Model with a linear coss: across at
+  id 0 rises as coss falls (4.9 nF 0.005, 3 nF 0.020, 2.2 nF 0.034, 1.5 nF 0.045) while across at id +-0.5 falls (0.044,
+  0.029, 0.018, 0.011): 1.5 nF fits id 0 and the AMC run (0.053 / 0.032), 3-3.5 nF fits id +-0.5; no coss fits both.
+- Tried and rejected (plant code kept as patches in project files issue-77, not pushed): a switching delay growing with
+  the leg current, saturating (tswi, tswis; 36 cases: static knee fit stays 0.055-0.07 A, id +-0.5 harmonic too low)
+  and a voltage dependent node capacitance cnl / sqrt(1 + vds / vj) on each MOSFET (48 cases: best error 0.026 A,
+  not better than a linear coss).
+- Static vectors: the board needs ~0.3 V/A above 0.5 A, the model with R 0.155 only ~0.22: the board side adds
+  resistance (charac_run R 0.197 vs 0.164 on the old model).
+- **Refit** (F103 profile, simfw.cpp): coss 4.9 -> 3 nF, tsw 0.25 -> 0.2 us, R 0.155 -> 0.19 (motor + board).
+
+| | static vectors rms | charac R / Ud / knee | id h6 id 0 | id / iq h6 id +0.5, -0.5 | AMC 5 rad/s across / along | uq at 2 rad/s |
+|---|---|---|---|---|---|---|
+| board | | 0.197 / 0.367 / 0.126 | 0.044 | 0.022 / 0.032, 0.032 / 0.030 | 0.051 / 0.043 | 0.586 |
+| old profile | 41 mV | 0.164 / 0.385 / 0.147 | 0.005 | 0.030 / 0.040, 0.042 / 0.031 | 0.019 / 0.017 | 0.568 |
+| refit | 25 mV | 0.200 / 0.362 / 0.095 | 0.023 | 0.018 / 0.025, 0.029 / 0.016 | 0.039 / 0.029 | 0.600 |
+
+  Velocity sd, iq mean / sd, velocity h1 / h2 at +-2 rad/s unchanged (0.069-0.073, 0.380, 0.051). Half of the id h6
+  gap remains; so does id h3 (board 0.025, model 0.007).
+- Reading: the board's loss looks sharper than its static knee when turning at small current, and softer at larger
+  current. Something that depends on more than the instantaneous phase current (gate drive with the duty, bootstrap,
+  per-leg timing with the current direction) is not in the model. Check at the bench (scope, soldered points of #99):
+  node voltage of one leg in the dead time at 0.1, 0.3, 0.6 A, static and turning at 2 rad/s.
