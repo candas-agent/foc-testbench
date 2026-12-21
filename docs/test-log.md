@@ -4122,3 +4122,11 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   3 reads per half on the board (~25 us per read; the sim assumed 10 us), the slope fit has too few points. 250 us
   still low on Ld (-8..-11 %). 1030 us high (+7..+10 %, sim +4..+5 %): the current starts to settle (tau ~2.5 ms).
 - Plateau 1 A vs 2 A: same result at 530 us, so the plateau choice matters little here, as in the sim. No trip.
+
+## 2026-12-21 09:00: #120 d axis P gain with only Lq set (sim only)
+
+- Library: dev ae7b3ad vs candas-agent/Arduino-FOC 4a7084a (claude/project-thread-kbtpbf, PR 9: Lq for the d axis
+  when Ld is not set). Arduino-FOC-sim main ab79288: `commander_cs_encoder/tune_current_only_lq` dev MDP -7.8e6,
+  fix 1.257 (= MQP); full series fix 829 passed / 0 failed (dev 828, only that known bug differs).
+- Bench firmware on the virtual ESC1 (`EXTRA_DEFS="-DBENCH_NO_DEADTIME -DBENCH_ONLY_LQ"`, 300 Hz): MQP 0.695,
+  MDP dev -23269778, fix 0.695. Board envs esc1_onlylq_dev / _fix, cloud build 50762027470. Board not tested yet.
