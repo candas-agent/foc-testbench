@@ -15,10 +15,15 @@ The shaft target is the angle closest to the current open loop angle (MMG6) with
 (a negative open loop angle gives no vector on the ARM boards, simplefoc-work#68).
 Dead-time compensation off (D0), heartbeat on. Limits: --umax (never above ALIGN_VOLTAGE 0.8 V without asking) and
 a software cut at --imax on any phase.
+
+Boards without SWD (Phoque2 over USB, no ST-Link cable): --serial reads the currents with the firmware command
+EI<ms> (mean over a window, max |i|, enabled) instead of the dbg block; no --elf needed.
+  python tools/static_vector.py --serial --port COM7 --pole-pairs 7 --umax 0.4 --owner-ok --targets 0.5 1
 """
 import argparse
 import math
 import os
+import contextlib
 import sys
 import time
 
@@ -31,7 +36,9 @@ POLE_PAIRS = 15
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--port", default="rtt", help='command port: "rtt" (F103 / GD32 boards) or a serial port (ESC1: COM8); dbg is read over SWD in both cases')
-    p.add_argument("--elf", required=True, help="firmware ELF of the flashed firmware")
+    p.add_argument("--elf", help="firmware ELF of the flashed firmware (not with --serial)")
+    p.add_argument("--serial", action="store_true", help="no SWD: currents from the EI<ms> command (Phoque2)")
+    p.add_argument("--no-voice", action="store_true", help="no spoken steps")
     p.add_argument("--targets", type=float, nargs="+", default=[0.5, 1.0, 1.5], help="firmware current targets on the --phase phase [A]")
     p.add_argument("--hold", type=float, default=7.0, help="plateau duration [s]")
     p.add_argument("--off", type=float, default=3.0, help="motor disabled between plateaus [s]")
@@ -44,10 +51,19 @@ def main():
     a = p.parse_args()
     if a.umax > 0.8 and not a.owner_ok:
         sys.exit("--umax above ALIGN_VOLTAGE 0.8 V: ask first")
+    if a.serial and a.port.lower() == "rtt":
+        sys.exit("--serial needs a serial --port")
+    if not a.serial and not a.elf:
+        sys.exit("--elf is required without --serial")
+    from speech import Speaker, number
+    say = Speaker(enabled=not a.no_voice)
 
     results = []
-    with BoardMemory(a.elf) as mem:
-        if a.port.lower() == "rtt":
+    with (contextlib.nullcontext(None) if a.serial else BoardMemory(a.elf)) as mem:
+        if a.serial:
+            import serial
+            ser = serial.Serial(a.port, 115200, timeout=0.2)
+        elif a.port.lower() == "rtt":
             ser = RttPort(mem, timeout=0.2)
         else:
             import serial
@@ -68,7 +84,40 @@ def main():
                     break
             return line
 
+        def mean_serial(seconds):
+            """Mean ia, ib, ic over a window from EI windows of <= 0.4 s (each one keeps the heartbeat alive)."""
+            s = [0.0, 0.0, 0.0]
+            n = 0
+            en = 1
+            left = seconds
+            while left > 1e-3:
+                ms = int(min(left, 0.4) * 1000)
+                ser.reset_input_buffer()
+                ser.write(f"EI{ms}\n".encode())
+                t0 = time.time()
+                parts = None
+                while time.time() - t0 < ms / 1000 + 1.0:
+                    line = ser.readline().decode(errors="replace").strip()
+                    if "DISABLED" in line or "fault" in line.lower():
+                        print("  <", line)
+                    if line.startswith("I "):
+                        parts = line.split()
+                        break
+                if parts is None or len(parts) < 7:
+                    raise RuntimeError("no answer to EI (current window)")
+                ia, ib, ic, imx = (float(x) for x in parts[1:5])
+                k, en = int(parts[5]), int(parts[6])
+                if imx > a.imax:
+                    raise RuntimeError(f"software cut: {imx:.2f} A > {a.imax} A")
+                s[0] += ia * k; s[1] += ib * k; s[2] += ic * k
+                n += k
+                left -= ms / 1000
+            n = max(n, 1)
+            return [v / n for v in s] + [float("nan"), n, en]
+
         def mean_dbg(seconds):
+            if a.serial:
+                return mean_serial(seconds)
             """Mean ia, ib, ic, electrical angle over a window; None if cut."""
             s = [0.0, 0.0, 0.0]
             n = 0
@@ -115,6 +164,7 @@ def main():
             u = 0.0
             ph = "abc".index(a.phase)  # the target applies to the current of the aligned phase
             for it in a.targets:
+                say(f"palier {number(it)} ampère", wait=True)
                 send(f"DB{u:.3f}")
                 ser.reset_input_buffer()
                 send("ME1")
@@ -131,7 +181,7 @@ def main():
                 m = mean_dbg(a.hold)
                 results.append((it, u, *m))
                 print("  " + " | ".join(query(c, "|") for c in ("MMG0", "MMG1", "MMG2", "MLU")))
-                if not mem.link:  # F103 TIM1 state while enabled (wiring / output check)
+                if mem is not None and not mem.link:  # F103 TIM1 state while enabled (wiring / output check)
                     print(f"  TIM1 CCER {mem.target.read32(0x40012C20):#x} BDTR {mem.target.read32(0x40012C44):#x} "
                           f"CCR1-3 {[mem.target.read32(0x40012C34 + 4 * k) for k in range(3)]}")
                 print(f"plateau {it:.2f} A: U {u:.2f} V, ia {m[0]:.3f} ib {m[1]:.3f} ic {m[2]:.3f} A, "

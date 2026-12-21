@@ -93,7 +93,30 @@ void board_preinit() {
   printDrvStatus();
 }
 
+// EI<ms>: mean phase currents over <ms> of control loops, without blocking the loop (no SWD on this board: the
+// serial port is the only way to read them). Prints "I <ia> <ib> <ic> <max |i|> <loops> <enabled>" [A].
+static uint32_t ei_t0 = 0, ei_ms = 0, ei_n = 0;
+static float ei_s[3] = {0, 0, 0}, ei_max = 0;
+static bool ei_on = false;
+
+static void currentWindowStep() {
+  if (!ei_on) return;
+  ei_s[0] += dbg.ia; ei_s[1] += dbg.ib; ei_s[2] += dbg.ic;
+  float m = max(fabsf(dbg.ia), max(fabsf(dbg.ib), fabsf(dbg.ic)));
+  if (m > ei_max) ei_max = m;
+  ei_n++;
+  if (millis() - ei_t0 >= ei_ms) {
+    ei_on = false;
+    bench_io.print(F("I "));
+    for (int k = 0; k < 3; k++) { bench_io.print(ei_n ? ei_s[k] / ei_n : 0.0f, 4); bench_io.print(' '); }
+    bench_io.print(ei_max, 3); bench_io.print(' ');
+    bench_io.print(ei_n); bench_io.print(' ');
+    bench_io.println(motor.enabled ? 1 : 0);
+  }
+}
+
 void board_step() {
+  currentWindowStep();
   if (enc_on) encRead();
   if (digitalRead(PHOQUE_DRV_NFAULT) == LOW) {
     if (!nfault_seen && motor.enabled) bench_disable(F("DRV8323 nFAULT"));
@@ -151,6 +174,14 @@ static void jumpToBootloader() {
 }
 
 void board_command(char* cmd) {
+  if (cmd[0] == 'I') {
+    long ms = atol(cmd + 1);
+    ei_ms = ms > 0 ? (uint32_t)ms : 100;
+    ei_s[0] = ei_s[1] = ei_s[2] = 0; ei_max = 0; ei_n = 0;
+    ei_t0 = millis();
+    ei_on = true;
+    return;
+  }
   if (cmd[0] == 'B') {
     if (motor.enabled) { bench_io.println(F("EB refused: motor enabled (ME0 first)")); return; }
     jumpToBootloader();

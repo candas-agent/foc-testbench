@@ -450,6 +450,9 @@ static void updateDebug() {
   dbg.ia = i.a;
   dbg.ib = i.b;
   dbg.ic = i.c;
+#ifdef BOARD_PHOQUE2
+  dbg.ia = -i.b - i.c;  // 2 shunts (V, W): the library leaves the missing phase at 0; the overcurrent cut needs it
+#endif
   float ca, cb, cc;
   computeCompensation(ca, cb, cc);
   dbg.comp_a = ca;
