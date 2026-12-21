@@ -4159,3 +4159,49 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   current. Something that depends on more than the instantaneous phase current (gate drive with the duty, bootstrap,
   per-leg timing with the current direction) is not in the model. Check at the bench (scope, soldered points of #99):
   node voltage of one leg in the dead time at 0.1, 0.3, 0.6 A, static and turning at 2 rad/s.
+
+## 2026-12-21 15:25: #125 rotor locked at a known electrical angle for LCR Ld / Lq (virtual ESC1, no board)
+New tool `tools/lock_angle.py` (fixed current vector MC4 MT2, current angle from the three phase currents, decaying
+wiggle +-30 deg el. halved 6 times, spoken hold to block the wheel, ME0). `simfw_esc1` (lib 5cfdabf, drivers 624b912),
+`tc=0.18` (6427 dry friction), new server request `R` = model rotor angle. Pair AB: pos 1 = d at -30 deg (L_AB min),
+pos 2 = d at +60 deg (L_AB max).
+
+| case | current angle read (target) | model rotor d axis error |
+|---|---|---|
+| 1.5 A, no wiggle, pos 1 / 2 | -30.2 / +60.1 | +8.0 / -14.0 deg el. |
+| 1.5 A, wiggle, pos 1 / 2 | -30.0 / +60.1 | +4.7 / +7.7 |
+| 2.0 A, wiggle, pos 1 / 2 | -30.0 / +60.1 | +2.3 / +4.9 |
+
+- The current vector is where it is asked (0.2 deg); the rotor stops short by the dry friction band
+  (asin(tc / (Kt I)) ~15 deg el. at 1.5 A), the wiggle halves it, 2 A halves it again. At an extreme the line L
+  varies as cos(2 error): 8 deg = 4 % of the Ld-Lq swing (~3 µH line-line), negligible.
+- Expected line L (Ld 0.358, Lq 0.430): pos 1 AB 0.716, BC = CA 0.824 mH; pos 2 AB 0.860, BC = CA 0.752 mH.
+
+## 2026-12-21 15:35: #125 lock_angle.py on the ESC1, functional check, wheel free (12 V, owner at the bench, go typed)
+ESC1 env esc1_vbus (cloud 50819924560, foc-testbench 8907659, lib 5cfdabf), 6427 motor, `lock_angle.py --pair AB
+--current 2 --hold 3`, pos 1 then pos 2, ME0 after each, no fault. No LCR (wheel not blocked). Raw on the Vaio:
+C:/Dev/notes/issue-125/test_pos{1,2}.txt.
+- pos 1 (target -30 deg el.): ia +1.737 ib -1.720 ic +0.014 A -> |i| 1.996 A at -30.1 deg (end of hold -29.8).
+- pos 2 (target +60 deg el.): ia +1.005 ib +1.002 ic -2.001 A -> |i| 2.003 A at +59.9 deg (end of hold +59.9).
+- Current vector right within 0.2 deg on the board (as on the virtual bench). Rotor angle itself not measured (no sensor).
+
+## 2026-12-21 18:20-18:35: #125 LCR Ld / Lq with the rotor locked by the ESC1 (12 V, owner at the bench, go typed per position)
+ESC1 esc1_vbus (cloud 50819924560, lib 5cfdabf), 6427 motor, `lock_angle.py --pair AB --pos 1|2 --current 2 --hold 18`;
+wheel blocked during the hold by the printed wall (/mnt/project-files issue-125/blocage_roue.scad) + clamp, then ME0,
+12 V off, phase wires off the ESC1, DE-5000 (Ls, Rs) on the three wire pairs. Current read: pos 1 2.00 A at -29.9 deg
+(target -30), pos 2 2.00 A at +59.9 (end of hold +60.3). No fault. Clip short residual not measured.
+**ESC1 wiring: firmware pair A-B = blue-green, yellow = phase C** (the odd pair; not the F103 colour mapping).
+
+| Ls µH / Rs Ohm | pos 1 blue-green | yellow-green | yellow-blue | pos 2 blue-green | yellow-green | yellow-blue |
+|---|---|---|---|---|---|---|
+| 100 Hz | **714** / 0.30 | 935 / 0.37 | 959 / 0.39 | **1013** / 0.40 | 797 / 0.33 | 796 / 0.33 |
+| 1 kHz | **695** / 0.503 | 800 / 0.555 | 815 / 0.567 | **846** / 0.584 | 741 / 0.522 | 741 / 0.524 |
+| 10 kHz | **605** / 9.34 | 676 / 11.38 | 686 / 11.71 | **709** / 12.24 | 638 / 10.15 | 639.5 / 10.14 |
+
+Fit L_pair = S - D cos(2(theta - pair axis)) on the three pairs of each position (Ld = (S-D)/2, Lq = (S+D)/2, per phase):
+- pos 1: 100 Hz Ld 0.357 Lq 0.513 mH, 1 kHz 0.347 / 0.423, 10 kHz 0.302 / 0.353; rotor 2.5-3.3 deg el. off the target.
+- pos 2: 100 Hz Ld 0.362 Lq 0.507, 1 kHz 0.353 / 0.423, 10 kHz 0.308 / 0.355; rotor 0-0.5 deg el. off.
+- pos 1 predicted the pos 2 maximum: 1025 / 846 / 707 µH vs 1013 / 846 / 709 measured.
+- The hand-found extremes (yellow-green, morning): min 731 µH (100 Hz) close to the true 714; max 986 about 3 % under
+  the true 1013-1025. Lq strongly frequency dependent (0.51 at 100 Hz, 0.42 at 1 kHz), Ld much less (0.36 / 0.35).
+- #110 zigzag on the ESC1 (530 µs half period) Ld 0.351-0.356, Lq 0.436-0.437 mH: within 1-3 % of the 1 kHz LCR values.

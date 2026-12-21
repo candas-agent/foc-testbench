@@ -665,6 +665,7 @@ static void startFirmware() {
 //   W <hex>                bytes to the serial input (commands)          -> "ok"
 //   O                      serial output since the last O, hex
 //   T                      sim time [s]
+//   R                      true rotor state of the model: "<electrical angle of the d axis, deg, 0..360> <w rad/s>"
 extern "C" { extern Sample rec_buf[RECORD_SAMPLES]; extern volatile int32_t rec_n; extern volatile int32_t rec_running; }
 #ifdef HALL_EDGE_N
 extern "C" { extern HallEdge hall_edges[HALL_EDGE_N]; extern volatile uint32_t hall_edge_n; }
@@ -724,6 +725,10 @@ static std::string handle(const std::string& l, size_t& out_pos) {
   }
   if (c == 'O') { std::string& o = SimSerial::out_log; std::string r = hexOf(o.data() + out_pos, o.size() - out_pos); out_pos = o.size(); return r; }
   if (c == 'T') { char b[32]; snprintf(b, 32, "%.6f", g_plant->time()); return b; }
+  if (c == 'R') {
+    double th = std::fmod(g_plant->th, 2 * M_PI); if (th < 0) th += 2 * M_PI;
+    char b[64]; snprintf(b, 64, "%.3f %.5f", th * 180 / M_PI, g_plant->w); return b;
+  }
   return "error";
 }
 static int serve(int port) {
