@@ -28,7 +28,7 @@
 // Low side current sense: 3 mOhm shunts, DRV8323 current sense amplifiers at 40 V/V (Moddingear example:
 // Phoque2_CurrentSense(3e-3f, 40.f), CSAGain_40) on A_CURRU PA2 (ADC1), A_CURRV PA7, A_CURRW PC4 (ADC2).
 // Sign as in the Moddingear current sense ((v - offset) / R / G): to check with a static vector (DC) and the AMC1301
-// module before any closed loop. Range: 1.65 V / (0.003 x 40) = +-13.7 A.
+// module before any closed loop. Range +-11.25 A at 40 V/V (Phoque user manual, summary in mechanics/bench_5065_phoque).
 #define CS_SHUNT            0.003f
 #define CS_GAIN             40.0f
 #define CS_PINS             PA2, PA7, PC4
