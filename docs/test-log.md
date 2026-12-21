@@ -4354,3 +4354,20 @@ XXF: f [Hz] 1000.0, Ib [A] 1.60, A [V] 1.000, d R -0.9761 L [mH] 0.3789 (comp R 
   the magnet, the opposite of magnetic saturation (less flux should give a higher L): saturation does not explain the
   excess. -1.6 A is still +5 % above the 1 kHz LCR (0.354). Comp Lq 0.461 / 0.421, unchanged within 2 %.
 - The clamped +1.6 A check is +4 % on Ld vs free (0.408 vs 0.392): small rotor shift at clamping, or the clamp itself.
+- 18:10, repeat (go typed by the owner; the owner had moved the wheel by hand so the alignment is visible). Same
+  firmware (flash compared with the build 50852733293 firmware.bin: 0 bytes differ), same sequence, no STOPPED, ME0
+  after each, steps announced aloud.
+
+```
+XXF1000,1,-1.6,10
+XXF: HOLD
+XXF: f [Hz] 1000.0, Ib [A] -1.60, A [V] 1.000, d R -1.0519 L [mH] 0.3576 (comp R 0.0579 L 0.3947), q R -1.1871 L [mH] 0.4207 (comp R 0.1130 L 0.4608), read [us] 33.4
+XXF200,.22,-1.6
+XXF: f [Hz] 200.0, Ib [A] -1.60, A [V] 0.220, d R 0.1323 L [mH] 0.4060 (comp R 0.1780 L 0.3947), q R 0.1738 L [mH] 0.4372 (comp R 0.2228 L 0.4229), read [us] 32.3
+XXF1000,1,1.6
+XXF: f [Hz] 1000.0, Ib [A] 1.60, A [V] 1.000, d R -0.9032 L [mH] 0.3531 (comp R 0.1784 L 0.3802), q R -1.1702 L [mH] 0.4192 (comp R 0.1240 L 0.4582), read [us] 33.4   (clamped check)
+```
+- Owner: the wheel moved at alignment; clamping it probably moved it a tiny bit; it did not move during the sines.
+- Comp Ld at -1.6 A: 0.395 mH (1 kHz and 200 Hz), clamped +1.6 A check 0.380. The order is reversed vs the 17:57 run
+  (-1.6 A 0.373, +1.6 A clamped 0.408): the run-to-run spread (4-5 %, rotor position / clamping) is as large as the
+  effect looked for. No sign of saturation; Lq unchanged (0.461 / 0.423 / 0.458).
