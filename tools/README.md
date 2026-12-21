@@ -11,6 +11,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `catch_halt.py`: recovery when a firmware disabled SWD (attach and halt as soon as it answers).
 - `gd32_drv_regs.py`: GD32F130 TIMER0/GPIO registers set by the driver, to compare two firmwares.
 - `speech.py`: spoken step announcements (Windows speech, French voice) for multi-step bench runs (CLAUDE.md safety rules).
+- `phoque_hall_map.py`: Phoque2 (env phoque2, `H1`): hall edges against the SC60228 encoder, can turned by hand; pole pairs, hall/encoder offset, edge errors, hysteresis (#124). `--selftest` on a PC.
 - `example_swd.py`: GD32 split example (env gd32_example_split) over SWD: init results.
 
 ## Equivalence ("same behaviour" checks)

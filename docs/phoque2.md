@@ -95,8 +95,31 @@ the brake MOSFET gate low. USB power is enough; the motor phases may stay connec
   gives 2.0 mm.
 - `S`: read count, error flags, parity mismatches (the parity convention and the meaning of df1/df2 must be checked
   against the SC60228 datasheet).
+- Halls (Candas1/simplefoc-work#124): hall cable on J5 (A PA6, B PA4, C on Z PB3, internal pull-ups; jumper on J5 pin 1
+  at the hall supply voltage). `H` prints the hall state (must change 6 times per electrical turn, never 0 or 7).
+  `H1` logs every hall edge with the encoder angle; `tools/phoque_hall_map.py --port COM<n> --seconds 60 --log
+  hall.txt`, turning the can slowly by hand, at least one full turn each way: pole pairs, hall/encoder offset, error
+  of each hall boundary against the 60 deg grid, hysteresis per direction, spread between poles. Encoder resolution:
+  0.088 deg mechanical = 0.6 deg electrical at 7 pole pairs, so errors below ~0.5 deg el. are not resolved.
 - Eccentricity (magnet off-axis) shows as a once-per-turn error: needs a constant speed, so step 2 (open loop at a
   constant electrical speed, angle error vs time).
+
+## Provisional model (#124, estimates, nothing measured)
+For the simulator (Arduino-FOC-sim `tests/motors.yaml` format), until the bench values exist:
+
+    phoque_5065:
+      about: 5065 320 KV outrunner (12N14P assumed) on a Phoque2, 26 V, magnet holder on the can, no load
+      source: estimated (typical 5065 320 KV datasheet values, can as a thin shell 150 g, r 25 mm), not measured
+      model: {pp: 7, R: 0.012, L: 10.0e-6, kv: 320, J: 1.0e-4, tc: 0.005, B: 1.0e-5, vbus: 26}
+
+Board side (to confirm with the designer): 3 low-side shunts 3 mOhm, DRV8323 amplifiers 5/10/20/40 V/V, 6PWM TIM1.
+What these numbers already say (to keep in mind for the limits of the bench firmware):
+- 1 V on a phase is ~80 A at standstill (R ~0.012): never voltage mode at standstill; current mode only, alignment
+  in current.
+- PWM step at 26 V and 25 kHz center-aligned (ARR 3400 at 170 MHz): 7.6 mV = ~0.6 A. A dead time of 0.5 us is
+  0.33 V lost per phase = tens of amps of error if uncompensated in voltage mode.
+- Electrical time constant L/R ~0.8 ms, mechanical speed at 26 V ~870 rad/s (8300 rpm): the velocity limit of the
+  bench must be set far below that.
 
 ## Next steps (not implemented yet)
 2. Closed loop on the SC60228 at low voltage: measure the phase resistance first, alignment voltage chosen from it
