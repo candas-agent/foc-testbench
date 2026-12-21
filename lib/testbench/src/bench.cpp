@@ -597,7 +597,13 @@ int bench_align_sensor(Sensor* s) {
   motor.sensor_direction = Direction::UNKNOWN;
   motor.enable();
   motor.updateVoltageLimit(FOC_VOLTAGE_LIMIT);
+#ifdef BENCH_EA_CS_ALIGN
+  currentSense.skip_align = false;  // library check of the current sense pins / signs (moves the motor too)
+#endif
   int ok = motor.initFOC();
+#ifdef BENCH_EA_CS_ALIGN
+  currentSense.skip_align = true;
+#endif
   motor.disable();
   sensor_aligned = ok ? 1 : 0;
   updateVoltageLimit();

@@ -73,13 +73,14 @@
 
 // Motor: 5065 320 KV outrunner, 12N14P assumed. Provisional values (docs/phoque2.md, provisional model): replace by
 // the DE-5000 / bench values (#124 steps 1 and 6)
-#define POLE_PAIRS          7
+#define POLE_PAIRS          14  // 21/12 bench: static vectors U->V step 8.4 deg mech (= 120 deg el / 14); was a guess of 7
 #define PHASE_RESISTANCE    0.030f  // [Ohm] DE-5000 DCR 0.06 line-line, all pairs (21/12, 2-digit display: +-10 %)
 #define KV_RATING           320.0f  // [rpm/V] label
 #define PHASE_INDUCTANCE    14.0e-6f // [H] DE-5000 1 kHz line-line min 22.4 / max ~33 uH: Ld ~11, Lq ~16.5 uH (21/12)
 
 // Limits: 1 V on this motor is ~33 A at standstill (1.5 R in the path, no dead-time loss). All far below the other boards; never raise without asking.
-#define ALIGN_VOLTAGE       0.45f   // [V] owner OK 21/12: the dead-time knee eats ~0.35 V at 12 V (0.40 V gave 0.7 A); ~1-2 A
+#define ALIGN_VOLTAGE       0.6f    // [V] ~3 A (0.61 V gave 3 A on a vector); the bell follows from 2 A. Owner: use the library routines (21/12)
+#define BENCH_EA_CS_ALIGN           // EA also runs the library current sense alignment (initFOC with skip_align = false)
 #define OPENLOOP_VOLTAGE    0.03f   // [V]
 #define FOC_VOLTAGE_LIMIT   0.6f    // [V] back-EMF ~0.03 V per rad/s: enough for VELOCITY_LIMIT
 #define CURRENT_LIMIT       2.0f    // [A]
