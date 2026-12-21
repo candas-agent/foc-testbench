@@ -4195,3 +4195,36 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
 - Start-ups with the late-KV / final drivers today: run 1 stalled (never took over), runs 2 and 3 immediate, run 4
   stalled 1.4 s then overshoot to 11.5 rad/s: 2 bad starts in 4, flux value identical (0.02162) in all. The start-up
   from standstill is the open problem; the steady tracking (runs 2, 3) is unchanged.
+
+## 2026-12-21 15:12: #119 start-up A/B: OLD esc1_sensorless, 4 starts each after a reflash (12 V, owner at the bench, go typed)
+- Question: is the start-up stall seen today with the #119 drivers (2 bad starts in 4) already there with the old
+  firmware? Env `esc1_sensorless` (foc-testbench 7f1cf50, cloud 50684279038, drivers 624b912, KV in the constructor,
+  the 20/12 reference), ELF `C:/Dev/foc-testbench-110/.pio/cloud/50684279038/esc1_sensorless/firmware.elf`.
+  Before each start: ME0, reflash with OpenOCD (probe 0669FF485671664867233960, verify ok), magic ok, Vbus 12.13 V.
+- Each start: copy of `tools/sensorless_steps.py` (steps allowed empty + 2 s guard: stop if |velocity| < 0.3 rad/s and
+  iq > 1.8 A 2 s after ME1), `--comp "D0.215 DT0.558" --startup 3 --steps` (5 rad/s for 3 s, then ME0), voice on,
+  first enable after the flash. CSV .pio/runs119/old_start_1..4.csv on the Vaio (not in git).
+
+| start | result | velocity at 0.5 s [rad/s] | iq at 0.5 s [A] | time to 4 rad/s [s] |
+|---|---|---|---|---|
+| 1 | ok | 5.02 | 0.46 | 0.47 |
+| 2 | ok | 4.66 | 0.52 | 0.44 |
+| 3 | STALLED, guard cut at 2 s (iq 2.0 A limit) | -0.01 | 1.62 | never |
+| 4 | STALLED, guard cut at 2 s (iq 2.0 A limit) | -0.02 | 1.60 | never |
+
+- Conclusion: the old firmware stalls at start-up the same way (2 in 4, velocity ~0, iq to the 2 A limit), so the
+  start-up stall is NOT caused by the #119 flux / KV fix; it is a separate sensorless start-from-standstill problem.
+- 15:18 second series of 4, same ELF and procedure (reflash before each), the owner watching the wheel and saying after
+  each start what he saw, before seeing the numbers (tool copy also says "bloqué" when the guard cuts).
+  CSV .pio/runs119/old_watch_1..4.csv.
+
+| start | owner saw | numbers | velocity at 0.5 s | iq at 0.5 s | time to 4 rad/s |
+|---|---|---|---|---|---|
+| 1 | turned | ok, 4.97 rad/s iq 0.41 A at the end | 4.04 | 0.47 | 0.47 |
+| 2 | stalled, then one quick turn | ~0 and iq 2.0 A up to 1.5 s, observer jumped to 11.7 rad/s at 1.6 s, firmware cut at 2.2 s (as the 13:16 latekv run) | 0.01 | 1.65 | 1.64 |
+| 3 | fully stalled | ~0, iq 2.0 A, guard cut at 2 s | -0.02 | 1.61 | never |
+| 4 | stalled | ~0, iq 2.0 A, guard cut at 2 s | -0.01 | 1.61 | never |
+
+- The owner's eyes match the numbers in all 4 (the "it started 4 times" impression of the first series was the wheel
+  jerking onto the fixed current vector). Old firmware: 5 bad starts in 8; #119 drivers today: 2 in 4. The start-up
+  stall is not caused by #119.
