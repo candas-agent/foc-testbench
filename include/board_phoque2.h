@@ -46,6 +46,7 @@
 // Brake MOSFET (BRAKE_RESISTOR PB1, gate held low by board_phoque2.cpp: the comparator brake is not used)
 #define PHOQUE_BRAKE_PIN    PB1
 #define PHOQUE_LED_PIN      PB6     // active low
+#define PHOQUE_TEMP_PIN     PB12    // NTC 100k B4250 (manual 6.2), ADC1 IN11
 
 #ifndef PHOQUE_NO_HALLS  // env phoque2_enc: halls not wired, the encoder is the motor sensor
 // Hall sensors on J5 (ENCODER_A PA6, ENCODER_B PA4, ENCODER_Z PB3), internal pull-ups (board pull-ups unknown).

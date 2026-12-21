@@ -43,8 +43,11 @@ static void drvSelectMosi() {
   pinmap_pinout(digitalPinToPinName(PHOQUE_SPI1_MOSI), PinMap_SPI_MOSI);
 }
 
+static uint32_t enc_try_us = 0;  // micros() of the last read attempt (also on error)
+
 static void encRead() {
   uint32_t t = micros();
+  enc_try_us = t;
   SC60228Angle r = enc.readRawAngle();
   enc_reads++;
   if (r.err) { enc_errors++; return; }
@@ -57,6 +60,26 @@ static void encRead() {
   }
   enc_last = a;
   enc_t_us = t;
+}
+
+// NTC 100k (B 4250) on PB12 (ADC1 IN11, free: the current sense uses ADC2 only). Assumed divider: NTC from 3.3 V to
+// the pin, 22k to ground (the shipped firmware's ~100 °C on a cold board = raw 806 read with the other topology;
+// with this one 806/4095 -> ~27 °C). Printed with both topologies until checked against a thermometer.
+static void printTemperature() {
+  analogReadResolution(12);
+  uint32_t sum = 0;
+  for (int k = 0; k < 16; k++) sum += analogRead(PHOQUE_TEMP_PIN);
+  float raw = sum / 16.0f;
+  analogReadResolution(10);
+  float v = raw / 4095.0f * 3.3f;
+  const float r_fix = 22000.0f, r25 = 100000.0f, beta = 4250.0f;
+  float r_top = (v > 0.01f) ? r_fix * (3.3f / v - 1.0f) : NAN;          // NTC to 3.3 V
+  float r_bot = (v < 3.29f) ? r_fix * v / (3.3f - v) : NAN;             // NTC to ground
+  auto degc = [&](float r) { return 1.0f / (logf(r / r25) / beta + 1.0f / 298.15f) - 273.15f; };
+  bench_io.print(F("temp raw ")); bench_io.print(raw, 0);
+  bench_io.print(F(" (")); bench_io.print(v, 3);
+  bench_io.print(F(" V): NTC high side ")); bench_io.print(degc(r_top), 1);
+  bench_io.print(F(" C, NTC low side ")); bench_io.print(degc(r_bot), 1); bench_io.println(F(" C"));
 }
 
 static void printDrvStatus() {
@@ -139,6 +162,8 @@ class EncSensor : public Sensor {
  public:
   void begin() { Sensor::init(); }  // init() is protected in this library version
   float getSensorAngle() override {
+    // in the loop board_step has just read it; in blocking routines (initFOC alignment) the loop is paused: read here
+    if (micros() - enc_try_us > 100) encRead();
     int32_t a = enc_last < 0 ? 0 : enc_last;
     return a * _2PI / SC60228_CPR;
   }
@@ -212,6 +237,7 @@ void board_command(char* cmd) {
   bench_io.print(F(" errors ")); bench_io.print(enc_errors);
   bench_io.print(F(" on ")); bench_io.println(enc_on);
   printDrvStatus();
+  printTemperature();
 }
 
 #endif
