@@ -78,7 +78,7 @@
 #define PHASE_INDUCTANCE    14.0e-6f // [H] DE-5000 1 kHz line-line min 22.4 / max ~33 uH: Ld ~11, Lq ~16.5 uH (21/12)
 
 // Limits: 1 V on this motor is ~33 A at standstill (1.5 R in the path, no dead-time loss). All far below the other boards; never raise without asking.
-#define ALIGN_VOLTAGE       0.03f   // [V] ~1 A with R 0.030 without dead-time loss; ~0 A with it (~0.2 V lost)
+#define ALIGN_VOLTAGE       0.45f   // [V] owner OK 21/12: the dead-time knee eats ~0.35 V at 12 V (0.40 V gave 0.7 A); ~1-2 A
 #define OPENLOOP_VOLTAGE    0.03f   // [V]
 #define FOC_VOLTAGE_LIMIT   0.6f    // [V] back-EMF ~0.03 V per rad/s: enough for VELOCITY_LIMIT
 #define CURRENT_LIMIT       2.0f    // [A]
