@@ -47,6 +47,7 @@ def main():
     p.add_argument("--hold", type=float, default=7.0, help="plateau duration [s]")
     p.add_argument("--off", type=float, default=3.0, help="motor disabled between plateaus [s]")
     p.add_argument("--umax", type=float, default=0.8, help="max open loop voltage [V]")
+    p.add_argument("--u-start", type=float, default=0.0, help="ramp start voltage [V], below the current knee")
     p.add_argument("--imax", type=float, default=2.5, help="software cut on any phase current [A]")
     p.add_argument("--pole-pairs", type=int, default=POLE_PAIRS)
     p.add_argument("--phase", choices=["a", "b", "c"], default="a",
@@ -82,6 +83,8 @@ def main():
             out.append((v - zeros[ch - 1]) / a.module_gain)
         return out
 
+    wide = max(a.targets) > 1.6                    # scope: 1 A/div (+-4 A) instead of 0.5 A/div (+-2 A)
+    module_cut = min(a.imax, 3.8 if wide else 1.8)  # below the end of the screen
     if a.scope:
         from amc_scope import setup_channel
         from rigol_visa import RigolVisa
@@ -89,7 +92,7 @@ def main():
         scope.set(":TIM:SCAL 0.001")
         scope.set(":TRIG:SWE AUTO")
         for ch in (1, 2, 3):
-            setup_channel(scope, ch, 0.205, -1.644)  # 0.5 A/div, +-2 A on the screen
+            setup_channel(scope, ch, 0.41 if wide else 0.205, -1.644)
         scope.write(":RUN")
         time.sleep(1.5)
         t0 = time.time()
@@ -204,7 +207,7 @@ def main():
                                    "the wheel would turn; bring the open loop angle back near 0 first")
             print(f"open loop shaft angle {shaft:.4f} rad -> target {target:.4f} rad (el. {el:.3f} rad)")
             send(f"M{target:.5f}")
-            u = 0.0
+            u = min(a.u_start, a.umax)
             ph = "abc".index(a.phase)  # the target applies to the current of the aligned phase
             for it in a.targets:
                 say(f"palier {number(it)} ampère", wait=True)
@@ -234,7 +237,7 @@ def main():
                     while time.time() - t0 < a.hold:
                         w.append(mean_dbg(0.3))
                         mods.append(module())
-                        if max(abs(x) for x in mods[-1]) > 1.8:  # the screen clips at 2 A
+                        if max(abs(x) for x in mods[-1]) > module_cut:
                             raise RuntimeError(f"software cut: module {mods[-1]} A")
                     m = [sum(x[k] for x in w) / len(w) for k in range(3)] + [float("nan"), sum(x[4] for x in w), w[-1][5]]
                     mod = [sum(x[k] for x in mods) / len(mods) for k in range(3)]
