@@ -1,6 +1,6 @@
 """⚡ MOVES THE MOTOR (needs the owner's go). Sensorless low-speed floor on the ESC1 (simplefoc-work#110):
 sends the setup + compensation commands, starts at --start rad/s (ME1), waits --startup s, then steps down through
---steps, --hold s each, then ME0. Each step is spoken by the computer (Windows speech) so the person at the wheel
+--steps, --hold s each, then ME0. Each step is spoken by the computer (speech.py) so the person at the wheel
 knows which step is running. Logs t / target / dbg velocity / iq / enabled over SWD at ~20 Hz to --csv and prints
 per-step stats (last 3 s). ME0 on any error, Ctrl+C, or if the firmware disables the motor itself.
 
