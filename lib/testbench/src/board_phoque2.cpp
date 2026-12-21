@@ -144,6 +144,7 @@ static void currentWindowStep() {
 // hand or with a drill), for the KV; EW: the same while driven (a static vector: phase voltage vs commanded, dead time).
 // EJ<amps>,<ms>,<vmax>: inertia / friction run: torque mode at <amps> until <ms>
 // or <vmax> rad/s, then the transistors off (coast) until the bell stops, logged at the EL period.
+// EC<duty>: the 3 phases at one duty (no current, divider calibration), EC: off. EU: commanded phase voltages.
 // The board protections (overcurrent, overspeed, heartbeat, run timeout) stay active during EJ.
 #define EL_N 800
 struct ElSample {
@@ -356,6 +357,26 @@ void board_command(char* cmd) {
     if (cmd[0] == 'V' && motor.enabled) { bench_io.println(F("EV refused: motor enabled (ME0 first)")); return; }
     long p = atol(cmd + 1);
     elStart(1, p > 0 ? (uint32_t)p : 200);
+    return;
+  }
+  if (cmd[0] == 'C') {  // EC<duty 0..1>: the 3 phases at the SAME duty (no current), motor disabled only: divider calibration
+    if (motor.enabled) { bench_io.println(F("EC refused: motor enabled (ME0 first)")); return; }
+    float f = atof(cmd + 1);
+    if (cmd[1] < '0' || cmd[1] > '9' || f <= 0) { driver.disable(); bench_io.println(F("EC off")); return; }
+    f = _constrain(f, 0.05f, 0.95f);
+    float u = f * driver.voltage_power_supply;
+    driver.enable();
+    driver.setPwm(u, u, u);
+    bench_io.print(F("EC duty ")); bench_io.print(f, 3);
+    bench_io.print(F(" phase ")); bench_io.print(u, 3);
+    bench_io.print(F(" V vbus ")); bench_io.println(dbg.vbus, 3);
+    return;
+  }
+  if (cmd[0] == 'U') {  // EU: commanded phase voltages (with the dead-time compensation), bus voltage, currents
+    bench_io.print(F("U ")); bench_io.print(motor.Ua, 4); bench_io.print(' '); bench_io.print(motor.Ub, 4);
+    bench_io.print(' '); bench_io.print(motor.Uc, 4); bench_io.print(' '); bench_io.print(dbg.vbus, 3);
+    bench_io.print(' '); bench_io.print(dbg.ia, 3); bench_io.print(' '); bench_io.print(dbg.ib, 3);
+    bench_io.print(' '); bench_io.print(dbg.ic, 3); bench_io.print(' '); bench_io.println(motor.enabled ? 1 : 0);
     return;
   }
 #ifdef BENCH_BOARD_SENSOR
