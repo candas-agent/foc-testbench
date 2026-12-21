@@ -33,7 +33,7 @@ simfw.cpp (all can be changed with `key=value`):
 | | GD32F130 split (`simfw`) | B-G431B-ESC1 (`simfw_esc1`) | Gen 1 STM32F103 (`simfw_f103*`) |
 |---|---|---|---|
 | bus, PWM, programmed dead time | 25.8 V (firmware 26), 16 kHz, 0.83 us | 12 V, 25 kHz, 0.8 us (dead_zone 2 %) | 26 V, 16 kHz, 0.625 us (dead_zone 1 %) |
-| switching delay `tsw` (adds to the dead time) | +0.75 us, fitted (calibration 0.576 V, bench 0.605) | **-0.43 us**, fitted (calibration 0.111 V, bench 0.113) | +0.5 us, fitted (calibration 0.392 V, Est. R 0.56; bench 0.38 V, R 0.57) |
+| switching delay `tsw` (adds to the dead time) | +0.75 us, fitted (calibration 0.576 V, bench 0.605) | **-0.43 us**, fitted (calibration 0.111 V, bench 0.113) | +0.2 us, node capacitance `coss` 3 nF, motor + board resistance 0.19 Ohm (board 6427, fitted 2026-12-21 on its static vectors, charac_run deadtime and the 6th harmonic of the current while turning, #77) |
 | current sense | R_ds_on (= the sense resistance 8 mOhm, also the model's conduction drop: rds_sense), 2 phases, noise 0.20 A (fitted, `noise_check.py`), +0.2 V with the MOSFETs off | 3 shunts + op-amps, noise 0.04 A, 0 A when off | R_ds_on (= sense resistance, rds_sense), 2 phases, noise 0.085 A in uncalibrated read amps (0.063 / 0.060 A real; measured at 0 V, unchanged by the #94 fix), +0.2 V off; reads 35 / 43 % high (`gaina` / `gainb`, multimeter on board 6427, 2026-12-13); run time Vbus read: true = 1.0706 x read + 0.76 V (`vbus_k`, `vbus_off`) |
 | position sensor | halls (SmoothingSensor) | none: open loop, observer in parallel | halls with the measured edge errors (`hall_calib.py` table) |
 | commands (on the board) | RTT | Serial | RTT |
