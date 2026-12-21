@@ -4074,3 +4074,21 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   chance (Ld .36-.40, Lq .37-.50, 0.1 V .56 / .95).
 - Caveat: in the sim the delays are exact multiples of the PWM period; on an MCU the square and the reads must be
   synchronised with the PWM (MESC does it in the ADC interrupt), which characteriseMotor cannot do with delays.
+
+## 2026-12-21 04:00: #110 zigzag inductance with plain delays (no PWM sync), sim only
+- Virtual-bench command `XU<Ub or -Ibias>,<dV>,<half us>` (dV < 0: fraction of the plateau voltage): d voltage plateau
+  (open loop voltage, as characteriseMotor), then +-dV square on d (Ld) then q (Lq) with delayMicroseconds only; the
+  current is read every 10 us from 80 us after each switch to the end of the half, slope by least squares against
+  micros(); L = 2 dV / (slope up - slope down); ~0.4 s per axis. ESC1 model fitted to the board, noise 0.04 A,
+  current limit 2 A, dV = 25 % of the plateau, halves 110 / 250 / 530 / 1030 us (PWM 40 us, not multiples).
+  Plateaus: half the current limit (1 A), 4 x V_dt (0.96 V), where the R ramp stopped (k 4: 2 A for 6427 and drone,
+  0.96 V for the gimbal). Data lusweep.json, graph /mnt/project-files/issue-110/l_zigzag_plain_delays.png.
+- 6427 (tau ~2.5 ms): Ld / Lq within -5..+5 % for every plateau and every half (1030 us: +2..+4 %).
+- Drone (15 uH, tau ~0.25 ms): only 110 us is right (-4..-9 %); 250 us +12..+130 %, longer >> (the current settles
+  within the half, the slope flattens). 4 x V_dt = 9.8 A on this motor.
+- Gimbal (2 mH, tau ~0.4 ms): 110-250 us within -2..+7 % (except Ld -23 % at 110 us on the 0.18 A plateau, inside the
+  knee); 530 us +18..+29 %, 1030 us +75..+82 %. Half the limit is not reachable (3 V cap: 0.55 A).
+- Plateau choice matters little once above ~0.5 A; the half length must stay below ~tau / 2: tau = L / R is unknown
+  before the measurement -> start short (~100 us) and lengthen while L / R allows, or fit the exponential.
+- Plain delays are enough in the sim: the PWM update lag and the sample age only shift the reads in time (skipped
+  80 us), they do not bias a slope. Real MCU: each read costs time (fewer points), not simulated.
