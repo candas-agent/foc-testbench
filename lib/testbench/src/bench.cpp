@@ -1356,44 +1356,73 @@ static void doSafety(char* cmd) {
       if (fabsf(id0) > itrip) trip = true;
       bench_io.print(F("XU: plateau Ud [V] ")); bench_io.print(ub, 3); bench_io.print(F(", id [A] ")); bench_io.print(id0, 3);
       bench_io.print(F(", dV [V] ")); bench_io.println(dv, 3);
-      float L[2] = {0, 0}, imin = 1e9f, imax = -1e9f;
+      // per half: reads kept, then least squares on centred time u (ms): line i = a + b u, and parabola
+      // i = a + b u + c u^2 (curvature). Correction of the long-half bias (the current bends towards its final
+      // value, slope R/L): (1) R_inc (motor.phase_resistance, e.g. the 3-point ramp slope) x mean current of the
+      // reads in each half: L = (2 dV - R (i_up - i_dn)) / (b_up - b_dn); (2) exponential from the curvature,
+      // no R needed: tau = -(b_up - b_dn) / (2 (c_up - c_dn)), L = 2 dV / ((b_up - b_dn) + (i_up - i_dn) / tau).
+      static float rt[512], ri[512];
+      float L[2] = {0, 0}, LR[2] = {0, 0}, LE[2] = {0, 0}, TAU[2] = {0, 0}, imin = 1e9f, imax = -1e9f;
       const long skip = 80;
+      const float rinc = _isset(motor.phase_resistance) ? motor.phase_resistance : 0.0f;
       int N = (int)(400000L / (2 * hu)); if (N < 20) N = 20;
       long nreads = 0;
       for (int ax = 0; ax < 2 && !trip; ax++) {
-        float sup = 0, sdn = 0; int nup = 0, ndn = 0;
+        double sb[2] = {0, 0}, sc[2] = {0, 0}, sm[2] = {0, 0}; int nh[2] = {0, 0}, nc[2] = {0, 0};
         for (int k = 0; k < N && !trip; k++) {
           for (int h = 0; h < 2 && !trip; h++) {
             float sgn = h ? -dv : dv;
             motor.setPhaseVoltage(ax ? sgn : 0.0f, ub + (ax ? 0.0f : sgn), th);
             unsigned long t0 = micros();
-            float st = 0, si = 0, stt = 0, sti = 0; int n = 0;
+            int n = 0;
             delayMicroseconds(skip < hu / 2 ? skip : hu / 2);
             while ((long)(micros() - t0) < hu) {
               DQCurrent_s c = dq();
-              float t = (micros() - t0) * 1e-6f, i = ax ? c.q : c.d;
+              float t = (micros() - t0) * 1e-3f, i = ax ? c.q : c.d;  // t in ms
               if (c.d < imin) imin = c.d;
               if (c.d > imax) imax = c.d;
               if (fabsf(c.d) > itrip || fabsf(c.q) > itrip) { trip = true; break; }
-              st += t; si += i; stt += t * t; sti += t * i; n++;
+              if (n < 512) { rt[n] = t; ri[n] = i; n++; }
               delayMicroseconds(step);
             }
             nreads += n;
-            float den = n * stt - st * st;
-            if (n >= 3 && den > 0.0f) {
-              float slope = (n * sti - st * si) / den;
-              if (h) { sdn += slope; ndn++; } else { sup += slope; nup++; }
+            if (n < 3) continue;
+            double tm = 0, im = 0; for (int j = 0; j < n; j++) { tm += rt[j]; im += ri[j]; } tm /= n; im /= n;
+            double s2 = 0, s3 = 0, s4 = 0, siu = 0, siu2 = 0;
+            for (int j = 0; j < n; j++) { double u = rt[j] - tm, di = ri[j] - im, u2 = u * u;
+              s2 += u2; s3 += u2 * u; s4 += u2 * u2; siu += di * u; siu2 += di * u2; }
+            if (s2 <= 0) continue;
+            sb[h] += siu / s2; sm[h] += im; nh[h]++;            // line slope [A/ms], mean current
+            if (n >= 4) {                                      // parabola on centred data (mean of i - im is 0)
+              double d = n * (s2 * s4 - s3 * s3) - s2 * s2 * s2;  // det of [[n,0,s2],[0,s2,s3],[s2,s3,s4]]
+              if (fabs(d) > 0) {
+                double cc = (n * (s2 * siu2 - s3 * siu)) / d;   // c from Cramer (first column of i sums is 0)
+                sc[h] += cc; nc[h]++;
+              }
             }
           }
         }
-        float sw = (nup && ndn) ? sup / nup - sdn / ndn : 0.0f;
-        L[ax] = sw > 0.0f ? 2.0f * dv / sw : 0.0f;
+        if (nh[0] && nh[1]) {
+          double bw = (sb[0] / nh[0] - sb[1] / nh[1]) * 1e3;    // A/s
+          double dm = sm[0] / nh[0] - sm[1] / nh[1];
+          if (bw > 0) { L[ax] = 2.0f * dv / bw; LR[ax] = (2.0f * dv - rinc * dm) / bw; }
+          if (nc[0] && nc[1]) {
+            double cw = (sc[0] / nc[0] - sc[1] / nc[1]) * 1e6;  // A/s^2 (i = .. + c u^2)
+            double tau = cw < 0 ? -bw / (2.0 * cw) : 0.0;
+            TAU[ax] = tau;
+            if (tau > 0 && bw + dm / tau > 0) LE[ax] = 2.0f * dv / (bw + dm / tau);
+          }
+        }
         if (!trip) { motor.setPhaseVoltage(0, ub, th); _delay(5); }
       }
       motor.setPhaseVoltage(0, 0, th);
       motor.disable();
       motor.voltage_limit = vlim_prev;
       if (trip) { bench_io.print(F("XU: STOPPED, current above ")); bench_io.print(itrip, 2); bench_io.println(F(" A")); }
+      bench_io.print(F("XU: R-corrected (R ")); bench_io.print(rinc, 4); bench_io.print(F(") Ld [mH] ")); bench_io.print(LR[0] * 1000.0f, 5);
+      bench_io.print(F(", Lq [mH] ")); bench_io.print(LR[1] * 1000.0f, 5);
+      bench_io.print(F("; exp Ld [mH] ")); bench_io.print(LE[0] * 1000.0f, 5); bench_io.print(F(", Lq [mH] ")); bench_io.print(LE[1] * 1000.0f, 5);
+      bench_io.print(F(", tau d/q [ms] ")); bench_io.print(TAU[0] * 1000.0f, 3); bench_io.print(F("/")); bench_io.println(TAU[1] * 1000.0f, 3);
       bench_io.print(F("XU: half [us] ")); bench_io.print(hu); bench_io.print(F(", reads/half ")); bench_io.print(N ? (float)nreads / (4.0f * N) : 0.0f, 1);
       bench_io.print(F(", id min/max [A] ")); bench_io.print(imin, 3); bench_io.print(F("/")); bench_io.print(imax, 3);
       bench_io.print(F(", Ld [mH] ")); bench_io.print(L[0] * 1000.0f, 5); bench_io.print(F(", Lq [mH] ")); bench_io.println(L[1] * 1000.0f, 5);

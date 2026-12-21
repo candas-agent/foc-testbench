@@ -4132,3 +4132,22 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
 - Graph /mnt/project-files/issue-110/l_zigzag_esc1_board.png: top = square on the 1 A plateau (RL model with the ESC1
   dead-time curve, PWM 40 us, duty from the next period, reads as many per half as on the board), bottom = Ld / Lq vs
   half-period, board 1 A / 2 A, sim 25 / 10 us reads, LCR lines. Data lub.json, script plot_lboard.py.
+
+## 2026-12-21 05:40: #110 zigzag XU, correction of the long-half bias (sim)
+- XU now also prints, per axis: (1) R-corrected L = (2 dV - R (i_up - i_dn)) / (b_up - b_dn), R = motor.phase_resistance
+  (MR<R>), i = mean of the reads of each half; (2) exponential L from the curvature (parabola fit per half, no R
+  needed): tau = -(b_up - b_dn) / (2 (c_up - c_dn)), L = 2 dV / ((b_up - b_dn) + (i_up - i_dn) / tau), and tau d/q.
+  The straight-line L stays in the "XU: half" line (xu_steps.py unchanged).
+- Sim, ESC1 fitted, noise 0.04 A, reads 10 us apart, halves 110-3000 us (data luc.json, graph
+  /mnt/project-files/issue-110/l_zigzag_correction.png). Exponential: 6427 1 / 2 A within ±3 % from 250 to 3000 us
+  (line +36..+41 % at 3000, R-corrected +13..+20 %); gimbal (tau 0.4 ms) ±7 % from 250 to 1030 us (line +79 % at
+  1030); drone (tau ~0.1 ms) +4..+5 % / -8..-2 % at 250-400 us only. tau measured: 6427 1.5-2.5 ms (= L / R_inc,
+  R_inc ~0.22 at 1 A: the dead-time slope adds to R), gimbal 0.36-0.45, drone 0.07-0.12 ms.
+- The R x i correction with the model R only halves the bias: the slope that matters is the incremental R including
+  the dead-time slope at the plateau current (6427: ~0.22 at 1 A vs 0.165), which the curvature gives directly.
+- Rule without reference (crit_l.py): keep a half if reads >= 10 and 0.3 <= (H - 80 us) / tau <= 3 (below 0.3 the line
+  is enough, above 3 the parabola no longer fits the exponential); plateau = first two successive kept halves within
+  5 %. Result: 7 of 8 axes accepted within ±4.6 % (6427 Ld/Lq 1 and 2 A, drone Ld +4.6 %, gimbal Ld +3.4 %, Lq -1.5 %);
+  drone Lq: no plateau (honest).
+- Board: the 01:17 run kept only the final L per step (no reads), so it cannot be corrected offline; rerun with this
+  firmware (prints all three) needed. On the board reads are ~20 us apart, so reads >= 10 means halves >= ~300 us.
