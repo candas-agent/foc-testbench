@@ -1,0 +1,21 @@
+# Candas1/simplefoc-work#117: torque mode that cannot run (estimated_current with R unset by MR-12345 = NOT_SET).
+# Open loop 2 rad/s in voltage mode, then MT3: dev keeps the last PWM (frozen field, current held), fix applies 0 V.
+# Build: EXTRA_DEFS=-DBENCH_NO_DEADTIME OBJTAG=dev|fix ./build.sh <Arduino-FOC> <drivers 624b912> esc1
+XR1
+MC3
+MT0
+DB1.0
+M2
+ME1
+@2
+?
+MR-12345
+MT3
+@1
+?
+@1
+?
+ME0
+MT0
+MR0.15
+XR0
