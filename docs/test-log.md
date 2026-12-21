@@ -4184,3 +4184,24 @@ C:/Dev/notes/issue-125/test_pos{1,2}.txt.
 - pos 1 (target -30 deg el.): ia +1.737 ib -1.720 ic +0.014 A -> |i| 1.996 A at -30.1 deg (end of hold -29.8).
 - pos 2 (target +60 deg el.): ia +1.005 ib +1.002 ic -2.001 A -> |i| 2.003 A at +59.9 deg (end of hold +59.9).
 - Current vector right within 0.2 deg on the board (as on the virtual bench). Rotor angle itself not measured (no sensor).
+
+## 2026-12-21 18:20-18:35: #125 LCR Ld / Lq with the rotor locked by the ESC1 (12 V, owner at the bench, go typed per position)
+ESC1 esc1_vbus (cloud 50819924560, lib 5cfdabf), 6427 motor, `lock_angle.py --pair AB --pos 1|2 --current 2 --hold 18`;
+wheel blocked during the hold by the printed wall (/mnt/project-files issue-125/blocage_roue.scad) + clamp, then ME0,
+12 V off, phase wires off the ESC1, DE-5000 (Ls, Rs) on the three wire pairs. Current read: pos 1 2.00 A at -29.9 deg
+(target -30), pos 2 2.00 A at +59.9 (end of hold +60.3). No fault. Clip short residual not measured.
+**ESC1 wiring: firmware pair A-B = blue-green, yellow = phase C** (the odd pair; not the F103 colour mapping).
+
+| Ls µH / Rs Ohm | pos 1 blue-green | yellow-green | yellow-blue | pos 2 blue-green | yellow-green | yellow-blue |
+|---|---|---|---|---|---|---|
+| 100 Hz | **714** / 0.30 | 935 / 0.37 | 959 / 0.39 | **1013** / 0.40 | 797 / 0.33 | 796 / 0.33 |
+| 1 kHz | **695** / 0.503 | 800 / 0.555 | 815 / 0.567 | **846** / 0.584 | 741 / 0.522 | 741 / 0.524 |
+| 10 kHz | **605** / 9.34 | 676 / 11.38 | 686 / 11.71 | **709** / 12.24 | 638 / 10.15 | 639.5 / 10.14 |
+
+Fit L_pair = S - D cos(2(theta - pair axis)) on the three pairs of each position (Ld = (S-D)/2, Lq = (S+D)/2, per phase):
+- pos 1: 100 Hz Ld 0.357 Lq 0.513 mH, 1 kHz 0.347 / 0.423, 10 kHz 0.302 / 0.353; rotor 2.5-3.3 deg el. off the target.
+- pos 2: 100 Hz Ld 0.362 Lq 0.507, 1 kHz 0.353 / 0.423, 10 kHz 0.308 / 0.355; rotor 0-0.5 deg el. off.
+- pos 1 predicted the pos 2 maximum: 1025 / 846 / 707 µH vs 1013 / 846 / 709 measured.
+- The hand-found extremes (yellow-green, morning): min 731 µH (100 Hz) close to the true 714; max 986 about 3 % under
+  the true 1013-1025. Lq strongly frequency dependent (0.51 at 100 Hz, 0.42 at 1 kHz), Ld much less (0.36 / 0.35).
+- #110 zigzag on the ESC1 (530 µs half period) Ld 0.351-0.356, Lq 0.436-0.437 mH: within 1-3 % of the 1 kHz LCR values.
