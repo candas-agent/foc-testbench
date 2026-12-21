@@ -4252,6 +4252,46 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   off from ~800 Hz. Real part = incremental R (R + dead-time slope at Ib: 6427 0.22 at 1 A with dead time), not R.
 - Lq at 50 Hz is -20 % (rotor moves under q injection): use >= 200 Hz.
 - Graph /mnt/project-files/issue-110/l_sine_vs_zigzag.png, scripts xf.py, sw1-4.py, plot_sine.py there.
+
+## 2026-12-21 11:00-12:15: #110 ESC1 model: R refit on the board data, eddy-current option for L (sim only, no board)
+- Board R readings reconciled (6427 on the ESC1): static vector sweep 0.24-3 A (20/12 21:52, no AMC module) fitted with
+  U = R I + a - b/I (dead-time drop still rising as the commutation shortens): R 0.160-0.165 as read, a 0.30-0.32 V,
+  b 0.05-0.066; the same fit on the old model (true circuit 0.160) gives back 0.158-0.160. XW 4 A ramps (20/12 23:44),
+  3 points each, same fit: 0.164-0.169. So the 0.175 "slope above the knee" (XM 0.4-0.6, static sweep, XW) is R plus
+  the dead-time tail b/I^2 (~0.015 Ohm at 2 A, hence ~+8-9 % at 2 A); the old model with R 0.160 already gave 0.174 on
+  the static sweep. charac_run's 0.1475 (14/12) is its flat-knee fit: the same fit on the board sweep gives 0.145
+  (<= 2 A) and on the model 0.166: the knee shape biases it by ±15 %, not the current gain.
+- With the AMC1301 gains (board reads +1.6 % A, +2.7 % B, C exact; test-log 20/12 21:12) in the model (gaina / gainb),
+  grid over rds / tsw / coss on the static sweep then the XW points: rds 0.011, tsw -1.2e-7, coss 1.5e-8: static rms
+  2.5 mV (= the 0.01 V command step), XW rms 4.5 mV, XW slope 0.1715 (board 0.173-0.176). Circuit 0.166 Ohm = motor
+  0.155 (DE-5000, ±0.0025) + ~11 mOhm MOSFET / shunt / traces / leads. Now the ESC1 profile defaults of simfw
+  (with the reference motor R 0.155, Ld 0.358, Lq 0.430 mH, KV 17.17); before tsw -0.43e-6, coss 2e-9, rds 0.005.
+- L: new plant option (Arduino-FOC-sim branch claude/project-thread-ecirc9): part ed / eq of Ld / Lq in parallel with
+  R_e = 2 pi fe e L (eddy currents), L(f) = L (1 - e + e / (1 + (f / fe)^2)), off by default. Replay of the 7 board
+  XU steps (01:17; reads 3 / 9 / 23 / 48 per half as the board, 3 seeds): constant L rms 11.6 % vs board (110 us
+  Ld +11..+13 %, Lq +22..+23 %); grid e 0.1-0.4 x fe 1-5 kHz: best ed 0.12, eq 0.20, fe 2000: rms 3.1 % (110 us
+  -1 / 0 %, 250 us Ld +5..+8 %, Lq -1..-3 %, 530 us 0..-2 %). Ld alone prefers ed 0.10 at 1 kHz, Lq 0.25 at 3 kHz: the
+  3-read points are noisy, the values are loose. 1030 us Ld stays -6 % (board +10 % vs LCR): not eddy currents.
+- Check (DE-5000, motor alone, same rotor position, one phase pair, Ls and ESR): prediction with these values at the
+  740 uH (100 Hz) position: 1 kHz ~720 uH, ESR ~0.56 Ohm; 10 kHz ~645 uH, ESR ~1.5 Ohm line to line (ESR 0.31 at DC). Without
+  eddy currents: L flat within ~2 %, ESR ~0.31-0.35. If confirmed: switch ed / eq on in the ESC1 profile.
+- Scripts /mnt/project-files/issue-110/eddy/ (sv.py, grid.py, xw.py, fit.py, l7.py, eg.py), data grid*.json, eg.json.
+
+## 2026-12-21 14:10: #110 ESC1 model: eddy currents from the DE-5000 at 100 Hz / 1 kHz / 10 kHz (owner's LCR readings, sim)
+- DE-5000 (owner, 13h, read by voice), motor 6427 alone, yellow-green pair, series Ls / Rs after open / short
+  calibration, wheel not moved within a series. Min Ls position: 100 Hz 731 (728) uH / 0.30 Ohm, 1 kHz 707 uH / 0.509,
+  10 kHz 615 uH / 9.51 Ohm. Max Ls position: 986 (987) uH / 0.48, 850 uH / 0.586, 712 uH / 12.37 Ohm. Cogging makes the
+  extrema uncertain by a few % (14/12 at 100 Hz: 715-860 uH).
+- L falls with frequency: confirmed. One branch per axis fitted on the L values (per phase = line to line / 2):
+  d 0.366 mH, ed 0.165, fe 1994 Hz (board-XU fit this morning: ed 0.12, fe 2000); q 0.495 mH, eq 0.283, fe 1006 Hz.
+  New plant key `feq` (q axis corner, 0 = fe). The 10 kHz ESR (+4.6 / +6.0 Ohm per phase) is far above one branch
+  (0.9 / 1.0): a second fast branch (~17-20 kHz) fits L + R together, with little effect on L below 5 kHz: not modelled.
+- Replay of the 7 board XU steps with these LCR values (not tuned on the board, 3 seeds): rms 4.4 % (Ld -4 / +6..+9 /
+  +2 %, Lq +1..+2 / -1..-3 / +5..+6 % at 110 / 250 / 530 us, 1030 us -4 / +11 %); constant L 11.6 %; board-tuned
+  ed 0.12 / eq 0.20 3.1 %. Lq 0.465-0.475 mH at 100 Hz (eq 0.24-0.26) gives 4.1-4.2 %: within the cogging uncertainty.
+- ESC1 profile of simfw now: Ld 0.366, Lq 0.495 mH, SIM_EDDY 0.165, 0.283, 2000, 1000 (static R sweep unchanged).
+  Script /mnt/project-files/issue-110/eddy/lcr.py.
+
 ## 2026-12-21 13:30: #77 6th harmonic of id on the F103 6427: real current, dead-time shape refit (virtual bench, no board)
 Board data already recorded (Vaio): `data/2026-12-16/trace_6427fix_p2/_m2` (trace_run, +-2 rad/s, D 0.409, PI
 0.2/0.3), `data/2026-12-17/xj_*` (same with id +-0.5 A), `data/2026-12-17/adc_sync_v5/_v15_*_scope.npz` (AMC1301
@@ -4429,3 +4469,75 @@ XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 1.400, d R -0.9927 L [mH] 0.3853 (comp R 
 - L rises with the amplitude, as a Rayleigh (minor loop) behaviour predicts. A straight line through the four Ld points
   gives ~0.38 mH at zero amplitude, still ~+7 % above the 1 kHz LCR (0.354, small signal): the amplitude explains
   part of the excess, not all. At 0.3 V the signal is smallest, so the noisiest point (comp R d 0.32).
+## 2026-12-21 18:00: #110 #125 ESC1 eddy currents refitted on the wheel-locked LCR values, R/L methods on the new model (sim only)
+- DE-5000 per phase, wheel locked (#125, test-log aaa11b9), 100 Hz / 1 kHz / 10 kHz: Ld 0.357 / 0.347 / 0.302 mH,
+  Lq 0.513 / 0.423 / 0.353 mH. One branch per axis, exact on the 3 points: Ld 0.357 mH, ed 0.162, fe 2170 Hz; Lq 0.515
+  mH, eq 0.317, feq 880 Hz (afternoon by hand: 0.366 / 0.165 / 2 kHz, 0.495 / 0.283 / 1 kHz). ESC1 profile of simfw updated.
+- Replay of the 7 board XU steps (3 seeds): rms 4.4 % (Ld -6 / +4..+7 / 0 %, Lq 0 / -2..-4 / +6..+7 % at 110 / 250 / 530 us;
+  1030 us Ld -6, Lq +15 %).
+- Methods on the new virtual ESC1 (6427, noise 0.04 A, reads 3.3 us per channel, 3 seeds). Truth: circuit R 0.166,
+  L at 100 Hz 0.357 / 0.515, and L(f) of the model at the method's frequency (zigzag: f = 1 / 2 half):
+
+| method | R | Ld (vs 100 Hz / vs L(f)) | Lq (vs 100 Hz / vs L(f)) |
+|---|---|---|---|
+| XXC 2 A (holds + zigzag ~1.1 ms halves, exponential) | 0.162 (-2 %) | 0.353 (-1 %) | 0.510 (-1 %) |
+| XXC 4 A | 0.164 (-1 %) | 0.353 (-1 %) | 0.508 (-1 %) |
+| XXF 200 Hz | | 0.352 (-2 / -1 %) | 0.489 (-5 / -4 %) |
+| XXF 500 Hz | | 0.349 (-2 / -2 %) | 0.465 (-10 / -2 %) |
+| XXF 1 kHz | | 0.338 (-5 / -3 %) | 0.414 (-20 / -2 %) |
+| XU 250 us | | 0.342 (-4 / +4 %) | 0.390 (-24 / +3 %) |
+| XU 530 us | | 0.350 (-2 / +1 %) | 0.434 (-16 / +1 %) |
+| XU 1030 us | | 0.357 (0 / +1 %) | 0.484 (-6 / +1 %) |
+| characteriseMotor fixed, XM0.6 | 0.301 (+81 %) | 0.484 (+36 %) | 0.706 (+37 %) |
+| XM1.0 | 0.231 (+39 %) | 0.466 (+31 %) | 0.598 (+16 %) |
+
+- Each L method reads the model's L at its own frequency within ±4 %; against the 100 Hz value, short pulses / high
+  frequencies read low (Lq -16..-24 % at 250-530 us halves), as the board does. XXC stays within 2 % of R and of L at
+  100 Hz. characteriseMotor (fix) is still dominated by the dead time (+31..+81 %).
+- Board vs sim: XU 530 us board Ld 0.356 / 0.351, Lq 0.437 / 0.436, sim 0.350 / 0.434; XXF 1 kHz board (zero-amplitude
+  extrapolation, cd71bf3) Lq 0.425 vs sim 0.414 (L(1 kHz) 0.423), Ld 0.38 vs sim 0.338: board Ld +12 % still unexplained.
+- Scripts /mnt/project-files/issue-110/eddy/meth.py, data meth.json.
+
+## 2026-12-21 19:00: #110 why the board Ld is +10 % (XXF 1 kHz 0.38 vs sim 0.34 / LCR 0.347), d-only causes (sim only)
+- Virtual ESC1 (profile of 9aa56b7: eddy currents, dead time, AMC gains), XXF1000,1,1 (board conditions), 3 seeds.
+  Base: Ld 0.339, Lq 0.412 (A 0.3 / 0.6 / 1.4 V: Ld 0.341 / 0.341 / 0.337, flat; the board rises .387 -> .415).
+- XXF works at th = electrical angle rounded to 60 deg: d on a phase axis (A at start-up, open-loop angle 0), q on the
+  B-C line (ia = 0). So a cause acting on the d-aligned phase only moves Ld.
+- Rotor angle error (rotor locked at th0 from the d axis): 10 / 20 / 30 / 45 deg -> Ld 0.341 / 0.346 / 0.355 / 0.373,
+  Lq 0.411 / 0.403 / 0.393 / 0.374. +12 % needs ~50 deg and would drop Lq by ~10 %: rejected (board Lq ok). The real
+  wheel friction (tc 0.186) gives ~20 deg: Ld +2 %, Lq -2 %.
+- Current gain of the d-aligned phase A: -8 % -> Ld 0.362 (+7 %), -13 % -> 0.375 (+11 %), Lq unchanged, same at
+  200 Hz (0.390). Gain B -8 %: Ld +2 %, Lq +5 %. Reproduces the pattern, but a DC gain is excluded (AMC: A reads
+  +1.6 %; XXC R on the same axis 0.161 = circuit, would read +13 %). Only an AC-only error of A's sense could do it.
+- Per-leg dead time (A ±0.1-0.2 us, B +0.2 us): Ld within 1 %. Bias 2 A, no dead time: Ld 0.339-0.340. Delay
+  compensation error: L error = -R_d x delay error, +0.04 mH needs ~-110 us (fitted delay 74 us = model): rejected.
+- Not in the model, consistent with the data: the LCR "min of line to line" is Ld with d on a LINE axis (30 deg from
+  the phases), XXF measures with d on a PHASE axis. An inductance varying with rotor position (harmonic of period
+  60 deg el., or slot effects) of ±5 % would give the +10 % on d only. Board-free check (LCR, wheel clamped where XXF
+  aligns: d current on phase A, then motor unplugged): A vs (B and C shorted) = 1.5 Ld at that position -> 0.52 mH at
+  1 kHz if Ld = 0.347, ~0.57 if 0.38; A-B at the same position = 2 (0.75 Ld + 0.25 Lq) -> 0.73 / 0.78 mH.
+- Script /mnt/project-files/issue-110/eddy/ld.py.
+
+## 2026-12-21 19:55-20:05: #110 LCR at the d axis on phase A (12 V, owner at the bench, go typed for the vector)
+- ESC1 wires: phase A = green (OUT1), B = blue (OUT2), C = yellow (OUT3) (owner; matches the AMC channel order of 20/12
+  and #125 yellow = C).
+- `static_vector.py --phase a`, esc1_zigzag build 50852733293 (not reflashed): 1 A (10 s) U 0.43 V, ia 1.061 / ib -0.558
+  / ic -0.477 A; 2 A (8 s) U 0.61 V, ia 1.997 / ib -1.030 / ic -0.931 A, electrical angle 4.712 rad (phase A axis), no
+  fault, ME0. Two earlier tries cut by the 30 s run timeout (hold 25 / 18 s + ~10-20 s voltage ramp), no fault. Raw log
+  on the Vaio: C:/Dev/notes/issue-110/static_vector_phaseA_lcr_2026-12-21.txt.
+- Wheel clamped there, motor unplugged, DE-5000 at 1 kHz: green vs (blue + yellow shorted) 513 uH = 1.5 Ld -> Ld 0.342 mH
+  on the phase axis (LCR line-axis min 0.347); yellow vs (green + blue shorted) 606 uH = 1.5 (Ld/4 + 3 Lq/4) -> Lq 0.425
+  (#125 1 kHz 0.423): rotor on the phase A axis, consistent.
+- So the motor's Ld does not depend on the rotor position (phase axis = line axis): the position hypothesis of 19:00 is
+  rejected. The board's Ld +10 % (XXF 1 kHz 0.38) is on the board side, on the axis through phase A (sim pattern: an
+  AC-only gain of phase A's sense ~-12 %). Next check: XXF with d on phase B or C.
+
+## 2026-12-21 20:27: #110 XXF 1 kHz with d on the phase A, B, C axes (12 V, owner at the bench, go typed)
+- esc1_zigzag build 50852733293, motor.electrical_angle written over SWD with the motor off before each run, XXF1000,1,1,
+  ME0 after each. Note: static_vector --phase a leaves the open-loop angle at 4.712 rad = 4.5 x 60 deg, XXF rounds it to
+  300 deg = the -B axis: all XXF runs of the day had d on -B, not A.
+- th 0 (A): d comp R 0.205, Ld 0.391; q comp R 0.210, Lq 0.454 mH. th 120 (B): STOPPED (over-current trip during the d
+  sine; rotor probably still swinging after the 120 deg move, 300 ms before the sine). th 240 (C): d R 0.120, Ld 0.392;
+  q R 0.191, Lq 0.442. Earlier on -B: Ld 0.396-0.401, Lq 0.444.
+- Ld ~0.39 on A, C and -B = +14 % over the LCR 0.342 (phase axis, 1 kHz): NOT a single phase's sense chain. Lq +4..+7 %.
+  Raw: Vaio C:/Dev/notes/issue-110/xxf_axes_esc1_2026-12-21.txt.
