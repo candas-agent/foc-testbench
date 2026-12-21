@@ -4252,3 +4252,27 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   off from ~800 Hz. Real part = incremental R (R + dead-time slope at Ib: 6427 0.22 at 1 A with dead time), not R.
 - Lq at 50 Hz is -20 % (rotor moves under q injection): use >= 200 Hz.
 - Graph /mnt/project-files/issue-110/l_sine_vs_zigzag.png, scripts xf.py, sw1-4.py, plot_sine.py there.
+
+## 2026-12-21 11:00-12:15: #110 ESC1 model: R refit on the board data, eddy-current option for L (sim only, no board)
+- Board R readings reconciled (6427 on the ESC1): static vector sweep 0.24-3 A (20/12 21:52, no AMC module) fitted with
+  U = R I + a - b/I (dead-time drop still rising as the commutation shortens): R 0.160-0.165 as read, a 0.30-0.32 V,
+  b 0.05-0.066; the same fit on the old model (true circuit 0.160) gives back 0.158-0.160. XW 4 A ramps (20/12 23:44),
+  3 points each, same fit: 0.164-0.169. So the 0.175 "slope above the knee" (XM 0.4-0.6, static sweep, XW) is R plus
+  the dead-time tail b/I^2 (~0.015 Ohm at 2 A, hence ~+8-9 % at 2 A); the old model with R 0.160 already gave 0.174 on
+  the static sweep. charac_run's 0.1475 (14/12) is its flat-knee fit: the same fit on the board sweep gives 0.145
+  (<= 2 A) and on the model 0.166: the knee shape biases it by ±15 %, not the current gain.
+- With the AMC1301 gains (board reads +1.6 % A, +2.7 % B, C exact; test-log 20/12 21:12) in the model (gaina / gainb),
+  grid over rds / tsw / coss on the static sweep then the XW points: rds 0.011, tsw -1.2e-7, coss 1.5e-8: static rms
+  2.5 mV (= the 0.01 V command step), XW rms 4.5 mV, XW slope 0.1715 (board 0.173-0.176). Circuit 0.166 Ohm = motor
+  0.155 (DE-5000, ±0.0025) + ~11 mOhm MOSFET / shunt / traces / leads. Now the ESC1 profile defaults of simfw
+  (with the reference motor R 0.155, Ld 0.358, Lq 0.430 mH, KV 17.17); before tsw -0.43e-6, coss 2e-9, rds 0.005.
+- L: new plant option (Arduino-FOC-sim branch claude/project-thread-ecirc9): part ed / eq of Ld / Lq in parallel with
+  R_e = 2 pi fe e L (eddy currents), L(f) = L (1 - e + e / (1 + (f / fe)^2)), off by default. Replay of the 7 board
+  XU steps (01:17; reads 3 / 9 / 23 / 48 per half as the board, 3 seeds): constant L rms 11.6 % vs board (110 us
+  Ld +11..+13 %, Lq +22..+23 %); grid e 0.1-0.4 x fe 1-5 kHz: best ed 0.12, eq 0.20, fe 2000: rms 3.1 % (110 us
+  -1 / 0 %, 250 us Ld +5..+8 %, Lq -1..-3 %, 530 us 0..-2 %). Ld alone prefers ed 0.10 at 1 kHz, Lq 0.25 at 3 kHz: the
+  3-read points are noisy, the values are loose. 1030 us Ld stays -6 % (board +10 % vs LCR): not eddy currents.
+- Check (DE-5000, motor alone, same rotor position, one phase pair, Ls and ESR): prediction with these values at the
+  740 uH (100 Hz) position: 1 kHz ~720 uH, ESR ~0.56 Ohm; 10 kHz ~645 uH, ESR ~1.5 Ohm line to line (ESR 0.31 at DC). Without
+  eddy currents: L flat within ~2 %, ESR ~0.31-0.35. If confirmed: switch ed / eq on in the ESC1 profile.
+- Scripts /mnt/project-files/issue-110/eddy/ (sv.py, grid.py, xw.py, fit.py, l7.py, eg.py), data grid*.json, eg.json.
