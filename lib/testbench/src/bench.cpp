@@ -15,7 +15,11 @@ Stream& bench_io = Serial;
 
 // Ld must be given: with 4 arguments only Lq is set, Ld stays NOT_SET (-12345) and tuneCurrentController()
 // then computes PID_current_d.P = -12345 * 2*pi*BW (positive feedback, instant overcurrent in foc_current)
+#ifdef BENCH_LATE_KV  // KV set in setup(), after the observer constructor (Candas1/simplefoc-work#119)
+BLDCMotor motor = BLDCMotor(POLE_PAIRS, PHASE_RESISTANCE, NOT_SET, PHASE_INDUCTANCE, PHASE_INDUCTANCE);
+#else
 BLDCMotor motor = BLDCMotor(POLE_PAIRS, PHASE_RESISTANCE, KV_RATING, PHASE_INDUCTANCE, PHASE_INDUCTANCE);
+#endif
 BLDCDriver6PWM driver = BLDCDriver6PWM(DRIVER_PINS);
 LowsideCurrentSense currentSense = LowsideCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);
 Commander command = Commander(bench_io);
@@ -499,6 +503,7 @@ static void printDeadtime() {
 #endif
   bench_io.print(F("equal ampl.: "));    bench_io.println(equal_amplitude);
   bench_io.print(F("observer: "));       bench_io.println(observer_on);
+  bench_io.print(F("observer flux [Wb]: ")); bench_io.println(observer.flux_linkage, 5);
   bench_io.print(F("openloop U [V]: ")); bench_io.println(openloop_voltage, 4);
   bench_io.print(F("expected Vbus*dead_zone [V]: ")); bench_io.println(SUPPLY_VOLTAGE * DEAD_ZONE, 4);
 }
@@ -1754,6 +1759,9 @@ void bench_setup() {
   dbg.magic = DBG_MAGIC;
 #ifdef BENCH_PROFILE
   prof_init();
+#endif
+#ifdef BENCH_LATE_KV
+  motor.KV_rating = KV_RATING;
 #endif
   // observer in parallel (not linked): no alignment needed, angle of the flux = rotor d axis
   observer.init();
