@@ -1519,6 +1519,97 @@ static void doSafety(char* cmd) {
         bench_io.print(F("XX window ")); bench_io.print(xx_w0, 3); bench_io.print(F("..")); bench_io.print(xx_w1, 3);
         bench_io.print(F(", run [ms] ")); bench_io.println(xx_ms); return;
       }
+      if (cmd[1] == 'C') {  // XXC<Imax>[,<Vmax>]: R and L, nothing else to give (#110 study). From ME0, blocking, trips at 1.3 Imax.
+        // R: d voltage ramp, the voltages where id crosses 40/60/80/100 % of Imax are held and the current averaged;
+        //    R = slope of the upper 3 points, intercept = dead-time drop; "knee" if the 2 upper slopes differ > 15 %.
+        // L: zigzag +-dV around the 60 % point, d then q, line fit of each half after the loop delay with the R term;
+        //    half = L/2R from a first short pass, then blocks of 16 cycles until the spread is < 2 % (max 1 s).
+        if (motor.enabled) { bench_io.println(F("XXC: ME0 first")); return; }
+        const char* q2 = strchr(cmd + 2, ',');
+        const float imax = _constrain((float)atof(cmd + 2), 0.05f, motor.current_limit), itrip = 1.3f * imax;
+        const float vmax = q2 ? (float)atof(q2 + 1) : motor.voltage_limit;
+        float vlim_prev = motor.voltage_limit; motor.voltage_limit = vmax + 0.5f;
+        motor.enable();
+        const float th = motor.electricalAngle();
+        bool trip = false;
+        auto dq = [&]() { DQCurrent_s c = motor.current_sense->getDQCurrents(motor.current_sense->getABCurrents(
+                            motor.current_sense->getPhaseCurrents()), th);
+                          if (fabsf(c.d) > itrip || fabsf(c.q) > itrip) trip = true; return c; };
+        // ramp 2 mV / 0.5 ms; the voltages where id crosses 30, 40 .. 100 % of Imax are then held and the current
+        // averaged (the current is the noisy one: fit U against the averages). R from U = R I + a - b / I (dead-time
+        // drop a - b / I: the switching transition shortens with the current) on the 8 points; line on the upper 5
+        const int NP = 8;
+        float U[NP], I[NP], u = 0; int k = 0; unsigned long tr = micros(); long nr = 0;
+        while (k < NP && !trip && u < vmax) {
+          motor.setPhaseVoltage(0, u, th); delayMicroseconds(500); const float i = dq().d; nr++;
+          while (k < NP && i >= imax * (0.3f + 0.1f * k)) U[k++] = u;
+          u += 0.002f;
+        }
+        const float tread = (micros() - tr) / (float)nr - 500.0f;  // one dq read [us]
+        if (k < NP || trip) { motor.disable(); motor.voltage_limit = vlim_prev; bench_io.println(trip ? F("XXC: STOPPED") : F("XXC: Imax not reached at Vmax")); return; }
+        float S[8] = {0, 0, 0, 0, 0, 0, 0, 0}, L1[5] = {0, 0, 0, 0, 0};  // n, I, 1/I, I2, 1/I2, U, UI, U/I | line sums
+        for (int j = NP - 1; j >= 0 && !trip; j--) {
+          motor.setPhaseVoltage(0, U[j], th); _delay(20); float a = 0;
+          for (int r = 0; r < 64 && !trip; r++) { a += dq().d; delayMicroseconds(100); }
+          const float i = I[j] = a / 64, x = 1.0f / i;
+          S[0]++; S[1] += i; S[2] += x; S[3] += i * i; S[4] += x * x; S[5] += U[j]; S[6] += U[j] * i; S[7] += U[j] * x;
+          if (j >= 3) { L1[0]++; L1[1] += i; L1[2] += i * i; L1[3] += U[j]; L1[4] += U[j] * i; }
+        }
+        const float n = S[0], Rl = (L1[0] * L1[4] - L1[1] * L1[3]) / (L1[0] * L1[2] - L1[1] * L1[1]);
+        // 3 x 3 normal equations [I, 1, -1/I], Cramer for R
+        const float M[3][3] = {{S[3], S[1], -n}, {S[1], n, -S[2]}, {-n, -S[2], S[4]}}, y[3] = {S[6], S[5], -S[7]};
+        auto det3 = [](const float m[3][3]) { return m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+                                                - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]); };
+        float Mx[3][3]; for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) Mx[a][b] = b ? M[a][b] : y[a];
+        float Mb[3][3]; for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) Mb[a][b] = b == 2 ? y[a] : M[a][b];
+        const float bdt = det3(Mb) / det3(M);
+        const float R = det3(Mx) / det3(M), v0 = (L1[3] - Rl * L1[1]) / L1[0], ub = U[3];
+        bench_io.print(F("XXC points I/U:")); for (int j = 0; j < NP; j++) { bench_io.print(' '); bench_io.print(I[j], 4); bench_io.print('/'); bench_io.print(U[j], 4); } bench_io.println();
+        const float Rinc = R + bdt / (I[3] * I[3]);  // incremental resistance at the zigzag plateau (dead-time slope)
+        const bool rbad = !(R > 0.3f * Rl);          // knee deeper than Imax: the model breaks down
+        // L: zigzag around the 60 % voltage
+        float dv = 0.25f * U[NP - 1];
+        motor.setPhaseVoltage(0, ub, th); _delay(20);
+        const long skip = (long)(2e6f / motor.driver->pwm_frequency + tread);
+        bool lbad = false; float L[2] = {0, 0}; long H = skip + 16 * (long)tread; int ncy[2] = {0, 0};
+        for (int ax = 0; ax < 2 && !trip; ax++) {
+          for (int pass = 0; pass < 2 && !trip; pass++) {
+            float Ls = 0, Ls2 = 0; int nb = 0; unsigned long t0 = micros();
+            while (!trip) {                              // blocks of 16 cycles
+              float sb[2] = {0, 0}, si[2] = {0, 0};
+              for (int c = 0; c < 16 && !trip; c++) for (int h = 0; h < 2; h++) {
+                const float sg = h ? -dv : dv;
+                motor.setPhaseVoltage(ax ? sg : 0.0f, ub + (ax ? 0.0f : sg), th);
+                const unsigned long ts = micros(); float n = 0, Su = 0, Su2 = 0, Si = 0, Siu = 0;
+                delayMicroseconds(skip);
+                while ((long)(micros() - ts) < H) { DQCurrent_s q = dq(); float x = (micros() - ts) * 1e-6f, i = ax ? q.q : q.d;
+                                                    n++; Su += x; Su2 += x * x; Si += i; Siu += i * x; }
+                if (n >= 3) { sb[h] += (n * Siu - Su * Si) / (n * Su2 - Su * Su); si[h] += Si / n; }
+              }
+              const float Lb = (2 * dv - Rinc * (si[0] - si[1]) / 16) / ((sb[0] - sb[1]) / 16);
+              Ls += Lb; Ls2 += Lb * Lb; nb++; ncy[ax] += 16;
+              const float m = Ls / nb, se = sqrtf(fmaxf(Ls2 / nb - m * m, 0) / fmaxf(nb - 1, 1));
+              if (pass == 0 || (nb >= 4 && se < 0.02f * m) || micros() - t0 > 1000000UL) { L[ax] = m; break; }
+            }
+            if (pass == 0) {  // half = L / 2R (>= 10 reads), step for a ripple of 20 % of Imax
+              if (0.5e6f * L[ax] / Rinc < 0.5f * (skip + 10 * tread)) lbad = true;  // too fast for the reads
+              H = _constrain((long)(0.5e6f * L[ax] / Rinc), skip + 10 * (long)tread, 20000L);
+              dv = _constrain(0.2f * imax * L[ax] / (H * 1e-6f), 0.02f, ub);
+            }
+          }
+        }
+        motor.setPhaseVoltage(0, 0, th); motor.disable(); motor.voltage_limit = vlim_prev;
+        bench_io.print(trip ? F("XXC: STOPPED. ") : F("XXC: ")); bench_io.print(F("R [Ohm] ")); bench_io.print(R, 4);
+        bench_io.print(F(" (line ")); bench_io.print(Rl, 4); bench_io.print(F(")"));
+        if (rbad) bench_io.print(F(" UNRELIABLE (raise Imax)"));
+        if (lbad) bench_io.print(F(" L UNRELIABLE (motor too fast)"));
+        else if (rbad) bench_io.print(F(" L UNRELIABLE (uses R)"));
+        bench_io.print(F(", drop [V] ")); bench_io.print(v0, 3); bench_io.print(F(", Ld [mH] ")); bench_io.print(L[0] * 1e3f, 4);
+        bench_io.print(F(", Lq [mH] ")); bench_io.print(L[1] * 1e3f, 4); bench_io.print(F(", half [us] ")); bench_io.print(H); bench_io.print(F(", dV [V] ")); bench_io.print(dv, 3);
+        bench_io.print(F(", read [us] ")); bench_io.print(tread, 1); bench_io.print(F(", cycles ")); bench_io.print(ncy[0]);
+        bench_io.print(F("/")); bench_io.println(ncy[1]);
+        return;
+      }
       if (cmd[1] == 'S') {  // XXS<P>,<I>[,<i0>[,<i1>]]: d current step i0 -> i1 [A] (default 0.5, 1) at standstill with these
                             // current PI gains (d and q), the bench current LPF and a loopFOC-like loop (read, LPF,
                             // PI, setPhaseVoltage), from ME0: 50 ms at i0, 20 ms at i1. Prints the 10-90 % rise time

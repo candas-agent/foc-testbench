@@ -4217,3 +4217,19 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   overshoot 6 % (library default P 2 I 100: 140 us, 23 %); F103 P 0.335 I 272 rise 1300 us, 10 % (default: 90 %,
   ringing). Gains from true L/R with assumed delay 0-150 us give 5-19 % overshoot: the delay guess matters less than Tf.
 - Commit see git log (bench.cpp XX/XXS, simfw.cpp traceTick). Graph /mnt/project-files/issue-110/relay_current_loop.png.
+
+## 2026-12-21 09:30: #110 most reliable R and L routine, one hour of iterations (sim only)
+- Bench command `XXC<Imax>[,<Vmax>]` (~90 lines, BENCH_SIMULATOR or BENCH_ZIGZAG_L): d ramp, the voltages where id
+  crosses 30..100 % of Imax held 20 ms + 64 reads averaged; R from U = R I + a - b/I (dead-time drop that shrinks as
+  the switching transition shortens with the current) over the 8 points, plain line over the upper 5 printed too; then
+  zigzag around the 60 % voltage: first short pass, then half = L / 2 R_inc (>= 10 reads), step for 20 % of Imax ripple,
+  R_inc = R + b/I^2 in the L term, blocks of 16 cycles until 2 % (max 1 s). Flags: R <= 0.3 x line -> "raise Imax";
+  L/2R < half the minimum half -> "motor too fast".
+- Iterations: 4 holds -> PWM duty quantisation gives ±10 % local slopes (8 points); ramp LSQ instead of holds -> noise
+  in I biases the slope low (gimbal -6..-60 %): holds kept. Plain line on dead-time boards: +18 % (ESC1 6427 2 A),
+  +40 % (ESC1 drone), +30 % (F103 6427): a - b/I model brings them to -4..+6 %, F103 6427 -3..+11 %.
+- Matrix (3 seeds): ESC1 fit/little/none x 6427 (2 and 4 A), drone 2 A, gimbal 0.5 A; F103 (read 45 us, noise 0.085)
+  with and without dead time. R within ±6 % except: ESC1 small/no dead-time 6427 at 2 A +7..+9 % (also the plain
+  line, ok at 4 A, unexplained), F103 gimbal +13..+19 %, F103 drone flagged (knee deeper than 1.48 A).
+  L within ±7 % on every ESC1 case and F103 6427; drone ESC1 0-9 % (flagged, conservative); F103 gimbal/drone flagged.
+- Graph /mnt/project-files/issue-110/rl_best_method.png, data m5.json, scripts m2.py, plot_best.py.
