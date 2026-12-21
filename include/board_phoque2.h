@@ -10,7 +10,9 @@
 #define BENCH_BOARD_NAME          "Phoque2"
 
 // Power stage
-#define SUPPLY_VOLTAGE      26.0f   // [V] set the REAL measured supply voltage, the compensation volts are scaled with it
+#ifndef SUPPLY_VOLTAGE
+#define SUPPLY_VOLTAGE      12.0f   // [V] first tests at 12 V (finer PWM step: 3.5 mV ~0.3 A); set the REAL supply voltage
+#endif
 #define BENCH_PWM_FREQUENCY 25000   // [Hz] as the ESC1
 // TIM1 dead time (SimpleFOC default 2 % = 0.8 us at 25 kHz, also what the Moddingear example uses). The DRV8323 adds
 // its own dead time (DEAD_TIME register, set in board_phoque2.cpp): which one wins in 6x PWM mode is to be checked in
@@ -43,6 +45,7 @@
 #define PHOQUE_BRAKE_PIN    PB1
 #define PHOQUE_LED_PIN      PB6     // active low
 
+#ifndef PHOQUE_NO_HALLS  // env phoque2_enc: halls not wired, the encoder is the motor sensor
 // Hall sensors on J5 (ENCODER_A PA6, ENCODER_B PA4, ENCODER_Z PB3), internal pull-ups (board pull-ups unknown).
 // Alignment unknown: SA aligns them (THE MOTOR MOVES); the hall/encoder offset is measured by hand first
 // (env phoque2, tools/phoque_hall_map.py).
@@ -53,8 +56,13 @@
 #define SENSOR_ZERO_ANGLE   0.0f    // placeholder until SA / phoque_hall_map.py
 #define SENSOR_DIRECTION    Direction::CW
 #define HALL_EDGE_N         256     // hall edge log, each edge also gets the encoder sample (board_phoque2.cpp)
+#endif
 
-// SC60228 magnetic encoder on its own SPI3 (reference only, never linked to the motor): read once per loop
+// SC60228 magnetic encoder on its own SPI3, read once per loop: reference only, or (PHOQUE_ENC_MOTOR, env
+// phoque2_enc) the motor sensor, linked and aligned only by the EA command (THE MOTOR MOVES), never at start-up
+#ifdef PHOQUE_ENC_MOTOR
+#define BENCH_BOARD_SENSOR
+#endif
 #define PHOQUE_ENC_CS       PC6
 #define PHOQUE_ENC_MISO     PC11
 #define PHOQUE_ENC_SCK      PC10

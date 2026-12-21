@@ -41,6 +41,10 @@ void board_preinit();            // bench_setup, after the bus voltage read, bef
 void board_step();               // every bench_step, before loopFOC
 void board_hall_edge(uint32_t k);  // hall interrupt, after hall_edges[k] is written
 void board_command(char* cmd);   // E command
+#ifdef BENCH_BOARD_SENSOR
+Sensor* board_sensor();          // motor sensor of the board, linked by EA (bench_align_sensor)
+int bench_align_sensor(Sensor* s);  // SA for the board sensor: link, initFOC alignment (THE MOTOR MOVES), disable
+#endif
 #endif
 
 extern BLDCMotor motor;

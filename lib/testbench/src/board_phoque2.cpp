@@ -4,7 +4,8 @@
  *    dead time, current sense amplifier calibration), nFAULT watched every loop (motor disabled on a fault);
  *  - SC60228 magnetic encoder on SPI3 read every loop as the REFERENCE angle (never linked to the motor), and its
  *    last sample stored with every hall edge, for the hall edge errors and the real vs estimated speed;
- *  - E command: E (encoder + DRV8323 status), E0 / E1 (encoder reading off / on, to measure its loop cost).
+ *  - E command: E (encoder + DRV8323 status), E0 / E1 (encoder reading off / on, to measure its loop cost),
+ *    EA (env phoque2_enc: link the encoder as the motor sensor and run the alignment, THE MOTOR MOVES).
  * Variables for tools/board_mem.py (C linkage): enc_t_us, enc_pos, enc_reads, enc_errors, hall_edge_enc_t,
  * hall_edge_enc_pos (same index as hall_edges). Angle at an edge = enc_pos + speed x (edge t_us - hall_edge_enc_t).
  */
@@ -29,8 +30,10 @@ volatile uint32_t enc_t_us = 0;     // micros() just before the last encoder rea
 volatile int32_t enc_pos = 0;       // unwrapped encoder counts since boot (SC60228_CPR = 4096 per mechanical turn)
 volatile uint32_t enc_reads = 0;    // reads since boot
 volatile uint32_t enc_errors = 0;   // reads with the error flag (not used for enc_pos)
+#ifdef HALL_EDGE_N
 uint32_t hall_edge_enc_t[HALL_EDGE_N];   // enc_t_us of the encoder sample before each hall edge
 int32_t hall_edge_enc_pos[HALL_EDGE_N];  // enc_pos of that sample
+#endif
 }
 static int32_t enc_last = -1;
 static int enc_on = 1;
@@ -101,12 +104,38 @@ void board_step() {
 }
 
 void board_hall_edge(uint32_t k) {
+#ifdef HALL_EDGE_N
   hall_edge_enc_t[k] = enc_t_us;
   hall_edge_enc_pos[k] = enc_pos;
+#endif
 }
 
+#ifdef BENCH_BOARD_SENSOR
+// the encoder as the motor sensor: angle of the read done in board_step (before loopFOC), no second SPI read
+class EncSensor : public Sensor {
+ public:
+  float getSensorAngle() override {
+    int32_t a = enc_last < 0 ? 0 : enc_last;
+    return a * _2PI / SC60228_CPR;
+  }
+};
+static EncSensor enc_sensor;
+Sensor* board_sensor() { return &enc_sensor; }
+#endif
+
 void board_command(char* cmd) {
+#ifdef BENCH_BOARD_SENSOR
+  if (cmd[0] == 'A') {  // EA: link the encoder as the motor sensor and align it (THE MOTOR MOVES at ALIGN_VOLTAGE)
+    if (!enc_on) { enc_on = 1; encRead(); }
+    enc_sensor.init();
+    bench_align_sensor(&enc_sensor);
+    return;
+  }
+#endif
   if (cmd[0] == '0' || cmd[0] == '1') {
+#ifdef BENCH_BOARD_SENSOR
+    if (cmd[0] == '0' && sensor_aligned) { bench_io.println(F("encoder is the motor sensor: stays on")); return; }
+#endif
     enc_on = cmd[0] == '1';
     bench_io.print(F("encoder read every loop: ")); bench_io.println(enc_on);
     return;

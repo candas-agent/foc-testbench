@@ -582,6 +582,27 @@ static void doMotor(char* cmd) {
   }
 }
 
+#ifdef BENCH_BOARD_SENSOR
+// board sensor (Phoque2 encoder): linked and aligned only on request (EA), as SA (THE MOTOR MOVES, disabled after)
+int bench_align_sensor(Sensor* s) {
+  if (motor.enabled) { bench_io.println(F("Disable the motor first (ME0)")); return 0; }
+  bench_io.println(F("Automatic sensor alignment, the motor moves..."));
+  motor.linkSensor(s);
+  motor.zero_electric_angle = NOT_SET;
+  motor.sensor_direction = Direction::UNKNOWN;
+  motor.enable();
+  motor.updateVoltageLimit(FOC_VOLTAGE_LIMIT);
+  int ok = motor.initFOC();
+  motor.disable();
+  sensor_aligned = ok ? 1 : 0;
+  updateVoltageLimit();
+  bench_io.println(ok ? F("Alignment done") : F("ALIGNMENT FAILED"));
+  bench_io.print(F("zero el. angle: ")); bench_io.println(motor.zero_electric_angle, 4);
+  bench_io.print(F("direction: "));      bench_io.println((int)motor.sensor_direction);
+  return ok;
+}
+#endif
+
 #ifdef HALL_A_PIN
 static void printSensor() {
   bench_io.print(F("hall state: "));      bench_io.println(hall.hall_state);
