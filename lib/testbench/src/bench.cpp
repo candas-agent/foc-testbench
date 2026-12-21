@@ -1623,7 +1623,7 @@ static void doSafety(char* cmd) {
         bench_io.print(F("/")); bench_io.println(ncy[1]);
         return;
       }
-      if (cmd[1] == 'F') {  // XXF<f Hz>,<A V>,<Ib A>: sine on top of a d bias Ib, lock-in of the current at f, d then q
+      if (cmd[1] == 'F') {  // XXF<f Hz>,<A V>,<Ib A>: sine on top of a d bias Ib (< 0: see below), lock-in of the current at f, d then q
                             // (#110 study, from ME0, blocking, trips at 1.3 x current_limit). Z = V/I: R_inc = Re Z,
                             // L = Im Z / w; the voltage phase is taken at the time it is commanded (no delay model),
                             // and also printed with the delay of one PWM period + one read compensated.
@@ -1631,7 +1631,7 @@ static void doSafety(char* cmd) {
         const char* q2 = strchr(cmd + 2, ','); const char* q3 = q2 ? strchr(q2 + 1, ',') : nullptr;
         const float f = (float)atof(cmd + 2), A = q2 ? (float)atof(q2 + 1) : 0.1f, ib = q3 ? (float)atof(q3 + 1) : 1.0f;
         const float itrip = 1.3f * motor.current_limit, w = _2PI * f;
-        if (!(f >= 5 && f <= 5000 && A > 0 && A < 2 && ib > 0 && ib <= motor.current_limit)) { bench_io.println(F("XXF: out of range")); return; }
+        if (!(f >= 5 && f <= 5000 && A > 0 && A < 2 && fabsf(ib) >= 0.1f && fabsf(ib) <= motor.current_limit)) { bench_io.println(F("XXF: out of range")); return; }
         float vlim_prev = motor.voltage_limit; motor.voltage_limit = 4.0f * DEAD_ZONE * SUPPLY_VOLTAGE + 2 * A + 1;
         motor.enable();
         const float th = roundf(motor.electricalAngle() / _PI_3) * _PI_3;
@@ -1641,7 +1641,10 @@ static void doSafety(char* cmd) {
                           if (fabsf(c.d) > itrip || fabsf(c.q) > itrip) trip = true; return c; };
         motor.setPhaseVoltage(0, 0, th); _delay(2); motor.current_sense->getPhaseCurrents();
         float ub = 0;
-        while (!trip && ub < motor.voltage_limit && dq().d < ib) { motor.setPhaseVoltage(0, ub, th); _delay(1); ub += 0.002f; }
+        while (!trip && ub < motor.voltage_limit && dq().d < fabsf(ib)) { motor.setPhaseVoltage(0, ub, th); _delay(1); ub += 0.002f; }
+        // Ib < 0 (current against the magnet, saturation check): align at +|Ib| first, then go down to Ib. The rotor sits
+        // at an unstable equilibrium: hold it mechanically (clamp)
+        if (ib < 0) { _delay(300); while (!trip && ub > -motor.voltage_limit && dq().d > ib) { motor.setPhaseVoltage(0, ub, th); _delay(1); ub -= 0.002f; } }
         _delay(300);
         float Zr[2] = {0, 0}, Zi[2] = {0, 0}; unsigned long tr = micros(); long nr = 0;
         for (int ax = 0; ax < 2 && !trip; ax++) {
