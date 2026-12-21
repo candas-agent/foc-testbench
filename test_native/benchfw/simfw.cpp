@@ -81,12 +81,22 @@ void loop();
 // the scope (#81). The F103 board's KV 17.6-17.9 was a PC clock fault of charac_run (15.6 ms steps on Windows, #92:
 // 17.51 once fixed); its R (fit) 0.191-0.197 against 0.174 on this model is a board-side gap not modelled yet. The previous fit on the F103
 // readings: R 0.169, KV 17.84, L 0.369 both axes, J 0.00551, tc 0.1764, B 0.00323.
-#define SIM_R 0.155
+// 2026-12-21 (Candas1/simplefoc-work#77): power stage refitted on three board data sets at once: the static vector
+// sweeps of 16/12 (static_vector.py, phases A and B, 0.25-1.3 A: rms 25 mV, was 41), charac_run deadtime of 16/12
+// (R 0.197, Ud 0.367, knee 0.126 A; model now 0.200 / 0.362 / 0.095, was 0.164 / 0.385 / 0.147) and the 6th harmonic
+// of the current while turning (board id h6 0.044 A at +-2 rad/s with the compensation, model 0.023, was 0.005; true
+// currents of the AMC1301 module at 5 rad/s without compensation 0.051 / 0.043 A across / along the current, model
+// 0.039 / 0.029, was 0.019 / 0.017). A sharper knee (coss 1.5 nF) gives the board's h6 at id 0 but loses it at
+// id +-0.5 A and the static knee: no single dead-time shape fits all (linear or voltage dependent coss, a switching
+// delay growing with the current: tried, test-log). R: the motor 0.155 (DE-5000) + 0.035 board side (MOSFETs,
+// traces, connector; the board needs ~0.3 V/A more than the motor alone in the static vectors).
+// Before: R 0.155, tsw 0.25 us, coss 4.9 nF.
+#define SIM_R 0.19
 #define SIM_KV 17.17  // back-EMF on a calibrated scope, wheel coasting (#81, 2026-12-16; openloop F103 / ESC1: 16.87 / 16.91, #93)
 #define SIM_LD 0.358e-3
 #define SIM_LQ 0.430e-3
-#define SIM_TSW 0.25e-6
-#define SIM_COSS 0.49e-8
+#define SIM_TSW 0.2e-6
+#define SIM_COSS 3e-9
 #define SIM_VBUS 26.0
 // run time Vbus read of board 6427 (multimeter on the bus, 5 points 18-36 V, 2026-12-13): V_true = 1.0706 V_read
 // + 0.76 V with the firmware's BENCH_VBUS_RUNTIME_GAIN 29.3 (26 V reads 23.6 V; diode drop before the divider)
@@ -137,19 +147,37 @@ void loop();
 #define SIM_CBUS 1000e-6
 #else
 // B-G431B-ESC1 (12 V lab supply, 25 kHz, dead_zone 2 % = 0.8 us): 3 shunts + op-amps, quiet, 0 A with the
-// MOSFETs off. Effective dead time only 0.47 x the programmed one (calibration 0.113 V, 2026-11-18): fast
-// MOSFETs whose turn-off delay exceeds the turn-on delay -> negative tsw (fitted on that calibration).
+// MOSFETs off, motor 6427 (reference values: DE-5000 R 0.155, Ld 0.358 / Lq 0.430 mH at 100 Hz, KV 17.17 coast).
+// Power stage fitted 2026-12-21 (Candas1/simplefoc-work#110) on the board's static vector sweep 0.24-3 A on phase A
+// (20/12 21:52, rms 2.5 mV = the 0.01 V command step) and its 3-point ramps to 4 A (XW, 20/12 23:44, rms 4.5 mV):
+// effective dead time below the programmed one (fast MOSFETs, turn-off delay > turn-on delay: negative tsw), node
+// capacitance coss sets the knee; rds = MOSFET + shunt + traces + motor leads (circuit 0.166 Ohm; the board's slope
+// above the knee, 0.175, is that plus the dead-time loss still rising, ~+0.015 Ohm at 2 A); current sense gain errors
+// from the AMC1301 module (20/12 21:12: board reads +1.6 % on A, +2.7 % on B, C exact).
+// Before: tsw -0.43e-6, coss 2e-9, rds 0.005, no gain error (calibration 0.113 V, 2026-11-18, old motor).
+// Eddy currents (inductance falling with frequency): DE-5000 on the motor alone, wheel locked, per phase at the
+// d / q positions (#125, 2026-12-21 evening), 100 Hz / 1 kHz / 10 kHz: Ld 0.357 / 0.347 / 0.302 mH, Lq 0.513 / 0.423 /
+// 0.353 mH. One branch per axis, exact on these 3 points: Ld 0.357 mH, ed 0.162, fe 2170 Hz; Lq 0.515 mH, eq 0.317,
+// feq 880 Hz. (Afternoon, wheel free, extrema by hand: ed 0.165 / 2 kHz, eq 0.283 / 1 kHz, Lq 0.495.)
+// Not modelled: the large ESR at 10 kHz (9.5 / 12.4 Ohm line to line; needs a second, faster branch, ~20 kHz,
+// with little effect on L below 5 kHz).
+#define SIM_EDDY 0.162, 0.317, 2170, 880
 // Loop time not measured on this board: estimate for a 170 MHz Cortex-M4F (FPU).
 #define SIM_BOARD "esc1"
 #define SIM_LOOP_US 60
 #define SIM_LOOP_OBS_US 80
-#define SIM_TSW -0.43e-6
-#define SIM_COSS 2e-9
+#define SIM_TSW -1.2e-7
+#define SIM_COSS 1.5e-8
 #define SIM_VBUS 12.0
 #define SIM_NOISE 0.04
 #define SIM_ADC_OFF_SHIFT 0
 #define SIM_RDS_SENSE 0  // shunts: R_ds_on is its own value (rds)
-#define SIM_RDS 0.005
+#define SIM_RDS 0.011
+#define SIM_GAINS 0.016, 0.027
+#define SIM_R 0.155
+#define SIM_LD 0.357e-3
+#define SIM_LQ 0.515e-3
+#define SIM_KV 17.17
 // bus capacitance: estimate (small board, ceramics + a small electrolytic), not measured
 #define SIM_CBUS 100e-6
 #endif
@@ -179,6 +207,9 @@ static const double sim_hall_err[7] = {SIM_HALL_ERR};
 #ifndef SIM_COG
 #define SIM_COG 0, 270  // cogging amplitude [Nm] and periods per turn (27 slots / 30 poles), none by default
 #endif
+#ifndef SIM_EDDY
+#define SIM_EDDY 0, 0, 3000, 0  // eddy currents: ed, eq, fe, feq (none)
+#endif
 #ifndef SIM_HJIT
 #define SIM_HJIT 0
 #endif
@@ -195,7 +226,7 @@ static const double sim_hall_err[7] = {SIM_HALL_ERR};
 #define SIM_ADC_EMPTY 1
 #endif
 #endif
-static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS}, sim_cog[2] = {SIM_COG}, sim_gains[2] = {SIM_GAINS}, sim_vbus_read[2] = {SIM_VBUS_READ};
+static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS}, sim_cog[2] = {SIM_COG}, sim_gains[2] = {SIM_GAINS}, sim_vbus_read[2] = {SIM_VBUS_READ}, sim_eddy[4] = {SIM_EDDY};
 #ifndef SIM_LOOP_COMP_US
 #if defined(BOARD_STM32F103_SPLIT)
 #define SIM_LOOP_COMP_US 31  // extra loop time while the dead-time compensation is active (soft float)
@@ -218,7 +249,7 @@ static Cfg cfg = {
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
-    {"lsat", 0}, {"isat", 10}, {"h5", 0}, {"h7", 0}, {"tset", 0},
+    {"lsat", 0}, {"isat", 10}, {"ed", sim_eddy[0]}, {"eq", sim_eddy[1]}, {"fe", sim_eddy[2]}, {"feq", sim_eddy[3]}, {"h5", 0}, {"h7", 0}, {"tset", 0},
     // per board leg (channel A, B, C of the board, also with SIM_SWAP_PHASE_AB): extra dead time [s] and edge shift
     // [s per period, + = less high side time] (plant.h dta..dsc; Candas1/simplefoc-work#99)
     {"dta", 0}, {"dtb", 0}, {"dtc", 0}, {"dsa", 0}, {"dsb", 0}, {"dsc", 0},
@@ -256,7 +287,7 @@ static Cfg cfg = {
     {"fw_csdrv", 1},
 #endif
     // ADC: mid-scale voltage, low side off shift (R_ds_on sense reads ~0.2 V high with the MOSFETs off), 12 bit
-    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_empty", SIM_ADC_EMPTY}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12},
+    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_empty", SIM_ADC_EMPTY}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12}, {"adc_read_us", 0},
     // console: time stamps on the firmware output, echo of the script commands
     {"stamp", 1}, {"echo", 1},
     // serve=<TCP port>: real time server for the Python tools (BENCH_SIM=127.0.0.1:<port>), speed = sim / wall time
@@ -461,7 +492,16 @@ void _startADC3PinConversionLowSide() {}
 // adc_empty 1: 0 V until the ADC has made its first conversion after _configureADCLowSide, as the data register of the
 // boards (STM32F1 / G4 injected conversions, measured: the library's first calibrateOffsets read was 0, #94); without
 // it the first read returned the last sample, taken while the driver was still disabled (+adc_off_shift, #104)
+static void traceTick();
 float _readADCVoltageLowSide(const int pin, const void*) {
+  // adc_read_us > 0: time one channel read costs on the MCU (register read + conversion to volts + the library's share
+  // of getPhaseCurrents / getDQCurrents), so that blocking routines that read in a loop (XU, characteriseMotor) see the
+  // board's read rate (ESC1, #110: ~20 us per 3-phase read + dq with a 10 us delay -> ~3.3 us per channel)
+  if (cfg["adc_read_us"] > 0) {
+    g_plant->advance(cfg["adc_read_us"] * 1e-6);
+    if (g_in_loop) g_loop_used += cfg["adc_read_us"];
+    traceTick();                                // blocking routines (XX step): trace on their reads too
+  }
   if (cfg["adc_empty"] != 0 && g_plant->nconv == g_adc.nconv0) return 0;
   double i = 0;
   int x = -1;
@@ -496,6 +536,7 @@ static void traceRow() {
           g_plant->w, std::fmod(g_plant->th, 2 * M_PI), dbg.obs_angle,
           motor.shaft_angle, motor.target, g_plant->vb);
 }
+static void traceTick() { if (g_trace && g_plant->time() >= g_trace_next) { traceRow(); g_trace_next += g_trace_dt; } }
 
 // one firmware loop: loop() then the time it takes on the MCU
 static VScope* g_vscope = nullptr;  // serve mode with scpi=<port>
@@ -542,7 +583,7 @@ static double* plantParam(const std::string& k) {
       {"B", &P.B}, {"tc", &P.tc}, {"ts", &P.ts}, {"vs", &P.vs}, {"tl", &P.tl}, {"cog", &P.cog}, {"ncog", &P.ncog}, {"cogph", &P.cogph},
       {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
       {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hda", &P.hda}, {"hdb", &P.hdb}, {"hdc", &P.hdc}, {"hhyst", &P.hhyst}, {"hjit", &P.hjit}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
-      {"isink", &P.isink}, {"isrc", &P.isrc}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"h5", &P.h5}, {"h7", &P.h7},
+      {"isink", &P.isink}, {"isrc", &P.isrc}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"ed", &P.ed}, {"eq", &P.eq}, {"fe", &P.fe}, {"feq", &P.feq}, {"h5", &P.h5}, {"h7", &P.h7},
       {"tset", &P.tset}, {"adc_sp", &P.adc_sp}, {"adc_tsamp", &P.adc_tsamp}, {"adc_tconv", &P.adc_tconv},
       {"adc_tau", &P.adc_tau}, {"adc_ring", &P.adc_ring}, {"adc_ring_t", &P.adc_ring_t}, {"adc_rail", &P.adc_rail}};
   // per leg values by board channel: board channel x drives plant phase sim_ph[x]
@@ -594,7 +635,7 @@ static void startFirmware() {
   PlantParams pp;
   pp.R = cfg["R"]; pp.Ld = cfg["Ld"]; pp.Lq = cfg["Lq"]; pp.kv = cfg["kv"]; pp.rds = cfg["rds"]; pp.tsw = cfg["tsw"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
   pp.cbus = cfg["cbus"]; pp.rsup = cfg["rsup"]; pp.isink = cfg["isink"]; pp.isrc = cfg["isrc"];
-  pp.lsat = cfg["lsat"]; pp.isat = cfg["isat"]; pp.h5 = cfg["h5"]; pp.h7 = cfg["h7"]; pp.tset = cfg["tset"];
+  pp.lsat = cfg["lsat"]; pp.isat = cfg["isat"]; pp.ed = cfg["ed"]; pp.eq = cfg["eq"]; pp.fe = cfg["fe"]; pp.feq = cfg["feq"]; pp.h5 = cfg["h5"]; pp.h7 = cfg["h7"]; pp.tset = cfg["tset"];
   pp.adc_sp = cfg["adc_sp"]; pp.adc_tsamp = cfg["adc_tsamp"]; pp.adc_tconv = cfg["adc_tconv"]; pp.adc_tau = cfg["adc_tau"];
   pp.adc_ring = cfg["adc_ring"]; pp.adc_ring_t = cfg["adc_ring_t"];
   pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"]; pp.ts = cfg["ts"]; pp.vs = cfg["vs"];

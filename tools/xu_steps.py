@@ -10,6 +10,8 @@ import argparse, sys, time
 import serial
 from speech import Speaker, number
 
+FAILED, DONE = "arrêt de sécurité ou pas de résultat, séquence arrêtée", "séquence terminée"
+
 
 def send(ser, line):
     ser.write((line + "\n").encode())
@@ -44,6 +46,7 @@ def main():
     p.add_argument("--port", required=True)
     p.add_argument("--steps", nargs="+", required=True, help="S:<frac>:<half us> (stop point = current limit), I<A>:<frac>:<half>, V<V>:<frac>:<half>")
     p.add_argument("--pred", nargs="*", default=[], help="step:Ld:Lq simulator predictions [mH], spoken with each step")
+    p.add_argument("--r", type=float, default=None, help="phase resistance sent first (MR<R>) for the R-corrected L")
     p.add_argument("--pause", type=float, default=3.0, help="pause between steps [s]")
     p.add_argument("--log", required=True)
     p.add_argument("--no-voice", action="store_true")
@@ -56,28 +59,34 @@ def main():
             print(f"{cmd}: command longer than 19 characters (Commander limit)", file=sys.stderr)
             return 2
 
+    texts = []
+    for i, (_, said) in enumerate(steps, 1):
+        texts.append(f"étape {i}, {said}")
+        if i in pred:
+            ld, lq = pred[i]
+            texts[-1] += f", prévision L d {number(float(ld))}, L q {number(float(lq))} millihenry"
+    speak.prepare(texts + [FAILED, DONE])
+
     ser = serial.Serial(a.port, 115200, timeout=0.1)
     log = open(a.log, "a", encoding="utf-8")
     try:
-        for i, (cmd, said) in enumerate(steps, 1):
-            text = f"étape {i}, {said}"
-            if i in pred:
-                ld, lq = pred[i]
-                text += f", prévision L d {number(float(ld))}, L q {number(float(lq))} millihenry"
+        if a.r is not None:
+            send(ser, "ME0"); time.sleep(0.3); send(ser, f"MR{a.r:g}"); time.sleep(0.3); print(ser.read(4096).decode(errors="replace"))
+        for (cmd, _), text in zip(steps, texts):
             speak(text, wait=True)
             send(ser, "ME0"); time.sleep(0.3); ser.read(4096)
             send(ser, cmd)
-            out, ok = read_until(ser, "XU: half", 15)
+            out, ok = read_until(ser, "XU: half", 20)
             time.sleep(0.3); out += ser.read(4096).decode(errors="replace")
             send(ser, "ME0")
             block = f"--- {time.strftime('%H:%M:%S')} {cmd}\n{out.strip()}\n"
             print(block, flush=True); log.write(block); log.flush()
             if not ok or "STOPPED" in out:
-                speak("arrêt de sécurité ou pas de résultat, séquence arrêtée", wait=True)
+                speak(FAILED, wait=True)
                 print("no result or current trip: stopping", file=sys.stderr)
                 return 1
             time.sleep(a.pause)
-        speak("séquence terminée")
+        speak(DONE)
     except KeyboardInterrupt:
         print("interrupted", file=sys.stderr)
         return 1

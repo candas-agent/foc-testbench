@@ -63,6 +63,7 @@ def main():
         sys.exit("--elf is required without --serial")
     from speech import Speaker, number
     say = Speaker(enabled=not a.no_voice)
+    say.prepare([f"palier {number(it)} ampère" for it in a.targets])  # natural voice computed before the motor runs
 
     scope = None
     zeros = [1.644] * 3

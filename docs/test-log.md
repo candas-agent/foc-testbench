@@ -4135,3 +4135,293 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   device in ~1 s, reflashed without buttons, back on COM7 (dfu-util exit code 74 on :leave, write OK). Script on the
   Vaio C:\Dev\notes\phoque2-fw\dfu_cycle.py. Not done: phase currents at rest, current gain / sign, temperature
   (old fw showed ~100 °C on a cold board).
+## 2026-12-21 05:00: #110 zigzag XU, board vs sim graph; read spacing in the sim
+- XU 4th argument (optional): delay between reads [us] (default 10), to replay the board's read spacing in the sim.
+  Sim (ESC1 fitted, 6427, noise 0.04 A, limit 2 A), reads 25 us apart (board: 3 / 9 / 23 / 48 reads per half):
+  1 A plateau Ld .335 / .339 / .361 / .372, Lq .379 / .424 / .434 / .445 at 110 / 250 / 530 / 1030 us (10 us apart:
+  .351 / .365 / .363 / .375 and .416 / .419 / .434 / .448). So part of the board's low 110 us result is the read
+  count; the board is still lower (Ld .302, Lq .329): with 3 reads several fall on the same ADC sample (40 us).
+- Graph /mnt/project-files/issue-110/l_zigzag_esc1_board.png: top = square on the 1 A plateau (RL model with the ESC1
+  dead-time curve, PWM 40 us, duty from the next period, reads as many per half as on the board), bottom = Ld / Lq vs
+  half-period, board 1 A / 2 A, sim 25 / 10 us reads, LCR lines. Data lub.json, script plot_lboard.py.
+
+## 2026-12-21 05:40: #110 zigzag XU, correction of the long-half bias (sim)
+- XU now also prints, per axis: (1) R-corrected L = (2 dV - R (i_up - i_dn)) / (b_up - b_dn), R = motor.phase_resistance
+  (MR<R>), i = mean of the reads of each half; (2) exponential L from the curvature (parabola fit per half, no R
+  needed): tau = -(b_up - b_dn) / (2 (c_up - c_dn)), L = 2 dV / ((b_up - b_dn) + (i_up - i_dn) / tau), and tau d/q.
+  The straight-line L stays in the "XU: half" line (xu_steps.py unchanged).
+- Sim, ESC1 fitted, noise 0.04 A, reads 10 us apart, halves 110-3000 us (data luc.json, graph
+  /mnt/project-files/issue-110/l_zigzag_correction.png). Exponential: 6427 1 / 2 A within ±3 % from 250 to 3000 us
+  (line +36..+41 % at 3000, R-corrected +13..+20 %); gimbal (tau 0.4 ms) ±7 % from 250 to 1030 us (line +79 % at
+  1030); drone (tau ~0.1 ms) +4..+5 % / -8..-2 % at 250-400 us only. tau measured: 6427 1.5-2.5 ms (= L / R_inc,
+  R_inc ~0.22 at 1 A: the dead-time slope adds to R), gimbal 0.36-0.45, drone 0.07-0.12 ms.
+- The R x i correction with the model R only halves the bias: the slope that matters is the incremental R including
+  the dead-time slope at the plateau current (6427: ~0.22 at 1 A vs 0.165), which the curvature gives directly.
+- Rule without reference (crit_l.py): keep a half if reads >= 10 and 0.3 <= (H - 80 us) / tau <= 3 (below 0.3 the line
+  is enough, above 3 the parabola no longer fits the exponential); plateau = first two successive kept halves within
+  5 %. Result: 7 of 8 axes accepted within ±4.6 % (6427 Ld/Lq 1 and 2 A, drone Ld +4.6 %, gimbal Ld +3.4 %, Lq -1.5 %);
+  drone Lq: no plateau (honest).
+- Board: the 01:17 run kept only the final L per step (no reads), so it cannot be corrected offline; rerun with this
+  firmware (prints all three) needed. On the board reads are ~20 us apart, so reads >= 10 means halves >= ~300 us.
+
+## 2026-12-21 06:30: #110 zigzag + exponential + averaging, auto stop, vs characteriseMotor (sim)
+- XU: blocks of 16 cycles give standard errors of the slope gap (bw) and of the curvature gap (cw); best estimate =
+  exponential if |cw| > 3 SE (>= 4 blocks) and (H - 80 us) / tau >= 0.3, else the line. `XE<max cycles>[,<tol>]`:
+  repetitions per axis (0 = 0.4 s worth) and auto stop when SE(bw) / bw <= tol (and SE(cw) / |cw| <= 5 tol if exp).
+  Prints "XU: best Ld / Lq (line|exp), cycles d/q, time d/q".
+- Sim ESC1 fitted, noise 0.04 A, reads 35 us apart (no read cost in the sim yet), cycles 25-800 and auto stop 1 / 2 %
+  (max 1 s per axis); characteriseMotor with the fix (XM) at 3 voltages. Data lrep.json, graph
+  /mnt/project-files/issue-110/l_zigzag_averaging.png.
+- 6427 (1 A): halves 250-1500 us within ±2 % from 200 cycles; auto stop 2 %: 0.14-0.4 s per axis, worst 0..3 %.
+  180 us: only 3 reads per half, no curvature, -9..+8 % even at 800 cycles.
+- Drone: only 250 us right (+6 / -4 %, auto stop 0.03 s); 180 us +18 / +36 % (3 reads, no curvature);
+  >= 400 us +13..+150 % (the parabola no longer follows the exponential, H >> tau).
+- Gimbal (0.96 V plateau, 0.18 A): 400-530 us ±4 % at 400-800 cycles (0.7-1 s); auto stop 2 % often ~1 s or stops
+  early at +10..+20 %.
+- characteriseMotor (fix): ~12 s for the L part (both axes), 6427 +14..+43 %, gimbal +17..+23 %, drone fails / +178 %.
+
+## 2026-12-21 07:00: #110 board read rate in the sim, replay of the 01:17 XU board steps
+- Board read rate from the 01:17 counts (3 / 9 / 23 / 48 reads per half at 110 / 250 / 530 / 1030 us, first read at
+  min(80 us, H / 2)): one 3-phase read + dq + loop every ~20 us with the 10 us delay -> ~10 us per read (not 35 us).
+  Sim: new cfg `adc_read_us` (time per ADC channel read, advances the plant; added to the loop time inside loop()),
+  3.3 us per channel on the ESC1 (3 shunts). ADC quantisation already 12 bit: 3.3 V / 4096 / (0.003 x 64/7) = 29.4 mA
+  per count, as the board.
+- Replay of the 7 board steps (ESC1 fitted, noise 0.04 A, limit 2 A, XE0 = 0.4 s worth): reads per half now 3 / 9 /
+  23 / 48 = board. Line L, sim vs board: 110 us Ld +3 / -16 %, Lq +5 / -23 % (1 A), +3 / -12 %, +5 / -22 % (2 A);
+  250 us +2 / -8 %, -1 / -3 % (1 A), +2 / -11 %, +3 / -7 % (2 A); 530 us +1 / -1..-2 %, 0..+1 / +1..+2 %; 1030 us +4 / +10 %,
+  +4 / +7 % (exponential in the sim: +1 / 0 %). Data l7.json.
+- So the read count and the ADC steps do NOT explain the board's low L at 110-250 us (the stale ADC sample only
+  shifts the reads, unbiased over the unsynchronised phase). Remaining lead: the motor's inductance falls with
+  frequency (eddy currents in the laminations; a 110 us half = ~4.5 kHz square, LCR at 100 Hz); the sim has a
+  constant L. Check: DE-5000 at 1 kHz and 10 kHz on the motor alone.
+
+## 2026-12-21 07:40: #110 zigzag XU on a slow board (simulated F103), running sums
+- XU per-half fit now uses running sums (O(1) per read, u from the middle of the read window, i relative to id0, all
+  float): on a slow MCU the old store-then-fit step ran between halves with the voltage still applied (sim, F103,
+  45 reads: line -7 %, exp +8 %). ESC1 results unchanged (530 us .362 / .431, 1030 us exp .363 / .429). XE 3rd
+  argument (sim only): MCU time of the per-half step [us].
+- Simulated F103 hoverboard (build f103 + BENCH_6427_CS_CAL, 26 V, PWM 16 kHz, 2 shunts, ~40 mA per count, noise
+  0.085 A), limit 1.48 A, read cost 25 / 45 (estimate, ~2900 cycles of soft-float read + Clarke/Park + sums) / 90 us
+  per read + 10 us delay, 25 us per half; 1 s per axis and auto stop 2 %. Data lf103.json, graph
+  /mnt/project-files/issue-110/l_zigzag_f103.png.
+- 6427 (1 A): works from 400 us halves (>= ~6 reads): worst 1-6 %; 530-2000 us 1-4 % at any read cost; auto stop
+  2 % ends in 0.25-0.4 s at 1500-2000 us (0.16-0.84 s at 400-1030 us, one +8 % Lq at 1030 us / 45 us reads).
+  Below 400 us: < 3 reads (nothing) or +16 %.
+- Gimbal (0.18 A plateau = 2 counts of noise): 3-33 %, no reliable duration. Drone: trips at 1.48 A (dV x H / 15 uH
+  >> limit); with 4 A and dV 5 %: +17..+40 %. Not measurable this way on this board.
+- Eddy-current lead (board L low at 110-250 us): Candas measures the motor alone with the DE-5000 at 1 and 10 kHz.
+
+## 2026-12-21 08:30: #110 relay identification of the current loop (sim only)
+- New bench commands (BENCH_SIMULATOR or BENCH_ZIGZAG_L): `XX<Ic>,<dV>[,<h1 mA>[,<h2 mA>[,<ms>]]]` relay on d around Ic
+  (plateau voltage found by a ramp as XU, cap 4 V_dt), d at Ic / 1.5 Ic, q around 0 A with d held; self trip at
+  1.3 x current limit. `XXW<from>,<to>[,<ms>]` fit window (default 0.25..0.6 of the previous half of that sign), run
+  length. `XXS<P>,<I>[,<i0>,<i1>]` d current step with given PI gains (loopFOC-like loop, bench LPF), prints rise and
+  overshoot. Sim: trace rows now also on ADC reads (blocking commands appear in traces).
+- First version (L and delay from switching times with two hysteresis widths) failed: PWM 40 us locks the cycle, ±20 %.
+  Line fit per half from 1/3 to the end: +8..+20 % with noise (noise-triggered switching biases the last reads); window
+  0.25..0.6 + R x mean-current gap term: fixed.
+- ESC1 model (fit board, 6427, noise 0.04, adc_read_us 3.3, Ic 1, dV -0.5, h 250/500 mA, 0.5 s), 6 seeds:
+  Ld -4.8..+1.1 %, Lq -4.9..+1.6 %, delay 72-84 us, R 0.20 (truth 0.16: 1-1.5 A still in the dead-time knee; V/I 0.425).
+- F103 model (CS_CAL, read 45 us, noise 0.085, Ic 0.7): 100 ms runs Ld -12..+23 %, Lq -8..+39 %; 500 ms runs
+  Ld -2..+12 %, Lq -7..+17 %; delay 170-250 us; R 0.28-0.29.
+- ESC1 drone: halves ~120 us = 3 PWM periods, L wrong (+800 %). ESC1/F103 gimbal at 0.1 A: noise-level, fails.
+- PI from the relay (wc = (pi/6)/(delay + LPF Tf), P = L wc, I = R wc), XXS step true id: ESC1 P 1.02 I 591 rise 420 us,
+  overshoot 6 % (library default P 2 I 100: 140 us, 23 %); F103 P 0.335 I 272 rise 1300 us, 10 % (default: 90 %,
+  ringing). Gains from true L/R with assumed delay 0-150 us give 5-19 % overshoot: the delay guess matters less than Tf.
+- Commit see git log (bench.cpp XX/XXS, simfw.cpp traceTick). Graph /mnt/project-files/issue-110/relay_current_loop.png.
+
+## 2026-12-21 09:30: #110 most reliable R and L routine, one hour of iterations (sim only)
+- Bench command `XXC<Imax>[,<Vmax>]` (~90 lines, BENCH_SIMULATOR or BENCH_ZIGZAG_L): d ramp, the voltages where id
+  crosses 30..100 % of Imax held 20 ms + 64 reads averaged; R from U = R I + a - b/I (dead-time drop that shrinks as
+  the switching transition shortens with the current) over the 8 points, plain line over the upper 5 printed too; then
+  zigzag around the 60 % voltage: first short pass, then half = L / 2 R_inc (>= 10 reads), step for 20 % of Imax ripple,
+  R_inc = R + b/I^2 in the L term, blocks of 16 cycles until 2 % (max 1 s). Flags: R <= 0.3 x line -> "raise Imax";
+  L/2R < half the minimum half -> "motor too fast".
+- Iterations: 4 holds -> PWM duty quantisation gives ±10 % local slopes (8 points); ramp LSQ instead of holds -> noise
+  in I biases the slope low (gimbal -6..-60 %): holds kept. Plain line on dead-time boards: +18 % (ESC1 6427 2 A),
+  +40 % (ESC1 drone), +30 % (F103 6427): a - b/I model brings them to -4..+6 %, F103 6427 -3..+11 %.
+- Matrix (3 seeds): ESC1 fit/little/none x 6427 (2 and 4 A), drone 2 A, gimbal 0.5 A; F103 (read 45 us, noise 0.085)
+  with and without dead time. R within ±6 % except: ESC1 small/no dead-time 6427 at 2 A +7..+9 % (also the plain
+  line, ok at 4 A, unexplained), F103 gimbal +13..+19 %, F103 drone flagged (knee deeper than 1.48 A).
+  L within ±7 % on every ESC1 case and F103 6427; drone ESC1 0-9 % (flagged, conservative); F103 gimbal/drone flagged.
+- Graph /mnt/project-files/issue-110/rl_best_method.png, data m5.json, scripts m2.py, plot_best.py.
+
+## 2026-12-21 10:40: #110 XXC robustness and sine injection for L (sim only)
+- Builds: sim `simfw_esc1_ly` / `simfw_f103_ly` (BENCH_CHARAC_3PT, F103 + BENCH_6427_CS_CAL), bench.cpp on this commit.
+- XXC changes: rotor aligned first (ramp to 0.7 Imax, 300 ms, then Imax), points taken on a DOWN ramp, angle rounded to a
+  multiple of 60 deg el (3rd arg = angle offset), curved model also when the line intercept > 20 % of the top voltage,
+  R flagged when the line slope <= 0, L flagged when <= 0.
+- XXC robustness (th0 0/60/150/270, angle 45/90, offset, gain, dead-time per phase, noise; 3 seeds): ESC1 6427 48/48 ok,
+  R -5.6..+4.7 %, L <= 5.2 %; ESC1 drone L always flagged (motor too fast); ESC1 gimbal R -3.6..+11 %, L <= 15 %, noise
+  0.15 A trips; F103 6427 R -3.9..+11.6 %, L <= 6 %; F103 gimbal flagged or trips.
+- XXC matrix (3 seeds): ESC1 6427 R/L +-2 %, drone R -8..+2 % (L flagged with dead time), gimbal R +-7 %, L <= 14 %;
+  F103 6427 R +1..+6 %, L <= 6 %; F103 drone trips (R flagged), gimbal flagged.
+- New XXF<f>,<A>,<Ib>: d bias Ib, sine A at f on d then q (max(20/f, 0.3 s) each), lock-in of current vs commanded
+  voltage, delay correction Z*exp(-j w tau), tau = 1 PWM period + read time. Results (3 seeds, A sized for ~0.4-0.5 A
+  ripple): ESC1 6427 200-1000 Hz Ld/Lq within 2.5 %; drone 300-3000 Hz within 1.3 % (no dead time), with dead time
+  Lq -10 % at bias 1 A, -2..-4 % at 2-3 A (bias must be >= 2x the ripple); gimbal 300 Hz within 2 %; F103 6427 within 3 %,
+  F103 gimbal within 8 %, F103 drone 11-31 % (too fast for 45 us reads). Without the delay correction L is -15..-75 %
+  off from ~800 Hz. Real part = incremental R (R + dead-time slope at Ib: 6427 0.22 at 1 A with dead time), not R.
+- Lq at 50 Hz is -20 % (rotor moves under q injection): use >= 200 Hz.
+- Graph /mnt/project-files/issue-110/l_sine_vs_zigzag.png, scripts xf.py, sw1-4.py, plot_sine.py there.
+
+## 2026-12-21 11:00-12:15: #110 ESC1 model: R refit on the board data, eddy-current option for L (sim only, no board)
+- Board R readings reconciled (6427 on the ESC1): static vector sweep 0.24-3 A (20/12 21:52, no AMC module) fitted with
+  U = R I + a - b/I (dead-time drop still rising as the commutation shortens): R 0.160-0.165 as read, a 0.30-0.32 V,
+  b 0.05-0.066; the same fit on the old model (true circuit 0.160) gives back 0.158-0.160. XW 4 A ramps (20/12 23:44),
+  3 points each, same fit: 0.164-0.169. So the 0.175 "slope above the knee" (XM 0.4-0.6, static sweep, XW) is R plus
+  the dead-time tail b/I^2 (~0.015 Ohm at 2 A, hence ~+8-9 % at 2 A); the old model with R 0.160 already gave 0.174 on
+  the static sweep. charac_run's 0.1475 (14/12) is its flat-knee fit: the same fit on the board sweep gives 0.145
+  (<= 2 A) and on the model 0.166: the knee shape biases it by ±15 %, not the current gain.
+- With the AMC1301 gains (board reads +1.6 % A, +2.7 % B, C exact; test-log 20/12 21:12) in the model (gaina / gainb),
+  grid over rds / tsw / coss on the static sweep then the XW points: rds 0.011, tsw -1.2e-7, coss 1.5e-8: static rms
+  2.5 mV (= the 0.01 V command step), XW rms 4.5 mV, XW slope 0.1715 (board 0.173-0.176). Circuit 0.166 Ohm = motor
+  0.155 (DE-5000, ±0.0025) + ~11 mOhm MOSFET / shunt / traces / leads. Now the ESC1 profile defaults of simfw
+  (with the reference motor R 0.155, Ld 0.358, Lq 0.430 mH, KV 17.17); before tsw -0.43e-6, coss 2e-9, rds 0.005.
+- L: new plant option (Arduino-FOC-sim branch claude/project-thread-ecirc9): part ed / eq of Ld / Lq in parallel with
+  R_e = 2 pi fe e L (eddy currents), L(f) = L (1 - e + e / (1 + (f / fe)^2)), off by default. Replay of the 7 board
+  XU steps (01:17; reads 3 / 9 / 23 / 48 per half as the board, 3 seeds): constant L rms 11.6 % vs board (110 us
+  Ld +11..+13 %, Lq +22..+23 %); grid e 0.1-0.4 x fe 1-5 kHz: best ed 0.12, eq 0.20, fe 2000: rms 3.1 % (110 us
+  -1 / 0 %, 250 us Ld +5..+8 %, Lq -1..-3 %, 530 us 0..-2 %). Ld alone prefers ed 0.10 at 1 kHz, Lq 0.25 at 3 kHz: the
+  3-read points are noisy, the values are loose. 1030 us Ld stays -6 % (board +10 % vs LCR): not eddy currents.
+- Check (DE-5000, motor alone, same rotor position, one phase pair, Ls and ESR): prediction with these values at the
+  740 uH (100 Hz) position: 1 kHz ~720 uH, ESR ~0.56 Ohm; 10 kHz ~645 uH, ESR ~1.5 Ohm line to line (ESR 0.31 at DC). Without
+  eddy currents: L flat within ~2 %, ESR ~0.31-0.35. If confirmed: switch ed / eq on in the ESC1 profile.
+- Scripts /mnt/project-files/issue-110/eddy/ (sv.py, grid.py, xw.py, fit.py, l7.py, eg.py), data grid*.json, eg.json.
+
+## 2026-12-21 14:10: #110 ESC1 model: eddy currents from the DE-5000 at 100 Hz / 1 kHz / 10 kHz (owner's LCR readings, sim)
+- DE-5000 (owner, 13h, read by voice), motor 6427 alone, yellow-green pair, series Ls / Rs after open / short
+  calibration, wheel not moved within a series. Min Ls position: 100 Hz 731 (728) uH / 0.30 Ohm, 1 kHz 707 uH / 0.509,
+  10 kHz 615 uH / 9.51 Ohm. Max Ls position: 986 (987) uH / 0.48, 850 uH / 0.586, 712 uH / 12.37 Ohm. Cogging makes the
+  extrema uncertain by a few % (14/12 at 100 Hz: 715-860 uH).
+- L falls with frequency: confirmed. One branch per axis fitted on the L values (per phase = line to line / 2):
+  d 0.366 mH, ed 0.165, fe 1994 Hz (board-XU fit this morning: ed 0.12, fe 2000); q 0.495 mH, eq 0.283, fe 1006 Hz.
+  New plant key `feq` (q axis corner, 0 = fe). The 10 kHz ESR (+4.6 / +6.0 Ohm per phase) is far above one branch
+  (0.9 / 1.0): a second fast branch (~17-20 kHz) fits L + R together, with little effect on L below 5 kHz: not modelled.
+- Replay of the 7 board XU steps with these LCR values (not tuned on the board, 3 seeds): rms 4.4 % (Ld -4 / +6..+9 /
+  +2 %, Lq +1..+2 / -1..-3 / +5..+6 % at 110 / 250 / 530 us, 1030 us -4 / +11 %); constant L 11.6 %; board-tuned
+  ed 0.12 / eq 0.20 3.1 %. Lq 0.465-0.475 mH at 100 Hz (eq 0.24-0.26) gives 4.1-4.2 %: within the cogging uncertainty.
+- ESC1 profile of simfw now: Ld 0.366, Lq 0.495 mH, SIM_EDDY 0.165, 0.283, 2000, 1000 (static R sweep unchanged).
+  Script /mnt/project-files/issue-110/eddy/lcr.py.
+
+## 2026-12-21 13:30: #77 6th harmonic of id on the F103 6427: real current, dead-time shape refit (virtual bench, no board)
+Board data already recorded (Vaio): `data/2026-12-16/trace_6427fix_p2/_m2` (trace_run, +-2 rad/s, D 0.409, PI
+0.2/0.3), `data/2026-12-17/xj_*` (same with id +-0.5 A), `data/2026-12-17/adc_sync_v5/_v15_*_scope.npz` (AMC1301
+module on the 3 phases, 120 ms at 0.4 us, 5 and 10.9 rad/s, default settings, dead-time compensation 0),
+`data/2026-12-16/static_vector_6427_cal94_a2/_b.log` (0.25-1.3 A on phases A, B) and `charac_6427_perf.json`
+(deadtime: R 0.1966, Ud 0.367, knee 0.126 A). Model simfw_f103_cal (Arduino-FOC 5cfdabf, drivers 1f67e02). Scripts:
+project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + running harmonics in one call).
+
+- **The h6 is in the true current, not in the sensing.** AMC module, true current vector against its own uniform
+  rotation, 6th harmonic across / along the current: 5 rad/s 0.051 / 0.043 A, 10.9 rad/s 0.067 / 0.084 (model with the
+  same commands 0.019 / 0.017 and 0.033 / 0.021). Board read vs module on the 150 synchronised samples: no error that
+  follows the current sign (fit 0.000-0.013 A, +-0.012), so the multimeter intercepts of 16/12 do not act while turning.
+- In the frame of the current (+2 rad/s, compensation 0.409 V, ramp 0.2 A), 6th harmonic across / along: board 0.044 /
+  0.001 at id 0 (|I| 0.38 A), 0.024-0.035 / 0.010-0.026 at id +-0.5 (|I| 0.63 A). Model with a linear coss: across at
+  id 0 rises as coss falls (4.9 nF 0.005, 3 nF 0.020, 2.2 nF 0.034, 1.5 nF 0.045) while across at id +-0.5 falls (0.044,
+  0.029, 0.018, 0.011): 1.5 nF fits id 0 and the AMC run (0.053 / 0.032), 3-3.5 nF fits id +-0.5; no coss fits both.
+- Tried and rejected (plant code kept as patches in project files issue-77, not pushed): a switching delay growing with
+  the leg current, saturating (tswi, tswis; 36 cases: static knee fit stays 0.055-0.07 A, id +-0.5 harmonic too low)
+  and a voltage dependent node capacitance cnl / sqrt(1 + vds / vj) on each MOSFET (48 cases: best error 0.026 A,
+  not better than a linear coss).
+- Static vectors: the board needs ~0.3 V/A above 0.5 A, the model with R 0.155 only ~0.22: the board side adds
+  resistance (charac_run R 0.197 vs 0.164 on the old model).
+- **Refit** (F103 profile, simfw.cpp): coss 4.9 -> 3 nF, tsw 0.25 -> 0.2 us, R 0.155 -> 0.19 (motor + board).
+
+| | static vectors rms | charac R / Ud / knee | id h6 id 0 | id / iq h6 id +0.5, -0.5 | AMC 5 rad/s across / along | uq at 2 rad/s |
+|---|---|---|---|---|---|---|
+| board | | 0.197 / 0.367 / 0.126 | 0.044 | 0.022 / 0.032, 0.032 / 0.030 | 0.051 / 0.043 | 0.586 |
+| old profile | 41 mV | 0.164 / 0.385 / 0.147 | 0.005 | 0.030 / 0.040, 0.042 / 0.031 | 0.019 / 0.017 | 0.568 |
+| refit | 25 mV | 0.200 / 0.362 / 0.095 | 0.023 | 0.018 / 0.025, 0.029 / 0.016 | 0.039 / 0.029 | 0.600 |
+
+  Velocity sd, iq mean / sd, velocity h1 / h2 at +-2 rad/s unchanged (0.069-0.073, 0.380, 0.051). Half of the id h6
+  gap remains; so does id h3 (board 0.025, model 0.007).
+- Reading: the board's loss looks sharper than its static knee when turning at small current, and softer at larger
+  current. Something that depends on more than the instantaneous phase current (gate drive with the duty, bootstrap,
+  per-leg timing with the current direction) is not in the model. Check at the bench (scope, soldered points of #99):
+  node voltage of one leg in the dead time at 0.1, 0.3, 0.6 A, static and turning at 2 rad/s.
+
+## 2026-12-21 18:00: #110 #125 ESC1 eddy currents refitted on the wheel-locked LCR values, R/L methods on the new model (sim only)
+- DE-5000 per phase, wheel locked (#125, test-log aaa11b9), 100 Hz / 1 kHz / 10 kHz: Ld 0.357 / 0.347 / 0.302 mH,
+  Lq 0.513 / 0.423 / 0.353 mH. One branch per axis, exact on the 3 points: Ld 0.357 mH, ed 0.162, fe 2170 Hz; Lq 0.515
+  mH, eq 0.317, feq 880 Hz (afternoon by hand: 0.366 / 0.165 / 2 kHz, 0.495 / 0.283 / 1 kHz). ESC1 profile of simfw updated.
+- Replay of the 7 board XU steps (3 seeds): rms 4.4 % (Ld -6 / +4..+7 / 0 %, Lq 0 / -2..-4 / +6..+7 % at 110 / 250 / 530 us;
+  1030 us Ld -6, Lq +15 %).
+- Methods on the new virtual ESC1 (6427, noise 0.04 A, reads 3.3 us per channel, 3 seeds). Truth: circuit R 0.166,
+  L at 100 Hz 0.357 / 0.515, and L(f) of the model at the method's frequency (zigzag: f = 1 / 2 half):
+
+| method | R | Ld (vs 100 Hz / vs L(f)) | Lq (vs 100 Hz / vs L(f)) |
+|---|---|---|---|
+| XXC 2 A (holds + zigzag ~1.1 ms halves, exponential) | 0.162 (-2 %) | 0.353 (-1 %) | 0.510 (-1 %) |
+| XXC 4 A | 0.164 (-1 %) | 0.353 (-1 %) | 0.508 (-1 %) |
+| XXF 200 Hz | | 0.352 (-2 / -1 %) | 0.489 (-5 / -4 %) |
+| XXF 500 Hz | | 0.349 (-2 / -2 %) | 0.465 (-10 / -2 %) |
+| XXF 1 kHz | | 0.338 (-5 / -3 %) | 0.414 (-20 / -2 %) |
+| XU 250 us | | 0.342 (-4 / +4 %) | 0.390 (-24 / +3 %) |
+| XU 530 us | | 0.350 (-2 / +1 %) | 0.434 (-16 / +1 %) |
+| XU 1030 us | | 0.357 (0 / +1 %) | 0.484 (-6 / +1 %) |
+| characteriseMotor fixed, XM0.6 | 0.301 (+81 %) | 0.484 (+36 %) | 0.706 (+37 %) |
+| XM1.0 | 0.231 (+39 %) | 0.466 (+31 %) | 0.598 (+16 %) |
+
+- Each L method reads the model's L at its own frequency within ±4 %; against the 100 Hz value, short pulses / high
+  frequencies read low (Lq -16..-24 % at 250-530 us halves), as the board does. XXC stays within 2 % of R and of L at
+  100 Hz. characteriseMotor (fix) is still dominated by the dead time (+31..+81 %).
+- Board vs sim: XU 530 us board Ld 0.356 / 0.351, Lq 0.437 / 0.436, sim 0.350 / 0.434; XXF 1 kHz board (zero-amplitude
+  extrapolation, cd71bf3) Lq 0.425 vs sim 0.414 (L(1 kHz) 0.423), Ld 0.38 vs sim 0.338: board Ld +12 % still unexplained.
+- Scripts /mnt/project-files/issue-110/eddy/meth.py, data meth.json.
+
+## 2026-12-21 19:00: #110 why the board Ld is +10 % (XXF 1 kHz 0.38 vs sim 0.34 / LCR 0.347), d-only causes (sim only)
+- Virtual ESC1 (profile of 9aa56b7: eddy currents, dead time, AMC gains), XXF1000,1,1 (board conditions), 3 seeds.
+  Base: Ld 0.339, Lq 0.412 (A 0.3 / 0.6 / 1.4 V: Ld 0.341 / 0.341 / 0.337, flat; the board rises .387 -> .415).
+- XXF works at th = electrical angle rounded to 60 deg: d on a phase axis (A at start-up, open-loop angle 0), q on the
+  B-C line (ia = 0). So a cause acting on the d-aligned phase only moves Ld.
+- Rotor angle error (rotor locked at th0 from the d axis): 10 / 20 / 30 / 45 deg -> Ld 0.341 / 0.346 / 0.355 / 0.373,
+  Lq 0.411 / 0.403 / 0.393 / 0.374. +12 % needs ~50 deg and would drop Lq by ~10 %: rejected (board Lq ok). The real
+  wheel friction (tc 0.186) gives ~20 deg: Ld +2 %, Lq -2 %.
+- Current gain of the d-aligned phase A: -8 % -> Ld 0.362 (+7 %), -13 % -> 0.375 (+11 %), Lq unchanged, same at
+  200 Hz (0.390). Gain B -8 %: Ld +2 %, Lq +5 %. Reproduces the pattern, but a DC gain is excluded (AMC: A reads
+  +1.6 %; XXC R on the same axis 0.161 = circuit, would read +13 %). Only an AC-only error of A's sense could do it.
+- Per-leg dead time (A ±0.1-0.2 us, B +0.2 us): Ld within 1 %. Bias 2 A, no dead time: Ld 0.339-0.340. Delay
+  compensation error: L error = -R_d x delay error, +0.04 mH needs ~-110 us (fitted delay 74 us = model): rejected.
+- Not in the model, consistent with the data: the LCR "min of line to line" is Ld with d on a LINE axis (30 deg from
+  the phases), XXF measures with d on a PHASE axis. An inductance varying with rotor position (harmonic of period
+  60 deg el., or slot effects) of ±5 % would give the +10 % on d only. Board-free check (LCR, wheel clamped where XXF
+  aligns: d current on phase A, then motor unplugged): A vs (B and C shorted) = 1.5 Ld at that position -> 0.52 mH at
+  1 kHz if Ld = 0.347, ~0.57 if 0.38; A-B at the same position = 2 (0.75 Ld + 0.25 Lq) -> 0.73 / 0.78 mH.
+- Script /mnt/project-files/issue-110/eddy/ld.py.
+
+## 2026-12-21 19:55-20:05: #110 LCR at the d axis on phase A (12 V, owner at the bench, go typed for the vector)
+- ESC1 wires: phase A = green (OUT1), B = blue (OUT2), C = yellow (OUT3) (owner; matches the AMC channel order of 20/12
+  and #125 yellow = C).
+- `static_vector.py --phase a`, esc1_zigzag build 50852733293 (not reflashed): 1 A (10 s) U 0.43 V, ia 1.061 / ib -0.558
+  / ic -0.477 A; 2 A (8 s) U 0.61 V, ia 1.997 / ib -1.030 / ic -0.931 A, electrical angle 4.712 rad (phase A axis), no
+  fault, ME0. Two earlier tries cut by the 30 s run timeout (hold 25 / 18 s + ~10-20 s voltage ramp), no fault. Raw log
+  on the Vaio: C:/Dev/notes/issue-110/static_vector_phaseA_lcr_2026-12-21.txt.
+- Wheel clamped there, motor unplugged, DE-5000 at 1 kHz: green vs (blue + yellow shorted) 513 uH = 1.5 Ld -> Ld 0.342 mH
+  on the phase axis (LCR line-axis min 0.347); yellow vs (green + blue shorted) 606 uH = 1.5 (Ld/4 + 3 Lq/4) -> Lq 0.425
+  (#125 1 kHz 0.423): rotor on the phase A axis, consistent.
+- So the motor's Ld does not depend on the rotor position (phase axis = line axis): the position hypothesis of 19:00 is
+  rejected. The board's Ld +10 % (XXF 1 kHz 0.38) is on the board side, on the axis through phase A (sim pattern: an
+  AC-only gain of phase A's sense ~-12 %). Next check: XXF with d on phase B or C.
+
+## 2026-12-21 20:27: #110 XXF 1 kHz with d on the phase A, B, C axes (12 V, owner at the bench, go typed)
+- esc1_zigzag build 50852733293, motor.electrical_angle written over SWD with the motor off before each run, XXF1000,1,1,
+  ME0 after each. Note: static_vector --phase a leaves the open-loop angle at 4.712 rad = 4.5 x 60 deg, XXF rounds it to
+  300 deg = the -B axis: all XXF runs of the day had d on -B, not A.
+- th 0 (A): d comp R 0.205, Ld 0.391; q comp R 0.210, Lq 0.454 mH. th 120 (B): STOPPED (over-current trip during the d
+  sine; rotor probably still swinging after the 120 deg move, 300 ms before the sine). th 240 (C): d R 0.120, Ld 0.392;
+  q R 0.191, Lq 0.442. Earlier on -B: Ld 0.396-0.401, Lq 0.444.
+- Ld ~0.39 on A, C and -B = +14 % over the LCR 0.342 (phase axis, 1 kHz): NOT a single phase's sense chain. Lq +4..+7 %.
+  Raw: Vaio C:/Dev/notes/issue-110/xxf_axes_esc1_2026-12-21.txt.
+
+## 2026-12-21 22:15: #124 Phoque2 first motor current, static vector on U vs AMC1301 module (12 V, owner at the bench)
+- Motor 5065 DE-5000: DCR 0.06 Ω line-line all pairs (R 0.030 Ω/phase, 2-digit display), L 1 kHz line-line min 22.4 /
+  max ~33 µH (Ld ~11, Lq ~16.5 µH per phase), 1 kHz ESR varies with rotor position (eddy losses).
+- env phoque2_enc build 50896460743 (74553dc, EI<ms> serial current window), flashed by EB (no buttons). Rest currents
+  EI1000 x3: ia -0.010, ib +0.006..+0.009, ic +0.002..+0.004 A; instantaneous max 0.19-0.20 A (noise). Vbus 12.12 V.
+  AMC1301 zeros 1.642/1.646/1.643 V.
+- static_vector.py --serial (--scope, d480993) --pole-pairs 7 --umax 0.4 (owner OK) --targets 0.5 1 --phase a:
+  0.38 V: board ia/ib/ic +0.515/-0.271/-0.244, module CH1/2/3 -0.257/-0.268/+0.537 A; 0.40 V (1 A not reached):
+  +0.697/-0.361/-0.336 vs -0.359/-0.363/+0.722. Board U = module CH3 (channel or wire order to check); signs agree;
+  ia (= -ib-ic) / module 0.96-0.97 (module gain nominal). Dead-time knee: ~0.35 V before current flows (DEAD_ZONE
+  0.02 x 12 V = 0.24 V + DRV8323 dead time). No fault, no cut.
