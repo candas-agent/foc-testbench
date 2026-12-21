@@ -1,0 +1,36 @@
+partdown 2
+part "Module AMC1301" {
+  material "FR4" (density: 0.00185 g/mm3)
+  color "#2f8f4e"
+  mass 60 g
+  bought
+  use stand = part("stand.part")
+
+  // rough: outline from the seller's drawing, only the connectors are drawn
+  sketch pcb_plan on xy { outline = rect(81.44, 80.64, corner: 2) }
+  pcb = extrude(pcb_plan, 1.6)
+  corner_holes = hole(pcb.top, at: grid(center: [0, 0], count: [2, 2], step: [stand.hole_dx, stand.hole_dy]), d: 3.2)
+  sketch terminal_plan on pcb.top { blocks = repeat(rect(10, 10), at: [[35.7, 22], [35.7, 0], [35.7, -22]]) }
+  terminals = extrude(terminal_plan, 13)
+  sketch entry_plan on terminals.right { holes = repeat(rect(3.4, 4), at: [[24.5, 6], [19.5, 6], [2.5, 6], [-2.5, 6], [-19.5, 6], [-24.5, 6]]) }
+  wire_entries = cut(entry_plan, depth: 5)
+  sketch sma_plan on pcb.top { feet = repeat(rect(6.4, 6.4), at: [[-26, -5.7], [-26, -15.7], [-26, -25.7]]) }
+  sma_feet = extrude(sma_plan, 2)
+  sketch sma_barrel_plan on pcb.top { barrels = repeat(circle(d: 6.2), at: [[-26, -5.7], [-26, -15.7], [-26, -25.7]]) }
+  sma_barrels = extrude(sma_barrel_plan, 11)
+  sketch header_plan on pcb.top { header = rect(5, 15.2, center: [-37, -15]) }
+  header = extrude(header_plan, 9)
+  sketch amp_plan on pcb.top { amps = repeat(rect(6, 7), at: [[2.5, 27], [2.5, 17], [2.5, 5], [2.5, -5], [2.5, -17], [2.5, -27]]) }
+  amps = extrude(amp_plan, 2.6)
+  color terminals.sides "#e8e6e0"
+  color terminals.end "#e8e6e0"
+  color sma_barrels.sides "#c9a227"
+  color sma_barrels.end "#c9a227"
+  color sma_feet.sides "#c9a227"
+  color header.sides "#444444"
+  color header.end "#444444"
+  color amps.sides "#555555"
+  color amps.end "#555555"
+  frame underside = place(pcb.bottom, at: [0, 0])
+  frame screw_seats = axis(corner_holes, at: pcb.top)
+}
