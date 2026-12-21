@@ -4151,3 +4151,19 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   drone Lq: no plateau (honest).
 - Board: the 01:17 run kept only the final L per step (no reads), so it cannot be corrected offline; rerun with this
   firmware (prints all three) needed. On the board reads are ~20 us apart, so reads >= 10 means halves >= ~300 us.
+
+## 2026-12-21 06:30: #110 zigzag + exponential + averaging, auto stop, vs characteriseMotor (sim)
+- XU: blocks of 16 cycles give standard errors of the slope gap (bw) and of the curvature gap (cw); best estimate =
+  exponential if |cw| > 3 SE (>= 4 blocks) and (H - 80 us) / tau >= 0.3, else the line. `XE<max cycles>[,<tol>]`:
+  repetitions per axis (0 = 0.4 s worth) and auto stop when SE(bw) / bw <= tol (and SE(cw) / |cw| <= 5 tol if exp).
+  Prints "XU: best Ld / Lq (line|exp), cycles d/q, time d/q".
+- Sim ESC1 fitted, noise 0.04 A, reads 35 us apart (no read cost in the sim yet), cycles 25-800 and auto stop 1 / 2 %
+  (max 1 s per axis); characteriseMotor with the fix (XM) at 3 voltages. Data lrep.json, graph
+  /mnt/project-files/issue-110/l_zigzag_averaging.png.
+- 6427 (1 A): halves 250-1500 us within ±2 % from 200 cycles; auto stop 2 %: 0.14-0.4 s per axis, worst 0..3 %.
+  180 us: only 3 reads per half, no curvature, -9..+8 % even at 800 cycles.
+- Drone: only 250 us right (+6 / -4 %, auto stop 0.03 s); 180 us +18 / +36 % (3 reads, no curvature);
+  >= 400 us +13..+150 % (the parabola no longer follows the exponential, H >> tau).
+- Gimbal (0.96 V plateau, 0.18 A): 400-530 us ±4 % at 400-800 cycles (0.7-1 s); auto stop 2 % often ~1 s or stops
+  early at +10..+20 %.
+- characteriseMotor (fix): ~12 s for the L part (both axes), 6427 +14..+43 %, gimbal +17..+23 %, drone fails / +178 %.

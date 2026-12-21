@@ -1139,6 +1139,9 @@ class XmCompDriver : public BLDCDriver {
   }
 };
 static XmCompDriver xm_comp_driver;
+// #110 XU repetitions: max cycles per axis (0: 0.4 s worth) and auto-stop tolerance (0: off), set by XE<max>[,<tol>]
+static int xu_maxcyc = 0;
+static float xu_tol = 0.0f;
 
 static void doSafety(char* cmd) {
   dwtOn();
@@ -1311,6 +1314,15 @@ static void doSafety(char* cmd) {
     }
 #endif
 #if defined(BENCH_SIMULATOR) || defined(BENCH_ZIGZAG_L)
+    case 'E':  // XE<max cycles>[,<tol>]: XU repetitions per axis (0 = 0.4 s worth) and auto stop (stop when two
+               // successive 16-cycle checks of the estimate agree within tol, e.g. 0.005; 0 = off). XE prints.
+      if (hasArg(cmd + 1)) {
+        xu_maxcyc = atoi(cmd + 1);
+        const char* c2 = strchr(cmd + 1, ',');
+        if (c2) xu_tol = (float)atof(c2 + 1);
+      }
+      bench_io.print(F("XU max cycles ")); bench_io.print(xu_maxcyc); bench_io.print(F(", auto stop tol ")); bench_io.println(xu_tol, 4);
+      return;
     case 'U': {  // XU<Ub>,<dV>,<half us>[,<read delay us>]: zigzag inductance with plain delays, no PWM sync (#110), from ME0.
                  // Plateau on d (voltage mode, as characteriseMotor): Ub > 0 voltage [V]; Ub < 0 voltage raised until
                  // id >= -Ub [A]; Ub = 0 the R ramp stop point (raised until id >= current_limit). The plateau voltage
@@ -1365,11 +1377,54 @@ static void doSafety(char* cmd) {
       float L[2] = {0, 0}, LR[2] = {0, 0}, LE[2] = {0, 0}, TAU[2] = {0, 0}, imin = 1e9f, imax = -1e9f;
       const long skip = 80;
       const float rinc = _isset(motor.phase_resistance) ? motor.phase_resistance : 0.0f;
-      int N = (int)(400000L / (2 * hu)); if (N < 20) N = 20;
+      int N = xu_maxcyc > 0 ? xu_maxcyc : (int)(400000L / (2 * hu)); if (N < 20) N = 20;
       long nreads = 0;
+      float LB[2] = {0, 0}; int NC[2] = {0, 0}; unsigned long TU[2] = {0, 0}; bool EX[2] = {false, false};
       for (int ax = 0; ax < 2 && !trip; ax++) {
         double sb[2] = {0, 0}, sc[2] = {0, 0}, sm[2] = {0, 0}; int nh[2] = {0, 0}, nc[2] = {0, 0};
-        for (int k = 0; k < N && !trip; k++) {
+        // blocks of 16 cycles: slope gap bw_b and curvature gap cw_b per block -> standard errors.
+        // best estimate: exponential when the curvature is significant (|mean cw| > 3 SE, at least 4 blocks) and
+        // (H - 80 us) / tau >= 0.3, else the straight line. Auto stop (xu_tol > 0): SE(bw) / bw <= tol and, when the
+        // exponential is used, SE(cw) / |cw| <= 5 tol.
+        double bS = 0, bS2 = 0, cS = 0, cS2 = 0; int nb = 0;
+        double bb[2] = {0, 0}, cb[2] = {0, 0}; int nbh[2] = {0, 0}, ncb[2] = {0, 0};
+        bool use_exp = false;
+        auto best = [&]() -> float {
+          use_exp = false;
+          if (!(nh[0] && nh[1])) return 0.0f;
+          double bw = (sb[0] / nh[0] - sb[1] / nh[1]) * 1e3, dm = sm[0] / nh[0] - sm[1] / nh[1];
+          if (bw <= 0) return 0.0f;
+          if (nc[0] && nc[1] && nb >= 4) {
+            double cw = (sc[0] / nc[0] - sc[1] / nc[1]) * 1e6;
+            double cm = cS / nb, cse = sqrt(fmax(cS2 / nb - cm * cm, 0.0) / (nb - 1)) * 1e6;
+            double tau = cw < 0 ? -bw / (2.0 * cw) : 0.0;
+            if (tau > 0 && fabs(cw) > 3.0 * cse && (hu - skip) * 1e-6 / tau >= 0.3 && bw + dm / tau > 0) {
+              use_exp = true;
+              return 2.0f * dv / (bw + dm / tau);
+            }
+          }
+          return 2.0f * dv / bw;
+        };
+        auto converged = [&]() -> bool {
+          if (nb < 4) return false;
+          double bm = bS / nb, bse = sqrt(fmax(bS2 / nb - bm * bm, 0.0) / (nb - 1));
+          if (bm <= 0 || bse / bm > xu_tol) return false;
+          best();
+          if (!use_exp) return true;
+          double cm = cS / nb, cse = sqrt(fmax(cS2 / nb - cm * cm, 0.0) / (nb - 1));
+          return fabs(cm) > 0 && cse / fabs(cm) <= 5.0 * xu_tol;
+        };
+        unsigned long ta = micros();
+        int k = 0;
+        for (k = 0; k < N && !trip; k++) {
+          if (k > 0 && k % 16 == 0) {  // close a block
+            if (nbh[0] && nbh[1] && ncb[0] && ncb[1]) {
+              double bwb = bb[0] / nbh[0] - bb[1] / nbh[1], cwb = cb[0] / ncb[0] - cb[1] / ncb[1];
+              bS += bwb; bS2 += bwb * bwb; cS += cwb; cS2 += cwb * cwb; nb++;
+            }
+            bb[0] = bb[1] = cb[0] = cb[1] = 0; nbh[0] = nbh[1] = ncb[0] = ncb[1] = 0;
+            if (xu_tol > 0.0f && converged()) break;
+          }
           for (int h = 0; h < 2 && !trip; h++) {
             float sgn = h ? -dv : dv;
             motor.setPhaseVoltage(ax ? sgn : 0.0f, ub + (ax ? 0.0f : sgn), th);
@@ -1393,15 +1448,17 @@ static void doSafety(char* cmd) {
               s2 += u2; s3 += u2 * u; s4 += u2 * u2; siu += di * u; siu2 += di * u2; }
             if (s2 <= 0) continue;
             sb[h] += siu / s2; sm[h] += im; nh[h]++;            // line slope [A/ms], mean current
+            bb[h] += siu / s2; nbh[h]++;
             if (n >= 4) {                                      // parabola on centred data (mean of i - im is 0)
               double d = n * (s2 * s4 - s3 * s3) - s2 * s2 * s2;  // det of [[n,0,s2],[0,s2,s3],[s2,s3,s4]]
               if (fabs(d) > 0) {
                 double cc = (n * (s2 * siu2 - s3 * siu)) / d;   // c from Cramer (first column of i sums is 0)
-                sc[h] += cc; nc[h]++;
+                sc[h] += cc; nc[h]++; cb[h] += cc; ncb[h]++;
               }
             }
           }
         }
+        TU[ax] = micros() - ta; NC[ax] = k; LB[ax] = best(); EX[ax] = use_exp;
         if (nh[0] && nh[1]) {
           double bw = (sb[0] / nh[0] - sb[1] / nh[1]) * 1e3;    // A/s
           double dm = sm[0] / nh[0] - sm[1] / nh[1];
@@ -1423,7 +1480,11 @@ static void doSafety(char* cmd) {
       bench_io.print(F(", Lq [mH] ")); bench_io.print(LR[1] * 1000.0f, 5);
       bench_io.print(F("; exp Ld [mH] ")); bench_io.print(LE[0] * 1000.0f, 5); bench_io.print(F(", Lq [mH] ")); bench_io.print(LE[1] * 1000.0f, 5);
       bench_io.print(F(", tau d/q [ms] ")); bench_io.print(TAU[0] * 1000.0f, 3); bench_io.print(F("/")); bench_io.println(TAU[1] * 1000.0f, 3);
-      bench_io.print(F("XU: half [us] ")); bench_io.print(hu); bench_io.print(F(", reads/half ")); bench_io.print(N ? (float)nreads / (4.0f * N) : 0.0f, 1);
+      bench_io.print(F("XU: best Ld [mH] ")); bench_io.print(LB[0] * 1000.0f, 5); bench_io.print(F(", Lq [mH] ")); bench_io.print(LB[1] * 1000.0f, 5);
+      bench_io.print(EX[0] ? F(" (exp") : F(" (line")); bench_io.print(EX[1] ? F("/exp)") : F("/line)"));
+      bench_io.print(F(", cycles d/q ")); bench_io.print(NC[0]); bench_io.print(F("/")); bench_io.print(NC[1]);
+      bench_io.print(F(", time d/q [ms] ")); bench_io.print(TU[0] / 1000.0f, 1); bench_io.print(F("/")); bench_io.println(TU[1] / 1000.0f, 1);
+      bench_io.print(F("XU: half [us] ")); bench_io.print(hu); bench_io.print(F(", reads/half ")); bench_io.print(NC[0] + NC[1] ? (float)nreads / (2.0f * (NC[0] + NC[1])) : 0.0f, 1);
       bench_io.print(F(", id min/max [A] ")); bench_io.print(imin, 3); bench_io.print(F("/")); bench_io.print(imax, 3);
       bench_io.print(F(", Ld [mH] ")); bench_io.print(L[0] * 1000.0f, 5); bench_io.print(F(", Lq [mH] ")); bench_io.println(L[1] * 1000.0f, 5);
       return;
