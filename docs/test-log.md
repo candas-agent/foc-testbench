@@ -4387,3 +4387,21 @@ XXF: STOPPED. f [Hz] 200.0, Ib [A] -2.00, A [V] 0.180, d R 0.0000 L [mH] 0.0000 
   ME0 sent, dbg.enabled 0 checked afterwards. Cause not known (2 A bias + ~0.34 A sine leaves ~0.25 A margin).
 - Owner after the 18:13 run: the clamp slipped and came off during step 2, so the rotor jumped at -2 A: this explains the
   trip.
+- 18:15, 2 A repeat (go typed by the owner, clamp tightened again), wheel free at alignment, no STOPPED, ME0 after each.
+
+```
+XXF1000,.8,-2,10
+XXF: HOLD
+XXF: f [Hz] 1000.0, Ib [A] -2.00, A [V] 0.800, d R -1.0642 L [mH] 0.3486 (comp R 0.0214 L 0.3875), q R -1.1847 L [mH] 0.4187 (comp R 0.1093 L 0.4588), read [us] 33.4
+XXF200,.18,-2
+XXF: f [Hz] 200.0, Ib [A] -2.00, A [V] 0.180, d R 0.1222 L [mH] 0.4032 (comp R 0.1676 L 0.3926), q R 0.1591 L [mH] 0.4345 (comp R 0.2079 L 0.4212), read [us] 32.3
+XXF1000,.8,2
+XXF: f [Hz] 1000.0, Ib [A] 2.00, A [V] 0.800, d R -0.8783 L [mH] 0.3480 (comp R 0.1867 L 0.3738), q R -1.1569 L [mH] 0.4166 (comp R 0.1289 L 0.4550), read [us] 33.4   (clamped check)
+```
+- Comp Ld at -2 A: 0.388 (1 kHz; 0.387 in the 18:13 run) and 0.393 mH (200 Hz); clamped +2 A check 0.374. Comp Lq
+  0.459 / 0.421 / 0.455, unchanged.
+- Summary of the clamped runs (comp Ld at 1 kHz, minus / plus bias): 17:57 0.373 / 0.408 (1.6 A), 18:10 0.395 / 0.380
+  (1.6 A), 18:15 0.388 / 0.374 (2 A). Two runs of three give Ld slightly higher against the magnet (+4 %), the
+  direction saturation predicts, but the spread between runs (rotor position, clamping) is the same size. With a
+  positive bias, comp Ld goes down with the current: 0.396 (1 A), 0.388 (1.6 A), 0.374 (2 A clamped). Every value stays
+  +5 to +12 % above the 1 kHz LCR (0.354, near zero current), so saturation does not explain the excess.
