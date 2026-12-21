@@ -4377,3 +4377,17 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   aligns: d current on phase A, then motor unplugged): A vs (B and C shorted) = 1.5 Ld at that position -> 0.52 mH at
   1 kHz if Ld = 0.347, ~0.57 if 0.38; A-B at the same position = 2 (0.75 Ld + 0.25 Lq) -> 0.73 / 0.78 mH.
 - Script /mnt/project-files/issue-110/eddy/ld.py.
+
+## 2026-12-21 19:55-20:05: #110 LCR at the d axis on phase A (12 V, owner at the bench, go typed for the vector)
+- ESC1 wires: phase A = green (OUT1), B = blue (OUT2), C = yellow (OUT3) (owner; matches the AMC channel order of 20/12
+  and #125 yellow = C).
+- `static_vector.py --phase a`, esc1_zigzag build 50852733293 (not reflashed): 1 A (10 s) U 0.43 V, ia 1.061 / ib -0.558
+  / ic -0.477 A; 2 A (8 s) U 0.61 V, ia 1.997 / ib -1.030 / ic -0.931 A, electrical angle 4.712 rad (phase A axis), no
+  fault, ME0. Two earlier tries cut by the 30 s run timeout (hold 25 / 18 s + ~10-20 s voltage ramp), no fault. Raw log
+  on the Vaio: C:/Dev/notes/issue-110/static_vector_phaseA_lcr_2026-12-21.txt.
+- Wheel clamped there, motor unplugged, DE-5000 at 1 kHz: green vs (blue + yellow shorted) 513 uH = 1.5 Ld -> Ld 0.342 mH
+  on the phase axis (LCR line-axis min 0.347); yellow vs (green + blue shorted) 606 uH = 1.5 (Ld/4 + 3 Lq/4) -> Lq 0.425
+  (#125 1 kHz 0.423): rotor on the phase A axis, consistent.
+- So the motor's Ld does not depend on the rotor position (phase axis = line axis): the position hypothesis of 19:00 is
+  rejected. The board's Ld +10 % (XXF 1 kHz 0.38) is on the board side, on the axis through phase A (sim pattern: an
+  AC-only gain of phase A's sense ~-12 %). Next check: XXF with d on phase B or C.
