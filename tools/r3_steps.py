@@ -9,6 +9,8 @@ import argparse, sys, time
 import serial
 from speech import Speaker, number
 
+FAILED, DONE = "pas de résultat, arrêt", "séquence terminée"
+
 
 def send(ser, line):
     ser.write((line + "\n").encode())
@@ -36,14 +38,18 @@ def main():
     speak = Speaker(enabled=not a.no_voice)
     pred = {float(x.split(":")[0]): x.split(":")[1:] for x in a.pred}
 
+    texts = []
+    for i, v in enumerate(a.volts, 1):
+        texts.append(f"étape {i}, {number(v)} volt")
+        if v in pred:
+            r, imax = pred[v]
+            texts[-1] += f", prévision {number(float(r))} ohm, {number(float(imax))} ampère"
+    speak.prepare(texts + [FAILED, DONE])
+
     ser = serial.Serial(a.port, 115200, timeout=0.1)
     log = open(a.log, "a", encoding="utf-8")
     try:
-        for i, v in enumerate(a.volts, 1):
-            text = f"étape {i}, {number(v)} volt"
-            if v in pred:
-                r, imax = pred[v]
-                text += f", prévision {number(float(r))} ohm, {number(float(imax))} ampère"
+        for v, text in zip(a.volts, texts):
             speak(text, wait=True)
             send(ser, "ME0"); time.sleep(0.3); ser.read(4096)
             cmd = f"XW{v:g}" + (f",{a.tol:g}" if a.tol is not None else "")
@@ -54,11 +60,11 @@ def main():
             block = f"--- {time.strftime('%H:%M:%S')} {cmd}\n{out.strip()}\n"
             print(block, flush=True); log.write(block); log.flush()
             if not ok:
-                speak("pas de résultat, arrêt", wait=True)
+                speak(FAILED, wait=True)
                 print("no result: stopping", file=sys.stderr)
                 return 1
             time.sleep(a.pause)
-        speak("séquence terminée")
+        speak(DONE)
     except KeyboardInterrupt:
         print("interrupted", file=sys.stderr)
         return 1

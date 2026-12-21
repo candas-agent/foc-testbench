@@ -1,32 +1,37 @@
-"""Spoken step announcements for multi-step bench runs: Kokoro neural voice, or Windows speech (SAPI) as fallback.
+"""Spoken announcements for the person at the bench: Kokoro neural voice, or Windows speech (SAPI) as fallback.
 
 The person at the bench watches the wheel or the meter, not the screen: each step of a run (speed step, meter
-point, ...) is announced through the speaker. Non blocking by default; on a computer other than Windows the text is
-only printed.
+point, ...) and each instruction is announced through the speaker. Non blocking by default; on a computer other than
+Windows the text is only printed.
 
     from speech import Speaker
     speak = Speaker(enabled=not args.no_voice)
+    speak.prepare(["démarrage à 5 radians par seconde", ...])   # all the sentences of the run, before it starts
     speak("démarrage à 5 radians par seconde")
     speak(number(1.5) + " radians par seconde")   # "1 virgule 5 radians par seconde"
 
 Kokoro runs on this computer, without network, in its own virtual environment (~/.bench-voice, about 500 MB), so the
-bench .venv is not touched. Not installed or failing: the Windows voice speaks instead.
+bench .venv is not touched. It is too slow to speak live (bench laptop: 4 to 17 s per sentence), so prepare()
+synthesizes the sentences once and keeps them in ~/.bench-voice/cache. A sentence that was not prepared is spoken
+at once by the Windows voice: an announcement is never late. Same when Kokoro is not installed or fails.
 
-    python tools/speech.py --install              # once, Python 3.10 to 3.13
-    python tools/speech.py "séquence terminée"    # say it, and print which voice is used
+    python tools/speech.py --install              # once (again after an update of this file), Python 3.10 to 3.13
+    python tools/speech.py "séquence terminée"    # synthesize if needed, then say it
     python tools/speech.py --wav out.wav "..."    # write a file instead (any system)
 """
-import argparse, hashlib, io, json, os, queue, shutil, subprocess, sys, threading, wave
+import argparse, ctypes, glob, hashlib, json, os, shutil, subprocess, sys, threading, wave
 
 HOME = os.path.join(os.path.expanduser("~"), ".bench-voice")
 VENV_PYTHON = os.path.join(HOME, "venv", *(("Scripts", "python.exe") if sys.platform == "win32" else ("bin", "python")))
-PACKAGE = "kokoro-onnx==0.6.1"
+CACHE = os.path.join(HOME, "cache")
+PACKAGES = ["kokoro-onnx==0.6.1"]
+if sys.platform == "win32":             # C++ runtime for onnxruntime, which crashes with an old one in System32
+    PACKAGES.append("msvc-runtime")
 VOICE, LANG = "ff_siwis", "fr-fr"       # the only French voice of Kokoro v1.0
 _URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
 MODEL, VOICES = "kokoro-v1.0.onnx", "voices-v1.0.bin"
 _SHA256 = {MODEL: "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5",
            VOICES: "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"}
-WAIT_TIMEOUT = 20       # s, then the Windows voice takes over (first announcement: includes the model loading)
 
 _PS = ("Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; "
        "try{{$s.SelectVoiceByHints('NotSet','NotSet',0,[Globalization.CultureInfo]'{culture}')}}catch{{}}; "
@@ -49,126 +54,84 @@ def _sapi(text, culture="fr-FR", rate=1):
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def cached(text):
+    """path of the audio file of this sentence (which may not exist yet)"""
+    return os.path.join(CACHE, hashlib.sha1(f"{VOICE}|{LANG}|{text}".encode()).hexdigest() + ".wav")
+
+
 class Speaker:
     """culture and rate only apply to the Windows voice"""
 
     def __init__(self, enabled=True, culture="fr-FR", rate=1, echo=True):
         self.enabled = enabled and sys.platform == "win32" and shutil.which("powershell") is not None
         self.culture, self.rate, self.echo = culture, rate, echo
-        self._worker = None
+        self._last = None
+
+    def prepare(self, texts):
+        """synthesize the sentences not in the cache yet; blocking and slow: call it before the motor is started"""
         if self.enabled and kokoro_installed():
-            self._start_worker()        # now, so that the model is loaded before the first announcement
+            prepare(texts)
 
     def __call__(self, text, wait=False):
         """announce text; wait=True blocks until it has been spoken (before a step that must not start earlier)"""
         text = str(text)
         if self.echo:
             print(f"[voice] {text}", flush=True)
-        if not self.enabled or (self._worker and self._kokoro(text, wait)):
+        if not self.enabled:
             return
-        p = _sapi(text, self.culture, self.rate)
+        # not a daemon: the last announcement is finished when the tool ends
+        self._last = threading.Thread(target=self._say, args=(text, self._last))
+        self._last.start()
         if wait:
-            p.wait()
+            self._last.join()
 
-    # Kokoro speaks in a separate process: the synthesis cannot slow the measurement loop of the tool, and the
-    # last announcement is finished after the tool has ended (end of its stdin).
-    def _start_worker(self):
-        flags = 0
-        if sys.platform == "win32":     # no window, no Ctrl+C of the tool, measurements first
-            flags = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
-        try:
-            self._worker = subprocess.Popen([VENV_PYTHON, os.path.abspath(__file__), "--worker"], text=True,
-                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                            creationflags=flags)
-        except OSError as e:
-            print(f"[voice] Kokoro not started ({e}), Windows voice used", flush=True)
-            return
-        self._sent, self._done = 0, queue.Queue()
-        threading.Thread(target=self._read_worker, args=(self._worker, self._done), daemon=True).start()
-
-    @staticmethod
-    def _read_worker(worker, done):
-        for line in worker.stdout:
-            if line.startswith("done "):
-                done.put(int(line.split()[1]))
-            elif line.startswith("error "):
-                print(f"[voice] Kokoro failed, Windows voice used: {line[6:].strip()}", flush=True)
-        done.put(None)                  # worker gone
-
-    def _kokoro(self, text, wait):
-        """True if the worker took the text (and spoke it, with wait)"""
-        try:
-            self._worker.stdin.write(json.dumps(text) + "\n")
-            self._worker.stdin.flush()
-            self._sent += 1
-            while wait:
-                n = self._done.get(timeout=WAIT_TIMEOUT)
-                if n is None:
-                    raise OSError("stopped")
-                if n == self._sent:
-                    break
-            return True
-        except (OSError, queue.Empty) as e:
-            print(f"[voice] Kokoro: {str(e) or 'no answer'}, Windows voice used from now on", flush=True)
-            self._worker.kill()
+    def _say(self, text, previous):
+        if previous:
+            previous.join()             # one at a time, in order
+        if os.path.exists(cached(text)):
             try:
-                self._worker.stdin.close()
-            except OSError:
-                pass
-            self._worker = None
-            return False
+                import winsound
+                winsound.PlaySound(cached(text), winsound.SND_FILENAME | winsound.SND_NODEFAULT)
+                return
+            except RuntimeError as e:
+                print(f"[voice] {e}: Windows voice used", flush=True)
+        _sapi(text, self.culture, self.rate).wait()
 
 
-# --- in the Kokoro environment ---
-
-def _load():
-    import onnxruntime
-    from kokoro_onnx import Kokoro
-    opts = onnxruntime.SessionOptions()
-    opts.intra_op_num_threads = 2       # leave processor time to the measurement
-    session = onnxruntime.InferenceSession(os.path.join(HOME, MODEL), opts, providers=["CPUExecutionProvider"])
-    return Kokoro.from_session(session, os.path.join(HOME, VOICES))
-
-
-def _synthesize(kokoro, text):
-    """text -> content of a 16 bit mono WAV file"""
-    import numpy as np
-    samples, rate = kokoro.create(text, voice=VOICE, lang=LANG)
-    out = io.BytesIO()
-    with wave.open(out, "wb") as w:
-        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
-        w.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
-    return out.getvalue()
-
-
-def _play(wav):
-    import winsound
-    winsound.PlaySound(wav, winsound.SND_MEMORY)
-
-
-def _worker():
-    """one JSON string per line on stdin, "done <n>" on stdout when the n-th has been spoken"""
-    def tell(*words):
-        try:
-            print(*words, flush=True)
-        except OSError:                 # the tool has ended: still speak what it queued
-            pass
-
-    kokoro = error = None
+def prepare(texts):
+    """synthesize the missing sentences in the Kokoro environment; a failure is only printed"""
+    missing = [t for t in dict.fromkeys(map(str, texts)) if not os.path.exists(cached(t))]
+    if not missing:
+        return
+    print(f"[voice] preparing {len(missing)} sentence(s)...", flush=True)
     try:
-        kokoro = _load()
-    except Exception as e:
+        r = subprocess.run([VENV_PYTHON, os.path.abspath(__file__), "--synthesize"], input=json.dumps(missing),
+                           text=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8",
+                           errors="replace", timeout=60 + 30 * len(missing))
+        error = r.returncode and f"code {r.returncode:#x} " + "".join(r.stderr.strip().splitlines()[-1:])
+    except (OSError, subprocess.TimeoutExpired) as e:
         error = e
-    for n, line in enumerate(sys.stdin, 1):
-        text = json.loads(line)
-        try:
-            if kokoro is None:
-                raise error
-            _play(_synthesize(kokoro, text))
-        except Exception as e:
-            tell("error", repr(e).replace("\n", " "))
-            _sapi(text).wait()
-        tell("done", n)
+    if error:
+        print(f"[voice] Kokoro failed, Windows voice used for what is missing: {error}", flush=True)
+
+
+def _synthesize(texts):
+    """in the Kokoro environment: write the audio files (16 bit mono WAV) of the sentences"""
+    if sys.platform == "win32":         # before onnxruntime, otherwise it takes the one of System32
+        for name in ("msvcp140.dll", "msvcp140_1.dll"):
+            for dll in glob.glob(os.path.join(os.path.dirname(VENV_PYTHON), name)):
+                ctypes.WinDLL(dll)
+    import numpy as np
+    from kokoro_onnx import Kokoro
+    kokoro = Kokoro(os.path.join(HOME, MODEL), os.path.join(HOME, VOICES))
+    os.makedirs(CACHE, exist_ok=True)
+    for text in texts:
+        samples, rate = kokoro.create(text, voice=VOICE, lang=LANG)
+        part = f"{cached(text)}.{os.getpid()}.part"
+        with wave.open(part, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+            w.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
+        os.replace(part, cached(text))
 
 
 # --- command line ---
@@ -208,7 +171,7 @@ def install():
         sys.exit(f"kokoro-onnx needs Python 3.10 to 3.13, this is {sys.version.split()[0]}: run --install with another one")
     print(f"environment: {os.path.dirname(os.path.dirname(VENV_PYTHON))}", flush=True)
     venv.create(os.path.join(HOME, "venv"), with_pip=True)
-    subprocess.run([VENV_PYTHON, "-m", "pip", "install", "-q", PACKAGE], check=True)
+    subprocess.run([VENV_PYTHON, "-m", "pip", "install", "-q", *PACKAGES], check=True)
     for name, sha in _SHA256.items():
         path = os.path.join(HOME, name)
         if os.path.exists(path) and _sha256(path) == sha:
@@ -227,22 +190,23 @@ def main():
     p.add_argument("text", nargs="?")
     p.add_argument("--install", action="store_true", help="install Kokoro in ~/.bench-voice")
     p.add_argument("--wav", metavar="FILE", help="write the Kokoro voice to a file instead of speaking")
-    p.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--synthesize", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args()
-    if a.worker:
-        return _worker()
+    if a.synthesize:
+        return _synthesize(json.loads(sys.stdin.read()))
     if a.install:
         install()
-    if a.wav and a.text:
-        if not kokoro_installed():
-            sys.exit("Kokoro is not installed: --install first")
-        if os.path.abspath(sys.prefix) != os.path.dirname(os.path.dirname(VENV_PYTHON)):
-            return subprocess.run([VENV_PYTHON, os.path.abspath(__file__), "--wav", a.wav, a.text]).returncode
-        with open(a.wav, "wb") as f:
-            f.write(_synthesize(_load(), a.text))
-    elif a.text:
-        print("voice:", "Kokoro" if kokoro_installed() else "Windows (Kokoro not installed)")
-        Speaker()(a.text, wait=True)
+    if a.text:
+        if kokoro_installed():
+            prepare([a.text])
+        kokoro = os.path.exists(cached(a.text))
+        if a.wav:
+            if not kokoro:
+                sys.exit("no Kokoro voice (not installed: --install)")
+            shutil.copyfile(cached(a.text), a.wav)
+        else:
+            print("voice:", "Kokoro" if kokoro else "Windows")
+            Speaker()(a.text, wait=True)
     elif not a.install:
         p.print_help()
 

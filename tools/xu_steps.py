@@ -10,6 +10,8 @@ import argparse, sys, time
 import serial
 from speech import Speaker, number
 
+FAILED, DONE = "arrêt de sécurité ou pas de résultat, séquence arrêtée", "séquence terminée"
+
 
 def send(ser, line):
     ser.write((line + "\n").encode())
@@ -57,16 +59,20 @@ def main():
             print(f"{cmd}: command longer than 19 characters (Commander limit)", file=sys.stderr)
             return 2
 
+    texts = []
+    for i, (_, said) in enumerate(steps, 1):
+        texts.append(f"étape {i}, {said}")
+        if i in pred:
+            ld, lq = pred[i]
+            texts[-1] += f", prévision L d {number(float(ld))}, L q {number(float(lq))} millihenry"
+    speak.prepare(texts + [FAILED, DONE])
+
     ser = serial.Serial(a.port, 115200, timeout=0.1)
     log = open(a.log, "a", encoding="utf-8")
     try:
         if a.r is not None:
             send(ser, "ME0"); time.sleep(0.3); send(ser, f"MR{a.r:g}"); time.sleep(0.3); print(ser.read(4096).decode(errors="replace"))
-        for i, (cmd, said) in enumerate(steps, 1):
-            text = f"étape {i}, {said}"
-            if i in pred:
-                ld, lq = pred[i]
-                text += f", prévision L d {number(float(ld))}, L q {number(float(lq))} millihenry"
+        for (cmd, _), text in zip(steps, texts):
             speak(text, wait=True)
             send(ser, "ME0"); time.sleep(0.3); ser.read(4096)
             send(ser, cmd)
@@ -76,11 +82,11 @@ def main():
             block = f"--- {time.strftime('%H:%M:%S')} {cmd}\n{out.strip()}\n"
             print(block, flush=True); log.write(block); log.flush()
             if not ok or "STOPPED" in out:
-                speak("arrêt de sécurité ou pas de résultat, séquence arrêtée", wait=True)
+                speak(FAILED, wait=True)
                 print("no result or current trip: stopping", file=sys.stderr)
                 return 1
             time.sleep(a.pause)
-        speak("séquence terminée")
+        speak(DONE)
     except KeyboardInterrupt:
         print("interrupted", file=sys.stderr)
         return 1
