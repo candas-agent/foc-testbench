@@ -4288,3 +4288,33 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   current. Something that depends on more than the instantaneous phase current (gate drive with the duty, bootstrap,
   per-leg timing with the current direction) is not in the model. Check at the bench (scope, soldered points of #99):
   node voltage of one leg in the dead time at 0.1, 0.3, 0.6 A, static and turning at 2 rad/s.
+
+## 2026-12-21 17:02: #110 XXC and XXF on the ESC1, first board run (12 V, owner at the bench, wheel free)
+- ESC1, env esc1_zigzag (foc-testbench 534d260, branch claude/project-thread-fjtdx7, cloud 50839102199), OpenOCD flash,
+  magic ok, Vbus 12.13 V, current limit 2 A (unchanged), 6427 motor reconnected after the LCR measurements, no clamp.
+  bench_cmd.py on COM8, one command per step, spoken steps, ME0 after each. No STOPPED, no odd noise reported.
+  Raw replies on the Vaio: C:/Dev/notes/issue-110/xxcf_esc1_2026-12-21.txt.
+- References (owner, DE-5000, motor alone, same day): 100 Hz Ld 0.366 Lq 0.493 mH, R 0.15 Ohm; 1 kHz Ld 0.354 Lq 0.425 mH.
+
+```
+XXC2,1.5
+XXC points I/U: 0.6011/0.3020 0.8091/0.3640 0.9926/0.4140 1.1523/0.4500 1.3611/0.4900 1.5959/0.5340 1.7443/0.5620 1.9264/0.6000
+XXC: R [Ohm] 0.1606 (line 0.2176, curved 0.1606, used curved), drop [V] 0.325, Ld [mH] 0.3807, Lq [mH] 0.4362, half [us] 1021, dV [V] 0.172, read [us] 19.8, cycles 80/80
+XXC2,1.5
+XXC points I/U: 0.6185/0.3120 0.8126/0.3680 0.9759/0.4100 1.1709/0.4540 1.3567/0.4940 1.5923/0.5340 1.7336/0.5640 1.9975/0.6120
+XXC: R [Ohm] 0.1619 (line 0.2137, curved 0.1619, used curved), drop [V] 0.322, Ld [mH] 0.3839, Lq [mH] 0.4303, half [us] 1021, dV [V] 0.170, read [us] 19.8, cycles 80/80
+XXF1000,1,1
+XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 1.000, d R -0.9022 L [mH] 0.3714 (comp R 0.2341 L 0.3964), q R -1.0359 L [mH] 0.4140 (comp R 0.2337 L 0.4440), read [us] 33.6
+XXF500,.55,1
+XXF: f [Hz] 500.0, Ib [A] 1.00, A [V] 0.550, d R -0.0253 L [mH] 0.4137 (comp R 0.2716 L 0.4047), q R -0.0101 L [mH] 0.4583 (comp R 0.3182 L 0.4469), read [us] 33.2
+XXF200,.22,1
+XXF: f [Hz] 200.0, Ib [A] 1.00, A [V] 0.220, d R 0.2041 L [mH] 0.4152 (comp R 0.2507 L 0.3987), q R 0.2693 L [mH] 0.4318 (comp R 0.3175 L 0.4105), read [us] 32.5
+XXF1000,1,1
+XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 1.000, d R -0.9045 L [mH] 0.3711 (comp R 0.2309 L 0.3963), q R -1.0236 L [mH] 0.4146 (comp R 0.2462 L 0.4437), read [us] 33.6
+```
+- XXC: repeatable (R 0.161 / 0.162, Ld 0.381 / 0.384, Lq 0.436 / 0.430 mH). Curved fit used both times (line 0.21-0.22
+  Ohm, dead-time drop 0.32 V). Ld +5 to +8 % above the LCR (0.354-0.366), Lq +1 to +3 % above the 1 kHz LCR (0.425).
+- XXF: 1 kHz repeat within 0.1 % (L) and 6 % (q R comp). Raw R is negative at 1 kHz (-0.9 Ohm) and 500 Hz: the loop delay
+  dominates, only the "comp" values are usable. Comp Ld 0.396 / 0.405 / 0.399 mH (1000 / 500 / 200 Hz), +12 % above the
+  1 kHz LCR; comp Lq 0.444 / 0.447 / 0.411 mH. Comp R_inc 0.23-0.32 Ohm, above the XXC R (0.16): the delay model
+  (one PWM period + one read) is probably not exact, which moves both R and L.
