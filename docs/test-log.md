@@ -4123,6 +4123,112 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   still low on Ld (-8..-11 %). 1030 us high (+7..+10 %, sim +4..+5 %): the current starts to settle (tau ~2.5 ms).
 - Plateau 1 A vs 2 A: same result at 530 us, so the plateau choice matters little here, as in the sim. No trip.
 
+## 2026-12-21 11:02: #119 sensorless_steps on the ESC1 with KV set in setup() (12 V, owner at the bench, go typed)
+- Env `esc1_sensorless_latekv` (foc-testbench 0d388f3, cloud 50771357463, library a37687b, drivers
+  bench/mxlemming-late-kv 6d76e14: flux linkage recomputed in update() when KV changes, motor built with KV NOT_SET,
+  `motor.KV_rating = KV_RATING` in setup()), flashed with OpenOCD (probe 0669FF485671664867233960), magic ok,
+  Vbus 12.13 V, motor 6427, free wheel. Before the run, motor disabled: `D` prints `observer flux [Wb]: 0.02162` (ok).
+- `tools/sensorless_steps.py --comp "D0.215 DT0.558"` (ramp, same setup / steps as the 2026-12-20 22:53 run, voice on).
+  CSV .pio/runs119/latekv_ramp.csv on the Vaio (not in git).
+- Result: FAILED, the observer never took over. From 0.2 s to the end (start 5 rad/s and every step 3 ... 0.2) observer
+  velocity 0.000 ± 0.006 rad/s, iq 2.00 A (current limit, velocity PI saturated); no fault. After ME0: angle_err
+  1.57 rad (90 deg el.). 20/12 ramp run on esc1_sensorless (drivers 624b912, KV in the constructor): 4.5 rad/s at
+  1.1 s, iq ~0.42 A, every step tracked down to 0.3 rad/s.
+
+| step [rad/s] | 20/12 esc1_sensorless, ramp | 21/12 esc1_sensorless_latekv, ramp |
+|---|---|---|
+| 5 (start) | 5.00 at 3 s, iq 0.42 | 0.00, iq 2.00 |
+| 3 | 3.01 / 0.06 | 0.00 / 0.006, iq 2.00 |
+| 1.5 | 1.50 / 0.07 | 0.00 / 0.006, iq 2.00 |
+| 1 | 0.98 / 0.08 | 0.00 / 0.007, iq 2.00 |
+| 0.5 | 0.52 / 0.13 | 0.00 / 0.005, iq 2.00 |
+| 0.3 | 0.35 / 0.21 | 0.00 / 0.006, iq 2.00 |
+
+- Second run 11:07 (owner asked to run it again, same ELF, no reflash, no reset): the observer took over at once
+  (4.1 rad/s at 0.5 s) and tracked like the 20/12 run. CSV .pio/runs119/latekv_ramp_2.csv.
+
+| step [rad/s] | 20/12 esc1_sensorless, ramp | 21/12 latekv run 1 | 21/12 latekv run 2 |
+|---|---|---|---|
+| 3 | 3.01 / 0.06 | 0.00, iq 2.00 | 2.99 / 0.06, iq 0.42 |
+| 2 | - | 0.00, iq 2.00 | 2.02 / 0.06, iq 0.40 |
+| 1.5 | 1.50 / 0.07 | 0.00, iq 2.00 | 1.50 / 0.07, iq 0.41 |
+| 1 | 0.98 / 0.08 | 0.00, iq 2.00 | 1.01 / 0.10, iq 0.40 |
+| 0.7 | 0.69 / 0.11 | 0.00, iq 2.00 | 0.71 / 0.12, iq 0.42 |
+| 0.5 | 0.52 / 0.13 | 0.00, iq 2.00 | 0.49 / 0.15, iq 0.42 |
+| 0.3 | 0.35 / 0.21 | 0.00, iq 2.00 | 0.29 / 0.19, iq 0.44 |
+| 0.2 | -0.06, iq 0.59 (stalled) | 0.00, iq 2.00 | -0.05, iq 0.64 (stalled) |
+
+- Conclusion: with KV set in setup() the observer tracks as with KV in the constructor (same floor 0.3 rad/s).
+  Run 1 was a start-up failure (stalled from standstill at the current limit, angle error 90 deg el.), not reproduced
+  on run 2; first enable after the flash. One failure in two starts: open question for the sensorless start, not
+  linked to the flux fix (flux value identical).
+- Run 3 11:22 (owner at the bench, 12 V, free wheel, go typed): reflashed esc1_sensorless_latekv (same cloud 50771357463
+  ELF, OpenOCD verify ok, magic ok, `D` flux 0.02162), then the first enable after that flash, same command and steps
+  (copy of the tool with one addition: stop + dbg read if still at 0 rad/s and iq > 1.8 A 2 s after ME1; not
+  triggered). NO stall: observer took over at once (2.9 rad/s at 0.06 s, 4.2 rad/s at 0.5 s, iq 0.45 A; start
+  5.00 rad/s, iq 0.42). CSV .pio/runs119/latekv_ramp_3.csv. After ME0: enabled 0, velocity 0, no fault.
+
+| step [rad/s] | run 2 | run 3 (1st enable after reflash) |
+|---|---|---|
+| 3 | 2.99 / 0.06, iq 0.42 | 2.99 / 0.06, iq 0.41 |
+| 2 | 2.02 / 0.06, iq 0.40 | 2.01 / 0.06, iq 0.41 |
+| 1.5 | 1.50 / 0.07, iq 0.41 | 1.50 / 0.07, iq 0.40 |
+| 1 | 1.01 / 0.10, iq 0.40 | 1.00 / 0.10, iq 0.40 |
+| 0.7 | 0.71 / 0.12, iq 0.42 | 0.73 / 0.10, iq 0.40 |
+| 0.5 | 0.49 / 0.15, iq 0.42 | 0.49 / 0.16, iq 0.41 |
+| 0.3 | 0.29 / 0.19, iq 0.44 | 0.18 / 0.26, iq 0.50 (losing it) |
+| 0.2 | -0.05, iq 0.64 (stalled) | -0.03, iq 0.87 (stalled) |
+
+- So "first enable after a flash" alone does not cause the run 1 stall: 1 failure in 3 starts, cause still unknown
+  (start position of the rotor is the likely variable).
+
+- Run 4 13:16 (owner at the bench, 12 V, free wheel, go typed): FINAL #119 version, env `esc1_sensorless_latekv`
+  (foc-testbench 9feef7b, cloud 50808002143, drivers bench/mxlemming-late-kv fbe1cbd = observer files of the PR branch
+  issue-119-mxlemming-flux-kv: flux recomputed when KV changes, checks `<= 0`, fabsf), flashed with OpenOCD (verify ok),
+  magic ok, Vbus 12.13 V, `D` flux 0.02162 before the run. Same command and steps, voice on, plain tool (no guard copy),
+  first enable after the flash. CSV .pio/runs119/final_ramp.csv.
+- Result: bad start, cut by the safety. 0 to 1.36 s: observer velocity ~0 (-0.02 .. +0.05 rad/s), iq rising to the
+  2.0 A limit at 0.78 s (stalled like run 1). At 1.42 s the observer took over suddenly: 7.0 rad/s, then 10.3 ... 11.5
+  rad/s peak at 1.58 s (velocity PI wound up during the stall), iq down to 0.3-0.4 A, slowing only to 9.2 rad/s at
+  1.90 s. Fault 5 "wrong direction" (> target + 2 rad/s without slowing by 0.5 rad/s in 500 ms) disabled the motor at
+  1.95 s, so no step data. Speed at 0.5 s: -0.01 rad/s, iq 1.65 A. After ME0: enabled 0, velocity 0, last fault 5.
+- Start-ups with the late-KV / final drivers today: run 1 stalled (never took over), runs 2 and 3 immediate, run 4
+  stalled 1.4 s then overshoot to 11.5 rad/s: 2 bad starts in 4, flux value identical (0.02162) in all. The start-up
+  from standstill is the open problem; the steady tracking (runs 2, 3) is unchanged.
+
+## 2026-12-21 15:12: #119 start-up A/B: OLD esc1_sensorless, 4 starts each after a reflash (12 V, owner at the bench, go typed)
+- Question: is the start-up stall seen today with the #119 drivers (2 bad starts in 4) already there with the old
+  firmware? Env `esc1_sensorless` (foc-testbench 7f1cf50, cloud 50684279038, drivers 624b912, KV in the constructor,
+  the 20/12 reference), ELF `C:/Dev/foc-testbench-110/.pio/cloud/50684279038/esc1_sensorless/firmware.elf`.
+  Before each start: ME0, reflash with OpenOCD (probe 0669FF485671664867233960, verify ok), magic ok, Vbus 12.13 V.
+- Each start: copy of `tools/sensorless_steps.py` (steps allowed empty + 2 s guard: stop if |velocity| < 0.3 rad/s and
+  iq > 1.8 A 2 s after ME1), `--comp "D0.215 DT0.558" --startup 3 --steps` (5 rad/s for 3 s, then ME0), voice on,
+  first enable after the flash. CSV .pio/runs119/old_start_1..4.csv on the Vaio (not in git).
+
+| start | result | velocity at 0.5 s [rad/s] | iq at 0.5 s [A] | time to 4 rad/s [s] |
+|---|---|---|---|---|
+| 1 | ok | 5.02 | 0.46 | 0.47 |
+| 2 | ok | 4.66 | 0.52 | 0.44 |
+| 3 | STALLED, guard cut at 2 s (iq 2.0 A limit) | -0.01 | 1.62 | never |
+| 4 | STALLED, guard cut at 2 s (iq 2.0 A limit) | -0.02 | 1.60 | never |
+
+- Conclusion: the old firmware stalls at start-up the same way (2 in 4, velocity ~0, iq to the 2 A limit), so the
+  start-up stall is NOT caused by the #119 flux / KV fix; it is a separate sensorless start-from-standstill problem.
+- 15:18 second series of 4, same ELF and procedure (reflash before each), the owner watching the wheel and saying after
+  each start what he saw, before seeing the numbers (tool copy also says "bloqué" when the guard cuts).
+  CSV .pio/runs119/old_watch_1..4.csv.
+
+| start | owner saw | numbers | velocity at 0.5 s | iq at 0.5 s | time to 4 rad/s |
+|---|---|---|---|---|---|
+| 1 | turned | ok, 4.97 rad/s iq 0.41 A at the end | 4.04 | 0.47 | 0.47 |
+| 2 | stalled, then one quick turn | ~0 and iq 2.0 A up to 1.5 s, observer jumped to 11.7 rad/s at 1.6 s, firmware cut at 2.2 s (as the 13:16 latekv run) | 0.01 | 1.65 | 1.64 |
+| 3 | fully stalled | ~0, iq 2.0 A, guard cut at 2 s | -0.02 | 1.61 | never |
+| 4 | stalled | ~0, iq 2.0 A, guard cut at 2 s | -0.01 | 1.61 | never |
+
+- The owner's eyes match the numbers in all 4 (the "it started 4 times" impression of the first series was the wheel
+  jerking onto the fixed current vector). Old firmware: 5 bad starts in 8; #119 drivers today: 2 in 4. The start-up
+  stall is not caused by #119.
+
 ## 2026-12-21 13:30: #77 6th harmonic of id on the F103 6427: real current, dead-time shape refit (virtual bench, no board)
 Board data already recorded (Vaio): `data/2026-12-16/trace_6427fix_p2/_m2` (trace_run, +-2 rad/s, D 0.409, PI
 0.2/0.3), `data/2026-12-17/xj_*` (same with id +-0.5 A), `data/2026-12-17/adc_sync_v5/_v15_*_scope.npz` (AMC1301
