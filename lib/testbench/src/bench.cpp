@@ -1629,6 +1629,8 @@ static void doSafety(char* cmd) {
                             // and also printed with the delay of one PWM period + one read compensated.
         if (motor.enabled) { bench_io.println(F("XXF: ME0 first")); return; }
         const char* q2 = strchr(cmd + 2, ','); const char* q3 = q2 ? strchr(q2 + 1, ',') : nullptr;
+        const char* q4 = q3 ? strchr(q3 + 1, ',') : nullptr;  // 4th arg: hold [s] at +|Ib| before going negative (clamp the wheel)
+        const float hold = q4 ? _constrain((float)atof(q4 + 1), 0.0f, 15.0f) : 0.3f;
         const float f = (float)atof(cmd + 2), A = q2 ? (float)atof(q2 + 1) : 0.1f, ib = q3 ? (float)atof(q3 + 1) : 1.0f;
         const float itrip = 1.3f * motor.current_limit, w = _2PI * f;
         if (!(f >= 5 && f <= 5000 && A > 0 && A < 2 && fabsf(ib) >= 0.1f && fabsf(ib) <= motor.current_limit)) { bench_io.println(F("XXF: out of range")); return; }
@@ -1644,7 +1646,7 @@ static void doSafety(char* cmd) {
         while (!trip && ub < motor.voltage_limit && dq().d < fabsf(ib)) { motor.setPhaseVoltage(0, ub, th); _delay(1); ub += 0.002f; }
         // Ib < 0 (current against the magnet, saturation check): align at +|Ib| first, then go down to Ib. The rotor sits
         // at an unstable equilibrium: hold it mechanically (clamp)
-        if (ib < 0) { _delay(300); while (!trip && ub > -motor.voltage_limit && dq().d > ib) { motor.setPhaseVoltage(0, ub, th); _delay(1); ub -= 0.002f; } }
+        if (ib < 0) { if (q4) bench_io.println(F("XXF: HOLD")); for (unsigned long t0 = millis(); !trip && millis() - t0 < (unsigned long)(1000 * hold); ) { dq(); _delay(1); } while (!trip && ub > -motor.voltage_limit && dq().d > ib) { motor.setPhaseVoltage(0, ub, th); _delay(1); ub -= 0.002f; } }
         _delay(300);
         float Zr[2] = {0, 0}, Zi[2] = {0, 0}; unsigned long tr = micros(); long nr = 0;
         for (int ax = 0; ax < 2 && !trip; ax++) {
