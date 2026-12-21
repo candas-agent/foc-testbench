@@ -81,12 +81,22 @@ void loop();
 // the scope (#81). The F103 board's KV 17.6-17.9 was a PC clock fault of charac_run (15.6 ms steps on Windows, #92:
 // 17.51 once fixed); its R (fit) 0.191-0.197 against 0.174 on this model is a board-side gap not modelled yet. The previous fit on the F103
 // readings: R 0.169, KV 17.84, L 0.369 both axes, J 0.00551, tc 0.1764, B 0.00323.
-#define SIM_R 0.155
+// 2026-12-21 (Candas1/simplefoc-work#77): power stage refitted on three board data sets at once: the static vector
+// sweeps of 16/12 (static_vector.py, phases A and B, 0.25-1.3 A: rms 25 mV, was 41), charac_run deadtime of 16/12
+// (R 0.197, Ud 0.367, knee 0.126 A; model now 0.200 / 0.362 / 0.095, was 0.164 / 0.385 / 0.147) and the 6th harmonic
+// of the current while turning (board id h6 0.044 A at +-2 rad/s with the compensation, model 0.023, was 0.005; true
+// currents of the AMC1301 module at 5 rad/s without compensation 0.051 / 0.043 A across / along the current, model
+// 0.039 / 0.029, was 0.019 / 0.017). A sharper knee (coss 1.5 nF) gives the board's h6 at id 0 but loses it at
+// id +-0.5 A and the static knee: no single dead-time shape fits all (linear or voltage dependent coss, a switching
+// delay growing with the current: tried, test-log). R: the motor 0.155 (DE-5000) + 0.035 board side (MOSFETs,
+// traces, connector; the board needs ~0.3 V/A more than the motor alone in the static vectors).
+// Before: R 0.155, tsw 0.25 us, coss 4.9 nF.
+#define SIM_R 0.19
 #define SIM_KV 17.17  // back-EMF on a calibrated scope, wheel coasting (#81, 2026-12-16; openloop F103 / ESC1: 16.87 / 16.91, #93)
 #define SIM_LD 0.358e-3
 #define SIM_LQ 0.430e-3
-#define SIM_TSW 0.25e-6
-#define SIM_COSS 0.49e-8
+#define SIM_TSW 0.2e-6
+#define SIM_COSS 3e-9
 #define SIM_VBUS 26.0
 // run time Vbus read of board 6427 (multimeter on the bus, 5 points 18-36 V, 2026-12-13): V_true = 1.0706 V_read
 // + 0.76 V with the firmware's BENCH_VBUS_RUNTIME_GAIN 29.3 (26 V reads 23.6 V; diode drop before the divider)
