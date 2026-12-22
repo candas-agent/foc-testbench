@@ -221,6 +221,7 @@ void setup() {
   if (!cs.init()) { zc.error = INIT_FAILED; zc.magic = ZC_MAGIC; return; }
   driver.disable();
   adc = ((Stm32CurrentSenseParams*)cs.params)->adc_handle->Instance;
+  pinMode(BENCH_VBUS_RUNTIME_PIN, INPUT_ANALOG);  // not done by _readRegularADCVoltage(): it drifts as a digital input
   zc.vbus = _readRegularADCVoltage(BENCH_VBUS_RUNTIME_PIN) * BENCH_VBUS_RUNTIME_GAIN;
   timing();
   zc.state = IDLE;
