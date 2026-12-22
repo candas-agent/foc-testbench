@@ -4401,3 +4401,20 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   q R 0.191, Lq 0.442. Earlier on -B: Ld 0.396-0.401, Lq 0.444.
 - Ld ~0.39 on A, C and -B = +14 % over the LCR 0.342 (phase axis, 1 kHz): NOT a single phase's sense chain. Lq +4..+7 %.
   Raw: Vaio C:/Dev/notes/issue-110/xxf_axes_esc1_2026-12-21.txt.
+
+## 2026-12-22 23:38: cost of CurrentSense::getABCurrents before / after the measured phases type (GD32F103 3946, no issue yet)
+- Env zerocount_f103 (16b7fd1, build 51186399907), src/zerocount + tools/zero_count.py. Before = simplefoc dev ae7b3ad,
+  after = candas-agent/Arduino-FOC 14ee0db (PR 13 of the fork: CurrentPhases). Board on the ST-Link 3.3 V, outputs off.
+- Cycles at 64 MHz, call included, mean of 256 inputs (min):
+
+  | sensors | before | after | after, Auto | gain |
+  |---|---|---|---|---|
+  | A B C | 562 (556) | 378 (372) | 555 (549) | 184 = 2.88 us |
+  | A B | 272 (269) | 219 (216) | 275 (272) | 53 = 0.83 us |
+  | A C | 461 (454) | 280 (273) | 463 (456) | 181 = 2.83 us |
+  | B C | 398 (391) | 282 (275) | 401 (394) | 116 = 1.81 us |
+
+  Library getFOCCurrents (A B): 2225 cycles, of which getPhaseCurrents 1029.
+- Results bit for bit identical on 20000 inputs per wiring without an exact 0. Sensors A C, a = 0, c = 1 A: beta -0.577
+  before, -1.155 after (right: -1.155).
+- Number of exact zeros on the board: not measured yet (needs the 26 V: the current amps are not supplied by the ST-Link).
