@@ -18,6 +18,12 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
   failed step or protection (overcurrent, speed, temperature, driver fault, heartbeat). Anything outside the named
   sequence (new step, new limits, rewiring, reflash, rerun) needs a new go. Steps the overcurrent cut cannot stop
   (alignment, dead-time calibration, `XM`) must be named in the go question.
+- Session voltages are computed before the go, not found by trial (owner's decision 2026-12-22): from the measured
+  motor and board values (LCR R, measured flux, measured dead time and static vectors; not the library's
+  characterisation outputs, #110), shown in the go question with the current limit and cut. If a step still fails for
+  lack of voltage, the tool raises it by small steps through a run-time command (no reflash) up to a maximum named in
+  the go question, and stops if that is not enough or on any protection. A voltage that no current loop or cut
+  protects (alignment, static vectors) never goes above the one giving the current limit.
 - Never raise ALIGN_VOLTAGE, OPENLOOP_VOLTAGE, FOC_VOLTAGE_LIMIT or CURRENT_LIMIT without asking: phase resistance
   ~0.17 Ohm, 1 V is ~6 A.
 - Keep the safety features (run timeout, overcurrent cut, heartbeat) enabled; never weaken them without asking.
@@ -37,7 +43,7 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
   (characteriseMotor) is blocking, the overcurrent cut does not run: ask first.
 - What moves the motor: `ME1`, `DC`, `SA`, `V<rad/s>`, `pio test -f test_motor`, and the tools campaign.py,
   ol_run.py, zero_torque.py, hall_calib.py, lowspeed_campaign.py, perf_run.py, reenable_test.py, trace_run.py,
-  bug_repro.py, ff_test.py, trap_test.py, xa_learn.py, adc_noise.py, static_vector.py, phoque_follow.py, coast_down.py, bemf_coast.py, recal_test.py, sensorless_steps.py, r3_steps.py, xu_steps.py, the ⚡ scripts of tools/phoque/ (session.py, align.py, deadtime.py...), Phoque2 `EA`, `EJ`, adc_sync.py with --cmds (bench_cmd.py with those commands). `test_static` flashes the board.
+  bug_repro.py, ff_test.py, trap_test.py, xa_learn.py, adc_noise.py, static_vector.py, phoque_follow.py, coast_down.py, bemf_coast.py, recal_test.py, sensorless_steps.py, r3_steps.py, xu_steps.py, the ⚡ scripts of tools/phoque/ (session.py, align.py, deadtime.py...), Phoque2 `EA`, `EJ`, phoque2_designer `U`/`V`/`W`, adc_sync.py with --cmds (bench_cmd.py with those commands). `test_static` flashes the board.
 
 ## Measuring instruments
 - **Rigol DS1104Z** (LAN 169.254.58.x, SCPI 5555; the address changes after a power cycle): it reads up to ~1 % low.

@@ -20,6 +20,16 @@ Steps (--steps, in this order):
             fit J dw/dt = Kt iq - Tc sign(w) -> J, Tc
   tune      velocity PI from J and Kt: P = J wc / Kt, I = P wc / 4, wc = 2 pi --fc (capped at the tested P2 / I40)
   verify    2 rad/s each way with the tuned PI, speed ripple against `rotate`
+Designer's code (env phoque2_designer*, src/phoque2cs: his Phoque2 current sense unchanged, no motor object):
+  dstatus   Vbus (his formula / bench gain), temperature (his table / both NTC topologies), nFAULT, his offsets
+  dnoise    his current reads with the transistors off and at 50 % equal duty (no current): sd per phase in ADC steps
+  dvectors  static vector U, V, W at --dvec volts for 1 s each (MOTOR CURRENT, the bell moves to the vector): the two other
+            phases should read -I/2 each and the sum 0 (W sampled right after V on ADC2: crosstalk shows here)
+  flash:<env>  restart into DFU (EB), flash <--fw>/<env>/firmware.bin (gh run download layout), reopen the port. Part of
+            the named sequence: the go line names the firmwares.
+--steps full = flash:phoque2_designer,dstatus,dnoise,dvectors,flash:phoque2_designer_smp24,dstatus,dnoise,dvectors,
+            flash:phoque2_enc, then the default list.
+--mock: a simulated board (mock_board.py) instead of the COM port, to rehearse a sequence (no flash, no voice).
   bemf      (not in the default list, motor disabled, no go needed) KV from the back-EMF: the person turns the bell with a
             drill, the board logs the dividers and the encoder (EV); line-line amplitude against the encoder angle
 Results: printed, appended to <log>, raw board logs saved as <log>.<step>.csv. Spoken: step names and pass / fail only
@@ -39,8 +49,57 @@ p.add_argument("--ej-vmax", type=float, default=8.0); p.add_argument("--ej-perio
 p.add_argument("--fc", type=float, default=10.0, help="velocity loop bandwidth [Hz] for `tune`")
 p.add_argument("--vmax", type=float, default=12.0); p.add_argument("--imax", type=float, default=3.8)
 p.add_argument("--dry", action="store_true"); p.add_argument("--no-voice", action="store_true")
+p.add_argument("--dvec", type=float, default=0.45, help="static vector voltage of `dvectors` [V], <= 0.6")
+p.add_argument("--fw", default=".pio/cloud", help="folder of the downloaded builds: <fw>/<env>/firmware.bin")
+p.add_argument("--mock", action="store_true")
+p.add_argument("--umax", type=float, default=None, help="session voltage maximum named in the go line [V] (<= 1.0); "
+               "default: the plan's closed-loop voltage + 0.15 V")
+p.add_argument("--ustep", type=float, default=0.05, help="voltage step when a step fails for lack of voltage [V]")
+p.add_argument("--plan-only", action="store_true", help="print the computed voltages and the go question, then exit")
 a = p.parse_args()
+DEFAULT = p.get_default("steps")
+if a.steps == "full":
+    a.steps = ("flash:phoque2_designer,dstatus,dnoise,dvectors,flash:phoque2_designer_smp24,dstatus,dnoise,dvectors,"
+               "flash:phoque2_enc," + DEFAULT)
 STEPS = a.steps.split(",")
+if a.mock:   # rehearsal: no voice, a virtual clock (the waits of the real bench cost nothing)
+    a.no_voice = True; _clk = [time.time()]
+    def _sleep(x): _clk[0] += x
+    def _time(): _clk[0] += 0.002; return _clk[0]
+    time.sleep, time.time = _sleep, _time
+assert 0 < a.dvec <= 0.6
+
+# ---- plan: voltages computed from the measured motor + board (tools/phoque/motor2.json), not by trial and error ----
+# Alignment: the static-vector line seen by the board (dead time + board resistance) at the alignment current.
+# Closed loop: back-EMF at the top speed + board resistance x current limit + dead time (whether the compensation
+# is on or not), rounded up to 0.05 V. R = the LCR value (0.030 Ohm; the 0.095 printed by the library dead-time
+# routine is not a motor value, its characterisation routines are known wrong, #110); psi = the measured one (KV 254).
+# The current stays limited by the current loop (CURRENT_LIMIT 3 A) and the 4 A cut; a missing volt is the safety net's job.
+import json
+M = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "motor2.json"), encoding="utf-8"))
+CUR_LIMIT, CUT = 3.0, 4.0
+up = lambda u: float(np.ceil(u / 0.05 - 1e-9) * 0.05)
+w_top = max([float(x) for x in a.speeds.split(",")] + [a.ej_vmax])
+PLAN = dict(
+    align=up(M["vector_u0_V"] + M["vector_r_ohm"] * M["align_current_A"]),
+    foc=up(M["psi_Wb"] * M["pp"] * w_top + M["r_lcr_ohm"] * CUR_LIMIT + M["deadtime_comp_V"]),
+    vec=up(M["vector_u0_V"] + M["vector_r_ohm"] * 1.0))   # designer vectors: ~1 A
+if a.dvec != p.get_default("dvec"): PLAN["vec"] = a.dvec
+UMAX = a.umax if a.umax is not None else min(1.0, PLAN["foc"] + 0.15)
+assert 0 < UMAX <= 1.0 and max(PLAN.values()) <= UMAX, (PLAN, UMAX)
+# Without the current loop (alignment: not stoppable by the cut; designer vectors) a voltage is a current: never above
+# the one that gives CUR_LIMIT on the static-vector line. Only the closed-loop voltage (current loop + cut) may go up to UMAX.
+down = lambda u: float(np.floor(u / 0.05 + 1e-9) * 0.05)
+KMAX = dict(align=down(M["vector_u0_V"] + M["vector_r_ohm"] * CUR_LIMIT), vec=down(M["vector_u0_V"] + M["vector_r_ohm"] * CUR_LIMIT),
+            foc=UMAX)
+assert PLAN["align"] <= KMAX["align"] and PLAN["vec"] <= KMAX["vec"], (PLAN, KMAX)
+U = dict(PLAN)   # voltages in use (raised by the safety net)
+GO = (f"alignement {PLAN['align']:.2f} V (~{M['align_current_A']:.1f} A, au plus {KMAX['align']:.2f} V), "
+      f"boucle fermée {PLAN['foc']:.2f} V (jusqu'à {w_top:g} rad/s à {CUR_LIMIT:g} A), vecteurs du code concepteur "
+      f"{PLAN['vec']:.2f} V (~1 A, au plus {KMAX['vec']:.2f} V), courant max {CUR_LIMIT:g} A, coupure {CUT:g} A ; si une étape "
+      f"manque de tension : +{a.ustep:.2f} V par essai, boucle fermée au plus {UMAX:.2f} V")
+if a.plan_only:
+    print("plan:", ", ".join(f"{k} {v:.2f} V" for k, v in PLAN.items()), f"| max {UMAX:.2f} V"); print("go:", GO); sys.exit(0)
 SPEEDS = [float(x) for x in a.speeds.split(",")]
 assert max(SPEEDS) <= 9 and a.hold * len(SPEEDS) < 26 and 0 < abs(a.ej_amps) <= 3 and a.ej_vmax <= 9 and a.ej_ms <= 1000
 NAMES = dict(status="Vérification de la carte.", zero="Zéro de l'encodeur.", align="Alignement de l'encodeur, le moteur bouge.",
@@ -48,24 +107,50 @@ NAMES = dict(status="Vérification de la carte.", zero="Zéro de l'encodeur.", a
              kv="Mesure du KV, le moteur va tourner de plus en plus vite.", inertia="Mesure de l'inertie, lancers et roues libres.",
              tune="Calcul du réglage de vitesse.", adcnoise="Mesure du bruit de mesure du courant, le moteur ne bouge pas.", phasecal="Calibration des mesures de tension de phase, le moteur ne bouge pas.",
              deadtime_div="Temps mort mesuré par les tensions de phase, le moteur bouge un peu.",
+             dstatus="Vérification de la carte, code du concepteur.",
+             dnoise="Bruit de mesure du courant, code du concepteur, le moteur ne bouge pas.",
+             dvectors="Courant fixe sur chaque phase, code du concepteur, le moteur bouge un peu.",
              bemf="Fais tourner la cloche à la perceuse, maintenant, pendant quinze secondes.", verify="Rotation lente avec le nouveau réglage.")
+FWNAME = dict(phoque2_designer="Flash du firmware du concepteur.",
+              phoque2_designer_smp24="Flash du firmware du concepteur, avec l'échantillonnage long.",
+              phoque2_enc="Flash du firmware du banc.")
+for s_ in STEPS:
+    if s_.startswith("flash:"): NAMES[s_] = FWNAME.get(s_[6:], "Flash d'un autre firmware.")
+def fr(v): return f"{v:.2f}".replace(".", ",")
+LEVELS = [round(x, 2) for x in np.arange(min(PLAN.values()), UMAX + 1e-6, a.ustep)] + [round(UMAX, 2)]
+RAISE = {v: f"Tension insuffisante, je passe à {fr(v)} volt et je recommence l'étape." for v in sorted(set(LEVELS))}
+RAISE[None] = "Tension insuffisante, j'augmente un peu et je recommence l'étape."
 S = dict(ok="Étape réussie.", bad="Étape ratée, séquence arrêtée, moteur coupé.", end="Séquence terminée, moteur coupé.",
          start="Début de la séquence.")
 if a.dry or a.no_voice:
     say = lambda *x, **k: None
 else:
     from speech import Speaker
-    say = Speaker(); say.prepare([NAMES[s] for s in STEPS] + list(S.values()))
+    say = Speaker(); say.prepare([NAMES[s] for s in STEPS] + list(S.values()) + list(RAISE.values()))
 log = open(a.log, "a", encoding="utf-8")
 def out(s):
     s = time.strftime("%H:%M:%S ") + s; print(s, flush=True); log.write(s + "\n"); log.flush()
 
 class Stop(RuntimeError): pass
+class NeedVolt(Stop):
+    """the step failed for lack of voltage: kind = align, foc (closed loop / calibration) or vec (designer vectors)"""
+    def __init__(self, kind, why): super().__init__(f"{why} (lack of voltage: {kind} {U[kind]:.2f} V)"); self.kind = kind
 
 class Board:
     def __init__(self, port):
+        self.port = port; self.open()
+    def open(self):
+        if a.mock:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            from mock_board import MockSerial
+            fw = getattr(getattr(self, "s", None), "fw", "phoque2_enc"); self.s = MockSerial(); self.s.fw = fw; return
         import serial
-        self.s = serial.Serial(port, 115200, timeout=0.02)
+        end = time.time() + 20
+        while True:
+            try: self.s = serial.Serial(self.port, 115200, timeout=0.02); return
+            except serial.SerialException:
+                if time.time() > end: raise Stop(f"{self.port} not back")
+                time.sleep(0.5)
     def cmd(self, *cs):
         for c in cs: self.s.write((c + "\n").encode()); time.sleep(0.06)
     def off(self): self.cmd("ME0", "ME0")
@@ -119,8 +204,12 @@ def drive(b, name, targets, hold, period_us, gains):
     d = b.dump(); np.savetxt(f"{a.log}.{name}.csv", d, delimiter=",", fmt="%.6g", header="t_s,pos_rad,iq_A,uq_V,target,en")
     return d, peak
 
-def ripple(name, d, peak):
+def ripple(name, d, peak, target=None):
     v = speed(d); k = (d[:, 0] > d[0, 0] + 1.5) & ~np.isnan(v); v, t = v[k], d[k, 0]
+    if target is not None and not a.dry and abs(v.mean()) < 0.7 * abs(target):
+        uq = np.mean(abs(d[k, 3]))
+        if uq > 0.9 * U["foc"]: raise NeedVolt("foc", f"{name}: {v.mean():+.2f} rad/s for {target:+g}, Uq {uq:.3f} V at the limit")
+        raise Stop(f"{name}: {v.mean():+.2f} rad/s for {target:+g} (Uq {uq:.3f} V, not at the voltage limit)")
     turns = abs(d[k, 1][-1] - d[k, 1][0]) / (2 * np.pi)
     out(f"  {name}: mean {v.mean():+.2f} rad/s, sd {v.std():.2f}, min {v.min():+.2f}, max {v.max():+.2f}, "
         f"stopped {100 * np.mean(abs(v) < 0.2):.0f} %, {turns:.1f} turns, peak {peak:.2f} A")
@@ -134,10 +223,20 @@ def step_status(b):
     if not temp < 60: raise Stop(f"board temperature {temp}")
 
 def step_zero(b): out("  " + b.ask("EZ", r"direction: -?\d", 5).strip().replace("\n", " | "))
-def step_align(b): out("  " + b.ask("EA", r"direction: -?\d", 30).strip().replace("\n", " | ")[-300:])
+def step_align(b):
+    try: out("  " + b.ask("EA", r"direction: -?\d", 30).strip().replace("\n", " | ")[-300:])
+    except NeedVolt: raise
+    except Stop as e:
+        if re.search(r"ALIGNMENT FAILED|notice movement", str(e)): raise NeedVolt("align", str(e))
+        raise
 
 def step_deadtime(b):
-    t = b.ask("DC2", r"Ratio to[^\n]*\n", 30); u = float(re.search(r"Measured compensation \[V\]: ([\d.]+)", t)[1])
+    try: t = b.ask("DC2", r"Ratio to[^\n]*\n", 30)
+    except NeedVolt: raise
+    except Stop as e:
+        if "Calibration failed" in str(e): raise NeedVolt("foc", str(e))
+        raise
+    u = float(re.search(r"Measured compensation \[V\]: ([\d.]+)", t)[1])
     m = re.search(r"R[^\n]*?([\d.]+) ?(Ohm|ohm|Ω)", t)
     out(f"  compensation {u:.4f} V" + (f", R {m[1]} Ohm" if m else "") + " | " + t.strip().splitlines()[-1])
     if not 0.1 < u < 0.4: raise Stop(f"compensation {u} V out of 0.1-0.4")
@@ -147,7 +246,7 @@ def step_rotate(b, gains=(1, 20), name="rotate"):
     sd = []
     for sg in (1, -1):
         d, peak = drive(b, f"{name}_{'fwd' if sg > 0 else 'rev'}", [2.0 * sg], 8.0, 10000, gains)
-        sd.append(ripple(f"{name} {'+' if sg > 0 else '-'}", d, peak)); time.sleep(0.7)
+        sd.append(ripple(f"{name} {'+' if sg > 0 else '-'}", d, peak, 2.0 * sg)); time.sleep(0.7)
     R[name] = float(np.mean(sd))
 
 def step_kv(b):
@@ -159,6 +258,9 @@ def step_kv(b):
             k = (d[:, 0] > t0 + j * a.hold + 1.5) & (d[:, 0] < t0 + (j + 1) * a.hold - 0.1) & (d[:, 5] > 0)
             if k.sum() < 20: raise Stop(f"plateau {sg * v}: {k.sum()} samples")
             w = np.polyfit(d[k, 0], d[k, 1], 1)[0]; res.append((w, d[k, 3].mean(), d[k, 2].mean()))
+            if not a.dry and abs(w) < 0.7 * v:
+                if abs(res[-1][1]) > 0.9 * U["foc"]: raise NeedVolt("foc", f"plateau {sg * v:+g}: {w:+.2f} rad/s, Uq at the limit")
+                raise Stop(f"plateau {sg * v:+g}: {w:+.2f} rad/s (Uq {res[-1][1]:+.3f} V, not at the voltage limit)")
             out(f"  w {w:+.2f} rad/s Uq {res[-1][1]:+.4f} V Iq {res[-1][2]:+.3f} A")
         out(f"  peak {peak:.2f} A"); time.sleep(1.0)
     w, u, i = np.array(res).T
@@ -311,20 +413,96 @@ def step_bemf(b):
     out(f"  back-EMF: psi {1e3 * psi:.3f} mWb, KV {kv:.0f} rpm/V (peak line-line)" + (" (dividers NOT calibrated)" if "cal" not in R else ""))
     R.update(psi_bemf=psi, kv_bemf=kv)
 
+FW = ["?"]   # firmware flashed by the sequence (result names)
+
+def apply_voltages(b, s):
+    """session voltages U into the firmware before each step (lost at each flash): designer L, bench EM"""
+    if s in ("dvectors",): b.ask(f"L{U['vec']:.2f}", r"L [\d.]+", 2)
+    elif s in ("align", "deadtime", "rotate", "kv", "inertia", "verify", "deadtime_div"):
+        b.ask(f"EM{U['foc']:.2f},{U['align']:.2f}", r"EM foc[^\n]*\n", 2)
+
+def step_flash(b, env):
+    b.off()
+    if a.mock: b.s.fw = env; FW[0] = env; out(f"  (mock) {env}"); return
+    binf = os.path.join(a.fw, env, "firmware.bin")
+    if not os.path.isfile(binf): raise Stop(f"missing {binf}")
+    b.s.close()
+    import subprocess
+    r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "dfu_cycle.py"),
+                        binf, a.log + ".flash.txt", "eb", "quiet"], capture_output=True, text=True, errors="replace")
+    out("  " + " | ".join(r.stdout.strip().splitlines()[-3:]))
+    if r.returncode: raise Stop(f"flash {env}: dfu_cycle exit {r.returncode}")
+    time.sleep(1.0); b.open(); FW[0] = env
+
+def num(t, pat):
+    m = re.search(pat, t); return float(m[1]) if m else float("nan")
+
+def step_dstatus(b):
+    t = b.ask("S", r"offsets V [^\n]*\n", 3)
+    vb, vbb = num(t, r"vbus his (-?[\d.]+)"), num(t, r"bench gain (-?[\d.]+)")
+    th, hi, lo = num(t, r"temp his (-?\d+)"), num(t, r"NTC high side (-?[\d.na]+)"), num(t, r"NTC low side (-?[\d.na]+)")
+    off = [float(x) for x in re.search(r"offsets V ([-\d. ]+)", t)[1].split()[:3]]
+    out(f"  {FW[0]}: Vbus {vb:.2f} V (his factor 23) / {vbb:.2f} V (bench 24.2); temperature his table {th:.0f} C, "
+        f"NTC to 3.3 V {hi:.1f} C, NTC to ground {lo:.1f} C; offsets " + " ".join(f"{1e3 * (o - 1.65):+.1f}" for o in off)
+        + " mV from 1.65 V")
+    if "nFAULT 1" not in t: raise Stop("DRV8323 nFAULT low")
+    if hi >= 60: raise Stop(f"board temperature {hi}")
+    R[f"{FW[0]}.vbus"] = vb; R[f"{FW[0]}.temp_his"] = th
+
+def step_dnoise(b):
+    for name, c in (("transistors off", "P"), ("50 % equal duty", "P0.5")):
+        b.ask(c, r"P [^\n]*\n", 2); time.sleep(0.3)
+        t = b.ask("N2000", r"W mean[^\n]*steps\s*\n", 6)
+        st = {m[1]: (float(m[2]), float(m[3]), float(m[4])) for m in
+              re.finditer(r"([UVW]) mean ([-+]?[\d.]+) sd ([\d.]+) .*?sd ([\d.]+) steps", t)}
+        out(f"  {FW[0]} {name}: " + ", ".join(f"{k} mean {v[0]:+.1f} sd {v[1]:.1f} mA ({v[2]:.2f} steps)" for k, v in st.items()))
+        R[f"{FW[0]}.noise_{'off' if c == 'P' else 'pwm'}_steps"] = float(np.mean([v[2] for v in st.values()]))
+    b.cmd("P")
+
+def step_dvectors(b):
+    b.ask("T1000", r"T \d+", 2); worst = 0.0
+    for ph in "UVW":
+        t = b.ask(f"{ph}{U['vec']:.2f}", r"VEC [^\n]*\n", 5)
+        f = re.search(r"VEC [UVW] ([^\n]*)", t)[1].split()
+        i = np.array([float(x) for x in f[2:5]]); imax, reason = float(f[5]), f[7]
+        if reason != "done": raise Stop(f"vector {ph}: {reason}")
+        if abs(i["UVW".index(ph)]) < 0.3 and not a.dry: raise NeedVolt("vec", f"vector {ph}: {i['UVW'.index(ph)]:+.2f} A")
+        if imax > a.imax: raise Stop(f"vector {ph}: {imax:.2f} A")
+        k = "UVW".index(ph); others = [j for j in range(3) if j != k]
+        ratio = [i[j] / (-i[k] / 2) for j in others]
+        worst = max(worst, max(abs(r - 1) for r in ratio))
+        out(f"  {FW[0]} vector {ph} {U['vec']:.2f} V: I " + " ".join(f"{x:+.3f}" for x in i) + f" A, sum {1e3 * i.sum():+.0f} mA, "
+            + ", ".join(f"{'UVW'[j]}/(-I{ph}/2) {r:.3f}" for j, r in zip(others, ratio)) + f", peak {imax:.2f} A")
+        time.sleep(0.3)
+    R[f"{FW[0]}.vec_worst_ratio_err"] = worst
+
 STEP_FN = dict(status=step_status, zero=step_zero, align=step_align, deadtime=step_deadtime, rotate=step_rotate,
                kv=step_kv, inertia=step_inertia, tune=step_tune, verify=step_verify,
-               phasecal=step_phasecal, adcnoise=step_adcnoise, deadtime_div=step_deadtime_div, bemf=step_bemf)
-assert all(s in STEP_FN for s in STEPS), STEPS
+               phasecal=step_phasecal, adcnoise=step_adcnoise, deadtime_div=step_deadtime_div, bemf=step_bemf,
+               dstatus=step_dstatus, dnoise=step_dnoise, dvectors=step_dvectors)
+assert all(s in STEP_FN or s.startswith("flash:") for s in STEPS), STEPS
 b = Board(a.port); good = False
 out(f"session {STEPS}{' (dry)' if a.dry else ''}")
+out("plan: " + ", ".join(f"{k} {v:.2f} V" for k, v in PLAN.items()) + f", maximum {UMAX:.2f} V | go: {GO}")
 try:
     b.off(); say(S["start"], wait=True)
     for s in STEPS:
-        say(NAMES[s], wait=True); out(f"[{s}]"); STEP_FN[s](b); say(S["ok"])
+        say(NAMES[s], wait=True); out(f"[{s}]")
+        if s.startswith("flash:"): step_flash(b, s[6:]); say(S["ok"]); continue
+        for tries in range(4):
+            try:
+                apply_voltages(b, s); STEP_FN[s](b); break
+            except NeedVolt as e:
+                b.off(); nxt = round(U[e.kind] + a.ustep, 2)
+                if tries == 3 or nxt > KMAX[e.kind] + 1e-6: raise Stop(f"{e}; maximum {KMAX[e.kind]:.2f} V reached")
+                out(f"  {e} -> {e.kind} {nxt:.2f} V, step again"); U[e.kind] = nxt
+                say(RAISE.get(nxt, RAISE[None]), wait=True); time.sleep(1.0)
+        say(S["ok"])
     good = True
 except Stop as e: out(f"STOP: {e}")
 finally:
     b.off(); b.cmd("M0", "XH0", "MVP0.5", "MVI10"); time.sleep(0.2); b.s.reset_input_buffer(); b.s.write(b"EI300\n"); time.sleep(0.6)
     out("after ME0: " + b.s.read(4096).decode(errors="replace").strip()); b.s.close()
     out("results: " + ", ".join(f"{k} {v:.4g}" for k, v in R.items() if np.isscalar(v)))
+    out("voltages used: " + ", ".join(f"{k} {v:.2f} V" for k, v in U.items()) + " (plan: " + ", ".join(f"{k} {v:.2f}" for k, v in PLAN.items()) + ")")
     say(S["end"] if good else S["bad"], wait=True)

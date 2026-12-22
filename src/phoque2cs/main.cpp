@@ -13,10 +13,12 @@
  *   P<f>     the three phases at the same duty f (0..0.95): zero current, like his calibration. P alone: all off
  *   O        his calibrateOffsets() again, at the current P state (prints the new offsets)
  *   N<n>     n current reads (default 2000, one every 53 us): mean, sd, min, max per phase [mA], sd in ADC steps
- *   U<v> V<v> W<v>  static vector: that phase at <v> volts, the two others at 0 (v <= 0.6 V). Motor current:
+ *   U<v> V<v> W<v>  static vector: that phase at <v> volts, the two others at 0 (v <= L, 0.6 V at boot). Motor current:
  *            needs the go. Lasts T ms (default 1000, max 3000), then all off. Cut on any |i| > 4 A or nFAULT low.
  *            Prints "VEC <phase> <v> <ms> ia ib ic (mean A) imax n reason"
  *   T<ms>    duration of the next static vectors
+ *   L<v>     maximum vector voltage (0.6 V at boot, never above 1 V): the session tool raises it within the go line's maximum
+ *   EB       restart into the USB DFU bootloader (power stage off first), as the bench firmware: tools/phoque/dfu_cycle.py
  * The DRV8323 nFAULT pin is checked in each loop: low = power stage off.
  */
 #include <Arduino.h>
@@ -27,7 +29,8 @@
 #include <current_sense/phoque2/Phoque2_CurrentSense.hpp>
 
 // bench limits (include/board_phoque2.h): never the example's 3-6 V
-#define VECTOR_MAX_V 0.6f
+#define VECTOR_MAX_V 0.6f        // at boot; L<v> raises it within the go line's maximum, never above VECTOR_CEILING_V
+#define VECTOR_CEILING_V 1.0f
 #define CUT_A 4.0f
 #define VECTOR_MAX_MS 3000
 #define BENCH_VBUS_GAIN 24.2f  // measured 21/12 against the meter (variant VBUS_MUL_FACTOR 23)
@@ -49,6 +52,7 @@ static BenchPhoque2CS cs(3e-3f, 40.f);
 static Phoque_CurrentSense& csb = cs;  // calls through the base class, as the library does
 static Commander command(Serial);
 
+static float vec_max_v = VECTOR_MAX_V;
 static float duty = 0;            // P state (0 = all off)
 static uint32_t vec_ms = 1000;    // duration of the next static vector
 static bool vec_on = false;
@@ -161,11 +165,11 @@ static void onNoise(char* a) {
 static void startVector(char phase, char* a) {
   if (vec_on) { Serial.println(F("vector refused: already running")); return; }
   float v = (a && *a) ? atof(a) : 0;
-  if (!(v > 0) || v > VECTOR_MAX_V) { Serial.println(F("vector refused: 0 < v <= 0.6 V")); return; }
+  if (!(v > 0) || v > vec_max_v) { Serial.println(F("vector refused: v out of 0..L")); return; }
   if (digitalRead(PIN_NFAULT) == LOW) { Serial.println(F("vector refused: nFAULT low")); return; }
   driver.voltage_power_supply = vbusHis();
   if (driver.voltage_power_supply < 8.0f) { Serial.println(F("vector refused: Vbus < 8 V")); return; }
-  driver.voltage_limit = VECTOR_MAX_V;
+  driver.voltage_limit = vec_max_v;
   vec_phase = phase; vec_v = v; vec_n = 0; vec_max = 0;
   vec_s[0] = vec_s[1] = vec_s[2] = 0;
   driver.enable();
@@ -177,6 +181,15 @@ static void startVector(char phase, char* a) {
 static void onU(char* a) { startVector('U', a); }
 static void onV(char* a) { startVector('V', a); }
 static void onW(char* a) { startVector('W', a); }
+static void onL(char* a) {
+  if (vec_on) { Serial.println(F("L refused: vector running")); return; }
+  if (a && *a) {
+    float v = atof(a);
+    if (!(v > 0 && v <= VECTOR_CEILING_V)) { Serial.println(F("L refused: out of 0..1 V")); return; }
+    vec_max_v = v;
+  }
+  Serial.print(F("L ")); Serial.println(vec_max_v, 3);
+}
 static void onT(char* a) {
   vec_ms = _constrain((uint32_t)atoi(a), (uint32_t)50, (uint32_t)VECTOR_MAX_MS);
   Serial.print(F("T ")); Serial.println(vec_ms);
@@ -203,6 +216,32 @@ static void vectorStep() {
   // first 100 ms not averaged (current rise, L/R ~ 0.5 ms)
   if (millis() - vec_t0 > 100) { vec_s[0] += c.a; vec_s[1] += c.b; vec_s[2] += c.c; vec_n++; }
   if (millis() - vec_t0 >= vec_ms) endVector("done");
+}
+
+// EB: same code as lib/testbench/src/board_phoque2.cpp (D+ pull-up off, then jump to the G431 system memory)
+static void onE(char* a) {
+  if (!a || a[0] != 'B') { Serial.println(F("E: only EB here")); return; }
+  allOff();
+  Serial.println(F("restarting into the USB DFU bootloader"));
+  Serial.flush();
+  delay(100);
+  USB->BCDR &= ~USB_BCDR_DPPU;
+  USB->CNTR = USB_CNTR_FRES | USB_CNTR_PDWN;
+  delay(200);
+  const uint32_t sys = 0x1FFF0000u;
+  __disable_irq();
+  SysTick->CTRL = 0;
+  SysTick->LOAD = 0;
+  SysTick->VAL = 0;
+  for (int i = 0; i < 8; i++) { NVIC->ICER[i] = 0xFFFFFFFFu; NVIC->ICPR[i] = 0xFFFFFFFFu; }
+  HAL_RCC_DeInit();
+  __HAL_RCC_SYSCFG_CLK_ENABLE();
+  __HAL_SYSCFG_REMAPMEMORY_SYSTEMFLASH();
+  __set_MSP(*(volatile uint32_t*)sys);
+  __enable_irq();
+  void (*boot)(void) = (void (*)(void))(*(volatile uint32_t*)(sys + 4));
+  boot();
+  while (1) { }
 }
 
 void setup() {
@@ -245,6 +284,8 @@ void setup() {
   command.add('V', onV, "vector V<v>");
   command.add('W', onW, "vector W<v>");
   command.add('T', onT, "vector duration T<ms>");
+  command.add('L', onL, "vector voltage maximum L<v> (<= 1 V)");
+  command.add('E', onE, "EB: DFU bootloader");
 #ifdef BENCH_SAMPLETIME_LABEL
   Serial.println(F("current sampling time: " BENCH_SAMPLETIME_LABEL));
 #else

@@ -168,11 +168,8 @@ static int ff_mode = 0;
 // Voltage limit of the current controllers in closed loop. On the board it is the constant FOC_VOLTAGE_LIMIT (never
 // raised without asking: ~0.17 Ohm). BENCH_SIMULATOR (virtual bench builds, test_native/benchfw): MLU sets it, so the
 // page can go past the speed where the back-EMF reaches 4 V (~10 rad/s with KV 17, 15 pole pairs).
-#ifdef BENCH_SIMULATOR
+// Not const since 22/12 (#124): bench_set_session_voltage() raises it at run time within a board ceiling (Phoque2 EM).
 static float foc_voltage_limit = FOC_VOLTAGE_LIMIT;
-#else
-static const float foc_voltage_limit = FOC_VOLTAGE_LIMIT;
-#endif
 
 static void updateVoltageLimit() {
   if (raw_simplefoc) return;
@@ -190,6 +187,16 @@ static void updateVoltageLimit() {
   }
 }
 
+float bench_foc_voltage_limit() { return foc_voltage_limit; }
+
+// Session voltages set at run time by a board command (Phoque2 EM, #124): closed-loop / calibration voltage limit and
+// alignment voltage. The caller checks the board ceiling and that the motor is disabled.
+void bench_set_session_voltage(float foc_v, float align_v) {
+  foc_voltage_limit = foc_v;
+  motor.voltage_sensor_align = align_v;
+  updateVoltageLimit();
+}
+
 float bench_calibrate(float max_current) {
 #ifdef BENCH_NO_DEADTIME
   (void)max_current;
@@ -202,7 +209,7 @@ float bench_calibrate(float max_current) {
   bench_io.println(max_current, 3);
   bool en = motor.enabled;
   if (!en) motor.enable();
-  motor.updateVoltageLimit(FOC_VOLTAGE_LIMIT);
+  motor.updateVoltageLimit(foc_voltage_limit);
   float udt = motor.calibrateDeadtimeCompensation(max_current);
   updateVoltageLimit();
   if (!en) motor.disable();
@@ -596,7 +603,7 @@ int bench_align_sensor(Sensor* s) {
   motor.zero_electric_angle = NOT_SET;
   motor.sensor_direction = Direction::UNKNOWN;
   motor.enable();
-  motor.updateVoltageLimit(FOC_VOLTAGE_LIMIT);
+  motor.updateVoltageLimit(foc_voltage_limit);
 #ifdef BENCH_EA_CS_ALIGN
   currentSense.skip_align = false;  // library check of the current sense pins / signs (moves the motor too)
 #endif
@@ -643,7 +650,7 @@ static void doSensor(char* cmd) {
     motor.zero_electric_angle = NOT_SET;
     motor.sensor_direction = Direction::UNKNOWN;
     motor.enable();
-    motor.updateVoltageLimit(FOC_VOLTAGE_LIMIT);
+    motor.updateVoltageLimit(foc_voltage_limit);
     int ok = motor.initFOC();
     motor.disable();
     sensor_aligned = ok ? 1 : 0;

@@ -2,6 +2,7 @@
 
     python dfu_cycle.py <firmware.bin> <log> buttons   # the person presses BOOT + RESET
     python dfu_cycle.py <firmware.bin> <log> eb        # EB command on the COM port, no buttons
+    python dfu_cycle.py <firmware.bin> <log> eb quiet  # same, speaks only the failures (inside tools/phoque/session.py)
 Sends only P, E and (eb mode) EB: never a motor command.
 """
 import subprocess, sys, time
@@ -15,6 +16,7 @@ DFU = os.path.expanduser("~/.platformio/packages/tool-dfuutil/bin/dfu-util.exe")
 SERIAL_NR = "207732684845"
 binfile, logfile, mode = sys.argv[1:4]
 assert mode in ("buttons", "eb")
+quiet = sys.argv[4:5] == ["quiet"]
 speak = Speaker()
 speak.prepare(["Test de la commande E B, redémarrage en mode flash sans bouton",
                "Phoque 2. Garde le bouton BOOT enfoncé, appuie brièvement sur RESET, puis relâche BOOT.",
@@ -25,6 +27,11 @@ speak.prepare(["Test de la commande E B, redémarrage en mode flash sans bouton"
                "Flash terminé, je lis le démarrage. Le moteur reste désactivé.",
                "La carte ne répond plus",
                "Terminé."])  # all in the Kokoro voice
+if quiet:
+    _speak = speak
+    FAILS = ("Mode flash non détecté", "Échec du flash", "Flash terminé, mais le port série n'est pas revenu",
+             "La carte ne répond plus")
+    speak = lambda text, **k: _speak(text, **k) if text in FAILS else None
 log = open(logfile, "a", encoding="utf-8")
 
 

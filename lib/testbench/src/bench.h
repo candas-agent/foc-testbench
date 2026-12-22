@@ -43,7 +43,9 @@ void board_hall_edge(uint32_t k);  // hall interrupt, after hall_edges[k] is wri
 void board_command(char* cmd);   // E command
 #ifdef BENCH_BOARD_SENSOR
 Sensor* board_sensor();          // motor sensor of the board, linked by EA (bench_align_sensor)
-int bench_align_sensor(Sensor* s);  // SA for the board sensor: link, initFOC alignment (THE MOTOR MOVES), disable
+int bench_align_sensor(Sensor* s);
+float bench_foc_voltage_limit();                          // closed-loop voltage limit now (FOC_VOLTAGE_LIMIT at boot)
+void bench_set_session_voltage(float foc_v, float align_v);  // run-time limits (Phoque2 EM), caller checks the ceiling  // SA for the board sensor: link, initFOC alignment (THE MOTOR MOVES), disable
 #endif
 #endif
 

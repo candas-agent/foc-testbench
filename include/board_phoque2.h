@@ -87,6 +87,9 @@
 #define BENCH_EA_CS_ALIGN           // EA also runs the library current sense alignment (initFOC with skip_align = false)
 #define OPENLOOP_VOLTAGE    0.03f   // [V]
 #define FOC_VOLTAGE_LIMIT   0.6f    // [V] back-EMF ~0.03 V per rad/s: enough for VELOCITY_LIMIT
+// EM<foc>,<align> (#124, 22/12): run-time session voltages, never above this ceiling (the session tool raises them only
+// within the maximum named in the go line; owner rule 22/12, CLAUDE.md)
+#define PHOQUE_SESSION_MAX_V 1.0f
 #define CURRENT_LIMIT       3.0f    // [A] owner OK 21/12 (bell breaks away at 1.5-2 A); cut OVERCURRENT_A 4 A kept
 #define OVERCURRENT_A       4.0f    // [A]
 #define VELOCITY_LIMIT      10.0f   // [rad/s]

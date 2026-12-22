@@ -4491,3 +4491,20 @@ driver fault, no cut in all the runs below.
   explained, back-EMF on the scope still to do. U0 0.000 V with R 0.095: agrees with the dead-time run. **Friction Iq ~0.57 A**, flat
   from 3 to 9 rad/s. Peak 2.57 A.
 - Left on the board: defaults (D0, P 0.5 I 10); compensation, gains and alignment are lost at each restart.
+
+## 2026-12-22 08:00: #124 #110 R/L methods on a Phoque2-like motor (sim only) and the one-go session
+- simfw `sim-sensorless` (bench.cpp of this commit, lib candas-agent/Arduino-FOC 479ff25, drivers b64e0c6) with the
+  Phoque2 + motor 2 values: R 0.030 (LCR), Ld 11 / Lq 16.5 µH, KV 254, pp 7, 12 V, 25 kHz, dz 0.02, shunt 3 mΩ x 40,
+  3 phases, tsw +0.25 µs (gives the board's static vector line: 0.546 V -> 2 A here, 0.61 V -> 3 A on the board),
+  noise 7 mA, adc_read_us 7.
+- `XXC2,0.6`: R 0.0352 (+17 %: duty steps 3.5 mV ~ R x 0.12 A, 8 points over 2-4 counts), drop 0.475 V; L not
+  measured (inf: motor too fast, half 80 µs). `XXF<f>,<A>,<Ib>`: 1 kHz 0.05 V 1.5 A Ld 11.2 / Lq 15.7 µH (+2 / -5 %),
+  same at 500 Hz seed 1; Ib 1 A Ld +25 % / Lq -13 %; 500 Hz seed 2, 2 kHz, Ib 2 A: STOPPED (trip). -> On this motor the
+  #110 routines are not reliable enough to set limits: the session uses the LCR R (0.030) and the measured flux
+  (3.10 mWb) to compute its voltages; the library dead-time routine's 0.095 Ω is not a motor value.
+- Session tool (`tools/phoque/session.py --steps full`): designer firmwares then bench firmware, 3 flashes, one go;
+  plan from `tools/phoque/motor2.json`: alignment 0.60 V (~2.5 A on the measured vector line, ceiling 0.60 V = 3 A),
+  closed loop 0.55 V (9 rad/s at 3 A), designer vectors 0.45 V (~1 A), safety net +0.05 V up to 0.70 V (closed loop
+  only). Bench firmware `EM<foc>,<align>` (ceiling PHOQUE_SESSION_MAX_V 1.0), designer firmware `L<v>` (ceiling 1.0).
+  Rehearsal on `mock_board.py`: full sequence parses end to end; MOCK_LACK=foc -> 0.60 V and the step passes,
+  MOCK_LACK=align -> stops (ceiling). Nothing run on the board.

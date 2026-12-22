@@ -354,6 +354,21 @@ void board_command(char* cmd) {
     ei_on = true;
     return;
   }
+  if (cmd[0] == 'M') {  // EM<foc V>,<align V>: session voltages (#124), motor disabled, each <= PHOQUE_SESSION_MAX_V
+    char* c2 = strchr(cmd + 1, ',');
+    if (cmd[1] != 0) {
+      float f = atof(cmd + 1), al = c2 ? atof(c2 + 1) : motor.voltage_sensor_align;
+      if (motor.enabled) { bench_io.println(F("EM refused: motor enabled (ME0 first)")); return; }
+      if (!(f > 0 && f <= PHOQUE_SESSION_MAX_V && al > 0 && al <= PHOQUE_SESSION_MAX_V)) {
+        bench_io.println(F("EM refused: out of 0..PHOQUE_SESSION_MAX_V")); return;
+      }
+      bench_set_session_voltage(f, al);
+    }
+    bench_io.print(F("EM foc ")); bench_io.print(bench_foc_voltage_limit(), 3);
+    bench_io.print(F(" align ")); bench_io.print(motor.voltage_sensor_align, 3);
+    bench_io.print(F(" max ")); bench_io.println(PHOQUE_SESSION_MAX_V, 2);
+    return;
+  }
   if (cmd[0] == 'L') { long p = atol(cmd + 1); elStart(0, p > 0 ? (uint32_t)p : el_period); return; }
   if (cmd[0] == 'D') { elDump(); return; }
   if (cmd[0] == 'O') {  // EO: current sense offsets of the start-up calibration [V] (ideal: VREF/2 of the DRV8323 amplifiers)
@@ -397,7 +412,7 @@ void board_command(char* cmd) {
     if (!enc_on) { enc_on = 1; encRead(); }
     enc_sensor.begin();
     motor.linkSensor(&enc_sensor);
-    motor.updateVoltageLimit(FOC_VOLTAGE_LIMIT);
+    motor.updateVoltageLimit(bench_foc_voltage_limit());
     motor.zero_electric_angle = PHOQUE_ENC_ZERO;
     motor.sensor_direction = PHOQUE_ENC_DIRECTION;
     int ok = motor.initFOC();  // zero and direction known: the library skips the alignment (no motion)
