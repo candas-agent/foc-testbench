@@ -4427,7 +4427,14 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   Offsets A 2024.5 .. 2025.6, B 2053.8 .. 2054.5 codes; noise sd A 4.16, B 2.82 codes; most frequent code 28 % (A) and
   39 % (B) of the reads. Vbus 24.95 .. 26.18 V, 0 conversions skipped, no error, outputs off at the end (CCER 0x888).
   Simulated calibrations with this measured noise: A 1 of 20000 (then 28 % of the reads are 0), B 0 of 20000.
-- Conclusion: possible but very rare, order of 1 calibration in 5000 to 20000; it then lasts until the next calibration.
+- Reproduced on purpose, 2026-12-23 after midnight, outputs off, 25 V (`--cals 5 --count 96000 --on-code`, 2709daa: the probe moves
+  the offsets onto an ADC code after each calibration, A 2442.3 -> 2443, B 2457.3 -> 2457): 42.8 % of the reads of A and
+  40.1 % of B are exactly 0 (480000 reads each). As if the sensors were on A C with 1 A added on C (computed on the PC from
+  5000 pairs of codes read): before 44.5 % wrong results, up to 1.32 A; after 0.
+- The ADC of this board gives ONLY ODD codes (0 even codes in 5.8 million reads per phase, all runs above): real step 2
+  codes = about 80 mA. Cause not looked for. A first --on-code run put A on 2442 (even): 0 exact zeros.
+- Conclusion: the case is real but rare. The estimate of 1 in 6500 assumed all codes; with the odd ones only, about 1
+  calibration in 13000 per phase. It then lasts until the next calibration.
   This board (sensors A B) would not give a wrong result, only A C and B C do.
-- Raw files on the bench computer: C:\Dev\notes\zerocount-fw (zero_off, zero_pwm_short, zero_pwm: .json and .txt).
+- Raw files on the bench computer: C:\Dev\notes\zerocount-fw (zero_off, zero_pwm_short, zero_pwm, zero_oncode, zero_oncode2: .json and .txt).
 - The board did not stay on with the power contacts bridged by hand; with a push button on them it does.
