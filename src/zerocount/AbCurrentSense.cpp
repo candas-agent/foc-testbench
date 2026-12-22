@@ -1,5 +1,5 @@
-// CurrentSense::getABCurrents() before (dev ae7b3ad) and after (candas-agent/Arduino-FOC 49a54a3), bodies copied unchanged.
-// File name: *CurrentSense.cpp.o goes in the zero wait state flash area, as the library file (ld/gd32f130_fastloop.ld).
+// CurrentSense::getABCurrents() before (dev ae7b3ad) and after (candas-agent/Arduino-FOC 14ee0db, PR 13 of the fork),
+// bodies copied unchanged.
 #include "AbCurrentSense.h"
 
 ABCurrent_s ProbeSense::abBefore(PhaseCurrent_s current){
@@ -75,23 +75,23 @@ ABCurrent_s ProbeSense::abAfter(PhaseCurrent_s current){
     Phases used = phases;
     if(used == Phases::Auto){
         // the measured phases are not known, look for the one that reads 0
-        if(!current.c) used = Phases::AB;
-        else if(!current.a) used = Phases::BC;
-        else if(!current.b) used = Phases::AC;
-        else used = Phases::ABC;
+        if(!current.c) used = Phases::PhasesAB;
+        else if(!current.a) used = Phases::PhasesBC;
+        else if(!current.b) used = Phases::PhasesAC;
+        else used = Phases::PhasesABC;
     }
 
     // calculate the current that is not used with ia + ib + ic = 0
     float a = current.a;
     float b = current.b;
     switch(used){
-        case Phases::BC:
+        case Phases::PhasesBC:
             a = -current.c - current.b;
             break;
-        case Phases::AC:
+        case Phases::PhasesAC:
             b = -current.a - current.c;
             break;
-        case Phases::ABC:
+        case Phases::PhasesABC:
             if (driver_type != DriverType::Hybrid){
                 // signal filtering using identity a + b + c = 0. Assumes measurement error is normally distributed.
                 float mid = (1.f/3) * (current.a + current.b + current.c);
