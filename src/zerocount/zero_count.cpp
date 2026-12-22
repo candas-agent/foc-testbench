@@ -3,7 +3,7 @@
  * Gen 1 hoverboard mainboard (GD32F103RC / STM32F103RC, Cortex-M3, no FPU), tools/zero_count.py. No motor control: BLDCDriver6PWM + LowsideCurrentSense.
  *
  * getABCurrents() of dev takes a current that is exactly 0 for a phase that is not measured (wrong current for that
- * cycle with sensors on A C or B C). candas-agent/Arduino-FOC 14ee0db (PR 13 of the fork) uses the pins instead.
+ * cycle with sensors on A C or B C). candas-agent/Arduino-FOC 6acc76b (PR 13 of the fork) uses the pins instead.
  *  1. At start-up: cycles of getABCurrents() before / after (DWT, interrupts off, same inputs), results bit for bit.
  *  2. On command (zc.cmd): one offset calibration as in LowsideCurrentSense::calibrateOffsets() (2000 reads, 1 ms
  *     apart), then zc.count_n NEW conversions (end of injected group flag, one per PWM period) read with
@@ -43,7 +43,7 @@ struct ZeroCount {
   uint32_t code_min[2], code_max[2];  // ADC codes while counting
   float vbus;                         // [V] before the run (approximate gain)
   uint32_t bin0[2], hist[2][N_BINS];  // codes bin0 .. bin0 + N_BINS - 1 (outside: only in min / max)
-  // cycles: wired phases ABC, AB, AC, BC x (before, after, after with Auto): mean and min over N_IN inputs
+  // cycles: wired phases ABC, AB, AC, BC x (before, after, after with Unknown): mean and min over N_IN inputs
   uint32_t cyc_mean[4][3], cyc_min[4][3];
   uint32_t foc_mean, phase_mean;      // library: getFOCCurrents() and getPhaseCurrents() of the real current sense
   uint32_t same_cases[4], diff[4];    // before / after, bit for bit, no exact 0 on a measured phase
@@ -103,7 +103,7 @@ static void timing() {
     probe.phases = WIRED[w];
     timeAB(&ProbeSense::abBefore, w, &zc.cyc_mean[w][0], &zc.cyc_min[w][0]);
     timeAB(&ProbeSense::abAfter, w, &zc.cyc_mean[w][1], &zc.cyc_min[w][1]);
-    probe.phases = Phases::Auto;
+    probe.phases = Phases::Unknown;
     timeAB(&ProbeSense::abAfter, w, &zc.cyc_mean[w][2], &zc.cyc_min[w][2]);
     probe.phases = WIRED[w];
     for (int k = 0; k < 20000; k++) {
@@ -215,6 +215,7 @@ void setup() {
   driver.voltage_power_supply = SUPPLY_VOLTAGE;
   driver.pwm_frequency = BENCH_PWM_FREQUENCY;
   driver.dead_zone = DEAD_ZONE;
+  __HAL_RCC_ADC_CONFIG(RCC_ADCPCLK2_DIV6);  // 10.7 MHz as lib/testbench: the variant leaves 32 MHz (max 14 MHz)
   if (!driver.init()) { zc.error = INIT_FAILED; zc.magic = ZC_MAGIC; return; }
   driver.disable();  // the timer runs (it triggers the ADC), the six outputs stay off
   cs.linkDriver(&driver);

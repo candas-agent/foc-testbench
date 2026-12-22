@@ -53,7 +53,7 @@ def show_timing(r):
     print(f"getABCurrents, cycles at {mhz:.0f} MHz (call included): mean (min)")
     for w, name in enumerate(("A B C", "A B", "A C", "B C")):
         m, n = r["cyc_mean"][w], r["cyc_min"][w]
-        print(f"  sensors {name:6s} before {m[0]:4d} ({n[0]})  after {m[1]:4d} ({n[1]})  after, Auto {m[2]:4d} ({n[2]})"
+        print(f"  sensors {name:6s} before {m[0]:4d} ({n[0]})  after {m[1]:4d} ({n[1]})  after, Unknown {m[2]:4d} ({n[2]})"
               f"  gain {m[0] - m[1]:+d} cycles = {(m[0] - m[1]) / mhz:+.2f} us;"
               f"  {r['diff'][w]} of {r['same_cases'][w]} results differ")
     print(f"  library getFOCCurrents (A B) {r['foc_mean']}, of which getPhaseCurrents {r['phase_mean']}")
