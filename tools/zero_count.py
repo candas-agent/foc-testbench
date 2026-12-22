@@ -10,7 +10,7 @@ conversions, repeated --cals times). Does not flash.
         ONLY after the owner's go, motor disconnected. The outputs go off if this tool stops (heartbeat 1 s).
 
   python tools/zero_count.py --elf <elf> --cals 5 --on-code --json oncode.json   outputs disabled: as soon as a
-        calibration ends, the two offsets are moved (at most half a code) onto the nearest ADC code by the probe, the
+        calibration ends, the two offsets are moved onto the nearest code that the ADC gives, by the probe: the
         case where an exact 0 is possible. Also reads pairs of codes and computes getABCurrents() before / after on
         the PC as if the sensors were on A and C, with 1 A added to the second one. Refused with --pwm.
 
@@ -117,15 +117,23 @@ def ab_currents(a, c, by_value):
     return a, (a + 2 * b) / 3 ** 0.5
 
 
-def force_on_code(t, cs, r):
-    """Offsets of the current sense moved onto the nearest ADC code. Returns the address, the codes and the floats."""
+def read_pairs(t, n):
+    return [tuple(v & 0xFFFF for v in t.read_memory_block32(ADC1_JDR1, 2)) for _ in range(n)]
+
+
+def force_on_code(t, cs, r, seen):
+    """Offsets of the current sense moved onto the nearest code that the ADC gives (at least 3 times in the pairs `seen`:
+    the GD32F103 board 3946 only gives odd codes). Returns the address, the codes and the floats."""
     import numpy as np
     raw = bytes(t.read_memory_block8(cs[0], cs[1]))
     pair = struct.pack("<2f", *r["offset"])  # offset_ia, offset_ib follow each other
     at = raw.find(pair)
     if at < 0 or raw.find(pair, at + 1) >= 0:
         sys.exit("offsets not found (or found twice) in the current sense object: nothing written")
-    codes = [round(o / r["conv"]) for o in r["offset"]]
+    codes = []
+    for p in range(2):
+        got = [x[p] for x in seen]
+        codes.append(min((c for c in set(got) if got.count(c) >= 3), key=lambda c: abs(c - r["offset"][p] / r["conv"])))
     new = struct.pack("<2f", *(np.float32(c) * np.float32(r["conv"]) for c in codes))
     t.write_memory_block32(cs[0] + at, list(struct.unpack("<2I", new)))
     return cs[0] + at, codes, new
@@ -134,7 +142,7 @@ def force_on_code(t, cs, r):
 def show_on_code(recs):
     for p, name in enumerate("AB"):
         n, z = sum(r["n"] for r in recs), sum(r["zero"][p] for r in recs)
-        print(f" phase {name}, offset on an ADC code: {z} exact zeros / {n} = {100 * z / n:.1f} %")
+        print(f" phase {name}, offset on code {sorted({r['codes'][p] for r in recs})}: {z} exact zeros / {n} = {100 * z / n:.1f} %")
     pairs = [(ca - r["codes"][0], cb - r["codes"][1]) for r in recs for ca, cb in r["pairs"]]
     amps = 3.3 / 4096 / (0.008 * 2.5)  # per code, nominal gain
     wrong, worst = {True: 0, False: 0}, {True: 0.0, False: 0.0}
@@ -209,8 +217,8 @@ def main():
                     if time.time() > end:
                         sys.exit("no answer from the board")
                     if a.on_code and not forced and t.read32(addr + 4) == 3:  # zc.state COUNT: calibration done
-                        forced = force_on_code(t, syms["cs"], read())
-                        pairs = [tuple(v & 0xFFFF for v in t.read_memory_block32(ADC1_JDR1, 2)) for _ in range(1000)]
+                        forced = force_on_code(t, syms["cs"], read(), read_pairs(t, 200))
+                        pairs = read_pairs(t, 1000)
                     time.sleep(0.02 if a.on_code and not forced else 0.1)
                 r = read()
                 if r["error"]:
