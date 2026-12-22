@@ -4514,3 +4514,15 @@ driver fault, no cut in all the runs below.
   phoque2_enc, `bemf` with `--drill`); `--prepare-voice`. Mock rehearsal with a 0.1 A 14/turn ripple: found 0.100 A at
   14/turn. Encoder calibration: no independent angle reference on this bench (bell inertia too small for a coast
   reference: ~0.06 s from 8 rad/s); the raw logs are kept for offline checks. Firmware unchanged (build 51005374761).
+- 22/12 15h10 (owner asked: was the session code simulated?): until now only the tool against `mock_board.py`. Now the
+  bench firmware on the motor model (`test_native/benchfw/phoque2_session_sim.py`, simfw sim-encoder, lib 479ff25,
+  Phoque2 + motor 2: R 0.030, Ld 11 / Lq 16.5 µH, KV 254, pp 7, 12 V, 25 kHz, 3 shunts 3 mΩ x 40, encoder 4096,
+  cogging 0.005 N.m 14/turn, J 1.5e-4, tc 0.019; MLU 0.55, MLC 3, DC2): rotation ±2, KV ±3..9, 2 A step + coast, ±1 rad/s,
+  tuned PI. 5 variants (base, KV 320, J 5e-5, J 5e-4, tc 0.04 + cog 0.01): **no cut**, true phase peak ≤ 2.97 A,
+  |uq| ≤ 0.29 V in closed loop (limit 0.55), speed overshoot ≤ 11.5 rad/s at the 9 rad/s step (overspeed cut 15).
+  Torque step: 30 ms fixed in the sim (the board's EJ stops at 8 rad/s) reached 21 rad/s with J 5e-5.
+  Tuned PI (P 0.29, I 4.6 from J 1.5e-4, bandwidth capped by the velocity filter 1/(3 Tf)) gives MORE speed ripple than
+  P1/I20 (sd 0.42 vs 0.11 rad/s with cogging): `verify` will likely show it; not a safety issue.
+  First run had false overcurrent cuts: simulated-board default adc_off_shift 0.2 V (R_ds_on boards) read +1.67 A on all
+  three shunt phases at enable; Phoque2 has shunts -> adc_off_shift=0. DC2 in the sim 0.357 V vs board 0.249 (dead time
+  model not fitted to this board).
