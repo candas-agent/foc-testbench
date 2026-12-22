@@ -4417,4 +4417,10 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   Library getFOCCurrents (A B): 2225 cycles, of which getPhaseCurrents 1029.
 - Results bit for bit identical on 20000 inputs per wiring without an exact 0. Sensors A C, a = 0, c = 1 A: beta -0.577
   before, -1.155 after (right: -1.155).
-- Number of exact zeros on the board: not measured yet (needs the 26 V: the current amps are not supplied by the ST-Link).
+- Exact zeros on the board, 23:41, Vbus read 25.0 V, outputs off (`zero_count.py --cals 10`): 0 of 640000 reads (320000 on
+  A, 320000 on B). None of the 10 calibrations allowed one: an exact 0 needs the offset (mean of 2000 reads) to land on an
+  ADC code. Offsets A 2443.8 .. 2446.0, B 2459.3 .. 2461.3 codes; noise sd 3.74 / 3.69 codes.
+- Estimate (simulated calibrations, normal noise, sd 3.0 to 4.5 codes, true zero anywhere between two codes): 186 of 1.2
+  million allow an exact 0, about 1 in 6500 per phase; then about 10 % of the reads at 0 A are exactly 0 until the next one.
+- Same count with the PWM active at 0 V: not done (needs the owner's go).
+- The board did not stay on with the power contacts bridged by hand; with a push button on them it does.
