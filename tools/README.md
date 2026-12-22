@@ -12,6 +12,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `gd32_drv_regs.py`: GD32F130 TIMER0/GPIO registers set by the driver, to compare two firmwares.
 - `speech.py`: spoken step announcements for multi-step bench runs (CLAUDE.md safety rules). Natural French voice (Kokoro) for the sentences given to `speak.prepare()`, once `python tools/speech.py --install` has been run, Windows voice otherwise; `python tools/speech.py "texte"` to try it.
 - `example_swd.py`: GD32 split example (env gd32_example_split) over SWD: init results.
+- `zero_count.py`: GD32F130, current reads that are exactly 0 per calibration, and cycles of getABCurrents before / after (env zerocount_gd32f130).
 - `git_prune.py`: removes the bench computer's worktrees and local branches whose work is all on origin/main (clean, unchanged for 12 h; never main, bench/*, backup/*). `--dry-run` to only list. Run at the start of each session (CLAUDE.md).
 
 ## Equivalence ("same behaviour" checks)
