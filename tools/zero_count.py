@@ -9,6 +9,11 @@ conversions, repeated --cals times). Does not flash.
   python tools/zero_count.py --elf <elf> --cals 150 --pwm --json pwm.json   PWM 50 % on the three phases = 0 V:
         ONLY after the owner's go, motor disconnected. The outputs go off if this tool stops (heartbeat 1 s).
 
+  python tools/zero_count.py --elf <elf> --cals 5 --on-code --json oncode.json   outputs disabled: as soon as a
+        calibration ends, the two offsets are moved (at most half a code) onto the nearest ADC code by the probe, the
+        case where an exact 0 is possible. Also reads pairs of codes and computes getABCurrents() before / after on
+        the PC as if the sensors were on A and C, with 1 A added to the second one. Refused with --pwm.
+
 Several ST-Links: BENCH_PROBE=<serial> or --probe. Then --report <json> recomputes the summary without the board: it
 also simulates the calibration with the measured ADC codes (how many calibrations allow an exact 0).
 """
@@ -24,6 +29,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 MAGIC, PWM_KEY, NB = 0x5E2F0103, 0x0FF50000, 96
 FMT = f"<12I 2I2I 2f f 2I2I f 2I{2 * NB}I 12I12I 2I 4I4I 2f".replace(" ", "")
 OFF = {"cmd": 16, "key": 20, "heartbeat": 24, "count_n": 28}
+ADC1_JDR1 = 0x4001243C  # then JDR2: phases A and B, one injected group per PWM period
 ERRORS = ["ok", "init failed", "no key", "heartbeat lost", "overcurrent", "no ADC conversion"]
 
 
@@ -98,6 +104,52 @@ def report(d):
               + (f"; then {100 * sum(share) / len(share):.0f} % of the reads are 0" if hit else ""))
 
 
+def ab_currents(a, c, by_value):
+    """alpha, beta of getABCurrents() (BLDC) with sensors on A C: by_value = dev ae7b3ad (a phase at 0 is taken for the
+    one without sensor), else the CurrentPhases type (PhasesAC)."""
+    b = 0.0
+    if by_value and c == 0:
+        pass                    # "A B measured"
+    elif by_value and a == 0:
+        a = -c - b              # "B C measured"
+    else:
+        b = -a - c
+    return a, (a + 2 * b) / 3 ** 0.5
+
+
+def force_on_code(t, cs, r):
+    """Offsets of the current sense moved onto the nearest ADC code. Returns the address, the codes and the floats."""
+    import numpy as np
+    raw = bytes(t.read_memory_block8(cs[0], cs[1]))
+    pair = struct.pack("<2f", *r["offset"])  # offset_ia, offset_ib follow each other
+    at = raw.find(pair)
+    if at < 0 or raw.find(pair, at + 1) >= 0:
+        sys.exit("offsets not found (or found twice) in the current sense object: nothing written")
+    codes = [round(o / r["conv"]) for o in r["offset"]]
+    new = struct.pack("<2f", *(np.float32(c) * np.float32(r["conv"]) for c in codes))
+    t.write_memory_block32(cs[0] + at, list(struct.unpack("<2I", new)))
+    return cs[0] + at, codes, new
+
+
+def show_on_code(recs):
+    for p, name in enumerate("AB"):
+        n, z = sum(r["n"] for r in recs), sum(r["zero"][p] for r in recs)
+        print(f" phase {name}, offset on an ADC code: {z} exact zeros / {n} = {100 * z / n:.1f} %")
+    pairs = [(ca - r["codes"][0], cb - r["codes"][1]) for r in recs for ca, cb in r["pairs"]]
+    amps = 3.3 / 4096 / (0.008 * 2.5)  # per code, nominal gain
+    wrong, worst = {True: 0, False: 0}, {True: 0.0, False: 0.0}
+    for da, db in pairs:
+        a, c = da * amps, db * amps + 1.0
+        right = (a, (a + 2 * (-a - c)) / 3 ** 0.5)
+        for old in (True, False):
+            e = max(abs(x - y) for x, y in zip(ab_currents(a, c, old), right))
+            wrong[old] += e > 1e-6
+            worst[old] = max(worst[old], e)
+    for old, name in ((True, "before"), (False, "after")):
+        print(f" as if on A and C, 1 A added on C (computed on the PC, {len(pairs)} pairs of codes read): {name} "
+              f"{wrong[old]} wrong results = {100 * wrong[old] / len(pairs):.1f} %, largest error {worst[old]:.2f} A")
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--elf")
@@ -106,17 +158,22 @@ def main():
     a.add_argument("--cals", type=int, default=5)
     a.add_argument("--count", type=int, default=32000, help="new conversions per calibration (16000 per second)")
     a.add_argument("--pwm", action="store_true", help="outputs on at 0 V: needs the owner's go, motor disconnected")
+    a.add_argument("--on-code", action="store_true", help="offsets moved onto an ADC code, outputs disabled only")
     a.add_argument("--json")
     a.add_argument("--report", metavar="JSON")
     a = a.parse_args()
     if a.report:
-        report(json.load(open(a.report)))
+        d = json.load(open(a.report))
+        show_on_code(d["records"]) if d.get("on_code") else report(d)
         return
+    if a.on_code and a.pwm:
+        sys.exit("--on-code only with the outputs disabled")
     from board_mem import elf_symbols
     from pyocd.core.helpers import ConnectHelper
-    addr, size = elf_symbols(a.elf, ["zc"])["zc"]
+    syms = elf_symbols(a.elf, ["zc", "cs"])
+    addr, size = syms["zc"]
     assert size == struct.calcsize(FMT), (size, struct.calcsize(FMT))
-    out = {"pwm": a.pwm, "records": []}
+    out = {"pwm": a.pwm, "on_code": a.on_code, "records": []}
     with ConnectHelper.session_with_chosen_probe(unique_id=a.probe, connect_mode="attach",
                                                  target_override="cortex_m") as s:
         t = s.target
@@ -145,17 +202,25 @@ def main():
                     t.write32(addr + OFF["key"], PWM_KEY)
                 t.write32(addr + OFF["cmd"], 2 if a.pwm else 1)
                 end = time.time() + 5 + a.count / 8000
+                forced = None
                 while t.read32(addr + 32) == runs:  # zc.runs
                     hb += 1
                     t.write32(addr + OFF["heartbeat"], hb)
                     if time.time() > end:
                         sys.exit("no answer from the board")
-                    time.sleep(0.1)
+                    if a.on_code and not forced and t.read32(addr + 4) == 3:  # zc.state COUNT: calibration done
+                        forced = force_on_code(t, syms["cs"], read())
+                        pairs = [tuple(v & 0xFFFF for v in t.read_memory_block32(ADC1_JDR1, 2)) for _ in range(1000)]
+                    time.sleep(0.02 if a.on_code and not forced else 0.1)
                 r = read()
                 if r["error"]:
                     sys.exit(f"stopped by the board: {ERRORS[r['error']]}")
                 out["records"].append({k: r[k] for k in ("n", "overrun", "zero", "can_zero", "offset", "conv",
                                                          "code_min", "code_max", "vbus", "bin0", "hist")})
+                if a.on_code:
+                    if not forced or bytes(t.read_memory_block8(forced[0], 8)) != forced[2]:
+                        sys.exit("the offsets were not on the ADC code during the count")
+                    out["records"][-1].update(codes=forced[1], pairs=pairs)
                 if i < 3 or i % 10 == 0:
                     print(f"{i + 1}/{a.cals}: zeros A {r['zero'][0]} B {r['zero'][1]} / {r['n']}, "
                           f"offsets {r['offset'][0] / r['conv']:.3f} {r['offset'][1] / r['conv']:.3f} codes, "
@@ -164,7 +229,7 @@ def main():
             if a.json and out["records"]:
                 with open(a.json, "w") as fh:
                     json.dump(out, fh)
-    report(out)
+    show_on_code(out["records"]) if a.on_code else report(out)
 
 
 if __name__ == "__main__":
