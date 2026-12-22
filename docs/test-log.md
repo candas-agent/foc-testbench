@@ -4439,5 +4439,18 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
 - Conclusion: the case is real but rare. Estimate: about 1 calibration in 6500 per phase with all
   the codes (ADC clock in its limit), 1 in 13000 with the odd ones only. It then lasts until the next calibration.
   This board (sensors A B) would not give a wrong result, only A C and B C do.
+- Same measurements with getABCurrents of 6acc76b (PR 13 of the fork: switch, original formulas, `Auto` renamed
+  `Unknown`) and the ADC at 10.7 MHz, 2026-12-23 about 00:40 (3393cfc, build 51197981597, outputs off, Vbus read 23.5 V):
+
+  | sensors | before | after | after, Unknown | gain |
+  |---|---|---|---|---|
+  | A B C | 562 (556) | 384 (378) | 562 (556) | 178 = 2.78 us |
+  | A B | 272 (269) | 221 (218) | 275 (272) | 51 = 0.80 us |
+  | A C | 461 (454) | 281 (274) | 462 (455) | 180 = 2.81 us |
+  | B C | 398 (391) | 283 (276) | 403 (396) | 115 = 1.80 us |
+
+  1 to 6 cycles more than 14ee0db. 0 of 20000 results differ per wiring. `--on-code` (A on 2428, B on 2447, 480000 reads
+  each): 28.1 % / 16.1 % exact zeros; as if on A C with 1 A on C: before 26.6 % wrong, up to 1.28 A, after 0. Odd codes
+  53.6 % / 51.1 %. A probe access during the start-up stops the cycle counter (cycles at 0): leave the board alone then.
 - Raw files on the bench computer: C:\Dev\notes\zerocount-fw (zero_off, zero_pwm_short, zero_pwm, zero_oncode, zero_oncode2: .json and .txt).
 - The board did not stay on with the power contacts bridged by hand; with a push button on them it does.
