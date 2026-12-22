@@ -87,6 +87,10 @@ Traps that cost time on this bench, with the way around them. One line each; det
   are fine either way.
 
 ## Phoque2 build
+- USB bootloader (DFU) needs the MAIN supply: the BOOT button powers the CAN transceiver, which pulls BOOT0 (PB8) high
+  (user manual 7.2 / 7.4). On USB only, BOOT is ignored and the old firmware restarts. Order: USB unplugged, hold BOOT,
+  bus on, plug USB, release after 3 s (the old firmware never runs under bus voltage).
+- The manual's PWM table lists the high side on CHxN (PB13-15); the variant (high = PA8-10) is what SimpleFOC uses.
 - simplefoc/Arduino-FOC-drivers dev has `phoque2a` (other pinout), not `phoque2`: use the Moddingear drivers fork dev.
 - The Phoque current sense needs `current_sense/hardware_specific/stm32/stm32_handle_types.h`, only in the Moddingear
   Arduino-FOC fork (dev), not in simplefoc dev.

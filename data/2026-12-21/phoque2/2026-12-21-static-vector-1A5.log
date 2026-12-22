@@ -1,0 +1,13 @@
+scope: 58 ms per reading of the 3 channels
+module zeros [V]: 1.6397 / 1.6347 / 1.6409
+open loop shaft angle 0.9720 rad -> target 0.6732 rad (el. 4.712 rad)
+[voice] palier 1 ampère
+module 1.00 A: U -0.504 V -0.514 W 1.020 A, 20 readings
+  Monitor | target: 0.673 | Monitor | Vq: 0.430 | Monitor | Vd: 0.000 | Limits| volt: 0.430
+plateau 1.00 A: U 0.43 V, ia 1.033 ib -0.520 ic -0.514 A, el. angle nan rad, enabled 1, 94024 reads
+[voice] palier 1 virgule 5 ampère
+module 1.50 A: U -0.763 V -0.769 W 1.540 A, 19 readings
+  Monitor | target: 0.673 | Monitor | Vq: 0.480 | Monitor | Vd: 0.000 | Limits| volt: 0.480
+plateau 1.50 A: U 0.48 V, ia 1.569 ib -0.785 ic -0.783 A, el. angle nan rad, enabled 1, 89314 reads
+  < last fault: 0
+motor disabled (ME0 sent)

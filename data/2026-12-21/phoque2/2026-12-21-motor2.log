@@ -1,0 +1,141 @@
+23:27:15 I 0.0199 -0.0140 -0.0059 0.200 20534 0
+23:27:16 I 0.0221 -0.0145 -0.0076 0.221 20531 0
+23:27:17 I 0.0175 -0.0114 -0.0061 0.192 20536 0
+23:28:16 === eb: C:\Dev\notes\phoque2-fw\run50905153817\firmware.bin
+23:28:16 port open COM7
+23:28:16 > EB
+23:28:16 port closed: ClearCommError failed (PermissionError(13, 'Le périphérique ne reconnaît pas la commande.', None, 22))
+23:28:17 Found DFU: [0483:df11] ver=0200, devnum=27, cfg=1, intf=0, path="1-2", alt=2, name="@OTP Memory   /0x1FFF7000/01*01Ke", serial="207732684845"
+23:28:17 Found DFU: [0483:df11] ver=0200, devnum=27, cfg=1, intf=0, path="1-2", alt=1, name="@Option Bytes   /0x1FFF7800/01*40Be", serial="207732684845"
+23:28:17 Found DFU: [0483:df11] ver=0200, devnum=27, cfg=1, intf=0, path="1-2", alt=0, name="@Internal Flash   /0x08000000/64*02Kg", serial="207732684845"
+23:28:37   dfu: Download done.
+23:28:37   dfu: File downloaded successfully
+23:28:37   dfu: Submitting leave request...
+23:28:37   dfu: Warning: Invalid DFU suffix signature
+23:28:37   dfu: A valid DFU suffix will be required in a future dfu-util release
+23:28:37   dfu: Error during download get_status
+23:28:37 dfu-util exit 74
+23:28:38 port open COM7
+23:28:46   FOC test bench, board: Phoque2
+23:28:46   Vbus measured [V]: 12.14
+23:28:46   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+23:28:46   STM32-DRV: Initializing TIM1
+23:28:46   STM32-DRV: Timer resolution set to: 3400
+23:28:46   STM32-DRV: Configured TIM1_CH3
+23:28:46   STM32-DRV: Configured TIM1_CH2
+23:28:46   STM32-DRV: Configured TIM1_CH1
+23:28:46   STM32-DRV: Synchronising 1 timers
+23:28:46   STM32-CS: ADC2 pins: 2
+23:28:46   STM32-CS: Using ADC: 2
+23:28:46   STM32-CS: Using timer: 1
+23:28:46   STM32-CS: ADC channel: 1
+23:28:46   STM32-CS: ADC channel: 2
+23:28:46   MOT:Monitor enabled!
+23:28:46   MOT:Init
+23:28:46   MOT:Enable driver.
+23:28:46   MOT:Tunned PI params for BW [Hz]: 300.00
+23:28:46   MOT:Pq: 0.03
+23:28:46   MOT:Iq: 56.55
+23:28:46   MOT:Pd: 0.03
+23:28:46   MOT:Id: 56.55
+23:28:46   MOT:No sensor.
+23:28:46   MOT:Align current sense.
+23:28:46   MOT:Success: 1
+23:28:46   MOT:Ready.
+23:28:46   Ready, motor DISABLED (ME1 to enable). Velocity open loop, target 0. 'D' prints the dead-time settings.
+23:28:46 > P
+23:28:48 > E
+23:28:49   encoder pos 0 (0.00 deg) reads 145829 errors 0 on 1
+23:28:49   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+23:28:49   temp raw 907 (0.731 V): NTC high side 30.5 C, NTC low side 96.9 C
+23:28:49 > E
+23:28:51   encoder pos 0 (0.00 deg) reads 182558 errors 0 on 1
+23:28:51   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+23:28:51   temp raw 909 (0.733 V): NTC high side 30.5 C, NTC low side 96.9 C
+23:28:51 DONE
+23:28:54 I 0.0012 0.0005 -0.0017 0.185 21498 0
+23:28:55 I 0.0024 -0.0018 -0.0007 0.191 21497 0
+23:28:56 I 0.0036 -0.0009 -0.0027 0.202 21498 0
+23:29:12 encoder 0.00 deg, board 30.5 C
+23:30:00 encoder 0.00 deg, board 30.5 C
+23:30:17   a: module 0.50 A: U -0.250 V -0.267 W 0.529 A, 6 readings
+23:30:17   a: plateau 0.50 A: U 0.38 V, ia 0.513 ib -0.257 ic -0.256 A, el. angle nan rad, enabled 1, 28227 reads
+23:30:17   a: < last fault: 0
+23:30:19   a: encoder -0.79 deg, board 30.5 C
+23:30:34   b: module 0.50 A: U -0.258 V 0.534 W -0.265 A, 6 readings
+23:30:34   b: plateau 0.50 A: U 0.38 V, ia -0.277 ib 0.562 ic -0.284 A, el. angle nan rad, enabled 1, 27577 reads
+23:30:34   b: < last fault: 0
+23:30:35   b: encoder -0.97 deg, board 30.5 C
+23:30:50   a: module 0.50 A: U -0.250 V -0.268 W 0.527 A, 6 readings
+23:30:50   a: plateau 0.50 A: U 0.38 V, ia 0.514 ib -0.254 ic -0.259 A, el. angle nan rad, enabled 1, 28213 reads
+23:30:50   a: < last fault: 0
+23:30:52   a: encoder -0.97 deg, board 30.5 C
+23:30:52 0.5 A: steps -0.18 / +0.00 deg (expected 17.1), follows: False
+23:31:10   a: module 1.00 A: U -0.494 V -0.510 W 1.007 A, 6 readings
+23:31:10   a: plateau 1.00 A: U 0.43 V, ia 1.018 ib -0.507 ic -0.511 A, el. angle nan rad, enabled 1, 28196 reads
+23:31:10   a: < last fault: 0
+23:31:12   a: encoder -0.88 deg, board 30.5 C
+23:31:28   b: module 1.00 A: U -0.512 V 1.014 W -0.507 A, 6 readings
+23:31:28   b: plateau 1.00 A: U 0.43 V, ia -0.521 ib 1.061 ic -0.540 A, el. angle nan rad, enabled 1, 27594 reads
+23:31:28   b: < last fault: 0
+23:31:30   b: encoder -1.23 deg, board 30.5 C
+23:31:46   a: module 1.00 A: U -0.494 V -0.511 W 1.009 A, 6 readings
+23:31:46   a: plateau 1.00 A: U 0.43 V, ia 1.015 ib -0.504 ic -0.511 A, el. angle nan rad, enabled 1, 28227 reads
+23:31:46   a: < last fault: 0
+23:31:48   a: encoder -1.05 deg, board 30.5 C
+23:31:48 1.0 A: steps -0.35 / +0.18 deg (expected 17.1), follows: False
+23:32:08   a: module 1.50 A: U -0.753 V -0.759 W 1.520 A, 6 readings
+23:32:08   a: plateau 1.50 A: U 0.48 V, ia 1.543 ib -0.768 ic -0.775 A, el. angle nan rad, enabled 1, 28216 reads
+23:32:08   a: < last fault: 0
+23:32:09   a: encoder -0.97 deg, board 30.5 C
+23:32:28   b: module 1.50 A: U -0.768 V 1.506 W -0.750 A, 6 readings
+23:32:28   b: plateau 1.50 A: U 0.48 V, ia -0.763 ib 1.569 ic -0.806 A, el. angle nan rad, enabled 1, 27571 reads
+23:32:28   b: < last fault: 0
+23:32:29   b: encoder -1.23 deg, board 30.4 C
+23:32:47   a: module 1.50 A: U -0.754 V -0.760 W 1.522 A, 6 readings
+23:32:47   a: plateau 1.50 A: U 0.48 V, ia 1.543 ib -0.767 ic -0.775 A, el. angle nan rad, enabled 1, 28228 reads
+23:32:47   a: < last fault: 0
+23:32:49   a: encoder -1.05 deg, board 30.5 C
+23:32:49 1.5 A: steps -0.26 / +0.18 deg (expected 17.1), follows: False
+23:33:11   a: module 2.00 A: U -0.998 V -1.007 W 2.031 A, 6 readings
+23:33:11   a: plateau 2.00 A: U 0.53 V, ia 2.083 ib -1.038 ic -1.045 A, el. angle nan rad, enabled 1, 28210 reads
+23:33:11   a: < last fault: 0
+23:33:13   a: encoder -0.97 deg, board 30.5 C
+23:33:32   b: module 2.00 A: U -0.986 V 1.977 W -0.995 A, 6 readings
+23:33:32   b: plateau 2.00 A: U 0.52 V, ia -1.006 ib 2.050 ic -1.044 A, el. angle nan rad, enabled 1, 27598 reads
+23:33:32   b: < last fault: 0
+23:33:34   b: encoder -8.79 deg, board 30.5 C
+23:33:53   a: module 2.00 A: U -0.998 V -1.010 W 2.029 A, 6 readings
+23:33:53   a: plateau 2.00 A: U 0.53 V, ia 2.084 ib -1.042 ic -1.042 A, el. angle nan rad, enabled 1, 28221 reads
+23:33:53   a: < last fault: 0
+23:33:54   a: encoder -0.97 deg, board 30.5 C
+23:33:54 2.0 A: steps -7.82 / +7.82 deg (expected 17.1), follows: False
+23:34:18   a: module 2.50 A: U -1.217 V -1.237 W 2.487 A, 6 readings
+23:34:18   a: plateau 2.50 A: U 0.57 V, ia 2.553 ib -1.279 ic -1.274 A, el. angle nan rad, enabled 1, 28223 reads
+23:34:18   a: < last fault: 0
+23:34:20   a: encoder -0.97 deg, board 30.5 C
+23:34:41   b: module 2.50 A: U -1.271 V 2.547 W -1.275 A, 6 readings
+23:34:41   b: plateau 2.50 A: U 0.57 V, ia -1.287 ib 2.630 ic -1.343 A, el. angle nan rad, enabled 1, 27583 reads
+23:34:41   b: < last fault: 0
+23:34:42   b: encoder -9.23 deg, board 30.5 C
+23:35:03   a: module 2.50 A: U -1.216 V -1.235 W 2.491 A, 6 readings
+23:35:03   a: plateau 2.50 A: U 0.57 V, ia 2.557 ib -1.277 ic -1.280 A, el. angle nan rad, enabled 1, 28244 reads
+23:35:03   a: < last fault: 0
+23:35:05   a: encoder -0.97 deg, board 30.5 C
+23:35:05 2.5 A: steps -8.26 / +8.26 deg (expected 17.1), follows: False
+23:35:30   a: module 3.00 A: U -1.473 V -1.489 W 2.996 A, 6 readings
+23:35:30   a: plateau 3.00 A: U 0.62 V, ia 3.072 ib -1.538 ic -1.534 A, el. angle nan rad, enabled 1, 28228 reads
+23:35:30   a: < last fault: 0
+23:35:31   a: encoder -0.97 deg, board 30.5 C
+23:35:53   b: module 3.00 A: U -1.484 V 2.965 W -1.476 A, 6 readings
+23:35:53   b: plateau 3.00 A: U 0.61 V, ia -1.497 ib 3.059 ic -1.562 A, el. angle nan rad, enabled 1, 27601 reads
+23:35:53   b: < last fault: 0
+23:35:55   b: encoder -9.40 deg, board 30.5 C
+23:36:18   a: module 3.00 A: U -1.474 V -1.487 W 2.992 A, 6 readings
+23:36:18   a: plateau 3.00 A: U 0.62 V, ia 3.067 ib -1.534 ic -1.533 A, el. angle nan rad, enabled 1, 28229 reads
+23:36:18   a: < last fault: 0
+23:36:20   a: encoder -0.97 deg, board 30.5 C
+23:36:20 3.0 A: steps -8.44 / +8.44 deg (expected 17.1), follows: False
+23:36:26 I -0.0026 0.0150 -0.0124 0.228 21567 0
+23:36:27 I -0.0014 0.0132 -0.0119 0.182 21583 0
+23:36:28 I -0.0069 0.0161 -0.0092 0.228 21585 0

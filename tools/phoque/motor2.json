@@ -1,0 +1,16 @@
+{
+  "_source": "Phoque2 + 5065 motor 2, bench 21/12 evening (docs/test-log.md, data/2026-12-21/phoque2); simplefoc-work #124",
+  "pp": 7,
+  "psi_Wb": 0.00310,
+  "kv_measured": 254,
+  "kv_label": 320,
+  "r_board_ohm": 0.095,
+  "r_lcr_ohm": 0.030,
+  "deadtime_comp_V": 0.249,
+  "vector_u0_V": 0.33,
+  "vector_r_ohm": 0.091,
+  "_vector": "static vectors 21/12: 0.40 V -> 0.7 A, 0.61 V -> 3 A: U = vector_u0 + vector_r * I (dead time + board resistance, as the board sees them)",
+  "iq_friction_A": 0.57,
+  "align_current_A": 2.5,
+  "_align": "the bell follows from 2 A (21/12)"
+}

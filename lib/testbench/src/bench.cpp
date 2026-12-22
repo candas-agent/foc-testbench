@@ -63,6 +63,9 @@ static void hallLog() {
   uint32_t n = hall_edge_n;
   hall_edges[n % HALL_EDGE_N].t_us = micros();
   hall_edges[n % HALL_EDGE_N].count = c;
+#ifdef BENCH_BOARD_HOOKS
+  board_hall_edge(n % HALL_EDGE_N);  // board extra per edge (Phoque2: last encoder sample)
+#endif
   hall_edge_n = n + 1;                // published last: the PC never reads a half written entry as new
 }
 #else
@@ -165,11 +168,8 @@ static int ff_mode = 0;
 // Voltage limit of the current controllers in closed loop. On the board it is the constant FOC_VOLTAGE_LIMIT (never
 // raised without asking: ~0.17 Ohm). BENCH_SIMULATOR (virtual bench builds, test_native/benchfw): MLU sets it, so the
 // page can go past the speed where the back-EMF reaches 4 V (~10 rad/s with KV 17, 15 pole pairs).
-#ifdef BENCH_SIMULATOR
+// Not const since 22/12 (#124): bench_set_session_voltage() raises it at run time within a board ceiling (Phoque2 EM).
 static float foc_voltage_limit = FOC_VOLTAGE_LIMIT;
-#else
-static const float foc_voltage_limit = FOC_VOLTAGE_LIMIT;
-#endif
 
 static void updateVoltageLimit() {
   if (raw_simplefoc) return;
@@ -187,6 +187,16 @@ static void updateVoltageLimit() {
   }
 }
 
+float bench_foc_voltage_limit() { return foc_voltage_limit; }
+
+// Session voltages set at run time by a board command (Phoque2 EM, #124): closed-loop / calibration voltage limit and
+// alignment voltage. The caller checks the board ceiling and that the motor is disabled.
+void bench_set_session_voltage(float foc_v, float align_v) {
+  foc_voltage_limit = foc_v;
+  motor.voltage_sensor_align = align_v;
+  updateVoltageLimit();
+}
+
 float bench_calibrate(float max_current) {
 #ifdef BENCH_NO_DEADTIME
   (void)max_current;
@@ -199,7 +209,7 @@ float bench_calibrate(float max_current) {
   bench_io.println(max_current, 3);
   bool en = motor.enabled;
   if (!en) motor.enable();
-  motor.updateVoltageLimit(FOC_VOLTAGE_LIMIT);
+  motor.updateVoltageLimit(foc_voltage_limit);
   float udt = motor.calibrateDeadtimeCompensation(max_current);
   updateVoltageLimit();
   if (!en) motor.disable();
@@ -366,6 +376,8 @@ float angle_error_ripple(const Sample* s, int n) {
 // ---------------------------------------------------------------------------
 // Safety and debug
 // ---------------------------------------------------------------------------
+bool cs_init_ok = true;  // false: currentSense.init() failed (bench_setup), motor commands not registered
+
 void bench_disable(const __FlashStringHelper* reason) {
   motor.disable();
   was_enabled = 0;
@@ -445,6 +457,9 @@ static void updateDebug() {
   dbg.ia = i.a;
   dbg.ib = i.b;
   dbg.ic = i.c;
+#ifdef BOARD_PHOQUE2
+  dbg.ia = -i.b - i.c;  // 2 shunts (V, W): the library leaves the missing phase at 0; the overcurrent cut needs it
+#endif
   float ca, cb, cc;
   computeCompensation(ca, cb, cc);
   dbg.comp_a = ca;
@@ -579,6 +594,33 @@ static void doMotor(char* cmd) {
   }
 }
 
+#ifdef BENCH_BOARD_SENSOR
+// board sensor (Phoque2 encoder): linked and aligned only on request (EA), as SA (THE MOTOR MOVES, disabled after)
+int bench_align_sensor(Sensor* s) {
+  if (motor.enabled) { bench_io.println(F("Disable the motor first (ME0)")); return 0; }
+  bench_io.println(F("Automatic sensor alignment, the motor moves..."));
+  motor.linkSensor(s);
+  motor.zero_electric_angle = NOT_SET;
+  motor.sensor_direction = Direction::UNKNOWN;
+  motor.enable();
+  motor.updateVoltageLimit(foc_voltage_limit);
+#ifdef BENCH_EA_CS_ALIGN
+  currentSense.skip_align = false;  // library check of the current sense pins / signs (moves the motor too)
+#endif
+  int ok = motor.initFOC();
+#ifdef BENCH_EA_CS_ALIGN
+  currentSense.skip_align = true;
+#endif
+  motor.disable();
+  sensor_aligned = ok ? 1 : 0;
+  updateVoltageLimit();
+  bench_io.println(ok ? F("Alignment done") : F("ALIGNMENT FAILED"));
+  bench_io.print(F("zero el. angle: ")); bench_io.println(motor.zero_electric_angle, 4);
+  bench_io.print(F("direction: "));      bench_io.println((int)motor.sensor_direction);
+  return ok;
+}
+#endif
+
 #ifdef HALL_A_PIN
 static void printSensor() {
   bench_io.print(F("hall state: "));      bench_io.println(hall.hall_state);
@@ -608,7 +650,7 @@ static void doSensor(char* cmd) {
     motor.zero_electric_angle = NOT_SET;
     motor.sensor_direction = Direction::UNKNOWN;
     motor.enable();
-    motor.updateVoltageLimit(FOC_VOLTAGE_LIMIT);
+    motor.updateVoltageLimit(foc_voltage_limit);
     int ok = motor.initFOC();
     motor.disable();
     sensor_aligned = ok ? 1 : 0;
@@ -2157,6 +2199,9 @@ void bench_setup() {
   _delay(1000);
   bench_io.println(F("FOC test bench, board: " BENCH_BOARD_NAME));
   measureVbus();
+#ifdef BENCH_BOARD_HOOKS
+  board_preinit();  // board set-up before the driver init (Phoque2: brake gate low, DRV8323 over SPI, encoder)
+#endif
 
   // no position sensor linked: open loop only
 
@@ -2187,10 +2232,15 @@ void bench_setup() {
   // offsets measured with the low side MOSFETs switching (current sense init sets all phases to 50 %: 0 V)
   if (CS_CALIBRATE_DRIVER_ON) driver.enable();
 #endif
-  currentSense.init();
+  cs_init_ok = currentSense.init() == 1;
 #ifdef CS_CALIBRATE_DRIVER_ENABLED
   if (CS_CALIBRATE_DRIVER_ON) driver.disable();
 #endif
+  if (!cs_init_ok) {
+    // no current reading = no overcurrent cut: the loop and the motor commands stay off (only P and E answer)
+    driver.disable();
+    bench_io.println(F("ERROR: current sense init failed, motor commands disabled"));
+  }
 #if defined(BENCH_ADC_SYNC) && defined(BENCH_ADC_VREF) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
   adcVrefSetup();
 #endif
@@ -2238,6 +2288,9 @@ void bench_setup() {
 #endif
 #ifdef HALL_A_PIN
   // hall sensors linked at start-up with the known alignment: initFOC does not move the motor
+#ifdef HALL_PULLUP_INTERNAL
+  hall.pullup = Pullup::USE_INTERN;  // no pull-ups on the board (Phoque2 J5: unknown)
+#endif
   hall.init();
 #if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
   recalAt(6);
@@ -2297,14 +2350,21 @@ void bench_setup() {
   recalAt(4);
 #endif
 
+  command.add('P', doPing, "ping");
+  if (cs_init_ok) {
   command.add('M', doMotor, "motor");
   command.add('D', doDeadtime, "deadtime comp");
   command.add('X', doSafety, "safety");
   command.add('R', doRecord, "record");
-  command.add('P', doPing, "ping");
+  }
+#ifdef BENCH_BOARD_HOOKS
+  command.add('E', board_command, "board");
+#endif
 #ifdef HALL_A_PIN
+  if (cs_init_ok) {
   command.add('S', doSensor, "sensor");
   command.add('V', doRamp, "velocity by position ramp");
+  }
 #endif
   command.verbose = VerboseMode::user_friendly;
   last_rx_ms = millis();
@@ -2322,6 +2382,9 @@ static void bench_step_impl(bool profiled) {
 #define LAP(part)
 #endif
   updateVoltageLimit();
+#ifdef BENCH_BOARD_HOOKS
+  board_step();  // board extra per loop (Phoque2: reference encoder read)
+#endif
   // observer before loopFOC: it integrates the voltage applied during the last period (motor.Ualpha/Ubeta)
 #ifndef OBSERVER_LINKED  // linked: loopFOC updates it
   if (observer_on) observerUpdate();
@@ -2424,6 +2487,13 @@ static void readVbusRuntime() {
 #endif
 
 void bench_loop() {
+  if (!cs_init_ok) {  // current sense init failed: no control loop (it would read an unconfigured ADC), commands only
+#ifdef BENCH_BOARD_HOOKS
+    board_step();
+#endif
+    command.run();
+    return;
+  }
   PROF_T0();
   bench_step_impl(true);
 #ifdef BENCH_VBUS_RUNTIME_PIN

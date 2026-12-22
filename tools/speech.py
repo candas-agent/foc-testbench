@@ -1,4 +1,5 @@
-"""Spoken announcements for the person at the bench: Kokoro neural voice, or Windows speech (SAPI) as fallback.
+"""Spoken announcements for the person at the bench: Windows speech (SAPI) by default; the Kokoro neural voice only
+with BENCH_VOICE=kokoro (set aside 2026-12-22, kept installed).
 
 The person at the bench watches the wheel or the meter, not the screen: each step of a run (speed step, meter
 point, ...) and each instruction is announced through the speaker. Non blocking by default; on a computer other than
@@ -45,7 +46,16 @@ def number(x):
     return f"{x:g}".replace(".", " virgule ").replace("-", "moins ")
 
 
+def windows_only():
+    """Windows voice by default since 2026-12-22 (owner: Kokoro set aside, nothing deleted, its use to be decided later):
+    nothing synthesized nor played from the Kokoro cache. BENCH_VOICE=kokoro (e.g. session.py --kokoro) brings Kokoro
+    back; inherited by the tools a tool starts."""
+    return os.environ.get("BENCH_VOICE", "").lower() != "kokoro"
+
+
 def kokoro_installed():
+    if windows_only():
+        return False
     return all(os.path.exists(f) for f in (VENV_PYTHON, os.path.join(HOME, MODEL), os.path.join(HOME, VOICES)))
 
 
@@ -97,7 +107,7 @@ class Speaker:
             previous.join()             # one at a time, in order
         if not self._in_run and kokoro_installed():
             prepare([text])
-        if os.path.exists(cached(text)):
+        if not windows_only() and os.path.exists(cached(text)):
             try:
                 import winsound
                 self._print("Kokoro", text)
@@ -210,7 +220,7 @@ def main():
     if a.text:
         if kokoro_installed():
             prepare([a.text])
-        kokoro = os.path.exists(cached(a.text))
+        kokoro = not windows_only() and os.path.exists(cached(a.text))
         if a.wav:
             if not kokoro:
                 sys.exit("no Kokoro voice (not installed: --install)")

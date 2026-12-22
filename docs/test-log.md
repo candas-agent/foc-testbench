@@ -4123,6 +4123,18 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   still low on Ld (-8..-11 %). 1030 us high (+7..+10 %, sim +4..+5 %): the current starts to settle (tau ~2.5 ms).
 - Plateau 1 A vs 2 A: same result at 530 us, so the plateau choice matters little here, as in the sim. No trip.
 
+## 2026-12-21 21:00-21:35: #124 Phoque2 first power-up (12 V, no motor command)
+- Flash: USB DFU (dfu-util, WinUSB via Zadig) needs the 12 V (BOOT button). Old shipped firmware not kept.
+- env phoque2 (step-1 fw): SC60228 0 errors, zero read noise at rest; 2 hand turns each way = 2.07 encoder turns, back
+  to 0.07 turn. Vbus read 11.45 V vs multimeter 12.05 V on the board (H2-H1) → VBUS_GAIN 23 → 24.2 (680abca).
+- env phoque2_enc (b6038d9 parent): froze at start-up. Cause: generic G4 low-side current sense needs all pins on one
+  ADC; U PA2 is on ADC1, V PA7 / W PC4 on ADC2 (the ESC1 has its own 2-ADC b_g431 code). Fix (owner's choice): 2 shunts
+  V, W (CS_PINS _NC, PA7, PC4), bench refuses the loop / motor commands if currentSense.init() fails (b6038d9).
+- env phoque2_enc, build 50891283935 (e14e3e6): Vbus 12.15 V (meter 12.05, +0.8 %), DRV8323 no fault (gain 40 V/V),
+  current sense init OK, FOC init "Ready", E: encoder 0 errors. EB (jump to the system DFU bootloader) works: DFU
+  device in ~1 s, reflashed without buttons, back on COM7 (dfu-util exit code 74 on :leave, write OK). Script on the
+  Vaio C:\Dev\notes\phoque2-fw\dfu_cycle.py. Not done: phase currents at rest, current gain / sign, temperature
+  (old fw showed ~100 °C on a cold board).
 ## 2026-12-21 05:00: #110 zigzag XU, board vs sim graph; read spacing in the sim
 - XU 4th argument (optional): delay between reads [us] (default 10), to replay the board's read spacing in the sim.
   Sim (ESC1 fitted, 6427, noise 0.04 A, limit 2 A), reads 25 us apart (board: 3 / 9 / 23 / 48 reads per half):
@@ -4401,3 +4413,116 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   q R 0.191, Lq 0.442. Earlier on -B: Ld 0.396-0.401, Lq 0.444.
 - Ld ~0.39 on A, C and -B = +14 % over the LCR 0.342 (phase axis, 1 kHz): NOT a single phase's sense chain. Lq +4..+7 %.
   Raw: Vaio C:/Dev/notes/issue-110/xxf_axes_esc1_2026-12-21.txt.
+
+## 2026-12-21 22:15: #124 Phoque2 first motor current, static vector on U vs AMC1301 module (12 V, owner at the bench)
+- Motor 5065 DE-5000: DCR 0.06 Ω line-line all pairs (R 0.030 Ω/phase, 2-digit display), L 1 kHz line-line min 22.4 /
+  max ~33 µH (Ld ~11, Lq ~16.5 µH per phase), 1 kHz ESR varies with rotor position (eddy losses).
+- env phoque2_enc build 50896460743 (74553dc, EI<ms> serial current window), flashed by EB (no buttons). Rest currents
+  EI1000 x3: ia -0.010, ib +0.006..+0.009, ic +0.002..+0.004 A; instantaneous max 0.19-0.20 A (noise). Vbus 12.12 V.
+  AMC1301 zeros 1.642/1.646/1.643 V.
+- static_vector.py --serial (--scope, d480993) --pole-pairs 7 --umax 0.4 (owner OK) --targets 0.5 1 --phase a:
+  0.38 V: board ia/ib/ic +0.515/-0.271/-0.244, module CH1/2/3 -0.257/-0.268/+0.537 A; 0.40 V (1 A not reached):
+  +0.697/-0.361/-0.336 vs -0.359/-0.363/+0.722. Board U = module CH3 (channel or wire order to check); signs agree;
+  ia (= -ib-ic) / module 0.96-0.97 (module gain nominal). Dead-time knee: ~0.35 V before current flows (DEAD_ZONE
+  0.02 x 12 V = 0.24 V + DRV8323 dead time). No fault, no cut.
+- 22:19 same setup, --phase b --targets 0.5 (new go): 0.37 V: board U(-V-W)/V/W -0.520/+0.464/+0.056, module
+  U(CH3)/V(CH2)/W(CH1) -0.236/+0.460/-0.224 A. Channel map U=CH3, V=CH2, W=CH1. V right within 1 %, W wrong (sign):
+  W_read ≈ W + 0.41 (V - W), also consistent with the 1st run (V ≈ W there, so its 4 % did not validate the gain).
+  Likely cause: ADC2 injected sequence V then W at 2.5 cycles sampling (lib default) does not settle. Next: env with
+  SIMPLEFOC_STM32G4_INJ_SAMPLETIME 24.5 cycles (lib bench/g4-sampletime 479ff25), same two vectors. No closed loop or
+  rotation until then (the overcurrent cut reads these values).
+- 22:25 env phoque2_enc build 50901978575 (24.5-cycle injected sampling, lib 479ff25), new go, vectors U then V at
+  0.38 V, board / module [A]: vector U: U +0.534/+0.538, V -0.270/-0.269, W -0.264/-0.258; vector V: U -0.285/-0.270,
+  V +0.562/+0.540, W -0.277/-0.258. W now right: cause confirmed = 2.5-cycle sampling (59 ns at 42.5 MHz ADC clock;
+  ESC1 ~235 ns, F103 >=107 ns). Signs OK on 3 phases; max gap 0.022 A (~scope step); gain within ~7 %, 0.5 A too low
+  to conclude (needs > 0.4 V for 1-2 A).
+- 22:30 gain at 1/1.5 A (vector U, 0.43/0.48 V), board/module [A]: U +1.033/+1.020, +1.569/+1.540; V -0.520/-0.514,
+  -0.785/-0.769; W -0.514/-0.504, -0.783/-0.763 → board reads 1-3 % above the (uncalibrated) module.
+- 22:36-22:43 build 50905153817 (232eb8a: encoder read on demand during blocking initFOC, NTC on PB12): temperature
+  30.5 °C with NTC high side / 22k low side (other topology 96.9 °C = the shipped firmware's ~100 °C). EA (SimpleFOC
+  alignment, ALIGN_VOLTAGE 0.45 V, ~1.5 A) failed twice "Failed to notice movement" (first run: encoder not read
+  during initFOC; second: encoder read, only 3.6° seen). Hand turn: encoder followed 103°, 0 errors.
+- 22:48 bell-follow test (tools/phoque_follow.py, 5ca4a4c; vectors U→V→U, 0.65 V max, owner OK): motion for 17.1°
+  expected: 1.5 A -0.8/+0.9°, 2 A -0.1/0.0°, 2.5 A +16.4/-5.6°, 3 A (0.61 V) +8.7/-8.6°. Holding torque (cogging +
+  friction of the mount) ~1.5 A worth (~0.045 N·m with Kt 0.030): alignment at 1.5 A is at the limit. At 3 A the bell
+  stops ~4° short each way. Encoder turns with the field. Board reads 2-4 % above the module up to 3 A.
+
+## 2026-12-21 23:10 - 2026-12-22 00:15: #124 Phoque2 2nd motor, first rotation, dead time, velocity PI, KV (12 V, owner at the bench, one go per test)
+Scripts as run: `tools/phoque/` (serial COM7 at 115200, voice). Raw logs and angle CSV: `data/2026-12-21/phoque2/`.
+Builds: 50916659442 (b5dc94b, POLE_PAIRS 14, wrong), then 50917734132 (778b211: 7 pole pairs, CURRENT_LIMIT 3 A, cut 4 A,
+ALIGN_VOLTAGE = FOC_VOLTAGE_LIMIT = 0.6 V), not reflashed or restarted from 23:47 on. 30.4-30.7 °C, 0 encoder error, no
+driver fault, no cut in all the runs below.
+- **2nd motor** (same label, turns more easily; 0.06 Ω line-line on all pairs, L 22.5-34.5 µH): bell-follow test, vector U -> V /
+  back: 0.5 A -0.2/0; 1 A -0.4/+0.2; 1.5 A -0.3/+0.2; 2 A -7.8/+7.8; 2.5 A -8.3/+8.3; 3 A -8.4/+8.4° (17.1 expected with
+  7 pole pairs). Breaks away between 1.5 and 2 A. Two phases swapped against the 1st motor (encoder direction reversed).
+- **Alignment** (`align.py`: `EA`, blocking, no protection runs): 23:43 with 14 pole pairs, done, 2.95 A max, zero 1.1904
+  (not valid). 23:50 with 7: done, direction CCW, zero 3.7368, current sense align 1, 2.91 / 2.92 / 2.95 A max. Both
+  times "PP check: fail - est. pp 7.98" (45.1° mechanical per electrical turn instead of 51.4: the bell lags).
+- **Open loop turn** 23:54 (`openloop_turn.py`: `MC3 MT0 D0 M0 DB0.35`, `ME1`, `DB` ramp to 0.6, `M0.8` / `M-0.8`): commanded
+  +361.0 / -362.6°, encoder -348.5 / +356.7° (~316 if 8): **7 pole pairs**. Peak 3.15 A.
+- **First closed loop** 23:57 (`rotate.py`: `MC1` (foc_current), `XH1`, `ME1`, `M0`, `M2` 10 s, `M0`, `M-2` 10 s, `ME0`; PI P 0.5 I 10
+  Tf 5 ms, D0): turns both ways, irregular. Its mean speeds (2.43 / -2.45) come from ~2 readings/s: not valid, see 00:05.
+- **Dead time** 00:02 (`deadtime.py`: `DC2` = calibrateDeadtimeCompensation, blocking, rotor held at 0.6 V first, then `D0`):
+  compensation **0.2492 V** (1.04 x Vbus x dead_zone 0.240; knee 0.332), min. threshold (measured) 2.62 A, so **R 0.095 Ω** per phase seen by the
+  board (DE-5000: 0.030). Module max 2.81 A.
+- **Without / with compensation** 00:05 (`rotate_cmp.py`: per run `D0` or `D0.249`, `XH1 M0 ME1 M2|M-2`, 8 s, `ME0`; angle polled
+  with `MMG6`, ~580-1190/s, first 1.5 s dropped, speed over 20 ms):
+
+  | 2 rad/s, P 0.5 I 10 | mean | sd [rad/s] | min / max | below 0.2 rad/s | peak [A] |
+  |---|---|---|---|---|---|
+  | D0 fwd / rev | +1.99 / -2.00 | 1.06 / 1.04 | -0.75..4.58 / -4.76..0.67 | 2 / 3 % | 1.78 / 1.63 |
+  | D0.249 fwd / rev | +2.00 / -2.00 | 0.84 / 0.82 | 0.50..3.67 / -3.84..-0.55 | 0 / 0 % | 1.50 / 1.44 |
+
+  Largest ripple 14 per mechanical turn (2 per electrical turn), ~1.0 -> 0.95 rad/s: not the dead time. 42 per turn 0.52-0.56 -> 0.38-0.43.
+  Nothing at 1 per turn among the 8 largest. Cause of the 14 not proven: cogging with unequal stator teeth is the
+  suspect; a gain error between phases would also give it (1-4 % measured, seems too small).
+- **Velocity PI** 00:08 (`rotate_pi.py`: same with `D0.249` and `MVP` / `MVI`; then `D0 MVP0.5 MVI10`): sd fwd / rev P 0.5 I 10
+  0.84 / 0.82, P 1 I 20 0.41 / 0.41, **P 2 I 40 0.20 / 0.20 rad/s**; peak 1.51 / 1.54 / 1.76 A; 14 per turn 0.95 -> 0.44 -> 0.20.
+  Owner: P 2 I 40 smoother but noisier. P 1 I 20 kept for the KV run.
+- **KV without the scope** 00:14 (`kv_run.py`: `MC1 D0.249 MVP1 MVI20 XH1 M0 ME1`, `M3 M5 M7 M9`, 5 s each, `ME0`, then negative;
+  mean `MMG1` (Vq) and `MMG3` (Iq) over whole turns; fit Vq = U0 sign(w) + R Iq + psi we):
+
+  | w [rad/s] | +3.00 | +5.01 | +7.01 | +9.02 | -3.01 | -5.01 | -7.01 | -9.01 |
+  |---|---|---|---|---|---|---|---|---|
+  | Vq [V] | .1225 | .1628 | .2070 | .2498 | -.1185 | -.1592 | -.2037 | -.2502 |
+  | Iq [A] | .582 | .565 | .570 | .566 | -.567 | -.555 | -.572 | -.559 |
+
+  psi 3.10 mWb ± 0.04 (fit only), **KV 254 rpm/V** (peak line-line; +: 257, -: 251; 255 with R 0.03), label 320: gap not
+  explained, back-EMF on the scope still to do. U0 0.000 V with R 0.095: agrees with the dead-time run. **Friction Iq ~0.57 A**, flat
+  from 3 to 9 rad/s. Peak 2.57 A.
+- Left on the board: defaults (D0, P 0.5 I 10); compensation, gains and alignment are lost at each restart.
+
+## 2026-12-22 08:00: #124 #110 R/L methods on a Phoque2-like motor (sim only) and the one-go session
+- simfw `sim-sensorless` (bench.cpp of this commit, lib candas-agent/Arduino-FOC 479ff25, drivers b64e0c6) with the
+  Phoque2 + motor 2 values: R 0.030 (LCR), Ld 11 / Lq 16.5 µH, KV 254, pp 7, 12 V, 25 kHz, dz 0.02, shunt 3 mΩ x 40,
+  3 phases, tsw +0.25 µs (gives the board's static vector line: 0.546 V -> 2 A here, 0.61 V -> 3 A on the board),
+  noise 7 mA, adc_read_us 7.
+- `XXC2,0.6`: R 0.0352 (+17 %: duty steps 3.5 mV ~ R x 0.12 A, 8 points over 2-4 counts), drop 0.475 V; L not
+  measured (inf: motor too fast, half 80 µs). `XXF<f>,<A>,<Ib>`: 1 kHz 0.05 V 1.5 A Ld 11.2 / Lq 15.7 µH (+2 / -5 %),
+  same at 500 Hz seed 1; Ib 1 A Ld +25 % / Lq -13 %; 500 Hz seed 2, 2 kHz, Ib 2 A: STOPPED (trip). -> On this motor the
+  #110 routines are not reliable enough to set limits: the session uses the LCR R (0.030) and the measured flux
+  (3.10 mWb) to compute its voltages; the library dead-time routine's 0.095 Ω is not a motor value.
+- Session tool (`tools/phoque/session.py --steps full`): designer firmwares then bench firmware, 3 flashes, one go;
+  plan from `tools/phoque/motor2.json`: alignment 0.60 V (~2.5 A on the measured vector line, ceiling 0.60 V = 3 A),
+  closed loop 0.55 V (9 rad/s at 3 A), designer vectors 0.45 V (~1 A), safety net +0.05 V up to 0.70 V (closed loop
+  only). Bench firmware `EM<foc>,<align>` (ceiling PHOQUE_SESSION_MAX_V 1.0), designer firmware `L<v>` (ceiling 1.0).
+  Rehearsal on `mock_board.py`: full sequence parses end to end; MOCK_LACK=foc -> 0.60 V and the step passes,
+  MOCK_LACK=align -> stops (ceiling). Nothing run on the board.
+- 22/12 10h45 (owner: short session before 10 days away, collect data for the simulator): `cogging` step added (1 rad/s,
+  one turn each way, iq vs mechanical angle in 360 bins: cogging = mean, friction = half difference, 14/turn line;
+  `<log>.cogging_profile.csv`); `--steps full` reordered (bench measurements first, designer firmwares after, back to
+  phoque2_enc, `bemf` with `--drill`); `--prepare-voice`. Mock rehearsal with a 0.1 A 14/turn ripple: found 0.100 A at
+  14/turn. Encoder calibration: no independent angle reference on this bench (bell inertia too small for a coast
+  reference: ~0.06 s from 8 rad/s); the raw logs are kept for offline checks. Firmware unchanged (build 51005374761).
+- 22/12 15h10 (owner asked: was the session code simulated?): until now only the tool against `mock_board.py`. Now the
+  bench firmware on the motor model (`test_native/benchfw/phoque2_session_sim.py`, simfw sim-encoder, lib 479ff25,
+  Phoque2 + motor 2: R 0.030, Ld 11 / Lq 16.5 µH, KV 254, pp 7, 12 V, 25 kHz, 3 shunts 3 mΩ x 40, encoder 4096,
+  cogging 0.005 N.m 14/turn, J 1.5e-4, tc 0.019; MLU 0.55, MLC 3, DC2): rotation ±2, KV ±3..9, 2 A step + coast, ±1 rad/s,
+  tuned PI. 5 variants (base, KV 320, J 5e-5, J 5e-4, tc 0.04 + cog 0.01): **no cut**, true phase peak ≤ 2.97 A,
+  |uq| ≤ 0.29 V in closed loop (limit 0.55), speed overshoot ≤ 11.5 rad/s at the 9 rad/s step (overspeed cut 15).
+  Torque step: 30 ms fixed in the sim (the board's EJ stops at 8 rad/s) reached 21 rad/s with J 5e-5.
+  Tuned PI (P 0.29, I 4.6 from J 1.5e-4, bandwidth capped by the velocity filter 1/(3 Tf)) gives MORE speed ripple than
+  P1/I20 (sd 0.42 vs 0.11 rad/s with cogging): `verify` will likely show it; not a safety issue.
+  First run had false overcurrent cuts: simulated-board default adc_off_shift 0.2 V (R_ds_on boards) read +1.67 A on all
+  three shunt phases at enable; Phoque2 has shunts -> adc_off_shift=0. DC2 in the sim 0.357 V vs board 0.249 (dead time
+  model not fitted to this board).

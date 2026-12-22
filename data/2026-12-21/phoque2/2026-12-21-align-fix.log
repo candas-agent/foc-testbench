@@ -1,0 +1,67 @@
+22:39:39 === eb: C:\Dev\notes\phoque2-fw\run50905153817\firmware.bin
+22:39:39 port open COM7
+22:39:39 > EB
+22:39:39 port closed: ClearCommError failed (PermissionError(13, 'Le périphérique ne reconnaît pas la commande.', None, 22))
+22:39:40 Found DFU: [0483:df11] ver=0200, devnum=8, cfg=1, intf=0, path="1-2", alt=2, name="@OTP Memory   /0x1FFF7000/01*01Ke", serial="207732684845"
+22:39:40 Found DFU: [0483:df11] ver=0200, devnum=8, cfg=1, intf=0, path="1-2", alt=1, name="@Option Bytes   /0x1FFF7800/01*40Be", serial="207732684845"
+22:39:40 Found DFU: [0483:df11] ver=0200, devnum=8, cfg=1, intf=0, path="1-2", alt=0, name="@Internal Flash   /0x08000000/64*02Kg", serial="207732684845"
+22:40:00   dfu: Download done.
+22:40:00   dfu: File downloaded successfully
+22:40:00   dfu: Submitting leave request...
+22:40:00   dfu: Warning: Invalid DFU suffix signature
+22:40:00   dfu: A valid DFU suffix will be required in a future dfu-util release
+22:40:00   dfu: Error during download get_status
+22:40:00 dfu-util exit 74
+22:40:01 port open COM7
+22:40:09   FOC test bench, board: Phoque2
+22:40:09   Vbus measured [V]: 12.12
+22:40:09   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+22:40:09   STM32-DRV: Initializing TIM1
+22:40:09   STM32-DRV: Timer resolution set to: 3400
+22:40:09   STM32-DRV: Configured TIM1_CH3
+22:40:09   STM32-DRV: Configured TIM1_CH2
+22:40:09   STM32-DRV: Configured TIM1_CH1
+22:40:09   STM32-DRV: Synchronising 1 timers
+22:40:09   STM32-CS: ADC2 pins: 2
+22:40:09   STM32-CS: Using ADC: 2
+22:40:09   STM32-CS: Using timer: 1
+22:40:09   STM32-CS: ADC channel: 1
+22:40:09   STM32-CS: ADC channel: 2
+22:40:09   MOT:Monitor enabled!
+22:40:09   MOT:Init
+22:40:09   MOT:Enable driver.
+22:40:09   MOT:Tunned PI params for BW [Hz]: 300.00
+22:40:09   MOT:Pq: 0.03
+22:40:09   MOT:Iq: 56.55
+22:40:09   MOT:Pd: 0.03
+22:40:09   MOT:Id: 56.55
+22:40:09   MOT:No sensor.
+22:40:09   MOT:Align current sense.
+22:40:09   MOT:Success: 1
+22:40:09   MOT:Ready.
+22:40:09   Ready, motor DISABLED (ME1 to enable). Velocity open loop, target 0. 'D' prints the dead-time settings.
+22:40:09 > P
+22:40:11 > E
+22:40:12   encoder pos 0 (0.00 deg) reads 145056 errors 0 on 1
+22:40:12   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+22:40:12   temp raw 908 (0.732 V): NTC high side 30.5 C, NTC low side 96.9 C
+22:40:12 > E
+22:40:14   encoder pos 0 (0.00 deg) reads 181651 errors 0 on 1
+22:40:14   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+22:40:14   temp raw 908 (0.731 V): NTC high side 30.5 C, NTC low side 96.9 C
+22:40:14 DONE
+22:40:16 I 0.0031 -0.0003 -0.0028 0.189 21481 0
+22:40:17 I 0.0016 -0.0006 -0.0009 0.223 21487 0
+22:40:18 I 0.0039 0.0004 -0.0044 0.194 21499 0
+22:42:30   Automatic sensor alignment, the motor moves...
+22:42:30   MOT:Align sensor.
+22:42:30   ERR-MOT:Failed to notice movement
+22:42:30   ERR-MOT:Init FOC fail
+22:42:30   ALIGNMENT FAILED
+22:42:30   zero el. angle: -12345.0000
+22:42:30   direction: 0
+22:42:30 module max |mean over 12 ms| U V W: 1.48 1.46 1.47 A, 19 readings; ME0 sent
+22:42:31   I -0.0014 0.0018 -0.0004 0.155 10263 0
+22:42:32   encoder pos 0 (0.00 deg) reads 3220969 errors 0 on 1
+22:42:32   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+22:42:32   temp raw 907 (0.731 V): NTC high side 30.5 C, NTC low side 97.0 C

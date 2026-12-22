@@ -1,0 +1,33 @@
+> (banner)
+
+> ?
+A:stream angle A<hz>, A0 off
+N:noise test N<n reads>
+S:statistics
+V:bus voltage
+Z:reset statistics
+H:hall edge log H<0|1>, H = state
+L:hall edges seen / lost
+[voice] Lecture de la tension. Ne touchez pas le moteur.
+> V
+vbus=11.45 V  temp_adc=805
+> V
+vbus=11.44 V  temp_adc=806
+> V
+vbus=11.44 V  temp_adc=807
+> S
+reads=1375825 err=0 parity_mismatch=1375825 last_reg=0x2566
+> Z
+stats reset
+[voice] Mesure du bruit, moteur immobile.
+> N2000
+noise n=2000 mean=598.00 std=0.00 counts (0.000 deg) p-p=0 err=0
+> N2000
+noise n=2000 mean=598.00 std=0.00 counts (0.000 deg) p-p=0 err=0
+> N2000
+noise n=2000 mean=598.00 std=0.00 counts (0.000 deg) p-p=0 err=0
+> S
+reads=657255 err=0 parity_mismatch=657255 last_reg=0x2566
+> H
+# hall log off
+[voice] Mesures à l'arrêt terminées.

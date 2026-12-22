@@ -48,6 +48,31 @@ Environment notes for the next session (Claude's cloud container):
   the mechanics README.
 - OpenSCAD: `apt-get install -y openscad xvfb`, PNG renders with `xvfb-run -a openscad --render ...`.
 
+## Bench firmware (env phoque2_bench, #124)
+The ESC1 bench firmware (src/main.cpp + lib/testbench, same STM32G431) with `include/board_phoque2.h` and
+`lib/testbench/src/board_phoque2.cpp`: DRV8323RS set over SPI1 before the PWM (CSA gain 40, gate drive of the
+Moddingear example, CSA calibration), halls on J5 as the motor sensor (SmoothingSensor, SA to align), SC60228 read every
+loop as the reference (`enc_pos`, `enc_t_us`; each hall edge also stores the last encoder sample: `hall_edge_enc_t`,
+`hall_edge_enc_pos`), nFAULT low = motor disabled. `E`: encoder + DRV8323 status, `E0`/`E1`: encoder read off/on.
+USB-C serial for the commands, dbg over SWD as on the other boards. Core 2.12 generic G431CB variant (HSI + PLL,
+USB on HSI48): the Phoque2 variant exists only in core 3.1.0, which SimpleFOC dev does not support yet.
+Motor limits are provisional (R 0.012 estimated): ALIGN/OPENLOOP 0.03 V, FOC limit 0.6 V, 2 A, cut 4 A, 10 rad/s.
+To check first on the board: USB enumerates, DRV status clean (`E`), current sign with a static vector and the
+AMC1301 module, Vbus vs multimeter.
+
+## What Moddingear added for this board (21/12)
+- Board variant PHOQUE2 (and PHOQUE1): merged in stm32duino (#3047, #3088), released in core **3.1.0** (HSE 8 MHz
+  PLL by default, `PHOQUE_PLL_HSI` option, USB on HSI48). Our env `phoque2` still pins his core fork 309332a.
+- SimpleFOC on core 3: his fork dev (e40c42d) = upstream dev + 14 commits; upstream PRs simplefoc/Arduino-FOC #601
+  (HALv2 port, needed for core 3), #602 (stm32 findtimer, inverted channels), #597 (shared timestep), #598
+  (Commander parse once), #554 (opamp internal channel), #546 (ADC interrupts), #586 (Phoque example). #550 (core 3
+  compatibility, no HardwareTimer) merged 4/10.
+- Drivers: Phoque_CurrentSense (regular ADC group + DMA, sample centring, Vbus/temperature/back-EMF in the same
+  sequence; drivers PR #102 open), phoque_brake (COMP4 + DAC3, PR #105 open), drv832x (merged), SC60228 (merged),
+  STM32G4 CORDIC sin/cos.
+- Board facts from the variant: back-EMF dividers 10 k to the phase, 1 k to 3.3 V, 1 k to ground (Vpin = (V + 33) / 21,
+  0..36 V), on comparators and ADC (PA0, PA1, PA3); NTC 100 k B 4250 with 22 k; CAN transceiver powered by PC13.
+
 ## Phoque2 pins (variant_PHOQUE2.h, Moddingear core fork)
 | Function | Pins |
 |---|---|
@@ -95,8 +120,31 @@ the brake MOSFET gate low. USB power is enough; the motor phases may stay connec
   gives 2.0 mm.
 - `S`: read count, error flags, parity mismatches (the parity convention and the meaning of df1/df2 must be checked
   against the SC60228 datasheet).
+- Halls (Candas1/simplefoc-work#124): hall cable on J5 (A PA6, B PA4, C on Z PB3, internal pull-ups; jumper on J5 pin 1
+  at the hall supply voltage). `H` prints the hall state (must change 6 times per electrical turn, never 0 or 7).
+  `H1` logs every hall edge with the encoder angle; `tools/phoque_hall_map.py --port COM<n> --seconds 60 --log
+  hall.txt`, turning the can slowly by hand, at least one full turn each way: pole pairs, hall/encoder offset, error
+  of each hall boundary against the 60 deg grid, hysteresis per direction, spread between poles. Encoder resolution:
+  0.088 deg mechanical = 0.6 deg electrical at 7 pole pairs, so errors below ~0.5 deg el. are not resolved.
 - Eccentricity (magnet off-axis) shows as a once-per-turn error: needs a constant speed, so step 2 (open loop at a
   constant electrical speed, angle error vs time).
+
+## Provisional model (#124, estimates, nothing measured)
+For the simulator (Arduino-FOC-sim `tests/motors.yaml` format), until the bench values exist:
+
+    phoque_5065:
+      about: 5065 320 KV outrunner (12N14P assumed) on a Phoque2, 26 V, magnet holder on the can, no load
+      source: estimated (typical 5065 320 KV datasheet values, can as a thin shell 150 g, r 25 mm), not measured
+      model: {pp: 7, R: 0.012, L: 10.0e-6, kv: 320, J: 1.0e-4, tc: 0.005, B: 1.0e-5, vbus: 26}
+
+Board side (to confirm with the designer): 3 low-side shunts 3 mOhm, DRV8323 amplifiers 5/10/20/40 V/V, 6PWM TIM1.
+What these numbers already say (to keep in mind for the limits of the bench firmware):
+- 1 V on a phase is ~80 A at standstill (R ~0.012): never voltage mode at standstill; current mode only, alignment
+  in current.
+- PWM step at 26 V and 25 kHz center-aligned (ARR 3400 at 170 MHz): 7.6 mV = ~0.6 A. A dead time of 0.5 us is
+  0.33 V lost per phase = tens of amps of error if uncompensated in voltage mode.
+- Electrical time constant L/R ~0.8 ms, mechanical speed at 26 V ~870 rad/s (8300 rpm): the velocity limit of the
+  bench must be set far below that.
 
 ## Next steps (not implemented yet)
 2. Closed loop on the SC60228 at low voltage: measure the phase resistance first, alignment voltage chosen from it

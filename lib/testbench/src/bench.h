@@ -35,12 +35,27 @@ extern "C" volatile uint32_t obs_log_n;
 #endif
 #endif
 
+#ifdef BENCH_BOARD_HOOKS
+// board specific code (lib/testbench/src/board_<board>.cpp), enabled by the board header
+void board_preinit();            // bench_setup, after the bus voltage read, before the driver init
+void board_step();               // every bench_step, before loopFOC
+void board_hall_edge(uint32_t k);  // hall interrupt, after hall_edges[k] is written
+void board_command(char* cmd);   // E command
+#ifdef BENCH_BOARD_SENSOR
+Sensor* board_sensor();          // motor sensor of the board, linked by EA (bench_align_sensor)
+int bench_align_sensor(Sensor* s);
+float bench_foc_voltage_limit();                          // closed-loop voltage limit now (FOC_VOLTAGE_LIMIT at boot)
+void bench_set_session_voltage(float foc_v, float align_v);  // run-time limits (Phoque2 EM), caller checks the ceiling  // SA for the board sensor: link, initFOC alignment (THE MOTOR MOVES), disable
+#endif
+#endif
+
 extern BLDCMotor motor;
 extern BLDCDriver6PWM driver;
 extern LowsideCurrentSense currentSense;
 extern Commander command;
 // commands and messages: Serial (ESC1 virtual COM port) or RTT (GD32 board, through the ST-Link)
 extern Stream& bench_io;
+extern bool cs_init_ok;  // false: current sense init failed, no motor command
 // MXLEMMING sensorless observer, NOT linked to the motor: runs in parallel to the open loop
 extern MXLEMMINGObserverSensor observer;
 

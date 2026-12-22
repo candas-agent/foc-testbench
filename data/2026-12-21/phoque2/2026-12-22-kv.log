@@ -1,0 +1,13 @@
+00:14:32 w +3.00 rad/s  Uq +0.1225 V  Iq +0.582 A  peak 2.51 A  (1 turns, 2354 readings each)
+00:14:37 w +5.01 rad/s  Uq +0.1628 V  Iq +0.565 A  peak 1.85 A  (2 turns, 1735 readings each)
+00:14:42 w +7.01 rad/s  Uq +0.2070 V  Iq +0.570 A  peak 1.91 A  (3 turns, 986 readings each)
+00:14:47 w +9.02 rad/s  Uq +0.2498 V  Iq +0.566 A  peak 2.57 A  (5 turns, 1030 readings each)
+00:14:56 w -3.01 rad/s  Uq -0.1185 V  Iq -0.567 A  peak 2.56 A  (1 turns, 1339 readings each)
+00:15:01 w -5.01 rad/s  Uq -0.1592 V  Iq -0.555 A  peak 1.67 A  (2 turns, 935 readings each)
+00:15:06 w -7.01 rad/s  Uq -0.2037 V  Iq -0.572 A  peak 2.09 A  (3 turns, 1020 readings each)
+00:15:11 w -9.01 rad/s  Uq -0.2502 V  Iq -0.559 A  peak 2.14 A  (5 turns, 1035 readings each)
+00:15:13 after ME0: I -0.0141 0.0068 0.0073 0.167 5644 0
+00:15:16 R 0.095: psi 3.102 mWb +- 0.041, U0 -0.000 V, KV 254 rpm/V (peak line-line)
+00:15:16 R 0.03: psi 3.091 mWb +- 0.048, U0 +0.037 V, KV 255 rpm/V (peak line-line)
+00:15:16 direction +1: KV 257
+00:15:16 direction -1: KV 251
