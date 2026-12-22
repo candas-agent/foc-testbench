@@ -4431,10 +4431,13 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   the offsets onto an ADC code after each calibration, A 2442.3 -> 2443, B 2457.3 -> 2457): 42.8 % of the reads of A and
   40.1 % of B are exactly 0 (480000 reads each). As if the sensors were on A C with 1 A added on C (computed on the PC from
   5000 pairs of codes read): before 44.5 % wrong results, up to 1.32 A; after 0.
-- The ADC of this board gives ONLY ODD codes (0 even codes in 5.8 million reads per phase, all runs above): real step 2
-  codes = about 80 mA. Cause not looked for. A first --on-code run put A on 2442 (even): 0 exact zeros.
-- Conclusion: the case is real but rare. The estimate of 1 in 6500 assumed all codes; with the odd ones only, about 1
-  calibration in 13000 per phase. It then lasts until the next calibration.
+- The ADC gave ONLY ODD codes in all the runs above (0 even codes in 5.8 million reads per phase). Cause: ADC clock at 32
+  MHz (max 14 MHz, #64), because this env leaves out lib/testbench (clock_f103_adc.c). ADCPRE changed by the probe,
+  outputs off, 4000 reads each: /2 = 32 MHz 100 % odd (3 times), /4, /6 and /8 43 to 57 % odd (A) and 46 to 48 % (B).
+  Older captures of the STM32F103 6427 and of the ESC1 have even and odd codes. A first --on-code run had put A on 2442
+  (even): 0 exact zeros. ADC at 10.7 MHz in this env from 3393cfc.
+- Conclusion: the case is real but rare. Estimate: about 1 calibration in 6500 per phase with all
+  the codes (ADC clock in its limit), 1 in 13000 with the odd ones only. It then lasts until the next calibration.
   This board (sensors A B) would not give a wrong result, only A C and B C do.
 - Raw files on the bench computer: C:\Dev\notes\zerocount-fw (zero_off, zero_pwm_short, zero_pwm, zero_oncode, zero_oncode2: .json and .txt).
 - The board did not stay on with the power contacts bridged by hand; with a push button on them it does.
