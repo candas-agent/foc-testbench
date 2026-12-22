@@ -4422,5 +4422,12 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   ADC code. Offsets A 2443.8 .. 2446.0, B 2459.3 .. 2461.3 codes; noise sd 3.74 / 3.69 codes.
 - Estimate (simulated calibrations, normal noise, sd 3.0 to 4.5 codes, true zero anywhere between two codes): 186 of 1.2
   million allow an exact 0, about 1 in 6500 per phase; then about 10 % of the reads at 0 A are exactly 0 until the next one.
-- Same count with the PWM active at 0 V: not done (needs the owner's go).
+- PWM active at 0 V, no motor, 26 V limit 1 A, owner at the bench (`--cals 2 --pwm`, then `--cals 150 --pwm`), about 23:55:
+  0 of 9.6 million reads (4.8 million per phase), 0 of 150 calibrations allowed one (alone this only says < 2 %).
+  Offsets A 2024.5 .. 2025.6, B 2053.8 .. 2054.5 codes; noise sd A 4.16, B 2.82 codes; most frequent code 28 % (A) and
+  39 % (B) of the reads. Vbus 24.95 .. 26.18 V, 0 conversions skipped, no error, outputs off at the end (CCER 0x888).
+  Simulated calibrations with this measured noise: A 1 of 20000 (then 28 % of the reads are 0), B 0 of 20000.
+- Conclusion: possible but very rare, order of 1 calibration in 5000 to 20000; it then lasts until the next calibration.
+  This board (sensors A B) would not give a wrong result, only A C and B C do.
+- Raw files on the bench computer: C:\Dev\notes\zerocount-fw (zero_off, zero_pwm_short, zero_pwm: .json and .txt).
 - The board did not stay on with the power contacts bridged by hand; with a push button on them it does.
