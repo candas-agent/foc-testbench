@@ -73,6 +73,7 @@ class MockSerial:
         if c == "EU": return (f"U {6 + self.db:.4f} {6 - self.db / 2:.4f} {6 - self.db / 2:.4f} 12.1 {self.db * 5:.3f} "
                               f"{-self.db * 2.5:.3f} {-self.db * 2.5:.3f} 1\n")
         if c.startswith("DB"): self.db = float(c[2:])
+        if c == "ME0": self.db = 0.0
         if c == "MMG6": return "Monitor | angle: 1.234\n"
         if c == "MVF": return "0.005\n"
         if re.match(r"M-?[\d.]+$", c): self.speeds.append(float(c[1:]))
@@ -112,7 +113,7 @@ class MockSerial:
             uq = PSI * PP * w + R * IFR * np.sign(w)
             if self.lack == "foc" and "foc" not in self.lacked and len(sp) == 1:
                 self.lacked.add("foc"); w = w * 0.3; uq = np.full(n, self.foc) * np.sign(w)   # saturated, too slow
-            pos = np.cumsum(w * dtl); iq = IFR * np.sign(w)
+            pos = np.cumsum(w * dtl); iq = IFR * np.sign(w) + 0.1 * np.sin(14 * pos)   # cogging 14 / turn
             rows = [f"{int(a * 1e6)},{int(p / 2 / np.pi * 4096)},{int(i * 1000)},{int(u * 1000)},0,1" for a, p, i, u in zip(t, pos, iq, uq)]
         return "EL_BEGIN\nh\n" + "\n".join(rows) + "\nEL_END\n"
 

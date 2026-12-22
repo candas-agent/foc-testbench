@@ -4508,3 +4508,9 @@ driver fault, no cut in all the runs below.
   only). Bench firmware `EM<foc>,<align>` (ceiling PHOQUE_SESSION_MAX_V 1.0), designer firmware `L<v>` (ceiling 1.0).
   Rehearsal on `mock_board.py`: full sequence parses end to end; MOCK_LACK=foc -> 0.60 V and the step passes,
   MOCK_LACK=align -> stops (ceiling). Nothing run on the board.
+- 22/12 10h45 (owner: short session before 10 days away, collect data for the simulator): `cogging` step added (1 rad/s,
+  one turn each way, iq vs mechanical angle in 360 bins: cogging = mean, friction = half difference, 14/turn line;
+  `<log>.cogging_profile.csv`); `--steps full` reordered (bench measurements first, designer firmwares after, back to
+  phoque2_enc, `bemf` with `--drill`); `--prepare-voice`. Mock rehearsal with a 0.1 A 14/turn ripple: found 0.100 A at
+  14/turn. Encoder calibration: no independent angle reference on this bench (bell inertia too small for a coast
+  reference: ~0.06 s from 8 rad/s); the raw logs are kept for offline checks. Firmware unchanged (build 51005374761).

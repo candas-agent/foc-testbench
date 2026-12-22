@@ -18,6 +18,8 @@ Steps (--steps, in this order):
   kv        closed loop 3, 5, 7, 9 rad/s each way: fit Uq = U0 sign + R Iq + psi we -> KV, Kt = 1.5 pp psi
   inertia   EJ: torque step (--ej-amps) until --ej-vmax, then transistors off (coast), each way, logged by the board:
             fit J dw/dt = Kt iq - Tc sign(w) -> J, Tc
+  cogging   one turn each way at --cog-speed (1 rad/s), iq against the mechanical angle: cogging profile (mean of the
+            two ways) and friction (half difference), 360-bin profile saved for the simulator
   tune      velocity PI from J and Kt: P = J wc / Kt, I = P wc / 4, wc = 2 pi --fc (capped at the tested P2 / I40)
   verify    2 rad/s each way with the tuned PI, speed ripple against `rotate`
 Designer's code (env phoque2_designer*, src/phoque2cs: his Phoque2 current sense unchanged, no motor object):
@@ -27,8 +29,10 @@ Designer's code (env phoque2_designer*, src/phoque2cs: his Phoque2 current sense
             phases should read -I/2 each and the sum 0 (W sampled right after V on ADC2: crosstalk shows here)
   flash:<env>  restart into DFU (EB), flash <--fw>/<env>/firmware.bin (gh run download layout), reopen the port. Part of
             the named sequence: the go line names the firmwares.
---steps full = flash:phoque2_designer,dstatus,dnoise,dvectors,flash:phoque2_designer_smp24,dstatus,dnoise,dvectors,
-            flash:phoque2_enc, then the default list.
+--steps full: the measurements most useful to the simulator first (in case the session is cut short):
+            flash:phoque2_enc,status,zero,rotate,kv,inertia,cogging,tune,verify,deadtime,adcnoise,phasecal,deadtime_div,
+            then the designer firmwares (dstatus,dnoise,dvectors each), back to phoque2_enc, and `bemf` with --drill.
+--prepare-voice: compute the sentences beforehand (first time ~20 s each), nothing sent to the board.
 --mock: a simulated board (mock_board.py) instead of the COM port, to rehearse a sequence (no flash, no voice).
   bemf      (not in the default list, motor disabled, no go needed) KV from the back-EMF: the person turns the bell with a
             drill, the board logs the dividers and the encoder (EV); line-line amplitude against the encoder angle
@@ -52,15 +56,20 @@ p.add_argument("--dry", action="store_true"); p.add_argument("--no-voice", actio
 p.add_argument("--dvec", type=float, default=0.45, help="static vector voltage of `dvectors` [V], <= 0.6")
 p.add_argument("--fw", default=".pio/cloud", help="folder of the downloaded builds: <fw>/<env>/firmware.bin")
 p.add_argument("--mock", action="store_true")
+p.add_argument("--drill", action="store_true", help="--steps full ends with `bemf`: the person turns the bell with a drill")
+p.add_argument("--cog-speed", type=float, default=1.0, help="`cogging`: speed [rad/s], one turn and a bit each way")
 p.add_argument("--umax", type=float, default=None, help="session voltage maximum named in the go line [V] (<= 1.0); "
                "default: the plan's closed-loop voltage + 0.15 V")
 p.add_argument("--ustep", type=float, default=0.05, help="voltage step when a step fails for lack of voltage [V]")
+p.add_argument("--prepare-voice", action="store_true", help="only compute the spoken sentences (Kokoro, ~20 s each "
+               "the first time) and exit: run it before the go, nothing is sent to the board")
 p.add_argument("--plan-only", action="store_true", help="print the computed voltages and the go question, then exit")
 a = p.parse_args()
 DEFAULT = p.get_default("steps")
-if a.steps == "full":
-    a.steps = ("flash:phoque2_designer,dstatus,dnoise,dvectors,flash:phoque2_designer_smp24,dstatus,dnoise,dvectors,"
-               "flash:phoque2_enc," + DEFAULT)
+if a.steps == "full":   # most useful for the simulator first, in case the session is cut short
+    a.steps = ("flash:phoque2_enc,status,zero,rotate,kv,inertia,cogging,tune,verify,deadtime,adcnoise,phasecal,deadtime_div,"
+               "flash:phoque2_designer,dstatus,dnoise,dvectors,flash:phoque2_designer_smp24,dstatus,dnoise,dvectors,"
+               "flash:phoque2_enc" + (",bemf" if a.drill else ""))
 STEPS = a.steps.split(",")
 if a.mock:   # rehearsal: no voice, a virtual clock (the waits of the real bench cost nothing)
     a.no_voice = True; _clk = [time.time()]
@@ -110,6 +119,7 @@ NAMES = dict(status="Vérification de la carte.", zero="Zéro de l'encodeur.", a
              dstatus="Vérification de la carte, code du concepteur.",
              dnoise="Bruit de mesure du courant, code du concepteur, le moteur ne bouge pas.",
              dvectors="Courant fixe sur chaque phase, code du concepteur, le moteur bouge un peu.",
+             cogging="Profil de couple sur un tour, rotation très lente dans les deux sens.",
              bemf="Fais tourner la cloche à la perceuse, maintenant, pendant quinze secondes.", verify="Rotation lente avec le nouveau réglage.")
 FWNAME = dict(phoque2_designer="Flash du firmware du concepteur.",
               phoque2_designer_smp24="Flash du firmware du concepteur, avec l'échantillonnage long.",
@@ -127,6 +137,7 @@ if a.dry or a.no_voice:
 else:
     from speech import Speaker
     say = Speaker(); say.prepare([NAMES[s] for s in STEPS] + list(S.values()) + list(RAISE.values()))
+    if a.prepare_voice: print("voice ready"); sys.exit(0)
 log = open(a.log, "a", encoding="utf-8")
 def out(s):
     s = time.strftime("%H:%M:%S ") + s; print(s, flush=True); log.write(s + "\n"); log.flush()
@@ -306,6 +317,29 @@ def step_inertia(b):
     if not J > 0: raise Stop(f"J {J} not plausible")
     R.update(J=J, tc=tc)
 
+def step_cogging(b):
+    """iq against the mechanical angle over one turn each way, slow closed loop: cogging = mean of the two directions,
+    friction = half their difference; amplitude of the 14 / turn line (14 = magnets) and of the first harmonics.
+    Profile saved for the simulator (<log>.cogging_profile.csv, 360 bins)"""
+    if "kt" not in R: raise Stop("cogging needs Kt: run the kv step first")
+    T = 2 * np.pi / a.cog_speed + 1.5 + 0.5; prof = []
+    for sg in (1, -1):
+        d, peak = drive(b, f"cogging_{'fwd' if sg > 0 else 'rev'}", [sg * a.cog_speed], T, int(T / 790 * 1e6), (1, 20))
+        ripple(f"cogging {'+' if sg > 0 else '-'}", d, peak, sg * a.cog_speed)
+        k = (d[:, 0] > d[0, 0] + 1.5) & (d[:, 5] > 0)
+        th = np.mod(d[k, 1] * (1 if sg > 0 else 1), 2 * np.pi); bins = (th / (2 * np.pi) * 360).astype(int) % 360
+        cnt = np.bincount(bins, minlength=360); iq = np.bincount(bins, d[k, 2], minlength=360) / np.maximum(cnt, 1)
+        if (cnt == 0).mean() > 0.1: raise Stop(f"cogging: {(cnt == 0).mean() * 100:.0f} % of the turn not seen")
+        iq[cnt == 0] = np.interp(np.flatnonzero(cnt == 0), np.flatnonzero(cnt), iq[cnt > 0]); prof.append(iq); time.sleep(0.7)
+    cog = (prof[0] + prof[1]) / 2; fr = (prof[0] - prof[1]) / 2
+    sp = np.abs(np.fft.rfft(cog - cog.mean())) * 2 / 360
+    top = sorted(range(1, 60), key=lambda h: -sp[h])[:4]
+    out(f"  cogging (mean of both ways): {np.ptp(cog):.3f} A pp, 14/turn line {sp[14]:.3f} A ({sp[14] * R['kt'] * 1e3:.2f} mN.m); "
+        f"largest lines " + ", ".join(f"{h}/turn {sp[h]:.3f} A" for h in top) + f"; friction {fr.mean():.3f} A ({fr.mean() * R['kt'] * 1e3:.1f} mN.m)")
+    np.savetxt(f"{a.log}.cogging_profile.csv", np.c_[np.arange(360), prof[0], prof[1], cog, fr], delimiter=",", fmt="%.5g",
+               header="deg_mech,iq_fwd_A,iq_rev_A,cogging_A,friction_A")
+    R.update(cog_pp=float(np.ptp(cog)), cog14=float(sp[14]))
+
 def step_tune(b):
     if "J" not in R: raise Stop("tune needs J: run the inertia step first")
     t = b.ask("MVF", r"[\d.]+", 2); tf = float(re.findall(r"[\d.]+", t)[-1])
@@ -418,7 +452,7 @@ FW = ["?"]   # firmware flashed by the sequence (result names)
 def apply_voltages(b, s):
     """session voltages U into the firmware before each step (lost at each flash): designer L, bench EM"""
     if s in ("dvectors",): b.ask(f"L{U['vec']:.2f}", r"L [\d.]+", 2)
-    elif s in ("align", "deadtime", "rotate", "kv", "inertia", "verify", "deadtime_div"):
+    elif s in ("align", "deadtime", "rotate", "kv", "inertia", "verify", "deadtime_div", "cogging"):
         b.ask(f"EM{U['foc']:.2f},{U['align']:.2f}", r"EM foc[^\n]*\n", 2)
 
 def step_flash(b, env):
@@ -479,7 +513,7 @@ def step_dvectors(b):
 STEP_FN = dict(status=step_status, zero=step_zero, align=step_align, deadtime=step_deadtime, rotate=step_rotate,
                kv=step_kv, inertia=step_inertia, tune=step_tune, verify=step_verify,
                phasecal=step_phasecal, adcnoise=step_adcnoise, deadtime_div=step_deadtime_div, bemf=step_bemf,
-               dstatus=step_dstatus, dnoise=step_dnoise, dvectors=step_dvectors)
+               dstatus=step_dstatus, cogging=step_cogging, dnoise=step_dnoise, dvectors=step_dvectors)
 assert all(s in STEP_FN or s.startswith("flash:") for s in STEPS), STEPS
 b = Board(a.port); good = False
 out(f"session {STEPS}{' (dry)' if a.dry else ''}")
