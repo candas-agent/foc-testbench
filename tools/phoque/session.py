@@ -45,7 +45,8 @@ import numpy as np
 
 PP, CPR = 7, 4096
 p = argparse.ArgumentParser()
-p.add_argument("log"); p.add_argument("--port", default="COM7")
+p.add_argument("log"); p.add_argument("--port", default="auto", help="auto: the Phoque2 by its USB serial number "
+               "(as dfu_cycle.py), whatever hub or COM number; it can change after a flash")
 p.add_argument("--steps", default="status,adcnoise,phasecal,zero,deadtime,deadtime_div,rotate,kv,inertia,tune,verify")
 p.add_argument("--speeds", default="3,5,7,9"); p.add_argument("--hold", type=float, default=5.0)
 p.add_argument("--ej-amps", type=float, default=2.0); p.add_argument("--ej-ms", type=int, default=400)
@@ -147,6 +148,15 @@ class NeedVolt(Stop):
     """the step failed for lack of voltage: kind = align, foc (closed loop / calibration) or vec (designer vectors)"""
     def __init__(self, kind, why): super().__init__(f"{why} (lack of voltage: {kind} {U[kind]:.2f} V)"); self.kind = kind
 
+PHOQUE_SERIAL = "207732684845"   # USB serial number of the Phoque2 (dfu_cycle.py SERIAL_NR)
+
+def phoque_port():
+    """COM port of the Phoque2 among the boards plugged in (ESC1 / F103 ST-Links are other devices)"""
+    from serial.tools import list_ports
+    for q in list_ports.comports():
+        if q.vid == 0x0483 and q.pid == 0x5740 and q.serial_number == PHOQUE_SERIAL: return q.device
+    import serial; raise serial.SerialException("Phoque2 (USB serial 207732684845) not found")
+
 class Board:
     def __init__(self, port):
         self.port = port; self.open()
@@ -158,7 +168,7 @@ class Board:
         import serial
         end = time.time() + 20
         while True:
-            try: self.s = serial.Serial(self.port, 115200, timeout=0.02); return
+            try: self.s = serial.Serial(phoque_port() if self.port == "auto" else self.port, 115200, timeout=0.02); return
             except serial.SerialException:
                 if time.time() > end: raise Stop(f"{self.port} not back")
                 time.sleep(0.5)
@@ -516,7 +526,7 @@ STEP_FN = dict(status=step_status, zero=step_zero, align=step_align, deadtime=st
                dstatus=step_dstatus, cogging=step_cogging, dnoise=step_dnoise, dvectors=step_dvectors)
 assert all(s in STEP_FN or s.startswith("flash:") for s in STEPS), STEPS
 b = Board(a.port); good = False
-out(f"session {STEPS}{' (dry)' if a.dry else ''}")
+out(f"session {STEPS}{' (dry)' if a.dry else ''}, port {b.s.port if hasattr(b.s, 'port') else 'mock'}")
 out("plan: " + ", ".join(f"{k} {v:.2f} V" for k, v in PLAN.items()) + f", maximum {UMAX:.2f} V | go: {GO}")
 try:
     b.off(); say(S["start"], wait=True)
