@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-GD32F130 split board, env zerocount_gd32f130 (src/zerocount): cost of CurrentSense::getABCurrents() before / after the
+Gen 1 mainboard (GD32F103 / STM32F103), env zerocount_f103 (src/zerocount): cost of CurrentSense::getABCurrents() before / after the
 CurrentPhases type, and number of current reads that are EXACTLY 0 (one offset calibration of 2 s, then --count new
 conversions, repeated --cals times). Does not flash.
 
@@ -21,7 +21,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-MAGIC, PWM_KEY, NB = 0x5E2F0130, 0x0FF50000, 96
+MAGIC, PWM_KEY, NB = 0x5E2F0103, 0x0FF50000, 96
 FMT = f"<12I 2I2I 2f f 2I2I f 2I{2 * NB}I 12I12I 2I 4I4I 2f".replace(" ", "")
 OFF = {"cmd": 16, "key": 20, "heartbeat": 24, "count_n": 28}
 ERRORS = ["ok", "init failed", "no key", "heartbeat lost", "overcurrent", "no ADC conversion"]
@@ -130,6 +130,7 @@ def main():
             sys.exit(f"not ready: magic {r['magic']:#x} state {r['state']} (wrong ELF, or a run in progress)")
         if r["error"]:
             print("last error:", ERRORS[r["error"]])
+        print(f"Vbus {r['vbus']:.1f} V (gain not calibrated on every board)")
         show_timing(r)
         out["timing"] = {k: r[k] for k in ("cpu_hz", "cyc_mean", "cyc_min", "foc_mean", "phase_mean", "same_cases",
                                            "diff", "wrong")}

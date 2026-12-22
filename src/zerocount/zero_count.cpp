@@ -1,9 +1,9 @@
 /**
  * How often does a measured phase current read EXACTLY 0, and what does CurrentSense::getABCurrents() cost?
- * GD32F130 split board (Cortex-M3, no FPU), tools/zero_count.py. No motor control: BLDCDriver6PWM + LowsideCurrentSense.
+ * Gen 1 hoverboard mainboard (GD32F103RC / STM32F103RC, Cortex-M3, no FPU), tools/zero_count.py. No motor control: BLDCDriver6PWM + LowsideCurrentSense.
  *
  * getABCurrents() of dev takes a current that is exactly 0 for a phase that is not measured (wrong current for that
- * cycle with sensors on A C or B C). candas-agent/Arduino-FOC 49a54a3 uses the pins instead.
+ * cycle with sensors on A C or B C). candas-agent/Arduino-FOC 14ee0db (PR 13 of the fork) uses the pins instead.
  *  1. At start-up: cycles of getABCurrents() before / after (DWT, interrupts off, same inputs), results bit for bit.
  *  2. On command (zc.cmd): one offset calibration as in LowsideCurrentSense::calibrateOffsets() (2000 reads, 1 ms
  *     apart), then zc.count_n NEW conversions (end of injected group flag, one per PWM period) read with
@@ -14,14 +14,15 @@
  */
 #include <Arduino.h>
 #include <SimpleFOC.h>
-#include "board_gd32f130_split.h"
+#include "board_stm32f103_split.h"
+#include "current_sense/hardware_specific/stm32/stm32_mcu.h"
 #include "AbCurrentSense.h"
 
 #if !defined(SIMPLEFOC_PWM_LOWSIDE_ACTIVE_HIGH) || SIMPLEFOC_PWM_LOWSIDE_ACTIVE_HIGH
 #error "active low low side drivers on this board"
 #endif
 
-#define ZC_MAGIC 0x5E2F0130u
+#define ZC_MAGIC 0x5E2F0103u
 #define PWM_KEY  0x0FF50000u
 #define CMD_OFF  1
 #define CMD_PWM  2
@@ -40,7 +41,7 @@ struct ZeroCount {
   uint32_t zero[2], can_zero[2];      // reads exactly 0; number of ADC codes that give exactly 0 with this offset
   float offset[2], conv;              // [V], volts per ADC code
   uint32_t code_min[2], code_max[2];  // ADC codes while counting
-  float vbus;                         // [V] before the run (analogRead)
+  float vbus;                         // [V] before the run (approximate gain)
   uint32_t bin0[2], hist[2][N_BINS];  // codes bin0 .. bin0 + N_BINS - 1 (outside: only in min / max)
   // cycles: wired phases ABC, AB, AC, BC x (before, after, after with Auto): mean and min over N_IN inputs
   uint32_t cyc_mean[4][3], cyc_min[4][3];
@@ -70,7 +71,7 @@ static PhaseCurrent_s wired(int w) {  // currents as getPhaseCurrents() gives th
   if (w == 1) i.c = 0; else if (w == 2) i.b = 0; else if (w == 3) i.a = 0;
   return i;
 }
-static const Phases WIRED[4] = {Phases::ABC, Phases::AB, Phases::AC, Phases::BC};
+static const Phases WIRED[4] = {Phases::PhasesABC, Phases::PhasesAB, Phases::PhasesAC, Phases::PhasesBC};
 
 static bool same(ABCurrent_s x, ABCurrent_s y) { return memcmp(&x, &y, sizeof(x)) == 0; }
 
@@ -113,7 +114,7 @@ static void timing() {
     }
   }
   PhaseCurrent_s z; z.a = 0; z.b = 0; z.c = 1.0f;
-  probe.phases = Phases::AC;
+  probe.phases = Phases::PhasesAC;
   zc.wrong_before = probe.abBefore(z).beta;
   zc.wrong_after = probe.abAfter(z).beta;
   uint32_t s1 = 0, s2 = 0;
@@ -131,10 +132,15 @@ static void timing() {
   zc.foc_mean = s1 / 256; zc.phase_mean = s2 / 256;
 }
 
+// injected conversions of the two phase currents, triggered once per PWM period by TIM1 (no interrupt)
+static ADC_TypeDef* adc;
+static inline bool jeoc() { return adc->SR & ADC_SR_JEOC; }
+static inline void clearJeoc() { adc->SR = ~ADC_SR_JEOC; }  // write 0 to clear, 1 has no effect
+
 static bool newConversion() {
   uint32_t t0 = millis();
-  while (adc_flag_get(ADC_FLAG_EOIC) == RESET) if (millis() - t0 > 10) return false;
-  adc_flag_clear(ADC_FLAG_EOIC);
+  while (!jeoc()) if (millis() - t0 > 10) return false;
+  clearJeoc();
   return true;
 }
 
@@ -146,7 +152,7 @@ static bool alive() {  // heartbeat only needed with the outputs on
 }
 
 static uint32_t run() {
-  const float conv = 3.3f / 4096.0f;  // gd32f130_mcu.cpp
+  const float conv = 3.3f / 4096.0f;  // stm32f1_mcu.cpp
   zc.state = CALIB;
   zc.conv = conv;
   // LowsideCurrentSense::calibrateOffsets() (private)
@@ -175,12 +181,12 @@ static uint32_t run() {
   zc.state = COUNT;
   uint32_t n = 0, overrun = 0, high = 0, err = OK;
   const uint32_t count_n = zc.count_n;
-  adc_flag_clear(ADC_FLAG_EOIC);
+  clearJeoc();
   while (n < count_n) {
     if (!newConversion()) { err = NO_CONVERSION; break; }
     PhaseCurrent_s i = cs.getPhaseCurrents();
-    uint32_t code[2] = {adc_inserted_data_read(ADC_INSERTED_CHANNEL_0), adc_inserted_data_read(ADC_INSERTED_CHANNEL_1)};
-    if (adc_flag_get(ADC_FLAG_EOIC) != RESET) { overrun++; continue; }  // a new conversion ended during the reads
+    uint32_t code[2] = {adc->JDR1, adc->JDR2};
+    if (jeoc()) { overrun++; continue; }  // a new conversion ended during the reads
     n++;
     if (i.a == 0) zero[0]++;
     if (i.b == 0) zero[1]++;
@@ -206,7 +212,6 @@ void setup() {
   digitalWrite(SELF_HOLD_PIN, HIGH);
   zc.cmd = 0; zc.key = 0; zc.count_n = 32000;
   zc.cpu_hz = SystemCoreClock;
-  zc.vbus = analogRead(VBUS_PIN) * (3.3f / 1024.0f) * VBUS_GAIN;  // before the current sense init (see gd32_mcu.h)
   driver.voltage_power_supply = SUPPLY_VOLTAGE;
   driver.pwm_frequency = BENCH_PWM_FREQUENCY;
   driver.dead_zone = DEAD_ZONE;
@@ -215,6 +220,8 @@ void setup() {
   cs.linkDriver(&driver);
   if (!cs.init()) { zc.error = INIT_FAILED; zc.magic = ZC_MAGIC; return; }
   driver.disable();
+  adc = ((Stm32CurrentSenseParams*)cs.params)->adc_handle->Instance;
+  zc.vbus = _readRegularADCVoltage(BENCH_VBUS_RUNTIME_PIN) * BENCH_VBUS_RUNTIME_GAIN;
   timing();
   zc.state = IDLE;
   zc.magic = ZC_MAGIC;
@@ -225,7 +232,7 @@ void loop() {
   uint32_t cmd = zc.cmd, key = zc.key;
   zc.cmd = 0; zc.key = 0;
   zc.error = OK;
-  zc.vbus = _readRegularADCVoltage(VBUS_PIN) * VBUS_GAIN;
+  zc.vbus = _readRegularADCVoltage(BENCH_VBUS_RUNTIME_PIN) * BENCH_VBUS_RUNTIME_GAIN;
   if (cmd == CMD_PWM) {
     if (key != PWM_KEY) { zc.error = NO_KEY; zc.runs = zc.runs + 1; return; }
     hb_last = zc.heartbeat; hb_ms = millis();
