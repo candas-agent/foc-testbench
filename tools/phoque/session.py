@@ -32,7 +32,7 @@ Designer's code (env phoque2_designer*, src/phoque2cs: his Phoque2 current sense
 --steps full: the measurements most useful to the simulator first (in case the session is cut short):
             flash:phoque2_enc,status,zero,rotate,kv,inertia,cogging,tune,verify,deadtime,adcnoise,phasecal,deadtime_div,
             then the designer firmwares (dstatus,dnoise,dvectors each), back to phoque2_enc, and `bemf` with --drill.
---prepare-voice: compute the sentences beforehand (first time ~20 s each), nothing sent to the board.
+--prepare-voice (with --kokoro only): compute the sentences beforehand, nothing sent to the board. Default voice: Windows.
 --mock: a simulated board (mock_board.py) instead of the COM port, to rehearse a sequence (no flash, no voice).
   bemf      (not in the default list, motor disabled, no go needed) KV from the back-EMF: the person turns the bell with a
             drill, the board logs the dividers and the encoder (EV); line-line amplitude against the encoder angle
@@ -57,6 +57,8 @@ p.add_argument("--dry", action="store_true"); p.add_argument("--no-voice", actio
 p.add_argument("--dvec", type=float, default=0.45, help="static vector voltage of `dvectors` [V], <= 0.6")
 p.add_argument("--fw", default=".pio/cloud", help="folder of the downloaded builds: <fw>/<env>/firmware.bin")
 p.add_argument("--mock", action="store_true")
+p.add_argument("--kokoro", action="store_true", help="Kokoro voice (BENCH_VOICE=kokoro, also for dfu_cycle.py); "
+               "default: the Windows voice, nothing to prepare before the start")
 p.add_argument("--drill", action="store_true", help="--steps full ends with `bemf`: the person turns the bell with a drill")
 p.add_argument("--cog-speed", type=float, default=1.0, help="`cogging`: speed [rad/s], one turn and a bit each way")
 p.add_argument("--umax", type=float, default=None, help="session voltage maximum named in the go line [V] (<= 1.0); "
@@ -66,6 +68,7 @@ p.add_argument("--prepare-voice", action="store_true", help="only compute the sp
                "the first time) and exit: run it before the go, nothing is sent to the board")
 p.add_argument("--plan-only", action="store_true", help="print the computed voltages and the go question, then exit")
 a = p.parse_args()
+if a.kokoro: os.environ["BENCH_VOICE"] = "kokoro"   # before speech is imported; inherited by dfu_cycle.py
 DEFAULT = p.get_default("steps")
 if a.steps == "full":   # most useful for the simulator first, in case the session is cut short
     a.steps = ("flash:phoque2_enc,status,zero,rotate,kv,inertia,cogging,tune,verify,deadtime,adcnoise,phasecal,deadtime_div,"
