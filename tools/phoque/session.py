@@ -548,6 +548,13 @@ def step_wstep(b):
             out(f"  {'+' if sg > 0 else '-'}: top speed {np.nanmax(v[k]):.1f} rad/s for 25, iq {abs(d[k, 2]).max():.2f} A max, peak {peak:.2f} A"); time.sleep(1.0)
     finally: b.off(); b.cmd(f"MLC{CUR_LIMIT:g}")
 
+def angle_origin(b):
+    """enc_pos of the logs starts at 0 at each restart (23/12: same cogging profile twice, 181 deg apart). Motor off and still, closed-loop
+    mode: the shaft angle of the encoder read with it ties the logs to the absolute angle, so to the electrical angle"""
+    time.sleep(1.0); e = re.search(r"encoder pos (-?\d+)", b.ask("E", r"NTC low side[^\n]*\n", 3)); t = re.search(r"angle: (-?[\d.]+)", b.ask("MMG6", r"angle: (-?[\d.]+)", 2))
+    if not e: return   # simulated board
+    R.update(org_pos=int(e[1]), org_shaft=float(t[1])); out(f"  angle origin: log position {e[1]} counts = shaft angle {float(t[1]):.4f} rad (stored electrical zero {ZERO_EL})")
+
 def step_cogging(b):
     """iq against the mechanical angle over one turn each way, slow closed loop: cogging = mean of the two directions,
     friction = half their difference; amplitude of the 14 / turn line (14 = magnets) and of the first harmonics.
@@ -570,6 +577,7 @@ def step_cogging(b):
     np.savetxt(f"{a.log}.cogging_profile.csv", np.c_[np.arange(360), prof[0], prof[1], cog, fr], delimiter=",", fmt="%.5g",
                header="deg_mech,iq_fwd_A,iq_rev_A,cogging_A,friction_A")
     R.update(cog_pp=float(np.ptp(cog)), cog14=float(sp[14]))
+    angle_origin(b)
 
 def step_tune(b):
     if "J" not in R: raise Stop("tune needs J: run the inertia step first")
@@ -792,6 +800,7 @@ def step_dvectors(b):
         time.sleep(0.3)
     R[f"{FW[0]}.vec_worst_ratio_err"] = worst
 
+ZERO_EL = 3.7368   # PHOQUE_ENC_ZERO
 STEP_FN = dict(vstep=step_vstep, cstep=step_cstep, wstep=step_wstep, vbus=step_vbus, hold=step_hold, status=step_status, zero=step_zero, align=step_align, deadtime=step_deadtime, rotate=step_rotate,
                kv=step_kv, inertia=step_inertia, tune=step_tune, verify=step_verify,
                phasecal=step_phasecal, adcnoise=step_adcnoise, deadtime_div=step_deadtime_div, rdiv=step_rdiv, bemf=step_bemf,

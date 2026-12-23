@@ -4730,3 +4730,5 @@ driver fault, no cut in all the runs below.
 - Flashed `phoque2_enc_fast`, build 51300501668 (5a6946d). Start-up as expected without the supply: Vbus 3.36 V, "out of the supply range, the motor is refused until a restart
   with the supply on", supply value 12.00 (default), DRV8323 undervoltage. 0 A, encoder still. `dbg.magic` not checked: no SWD on this board.
 - Before a session: set the supply first, then let `session.py` reflash (restart, bus read again). Changing the supply after the start-up would scale every voltage wrongly.
+- Cogging profile, repeatability: session 2 (08:46, module) against session 4 (09:43, direct): same shape, correlation 0.97, once shifted by 181 deg: `enc_pos` starts at 0 at each
+  restart. 14 / 28 / 12 per turn: 0.469 / 0.315 / 0.117 against 0.490 / 0.337 / 0.117 A. `cogging` now also records the absolute shaft angle, to tie the profile to the electrical angle.
