@@ -4762,3 +4762,14 @@ driver fault, no cut in all the runs below.
   time. The model keeps the LCR values of 21/12 (Ld ~11, Lq ~16.5 uH); `vstep` checks Ld only (rotor held on the vector).
 - Correction: the firmware build of 483e7aa is run **51304584595**; 51304586645 is the PC simulation run and holds no board firmware (the rehearsal on the mock did not see it).
   `session.py` now refuses to start, rehearsals included, when a firmware of its list is missing.
+
+## 2026-12-23 12:20: #124 two more measurement methods for the last session (PC model, no hardware)
+- `kvrun`: applied phase voltage while turning (dividers, fitted at the electrical angle) against the commanded |Udq|, at
+  10 / 20 / 30 rad/s each way: KV from the applied voltage and the inverter error in rotation. Model: 292 (12 V), 293 (24 V)
+  at 30 rad/s for 294; the 10 rad/s plateaus scatter (+-10 %, divider steps of 17 mV on 0.2 V).
+- `qstep`: Lq from a 2.9 deg el. angle jump of the held voltage vector (EN50 log). Model (Lq 16.5): 12.7 / 13.2 uH, 20 % low:
+  board and model are compared through the same step. vstep Ld (falling step) 13.2 / 12.0 for 11.
+- PC model dividers now read the plant node voltage averaged per PWM period (Arduino-FOC-sim 7ac831e): deadtime_div 12 V
+  0.261 V (board session4 0.267; before 0.217).
+- `--steps final` (now with qstep and kvrun) passes at 12 and 24 V on the model, peak 1.64 / 1.80 A, ~3.5 min each; mock passes.
+  Firmware unchanged since build 51304584595 (483e7aa).
