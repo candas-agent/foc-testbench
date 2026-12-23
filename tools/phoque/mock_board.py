@@ -90,6 +90,10 @@ class MockSerial:
         if c.startswith("DB"): self.db0, self.db = self.db, float(c[2:])
         if c == "ME0": self.db_log = (self.db0, self.db) if self.db else getattr(self, "db_log", None); self.db = 0.0
         if c == "MMG6": return "Monitor | angle: 1.234\n"
+        if c == "MMG1": return f"Monitor | Vq: {PSI * PP * (self.last_m or 0) + 0.02:.3f}\n"   # kvrun
+        if c == "MMG2": return "Monitor | Vd: 0.004\n"
+        if c == "MMG3": return "Monitor | Cq: 0.570\n"
+        if c in ("ME1", "ME0"): self.on = c == "ME1"
         if c == "MVF": return "0.005\n"
         if re.match(r"M-?[\d.]+$", c): self.speeds.append(float(c[1:])); self.last_m = float(c[1:])
         if c == "ED":   # one dump in three cut short, as on the bench on 23/12; raw encoder positions (direction -1)
@@ -117,7 +121,8 @@ class MockSerial:
                 th = PP * 150 * t; amp = 3.1e-3 * PP * 150
                 adc = np.c_[(amp * np.cos(th) + 1.57 + 33) / 21 / 3.3 * 4095, (amp * np.cos(th - 2.094) + 1.57 + 33) / 21 / 3.3 * 4095, np.full(n, 1950)]
                 pos = 150 * t / (2 * np.pi) * 4096
-                return "EL_BEGIN\nh\n" + "\n".join(f"{int(a * 1e6)},{int(p)},{int(x)},{int(y)},{int(z)},0" for a, p, (x, y, z) in zip(t, pos, adc)) + "\nEL_END\n"
+                en = 1 if getattr(self, "on", False) else 0   # kvrun: EW while turning (motor on), EV: motor off
+                return "EL_BEGIN\nh\n" + "\n".join(f"{int(a * 1e6)},{int(p)},{int(x)},{int(y)},{int(z)},{en}" for a, p, (x, y, z) in zip(t, pos, adc)) + "\nEL_END\n"
             rows = [f"{int(a * 1e6)},0,{int(x)},{int(y)},{int(z)},{1 if self.db else 0}" for a, (x, y, z) in zip(t, adc)]
         elif self.kind == 3:   # EJ: torque step then coast, J 1.5e-4, Tc 0.019 N.m
             amps, vmax = self.ej; kt, J, tc, dt = 1.5 * PP * PSI, 1.5e-4, 0.019, 250e-6; w, x, rows, en = 0.0, 0.0, [], 1

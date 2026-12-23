@@ -463,10 +463,8 @@ int sim_sc60228_raw() {
 static double simPhaseVolt(int x) {
   double ia, ib, ic; g_plant->phaseCurrents(ia, ib, ic);
   const double i[3] = {ia, ib, ic};
-  if (g_plant->phaseEnabled(x)) {
-    double tdf = (g_plant->P.td + g_plant->P.tsw) * g_plant->P.fpwm;
-    return g_plant->vb * (g_plant->duty(x) - tdf * std::tanh(i[x] / 0.05)) + i[x] * g_plant->P.rds;
-  }
+  if (g_plant->phaseEnabled(x)) return g_plant->vper[x];  // node voltage over the last PWM period (dead time and knee of the plant itself)
+  (void)i;
   double psi = 60 / (std::sqrt(3.0) * M_PI * g_plant->P.kv * g_plant->P.pp * 2) * std::sqrt(3.0);  // line-line peak / speed
   return g_plant->w * g_plant->P.pp * psi / std::sqrt(3.0) * -std::sin(g_plant->th - x * 2 * M_PI / 3);
 }

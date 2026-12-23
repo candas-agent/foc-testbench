@@ -100,7 +100,7 @@ if not 9 <= VB <= 30: sys.exit("--vbus: 9 to 30 V (firmware BENCH_SUPPLY_MIN / M
 KB = VB / 12.0     # motor2.json dead-time values were measured at 12 V; the dead-time loss is a fraction of the bus
 HIGH = VB > 18     # firmware EM ceiling 1.5 V above 18 V (owner's OK at 24 V, 23/12), 1.0 V below
 if a.steps == "final":   # last bench session (#124): everything the motor + board model is checked against, same list at 12 and 24 V
-    a.steps = ("flash:phoque2_enc_fast,status,vbus,phasecal,zero,hold,deadtime,vstep,cstep,rotate,kv,wstep,"
+    a.steps = ("flash:phoque2_enc_fast,status,vbus,phasecal,zero,hold,deadtime,vstep,qstep,cstep,rotate,kv,kvrun,wstep,"
                "inertia,cogging,tune,verify,adcnoise,deadtime_div")
 if a.steps == "full" and HIGH:   # no designer firmware here: his fixed vectors would need a new ramp
     a.steps = "flash:phoque2_enc_fast,status,vbus,phasecal,zero,hold,deadtime,rotate,kv,inertia,cogging,tune,verify,adcnoise,deadtime_div"
@@ -114,7 +114,7 @@ if HIGH:
     if a.wiring != "direct" or not FAST: sys.exit(f"--vbus {VB:g}: only with --wiring direct --vlim 30")
     if any(s_.startswith("flash:") and s_ != "flash:phoque2_enc_fast" for s_ in STEPS): sys.exit(f"--vbus {VB:g}: only phoque2_enc_fast may be flashed")
     if any(s_ in ("align", "rdiv", "dvectors") for s_ in STEPS): sys.exit(f"--vbus {VB:g}: no align, rdiv or dvectors")
-    if "vbus" not in STEPS or any(STEPS.index(s_) < STEPS.index("vbus") for s_ in STEPS if s_ in ("hold", "vstep", "cstep", "wstep", "deadtime", "deadtime_div", "rotate", "kv", "inertia", "cogging", "verify")):
+    if "vbus" not in STEPS or any(STEPS.index(s_) < STEPS.index("vbus") for s_ in STEPS if s_ in ("hold", "vstep", "qstep", "cstep", "wstep", "deadtime", "deadtime_div", "rotate", "kv", "kvrun", "inertia", "cogging", "verify")):
         sys.exit("`vbus` must run before any step with current")
     if "deadtime" in STEPS and ("hold" not in STEPS or STEPS.index("hold") > STEPS.index("deadtime")): sys.exit("`hold` before `deadtime`")
 # 23/12: 0.45 V tripped the 4 A cut without the module. Voltages without it: line measured by rdiv. `align` (EA) stays refused there: it
@@ -187,6 +187,8 @@ NAMES = dict(status="Vérification de la carte.", zero="Zéro de l'encodeur.", a
              cstep="Échelons de courant, le moteur part par à-coups.",
              wstep="Changements brusques de vitesse, dans les deux sens.",
              hold="Montée lente du courant, le moteur bouge d'un cran.",
+             qstep="Petits sauts d'angle de la tension, moteur bloqué.",
+             kvrun="Tensions de phase réelles en rotation, le moteur va tourner de plus en plus vite.",
              rdiv="Mesure de la résistance par les tensions de phase, le moteur bouge d'un cran.",
              dstatus="Vérification de la carte, code du concepteur.",
              dnoise="Bruit de mesure du courant, code du concepteur, le moteur ne bouge pas.",
@@ -419,6 +421,48 @@ def step_rotate(b, gains=(1, 20), name="rotate"):
         sd.append(ripple(f"{name} {'+' if sg > 0 else '-'}", d, peak, 2.0 * sg)); time.sleep(0.7)
     R[name] = float(np.mean(sd))
 
+def step_kvrun(b):
+    """voltage the board really applies while turning (#124, owner 23/12: compare the methods). Closed loop at the KV
+    plateaus, each way; at each one an EW log (phase dividers + encoder) is fitted at the electrical angle (line-line,
+    no common mode) and compared with the commanded |Udq| (MMG1/2, read during the log). Gives (1) the KV from the
+    applied voltage (motor value, does not depend on the inverter: should equal the scope 294) and (2) the inverter
+    error in rotation (applied - commanded, the dead-time compensation left over), the cause of the board's Uq slope
+    gap with the model (KV per plateau 266-309 from the commanded voltage)"""
+    if "cal" not in R: raise Stop("kvrun needs phasecal first")
+    rows = []
+    for sg in (1, -1):
+        b.cmd("ME0", "M0", "MC1", "MVP1", "MVI20", "XH1")
+        if not a.dry: b.cmd("ME1")
+        try:
+            for v in SPEEDS:
+                b.cmd(f"M{sg * v}"); b.watch(1.5)
+                uq, ud, iq = [], [], []
+                for _ in range(3):   # before the log: an ask would swallow its "EL full"
+                    uq.append(float(re.search(r"Vq: (-?[\d.]+)", b.ask("MMG1", r"Vq: -?[\d.]+", 2))[1]))
+                    ud.append(float(re.search(r"Vd: (-?[\d.]+)", b.ask("MMG2", r"Vd: -?[\d.]+", 2))[1]))
+                    iq.append(float(re.search(r"Cq: (-?[\d.]+)", b.ask("MMG3", r"Cq: -?[\d.]+", 2))[1]))
+                b.s.reset_input_buffer(); b.cmd(f"EW{EV_PERIOD}"); b.read(r"EL full", 3); d = b.dump()
+                if not a.dry and d[:, 5].min() < 1: raise Stop("motor disabled during the kvrun log")
+                ph = volts(d[:, 2:5] * 1e3); th = PP * d[:, 1]; X = np.c_[np.ones(len(th)), np.cos(th), np.sin(th)]
+                amp = [np.hypot(*np.linalg.lstsq(X, ph[:, j] - ph[:, (j + 1) % 3], rcond=None)[0][1:]) for j in range(3)]
+                w = np.polyfit(d[:, 0], d[:, 1], 1)[0]
+                rows.append((w, np.mean(amp) / np.sqrt(3), np.hypot(np.mean(uq), np.mean(ud)), np.mean(uq), np.mean(ud), np.mean(iq), np.std(amp) / np.mean(amp)))
+                np.savetxt(f"{a.log}.kvrun_{sg * v:+g}.csv", d, delimiter=",", fmt="%.6g", header="t_s,pos_rad,u_adc,v_adc,w_adc,en")
+                r = rows[-1]
+                out(f"  w {r[0]:+.2f} rad/s: applied {r[1]:.4f} V (phase peak, line spread {100 * r[6]:.1f} %), commanded {r[2]:.4f} V "
+                    f"(Uq {r[3]:+.4f} Ud {r[4]:+.4f}), applied - commanded {r[1] - r[2]:+.4f} V, Iq {r[5]:+.3f} A")
+        finally: b.off(); b.cmd("M0", "XH0")
+        time.sleep(1.0)
+    w, va, vc, uq, ud, iq, _ = np.array(rows).T
+    e = np.sqrt(np.maximum(va ** 2 - ud ** 2, 0)) - M["r_lcr_ohm"] * np.abs(iq)   # back-EMF on q from the applied voltage
+    kv = 60 / (2 * np.pi * np.sqrt(3) * PP * (e / (np.abs(w) * PP)))
+    for wj, kj, dv in zip(w, kv, va - vc): out(f"  plateau {wj:+.1f} rad/s: KV from the applied voltage {kj:.0f} rpm/V, inverter error {dv:+.4f} V")
+    top = abs(w) >= abs(w).max() * 0.9; g = np.polyfit(abs(w), va - vc, 1)
+    out(f"  KV from the applied voltage (fastest plateaus) {np.mean(kv[top]):.0f} rpm/V (scope {M.get('kv_scope', 0)}); "
+        f"inverter error {g[1]:+.4f} V + {g[0] * 1000:+.2f} mV per rad/s")
+    np.savetxt(f"{a.log}.kvrun.csv", np.array(rows), delimiter=",", fmt="%.6g", header="w_rad_s,applied_V,commanded_V,uq_V,ud_V,iq_A,line_spread")
+    R.update(kv_applied=float(np.mean(kv[top])), inv_err_V=float(g[1]), inv_err_per_rad_s=float(g[0]))
+
 def step_kv(b):
     res = []
     for sg in (1, -1):
@@ -529,6 +573,41 @@ def step_vstep(b):
         out(f"  {name}: {np.median(x[:, 2]):.2f} -> {np.median(x[:, 3]):.2f} A for {lo:.2f} / {hi:.2f} V, time constant {1e6 * tau:.0f} us "
             f"(sd {1e6 * x[:, 1].std():.0f}), slope {1e3 * rr:.0f} mOhm, L {1e6 * tau * rr:.1f} uH")
         R[f"vstep_{name}_tau_us"] = 1e6 * tau
+    if "comp" in R: b.cmd(f"D{R['comp']:.4f}")
+
+QSTEP_N, QSTEP_DEG = 5, 2.9
+
+def step_qstep(b):
+    """Lq at standstill (#124, owner 23/12: measure it on the board, the LCR gives 16.5 uH at almost no current). Rotor held on
+    phase U at the hold voltage (as vstep), then the open-loop angle jumps by QSTEP_DEG electrical (MLV30: no slew), in the same
+    write as the start of the current log: the voltage gains a q part V sin(d) and iq = (ib - ic)/sqrt(3) rises with the time
+    constant Lq / R_q (R_q includes the dead-time slope). Lq = tau x V sin(d) / delta iq, each way, QSTEP_N runs each.
+    Same voltage as hold (no new limit), the cut runs, the rotor does not move in the 2.5 ms fitted"""
+    if "hold_m" not in R: raise Stop("qstep needs hold first")
+    u, m0 = R["hold"], R["hold_m"]; dm = np.radians(QSTEP_DEG) / PP; logs = []
+    b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV30", f"DB{u:.2f}", f"M{m0:.4f}")
+    try:
+        for k in range(2 * QSTEP_N):
+            sg = 1 if k % 2 == 0 else -1
+            b.cmd(f"DB{u:.2f}", f"M{m0:.4f}")
+            if not a.dry: b.cmd("ME1")
+            b.watch(0.8 if k == 0 else 0.4)
+            b.s.reset_input_buffer(); b.s.write(f"EN50\nM{m0 + sg * dm:.5f}\n".encode()); b.read(r"EL full", 3); b.off(); d = b.dump()
+            if not a.dry and d[-1, 5] == 0: raise Stop("motor disabled by the board")
+            if abs(d[:, 2:5]).max() > a.imax: raise Stop(f"qstep current {abs(d[:, 2:5]).max():.2f} A")
+            np.savetxt(f"{a.log}.qstep_{'p' if sg > 0 else 'm'}{k // 2}.csv", d, delimiter=",", fmt="%.6g", header="t_s,pos_rad,ia_A,ib_A,ic_A,en")
+            logs.append((sg, d))
+    finally: b.off(); b.cmd("DB0.03", "MLV1", "MC1", "XH0", f"M{m0:.4f}")
+    res = []
+    for sg, d in logs:
+        q = d[:, 0] < 2.5e-3; iq = (d[q, 3] - d[q, 4]) / np.sqrt(3)
+        t0, tau, i0, i1 = rise(d[q, 0], iq); res.append((sg, tau, i1 - i0, abs(d[q, 2]).mean()))
+    r = np.array(res); dv = u * np.sin(np.radians(QSTEP_DEG)); lq = []
+    for sg in (1, -1):
+        x = r[r[:, 0] == sg]; tau, di = np.median(x[:, 1]), np.median(x[:, 2]); l = tau * dv / max(abs(di), 1e-4); lq.append(l)
+        out(f"  {'+' if sg > 0 else '-'}{QSTEP_DEG} deg: delta iq {di:+.3f} A (sd {x[:, 2].std():.3f}), time constant {1e6 * tau:.0f} us "
+            f"(sd {1e6 * x[:, 1].std():.0f}), id {np.median(x[:, 3]):.2f} A, Lq {1e6 * l:.1f} uH")
+    R["lq_uH"] = 1e6 * float(np.mean(lq)); out(f"  Lq {R['lq_uH']:.1f} uH (LCR 16.5, Ld from vstep)")
     if "comp" in R: b.cmd(f"D{R['comp']:.4f}")
 
 def step_cstep(b):
@@ -811,7 +890,7 @@ def step_dvectors(b):
 
 ZERO_EL = 3.7368   # PHOQUE_ENC_ZERO
 STEP_FN = dict(vstep=step_vstep, cstep=step_cstep, wstep=step_wstep, vbus=step_vbus, hold=step_hold, status=step_status, zero=step_zero, align=step_align, deadtime=step_deadtime, rotate=step_rotate,
-               kv=step_kv, inertia=step_inertia, tune=step_tune, verify=step_verify,
+               kv=step_kv, kvrun=step_kvrun, qstep=step_qstep, inertia=step_inertia, tune=step_tune, verify=step_verify,
                phasecal=step_phasecal, adcnoise=step_adcnoise, deadtime_div=step_deadtime_div, rdiv=step_rdiv, bemf=step_bemf,
                dstatus=step_dstatus, cogging=step_cogging, dnoise=step_dnoise, dvectors=step_dvectors)
 assert all(s in STEP_FN or s.startswith("flash:") for s in STEPS), STEPS
