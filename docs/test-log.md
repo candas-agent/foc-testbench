@@ -4553,3 +4553,33 @@ driver fault, no cut in all the runs below.
 - Second fault found in session.py: raw encoder positions, reversed against the motor (direction -1) -> the next step `kv` would
   have given a negative KV and stopped. Fixed: direction from EA / EZ, dump asked again (up to 4 times), wrong-way check in `ripple`.
   Mock board: reversed encoder + one dump in three cut; full sequence passes, the old tool stops at `kv` on it.
+
+## 2026-12-23 08:43-08:51: #124 Phoque2 motor 2, full session.py sequence (12 V, owner at the bench, typed go), all steps passed
+- Build 51005374761 (4db1d68), session.py 9966256, `--steps full` with `align` instead of `zero`; align 0.60, foc 0.55, vectors 0.45 V, no voltage
+  raise, no protection. One board log cut again (`rotate +`), read at the second try. Files: `data/2026-12-23/phoque2_session2/`. One run of each.
+- align: CCW, zero 3.755 (3.838 at 08:32, 3.737 on 21/12), est. pp 8.11 (7 proved on 21/12). Peaks <= 2.4 A in closed loop.
+- 2 rad/s, P1/I20, compensation 0: speed sd 0.59 / 0.60 rad/s. Tuned P 0.364 / I 5.72: sd 1.36 / 1.30, **worse; keep P1/I20**.
+- **KV from the board, compensation 0: not valid.** Tool fit KV 220 with R -0.34 Ohm (R and U0 not separable: Iq hardly changes). With R fixed 0.095:
+  KV 226. With the scope psi 2.675 mWb and R 0.095, Uq - psi we - R Iq = 0.20..0.26 V on the 8 plateaus, i.e. about the 0.248 V
+  dead time (compensation off): compatible with the scope value, which is kept (294). To do: `kv` after `deadtime`, faster.
+- **Inertia not valid** (J 2.18e-4, relative residual 0.81, Kt from the wrong KV): the drive covers 19 deg, less than one cogging period (25.7 deg), and
+  the coast ends trapped and swinging in the cogging (6-7 deg). Needs several turns.
+- Cogging at 1 rad/s: 14/turn 0.47 A, 28/turn 0.32 A, 12/turn 0.12 A, 2.3 A pp, friction 0.52 A (the mN.m printed by the tool use the wrong Kt).
+- Dead time `DC2` 0.2478 V (0.2492 on 21/12). From the dividers 0.286 V, but their calibration residual is 40-46 mV rms: not a contradiction.
+- Current noise, our firmware (24.5 cycles), sd: V 14.8, W 20.5 mA transistors off; 14.5 / 18.8 mA at 50 % PWM. Start-up offsets V -15.9, W -3.0 mV.
+- **Designer's current sense, unchanged class (no motor object):**
+
+  | | 6.5 cycles (his) | 24.5 cycles |
+  |---|---|---|
+  | offsets U V W [mV from 1.65 V] | -50.0 -13.5 -19.4 | +1.2 -15.8 -2.7 |
+  | sd U V W, transistors off [mA] | 16.0 21.0 19.5 | 16.5 14.5 19.9 |
+  | sd U V W, 50 % PWM [mA] | 18.7 20.8 20.2 | 17.5 14.4 19.6 |
+  | vector V 0.45 V: I U V W [A] | -0.631 +1.277 -0.478 | -0.649 +1.292 -0.668 |
+  | same: W / (-IV/2), sum | **0.749**, +168 mA | 1.033, -24 mA |
+  | vectors U and W: worst ratio error | 2.8 % | 2.1 % |
+  | temperature, his table | 119 C | 104 C |
+
+  W, sampled right after V on ADC2, keeps part of V at 6.5 cycles; 24.5 cycles fix it. His temperature reads 104-119 C on a board our firmware
+  gives at 30.5 C (NTC to 3.3 V): his 100 C cut would trip cold. The same formula gives 17-26 C on his raw values: his ADC reading of
+  the NTC differs too (sampling time suspected). Vbus 11.99 V (factor 23) against 12.62 V (24.2): no multimeter reading, not decided.
+- Left on the board: `phoque2_enc`, motor disabled, rest currents < 10 mA; alignment, compensation and gains lost by the last flash.
