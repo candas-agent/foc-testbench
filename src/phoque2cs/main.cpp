@@ -129,6 +129,26 @@ static void onDuty(char* a) {
   Serial.print(F(" V vbus ")); Serial.println(driver.voltage_power_supply, 2);
 }
 
+// G: ADC1 set-up seen by the temperature channel (#124). G<n>: sampling time code n (0..7 = 2.5..640.5 cycles) for that
+// channel only
+static void onTempDiag(char* c) {
+  if (c[0] >= '0' && c[0] <= '7') {
+    uint32_t n = c[0] - '0';
+    ADC1->CR |= ADC_CR_ADSTP;
+    uint32_t t0 = millis();
+    while ((ADC1->CR & ADC_CR_ADSTART) && millis() - t0 < 10) {}
+    MODIFY_REG(ADC1->SMPR2, 7UL << 3, n << 3);  // channel 11
+    ADC1->CR |= ADC_CR_ADSTART;
+    delay(20);
+  }
+  Serial.print(F("SQR1 ")); Serial.print(ADC1->SQR1, HEX);
+  Serial.print(F(" SMPR1 ")); Serial.print(ADC1->SMPR1, HEX); Serial.print(F(" SMPR2 ")); Serial.print(ADC1->SMPR2, HEX);
+  Serial.print(F(" DIFSEL ")); Serial.print(ADC1->DIFSEL, HEX); Serial.print(F(" CFGR ")); Serial.print(ADC1->CFGR, HEX);
+  Serial.print(F(" CFGR2 ")); Serial.print(ADC1->CFGR2, HEX); Serial.print(F(" CCR ")); Serial.print(ADC12_COMMON->CCR, HEX);
+  Serial.print(F(" PB12 mode ")); Serial.print((GPIOB->MODER >> 24) & 3); Serial.print(F(" pull ")); Serial.println((GPIOB->PUPDR >> 24) & 3);
+  onRaw(nullptr);
+}
+
 static void onOffsets(char*) {
   if (vec_on) { Serial.println(F("O refused: vector running")); return; }
   cs.recalibrate();
@@ -277,6 +297,7 @@ void setup() {
   Serial.println(ok);
   command.add('S', onStatus, "status");
   command.add('R', onRaw, "raw ADC");
+  command.add('G', onTempDiag, "temperature channel set-up, G<n> sampling time");
   command.add('P', onDuty, "equal duty P<f>, P = off");
   command.add('O', onOffsets, "recalibrate offsets");
   command.add('N', onNoise, "noise N<n>");
