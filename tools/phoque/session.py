@@ -113,7 +113,8 @@ CUR_LIMIT, CUT = 3.0, 4.0
 up = lambda u: float(np.ceil(u / 0.05 - 1e-9) * 0.05)
 w_top = max([float(x) for x in a.speeds.split(",")] + [a.ej_vmax])
 PLAN = dict(
-    align=up(M["vector_u0_V"] + M["vector_r_ohm"] * M["align_current_A"]),
+    align=(float(np.floor((M["vector_u0_V"] + M["vector_r_ohm"] * M["align_current_A"]) / 0.01 + 1e-9) * 0.01) if a.wiring == "direct"   # 0.01 V = 0.3 A
+           else up(M["vector_u0_V"] + M["vector_r_ohm"] * M["align_current_A"])),
     foc=up(M["psi_Wb"] * M["pp"] * w_top + M["r_lcr_ohm"] * CUR_LIMIT + M["deadtime_comp_V"]),
     vec=up(M["vector_u0_V"] + M["vector_r_ohm"] * 1.0))   # designer vectors: ~1 A
 if a.dvec != p.get_default("dvec"): PLAN["vec"] = a.dvec

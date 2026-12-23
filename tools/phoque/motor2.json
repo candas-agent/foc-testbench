@@ -9,7 +9,7 @@
   "r_board_ohm": 0.095,
   "r_lcr_ohm": 0.03,
   "deadtime_comp_V": 0.2515,
-  "direct": {"vector_u0_V": 0.337, "vector_r_ohm": 0.031, "align_current_A": 2.0},
+  "direct": {"vector_u0_V": 0.337, "vector_r_ohm": 0.031, "align_current_A": 1.4},
   "_direct": "motor straight on the board, rdiv 23/12 09:33: vector between V and W, 0.34/0.35/0.37 V -> 1.31/1.53/2.13 A: R 0.031, dead time 0.253 V per phase; u0 on a phase axis = 4/3 x 0.253. The values below are WITH the AMC1301 module in series (~0.06 Ohm more)",
   "vector_u0_V": 0.33,
   "vector_r_ohm": 0.091,
