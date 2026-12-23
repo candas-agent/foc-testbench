@@ -148,7 +148,12 @@ def main():
     else:
         sc.write(":TRIG:SWE SING")
         sc.write(":SING")
-        time.sleep(0.5)  # let the scope arm (the status can read STOP just before)
+        t0 = time.time()
+        while sc.query(":TRIG:STAT?") == "STOP":  # the status reads STOP until SINGLE is armed (0 points read then)
+            if time.time() - t0 > 5.0:
+                sc.close()
+                sys.exit("scope did not arm (still STOP 5 s after :SING)")
+            time.sleep(0.05)
         print("armed: turn the wheel (timeout %g s)" % a.timeout)
         t0 = time.time()
         while sc.query(":TRIG:STAT?") != "STOP":
