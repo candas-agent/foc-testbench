@@ -96,8 +96,13 @@ def board_check(b):
     b.ask("EM0.95,0.30", r"EM foc"); z = b.ask("EZ", r"zero el\. angle: ([\d.]+)\s+direction: (-?\d)", 5); b.cmd("D0.2493", "MLC2")
     log(f"  board OK, bus {m[2]} V, encoder zero {z[1]}, direction {z[2]}, rest current {b.current(False):.2f} A")
 
-# one run, ~20 s with the motor on (run timeout 30 s): (sentence, speed at the end [rad/s], ramp [s], plateau [s])
-RUN = [("Cinq radians par seconde.", 5, 0.4, 4.5), ("Je double : dix.", 10, 0.4, 4.5), ("Vingt.", 20, 0.6, 5.0), ("J'inverse le sens.", -20, 2.0, 4.0)]
+# one run, ~22 s with the motor on (run timeout 30 s): (sentence, speed at the end [rad/s], ramp [s], plateau [s], scope actions: (s after the
+# start of the step, commands)). The actions run in the scope thread: they never wait for the motor loop, nor it for them
+VBIG = [f":CHAN{c}:SCAL {VDIV:g}" for c in (3, 2, 1)]
+RUN = [("Voici une phase. J'ajoute les deux autres.", 5, 0.4, 5.1, ((2.6, [":CHAN2:DISP ON"]), (3.6, [":CHAN1:DISP ON"]))),
+       ("Dix radians par seconde. Je zoome.", 10, 0.4, 5.1, ((3.0, [":TIM:SCAL 0.02"]),)),
+       ("Vingt. J'agrandis les courbes.", 20, 0.6, 5.4, ((2.2, VBIG), (4.2, [":MEAS:ITEM FREQ,CHAN3"]))),
+       ("J'inverse le sens.", -20, 2.0, 3.5, ((3.6, [":TIM:SCAL 0.01"]),))]
 def main():
     say = Speaker(enabled=not a.mock)
     log("scope"); sc = find_scope(); z = [float(x) for x in a.zeros.split(",")] if a.zeros else None
@@ -106,22 +111,33 @@ def main():
         board_check(b)
         if a.check: scope_setup(sc); log("CHECK OK, motor off"); return
         os.makedirs(a.go, exist_ok=True); assert max(abs(x[1]) for x in RUN) <= WMAX and sum(x[2] + x[3] for x in RUN) < 24
-        scope_setup(sc)   # before the film really starts: only the time base changes in front of the camera
-        t00 = time.time(); say("Bonjour, je suis Claude. Je règle l'oscilloscope, puis je démarre le moteur."); sc.set(":TIM:SCAL 0.02"); say("C'est parti.", wait=True)
-        b.cmd("ME0", "M0", "MC1", "MVP1", "MVI20", "XH1", "ME1"); v0, res, th, t_on = 0.0, {}, None, time.time()
-        def freq():
-            try: res["f"] = float(sc.query(":MEAS:ITEM? FREQ,CHAN3"))
-            except Exception as e: res["err"] = str(e)[:80]
+        scope_setup(sc)
+        sc.set(":MEAS:CLE ALL"); sc.set(":TIM:SCAL 0.05"); sc.set(":CHAN1:DISP OFF"); sc.set(":CHAN2:DISP OFF")
+        for c in (1, 2, 3): sc.set(f":CHAN{c}:SCAL {GAIN:g}")   # 1 A per division at first
+        b.current(False); say("C'est bon, tu peux filmer.", wait=True); time.sleep(0 if FAST else 5)   # time to start the camera (owner)
+        t00 = time.time(); say("Bonjour, je suis Claude. Je démarre le moteur.", wait=True)
+        plan, t = [], 0.0
+        for _, _, ramp, hold, acts in RUN: plan += [(t + d, c) for d, c in acts]; t += ramp + hold
+        b.cmd("ME0", "M0", "MC1", "MVP1", "MVI20", "XH1", "ME1"); v0, res, t_on = 0.0, {}, time.time(); done = threading.Event()
+        def scope_job():
+            for d, cs in plan:
+                if done.wait(max(0.0, d - (time.time() - t_on))): return
+                for c in cs:
+                    try: sc.set(c)
+                    except Exception as e: log(f"  scope {c}: {str(e)[:80]}")
+                if "MEAS" in cs[0]:
+                    try: res["f"] = float(sc.query(":MEAS:ITEM? FREQ,CHAN3"))
+                    except Exception as e: log(f"  scope frequency: {str(e)[:80]}")
+        th = threading.Thread(target=scope_job, daemon=True); th.start()
         try:
-            for text, v, ramp, hold in RUN:
+            for text, v, ramp, hold, _ in RUN:
                 say(text); t0, peak = time.time(), 0.0
                 while (t := time.time() - t0) < ramp + hold:
                     if t < ramp + 0.3: b.cmd(f"M{v0 + (v - v0) * min(1.0, t / ramp):.1f}")
                     peak = max(peak, b.current(True))
-                    if v == 20 and th is None and t > ramp + 2: th = threading.Thread(target=freq, daemon=True); th.start()
                 log(f"  {v:+d} rad/s: peak {peak:.2f} A"); v0 = v
-        finally: b.off(); b.cmd("M0", "XH0")
-        log(f"  motor on {time.time() - t_on:.1f} s, scope {res.get('f', 0):.2f} Hz at 20 rad/s (22.28 expected) {res.get('err', '')}")
+        finally: b.off(); b.cmd("M0", "XH0"); done.set()
+        log(f"  motor on {time.time() - t_on:.1f} s, scope {res.get('f', 0):.4g} Hz at 20 rad/s (22.28 expected)"); th.join(5)
         say("Arrêt. Merci !", wait=True); log(f"DEMO OK, {time.time() - t00:.0f} s"); 
         try: shot(sc, "end")
         except Exception as e: log("  screenshot:", e)
