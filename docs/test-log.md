@@ -4839,3 +4839,10 @@ CH3 (phase U) showed about 0.4 A rms of fast noise with the motor off; the high 
 
 English version of the same demo (`--en`), new complete go line: motor on from about 15:09:08 to 15:09:31 UTC (23.0 s), normal
 end, no driver fault, peak 1.80 / 1.84 / 1.74 / 1.69 A at 5 / 10 / 20 / ramp to -20 rad/s.
+
+## 2026-12-23 - Phoque2 board temperature: the "30.5 C" is not proven (Candas1/simplefoc-work#124)
+
+The designer says the NTC is on the low side, with 22 k as the other resistor. Then PB12 should read about 2.70 V (raw ~3360) at 25 C.
+Read: 0.73 V with the bench firmware (raw 901 to 917 over all the logs of 22-23/12, i.e. ~0.5 C in two days), raw 539 to 1173
+with his code on the same board. So neither formula is checked, and a value this constant may not be the NTC at all.
+Until a finger or heat test, or a multimeter on PB12, do not rely on either temperature for protection.
