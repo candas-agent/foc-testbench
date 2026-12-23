@@ -4454,3 +4454,16 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   53.6 % / 51.1 %. A probe access during the start-up stops the cycle counter (cycles at 0): leave the board alone then.
 - Raw files on the bench computer: C:\Dev\notes\zerocount-fw (zero_off, zero_pwm_short, zero_pwm, zero_oncode, zero_oncode2: .json and .txt).
 - The board did not stay on with the power contacts bridged by hand; with a push button on them it does.
+
+## 2026-12-23 (night): calculations of the library, ESC1 against the simulator's ARM build (armbits)
+
+- Question: do the simulator's suites, compiled as for an STM32 and run on 32-bit ARM machines, compute what a board computes?
+- Envs armbits_esc1 (options of the STM32 core, fused multiply-add) and armbits_esc1_nofma (-ffp-contract=off, as the
+  suites), library dev ae7b3ad, cloud build 51442464304. ESC1 on USB only (Vbus read 3.97 V), no driver in the firmware.
+- 16 functions (_sin, _cos, also of negative angles, _atan2, _sqrt, _normalizeAngle, _electricalAngle, PIDController,
+  LowPassFilter, getFOCCurrents, getDCCurrent, setPhaseVoltage in the 4 modulations), 76 559 results, one CRC per function.
+- Result: all the CRCs are equal to the ones of tools/armbits_host.py (run with qemu-arm), for both envs. 7 blocks each, all
+  the same. Fused multiply-add changes 7 functions: _atan2, PID, low-pass, getFOCCurrents, getDCCurrent, sine PWM, SVPWM.
+- _sin / _cos of a negative angle: same wrong values on the board and in the ARM build (simplefoc PR 524).
+- Not covered: timing, interrupts, peripherals, and the functions not listed.
+- The ESC1 keeps armbits_esc1_nofma: flash an esc1* env before a motor test.
