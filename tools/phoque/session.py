@@ -100,7 +100,7 @@ if not 9 <= VB <= 30: sys.exit("--vbus: 9 to 30 V (firmware BENCH_SUPPLY_MIN / M
 KB = VB / 12.0     # motor2.json dead-time values were measured at 12 V; the dead-time loss is a fraction of the bus
 HIGH = VB > 18     # firmware EM ceiling 1.5 V above 18 V (owner's OK at 24 V, 23/12), 1.0 V below
 if a.steps == "final":   # last bench session (#124): everything the motor + board model is checked against, same list at 12 and 24 V
-    a.steps = ("flash:phoque2_enc_fast,status,vbus,phasecal,zero,hold,deadtime,vstep,qstep,cstep,rotate,kv,kvrun,wstep,"
+    a.steps = ("flash:phoque2_enc_fast,status,vbus,phasecal,outputs,zero,hold,deadtime,vstep,qstep,cstep,rotate,kv,kvrun,wstep,"
                "inertia,cogging,tune,verify,adcnoise,deadtime_div")
 if a.steps == "full" and HIGH:   # no designer firmware here: his fixed vectors would need a new ramp
     a.steps = "flash:phoque2_enc_fast,status,vbus,phasecal,zero,hold,deadtime,rotate,kv,inertia,cogging,tune,verify,adcnoise,deadtime_div"
@@ -146,6 +146,10 @@ if a.wiring == "direct": M["vector_u0_V"] *= KB
 CEIL = 1.5 if HIGH else 1.0   # firmware ceiling PHOQUE_SESSION_MAX_V (1.0 V up to 18 V, 1.5 V above)
 # hold ramp: from 0.59 x the phase-axis threshold to 1.34 x (12 V: 0.20 -> 0.45 V; 24 V: 0.40 -> 0.90 V)
 HOLD_U0, HOLD_UMAX, HOLD_I = round(0.59 * M["vector_u0_V"], 2), min(round(1.34 * M["vector_u0_V"], 2), CEIL), (0.8, 1.3, 2.0)
+# 23/12 Candas: a 24 V ramp that gives no current must be understood at 24 V, not left for 12 V. No current on any of the
+# 4 axes at HOLD_UMAX: the 4 axes are ramped again, same 0.01 V steps, same 2.5 A stop and 4 A cut, up to HOLD_UMAX2
+# (1.8 x the threshold: 24 V 1.20 V, 12 V 0.60 V), commanded and measured phase voltages logged on the way
+HOLD_UMAX2 = min(round(1.8 * M["vector_u0_V"], 2), CEIL)
 up = lambda u: float(np.ceil(u / 0.05 - 1e-9) * 0.05)
 w_top = max([float(x) for x in a.speeds.split(",")] + [a.ej_vmax])
 PLAN = dict(
@@ -168,7 +172,7 @@ GO = (f"alignement {PLAN['align']:.2f} V (~{M['align_current_A']:.1f} A, au plus
       f"{PLAN['vec']:.2f} V (~1 A, au plus {KMAX['vec']:.2f} V), courant max {CUR_LIMIT:g} A, coupure {CUT:g} A ; si une étape "
       f"manque de tension : +{a.ustep:.2f} V par essai, boucle fermée au plus {UMAX:.2f} V")
 if "hold" in STEPS:
-    GO = (f"{VB:g} V ; montée surveillée de {HOLD_U0:.2f} V à {HOLD_UMAX:.2f} V au plus, jusqu'à 2 A, arrêt {a.rdiv_imax} A ; blocage du temps mort à la tension "
+    GO = (f"{VB:g} V ; montée surveillée de {HOLD_U0:.2f} V à {HOLD_UMAX:.2f} V, puis si aucun courant jusqu'à {HOLD_UMAX2:.2f} V au plus, jusqu'à 2 A, arrêt {a.rdiv_imax} A ; blocage du temps mort à la tension "
           f"mesurée pour 1.3 A ; boucle fermée {PLAN['foc']:.2f} V, au plus {UMAX:.2f} V, {w_top:g} rad/s ; courant max {CUR_LIMIT:g} A, coupure {CUT:g} A")
 if not a.sim:   # also with --mock / --plan-only: a rehearsal must not pass on a build that is not there (23/12)
     _miss = [f for f in (os.path.join(a.fw or ".", x.split(":")[1], "firmware.bin") for x in STEPS if x.startswith("flash:")) if not os.path.isfile(f)]
@@ -183,6 +187,7 @@ NAMES = dict(status="Vérification de la carte.", zero="Zéro de l'encodeur.", a
              tune="Calcul du réglage de vitesse.", adcnoise="Mesure du bruit de mesure du courant, le moteur ne bouge pas.", phasecal="Calibration des mesures de tension de phase, le moteur ne bouge pas.",
              deadtime_div="Temps mort mesuré par les tensions de phase, le moteur bouge un peu.",
              vbus="Vérification de la tension d'alimentation, le moteur ne bouge pas.",
+             outputs="Test de chaque sortie seule, sans courant dans le moteur.",
              vstep="Petits échelons de tension, moteur bloqué.",
              cstep="Échelons de courant, le moteur part par à-coups.",
              wstep="Changements brusques de vitesse, dans les deux sens.",
@@ -367,11 +372,15 @@ def step_hold(b):
                 # are still tried, so that a half bridge that puts nothing out (no current on the two U axes, current
                 # between V and W) is told apart from a dead-time threshold above the ceiling (no current anywhere)
     try:
+      for ceil, ufrom in ((HOLD_UMAX, HOLD_U0), (HOLD_UMAX2, HOLD_UMAX - 0.10)):
+        if ceil != HOLD_UMAX:
+            if not a.dry: b.off(); time.sleep(0.3); b.cmd("ME1")
+            out(f"  no current on any axis at {HOLD_UMAX:.2f} V: the 4 axes again from {ufrom:.2f} V up to {ceil:.2f} V"); dark = {}
         for el in (-np.pi / 2, np.pi / 2, 0.0, np.pi):   # which one is phase U is read on the currents
             b.cmd("DB0"); time.sleep(0.2)
             if dark and not a.dry: b.off(); time.sleep(0.3); b.cmd("ME1")   # one run per axis (~17 s): 4 in a row pass the 30 s run timeout
             b.cmd(f"M{go(el):.4f}"); b.watch(1.2)
-            u = HOLD_U0; b.cmd(f"DB{u:.2f}"); time.sleep(0.3); pts = []; short = False
+            u = ufrom; b.cmd(f"DB{u:.2f}"); time.sleep(0.3); pts = []; short = False
             for it in HOLD_I:
                 while True:
                     m = [float(v) for v in re.search(r"I ([^\n]*)\n", b.ask("EI100", r"I [^\n]*\n", 1.5))[1].split()]; pk = max(abs(v) for v in m[:3])
@@ -379,11 +388,12 @@ def step_hold(b):
                     if max(pk, m[3]) > a.rdiv_imax: raise Stop(f"{u:.2f} V: current {pk:.2f} A, peak {m[3]:.2f} A (tool limit {a.rdiv_imax} A)")
                     if u < 0.82 * M["vector_u0_V"] and pk > 1.0: raise Stop(f"{u:.2f} V already gives {pk:.2f} A: check the motor wiring")
                     if pk >= it or a.dry: break
-                    if u + 0.01 > HOLD_UMAX + 1e-6 or round(100 * u) % 8 == 0:   # commanded voltages in the log (23/12: 0.02 A at 0.72 V)
+                    if u + 0.01 > ceil + 1e-6 or round(100 * u) % 8 == 0:   # commanded voltages in the log (23/12: 0.02 A at 0.72 V)
                         e = re.search(r"U ([^\n]*)", b.ask("EU", r"U [^\n]*\n", 2))[1].split(); out(f"  {u:.2f} V: commanded U V W {' '.join(e[:3])} V, I {m[0]:+.2f} {m[1]:+.2f} {m[2]:+.2f} A")
-                    if u + 0.01 > HOLD_UMAX + 1e-6 and "cal" in R:   # still no current at the ceiling: what the outputs really give
+                    if u + 0.01 > ceil + 1e-6 and "cal" in R:   # still no current at the ceiling: what the outputs really give
                         vm = np.mean([volts(ev_means(b, "EW")[0]) for _ in range(6)], axis=0); out("  measured - mean: " + " ".join(f"{x:+.3f}" for x in vm - vm.mean()) + " V")
-                    if u + 0.01 > HOLD_UMAX + 1e-6:
+                        t = b.ask("E", r"nFAULT[^\n]*\n", 2); out("  driver while driven: " + re.search(r"(DRV8323[^\n]*)", t)[1])
+                    if u + 0.01 > ceil + 1e-6:
                         if it != HOLD_I[0]: raise Stop(f"{it} A not reached at {u:.2f} V ({pk:.2f} A)")   # current came, then stalled
                         dark[round(np.degrees(el))] = (pk, m[:3]); short = True
                         out(f"  axis {np.degrees(el):+.0f} deg el: {HOLD_I[0]} A not reached at {u:.2f} V, next axis"); break
@@ -396,8 +406,10 @@ def step_hold(b):
         else:
             if not dark: raise Stop("phase U axis not found")
             txt = ", ".join(f"{k:+d} deg: {v[0]:.2f} A (I {' '.join(f'{x:+.2f}' for x in v[1])})" for k, v in dark.items())
-            if len(dark) == 4: raise Stop(f"no current on any axis at {HOLD_UMAX:.2f} V ({txt}): dead-time threshold above the ceiling, or no output at all")
+            if len(dark) == 4 and ceil != HOLD_UMAX2: continue
+            if len(dark) == 4: raise Stop(f"no current on any axis at {ceil:.2f} V ({txt}): dead-time threshold above the ceiling, or no output at all")
             raise Stop(f"current on some axes only ({txt}): an output (half bridge or its gate drive) does not follow, check before any other step")
+        break
     finally: b.off(); b.cmd("DB0.03", "MC1", "XH0")
     U["align"] = round(pts[1][0], 2); R["hold"] = U["align"]; R.update(hold_lo=pts[0][0], hold_hi=pts[2][0], hold_m=go(el))
     out(f"  holding voltage for DC2: {U['align']:.2f} V ({pts[1][1]:.2f} A)")
@@ -718,6 +730,28 @@ def step_phasecal(b):
 
 LSB_MA = 3.3 / 4096 / (0.003 * 40) * 1e3   # one ADC step [mA]: 3 mOhm shunt, gain 40
 
+def step_outputs(b):
+    """each half bridge alone (EC<duty>,<k>, the two others high impedance), motor disabled: the motor ties the three nodes
+    together but no current can flow, so a silent output (23/12 24 V: 0.02 A at 0.72 V) shows as nodes that do not follow
+    the duty. Slope of the measured node voltage against the commanded one, per node: ~1 if the output switches"""
+    if "cal" not in R: raise Stop("outputs needs phasecal first")
+    bad = []
+    try:
+        for k in range(3):
+            pts = []
+            for f in (0.2, 0.5, 0.8):
+                t = b.ask(f"EC{f},{k}", r"EC [^\n]*duty[^\n]*\n", 2); m = re.search(r"phase ([\d.]+) V vbus ([\d.]+)", t)
+                if not re.search(r"EC only", t): raise Stop("firmware without EC<duty>,<phase> (one output only): wrong build")
+                time.sleep(0.2); v = volts(np.mean([ev_means(b)[0] for _ in range(5 if HIGH else 2)], axis=0)); pts.append((float(m[1]), v))
+                out(f"  only {'UVW'[k]}, duty {f:.1f}: commanded {float(m[1]):.2f} V, nodes U V W " + " ".join(f"{x:.2f}" for x in v) + " V")
+            u = np.array([q[0] for q in pts]); sl = [np.polyfit(u, [q[1][j] for q in pts], 1)[0] for j in range(3)]
+            out(f"  only {'UVW'[k]}: slope of the nodes U V W " + " ".join(f"{x:.2f}" for x in sl) + " (1 = the output follows)")
+            R[f"out_slope_{'uvw'[k]}"] = float(np.mean(sl))
+            if min(sl) < 0.8 or max(sl) > 1.2: bad.append("UVW"[k])
+            b.cmd("EC"); time.sleep(0.2)
+    finally: b.cmd("EC")
+    if bad: raise Stop(f"output(s) {' '.join(bad)} do not follow their duty alone (motor disabled): half bridge or its gate drive, check before any current")
+
 def step_adcnoise(b):
     t = b.ask("EO", r"O [^\n]*\n", 2); o = [float(x) for x in re.search(r"O ([^\n]*)", t)[1].split()]
     out(f"  start-up offsets V W: {o[1]:.4f} {o[2]:.4f} V (mid-scale 1.65 V: {1e3 * (o[1] - 1.65):+.1f} / {1e3 * (o[2] - 1.65):+.1f} mV); "
@@ -892,7 +926,7 @@ def step_dvectors(b):
 ZERO_EL = 3.7368   # PHOQUE_ENC_ZERO
 STEP_FN = dict(vstep=step_vstep, cstep=step_cstep, wstep=step_wstep, vbus=step_vbus, hold=step_hold, status=step_status, zero=step_zero, align=step_align, deadtime=step_deadtime, rotate=step_rotate,
                kv=step_kv, kvrun=step_kvrun, qstep=step_qstep, inertia=step_inertia, tune=step_tune, verify=step_verify,
-               phasecal=step_phasecal, adcnoise=step_adcnoise, deadtime_div=step_deadtime_div, rdiv=step_rdiv, bemf=step_bemf,
+               phasecal=step_phasecal, outputs=step_outputs, adcnoise=step_adcnoise, deadtime_div=step_deadtime_div, rdiv=step_rdiv, bemf=step_bemf,
                dstatus=step_dstatus, cogging=step_cogging, dnoise=step_dnoise, dvectors=step_dvectors)
 assert all(s in STEP_FN or s.startswith("flash:") for s in STEPS), STEPS
 b = Board(a.port); good = False

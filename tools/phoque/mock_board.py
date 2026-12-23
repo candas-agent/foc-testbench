@@ -81,8 +81,9 @@ class MockSerial:
             return "zero el. angle: 3.7368\ndirection: -1\n"
         if c == "DC2": return f"Measured compensation [V]: {0.467 if self.vs > 20 else 0.2492}\nRatio to Vbus*dead_zone: 1.038\n"
         if c.startswith("EC"):
-            self.ec = float(c[2:]) if len(c) > 2 else None
-            return f"EC duty {self.ec} phase {self.ec * self.vs:.3f} V vbus {self.vbus:.2f}\n" if self.ec else "EC off\n"
+            arg = c[2:].split(","); self.ec = float(arg[0]) if arg[0] else None; self.ec_only = int(arg[1]) if len(arg) > 1 else None
+            only = f"EC only {'UVW'[self.ec_only]} " if self.ec_only is not None else ""
+            return f"{only}EC duty {self.ec} phase {self.ec * self.vs:.3f} V vbus {self.vbus:.2f}\n" if self.ec else "EC off\n"
         if c == "EO": return "O 1.65000 1.65120 1.64980\n"
         if c.startswith(("EV", "EW", "EN")): self.kind = 2 if c.startswith("EN") else 1; self.db_en = bool(self.db); return "EL full\n"
         if c.startswith(("EL", "EK")): self.kind = 0; self.speeds = []   # EK: Ud in the target column (left as the target here)
@@ -117,7 +118,9 @@ class MockSerial:
             rows = [f"{int(a * 1e6)},0,{int(-v - w)},{int(v)},{int(w)},0" for a, (v, w) in zip(t, x)]
         elif self.kind == 1:
             t = np.arange(n) * 213e-6
-            if self.ec: adc = np.full((n, 3), (self.ec * self.vs + 33) / 21 / 3.3 * 4095)
+            if self.ec:   # MOCK_DEAD=U: output U silent; alone, the three nodes float (~1 V, whatever the duty)
+                silent = os.environ.get("MOCK_DEAD", "") == "U" and getattr(self, "ec_only", None) == 0
+                adc = np.full((n, 3), ((1.0 if silent else self.ec * self.vs) + 33) / 21 / 3.3 * 4095)
             elif self.db:
                 ucmd = np.array([6 + self.db, 6 - self.db / 2, 6 - self.db / 2]); i = np.array([self.db * 5, -self.db * 2.5, -self.db * 2.5])
                 adc = np.tile((ucmd - 0.24 * np.sign(i) * (abs(i) > 0.3) + 33) / 21 / 3.3 * 4095, (n, 1))

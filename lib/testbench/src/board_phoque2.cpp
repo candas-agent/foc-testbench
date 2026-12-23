@@ -146,7 +146,7 @@ static void currentWindowStep() {
 // EJ<amps>,<ms>,<vmax>: inertia / friction run: torque mode at <amps> until <ms>
 // or <vmax> rad/s, then the transistors off (coast) until the bell stops, logged at the EL period.
 // EK<period_us>: as EL with Ud [mV] in place of the target (KV plateaus: an error of the zero angle gives Ud ~ speed).
-// EN<period_us>: phase currents logged (ADC noise). EC<duty>: the 3 phases at one duty (no current, divider calibration), EC: off. EU: commanded phase voltages.
+// EN<period_us>: phase currents logged (ADC noise). EC<duty>: the 3 phases at one duty (no current, divider calibration), EC<duty>,<0..2>: one half bridge only, others off, EC: off. EU: commanded phase voltages.
 // The board protections (overcurrent, overspeed, heartbeat, run timeout) stay active during EJ.
 #define EL_N 800
 struct ElSample {
@@ -400,8 +400,17 @@ void board_command(char* cmd) {
     if (cmd[1] < '0' || cmd[1] > '9' || f <= 0) { driver.disable(); bench_io.println(F("EC off")); return; }
     f = _constrain(f, 0.05f, 0.95f);
     float u = f * driver.voltage_power_supply;
+    // EC<duty>,<0|1|2>: only that half bridge switches, the two others high impedance (#124, 23/12: tells a silent
+    // output apart while the motor ties the three nodes together; no current path through the motor)
+    const char* c = strchr(cmd, ',');
+    int only = c ? atoi(c + 1) : -1;
     driver.enable();
+    if (only >= 0 && only <= 2) {
+      PhaseState on = PhaseState::PHASE_ON, off = PhaseState::PHASE_OFF;
+      driver.setPhaseState(only == 0 ? on : off, only == 1 ? on : off, only == 2 ? on : off);
+    }
     driver.setPwm(u, u, u);
+    if (only >= 0 && only <= 2) { bench_io.print(F("EC only ")); bench_io.print("UVW"[only]); bench_io.print(' '); }
     bench_io.print(F("EC duty ")); bench_io.print(f, 3);
     bench_io.print(F(" phase ")); bench_io.print(u, 3);
     bench_io.print(F(" V vbus ")); bench_io.println(dbg.vbus, 3);
