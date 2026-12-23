@@ -4658,3 +4658,28 @@ driver fault, no cut in all the runs below.
 - So the 0.091-0.095 Ohm of all runs since 21/12 = motor + ~0.06 Ohm of AMC1301 module and its wires. The cut of 09:27 is explained: 0.45 V on this axis
   = 0.39 V per phase, minus 0.253, over 0.031 -> ~4.4 A. No short.
 - `motor2.json` has the line without the module (`direct`: u0 0.337 V on a phase axis, 0.031 Ohm): alignment voltage 0.40 V (~2.0 A) instead of 0.60.
+
+## 2026-12-23 09:39: #124 Phoque2 + motor 2 full session without the AMC1301 module (12 V, owner at the bench, typed go)
+- `session.py --wiring direct`, fast bench firmware then the designer's code (6.5 and 24.5 cycles), voltages 0.38 / 0.95 / 0.38 V, no `align` (stored zero
+  3.7368 used). All steps passed, no cut, no fault, 30.5 C, motor disabled at the end. Data: `data/2026-12-23/phoque2_session4/`.
+
+  | | with the module (08:43, 09:02) | without (09:39) |
+  |---|---|---|
+  | dead time `DC2` [V] | 0.2478, 0.2515 | 0.2487 |
+  | speed sd at 2 rad/s, P1/I20 [rad/s] | 0.60 (normal firmware) | 0.40 (fast firmware) |
+  | speed sd, computed PI [rad/s] | 1.33 | 1.71 |
+  | cogging 14 / 28 per turn [A] | 0.469 / 0.315 | 0.490 / 0.337 |
+  | J, momentum balance on the `EJ` logs [kg.m2] | 8.2e-5 | 8.26e-5 (sd 0.08e-5, 12 runs) |
+  | friction [A] | 0.58 | 0.59 |
+  | noise V / W, transistors off [mA sd] | 14.8 / 20.5 | 18.0 / 21.5 |
+
+- The rotate comparison mixes two changes (module and firmware): not a gain of the wiring alone.
+- Board KV, one plateau at a time: 266 / 295 / 309 (+), 265 / 289 / 300 (-) at 10 / 20 / 30 rad/s; scope 294. Still drifts with speed without the module:
+  the series resistance was not the cause. The scope value stays the reference. The tool's inertia fit (1.015e-4) is not used (residual 0.50).
+- Dividers: gains moved 1.0 to 1.6 % between 09:33 and 09:44 with nothing changed: this calibration does not repeat well enough for a resistance of 30 mOhm.
+- **Designer's code at 0.38 V gave 1.93 to 2.21 A (peak 2.39), not the ~1.3 A computed before the go**: below the 3 A limit and the 4 A cut. The line from `rdiv`
+  (vector between two phases, our firmware) underestimates on a phase axis with his code. The hold of `DC2` uses the same 0.38 V and its current is not recorded: may also
+  have been ~2 A. Without the module, do not go above 0.38 V on a fixed vector.
+- Designer's code, vector V, 6.5 cycles: sum of the three currents +168 mA again (+168 with the module at 1.28 A, now at 2.16 A), W 12 % low; 24.5 cycles: 0 mA, W +4 %.
+  Repeatable, but **the error did not grow with the current**: "W keeps part of the V sample" (a proportional error) does not explain it. Cause open.
+- His temperature: 119 / 118 C for 30.5 C with our firmware.
