@@ -89,8 +89,9 @@ if a.steps == "full":   # most useful for the simulator first, in case the sessi
                "flash:phoque2_enc" + (",bemf" if a.drill else ""))
 STEPS = a.steps.split(",")
 # 23/12: 0.45 V tripped the 4 A cut without the module. The fixed voltages (alignment 0.60 V, not stoppable by the cut; vectors) come
-# from vector_u0_V / vector_r_ohm, measured WITH it: refused until that line is measured with the motor straight on the board (rdiv).
-FIXED_V = [s_ for s_ in STEPS if s_ in ("align", "deadtime", "deadtime_div", "dvectors")]
+# from vector_u0_V / vector_r_ohm, measured WITH it: without it (line measured 23/12 by rdiv) `deadtime` holds the rotor on a phase axis at
+# the lower alignment voltage; `align` sweeps the angle (up to 1.5 x the current between two axes) and the others use 0.45-0.6 V: refused.
+FIXED_V = [s_ for s_ in STEPS if s_ in ("align", "deadtime_div", "dvectors")]
 if a.wiring == "direct" and FIXED_V: sys.exit(f"refused without the module (--wiring module if it is in series): {', '.join(FIXED_V)}")
 if a.mock:   # rehearsal: no voice, a virtual clock (the waits of the real bench cost nothing)
     a.no_voice = True; _clk = [time.time()]
@@ -107,6 +108,7 @@ assert 0 < a.dvec <= 0.6
 # The current stays limited by the current loop (CURRENT_LIMIT 3 A) and the 4 A cut; a missing volt is the safety net's job.
 import json
 M = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "motor2.json"), encoding="utf-8"))
+if a.wiring == "direct": M.update(M["direct"])   # static-vector line without the module
 CUR_LIMIT, CUT = 3.0, 4.0
 up = lambda u: float(np.ceil(u / 0.05 - 1e-9) * 0.05)
 w_top = max([float(x) for x in a.speeds.split(",")] + [a.ej_vmax])

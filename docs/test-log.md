@@ -4643,3 +4643,18 @@ driver fault, no cut in all the runs below.
   without the module** until the line is measured again: `session.py` refuses them (`--wiring direct`, default).
 - `rdiv` now ramps from 0.20 V by 0.01 V, reads the current at each step, points at 1 / 1.5 / 2 A, tool stop 2.5 A, ceiling 0.58 V, and stops if the current
   is far too high for the voltage. Mock only so far.
+
+## 2026-12-23 09:33: #124 Phoque2 + motor 2 phase resistance without the AMC1301 module (12 V, owner at the bench, typed go)
+- Owner checked the wires (no contact). `session.py --wiring direct --steps status,phasecal,rdiv`, ramp from 0.20 V. No cut, no fault. Vector between V and W (U ~0 A):
+
+  | amplitude [V] | I U / V / W [A] | V - mean U / V / W [mV] |
+  |---|---|---|
+  | 0.34 | +0.04 / +1.29 / -1.32 | -9 / +54 / -45 |
+  | 0.35 | +0.04 / +1.51 / -1.55 | -18 / +62 / -45 |
+  | 0.37 | +0.05 / +2.11 / -2.16 | +20 / +53 / -73 |
+
+- **Commanded voltage against current** (phase voltage 0.866 x amplitude): **R 0.031 Ohm per phase**, dead time 0.253 V per phase. 3 points only; LCR 0.030, `DC2` 0.248-0.252: agree.
+- From the phase dividers: 0.017 +- 0.013 Ohm, too noisy (13-15 mV per point for ~65 mV of signal).
+- So the 0.091-0.095 Ohm of all runs since 21/12 = motor + ~0.06 Ohm of AMC1301 module and its wires. The cut of 09:27 is explained: 0.45 V on this axis
+  = 0.39 V per phase, minus 0.253, over 0.031 -> ~4.4 A. No short.
+- `motor2.json` has the line without the module (`direct`: u0 0.337 V on a phase axis, 0.031 Ohm): alignment voltage 0.40 V (~2.0 A) instead of 0.60.
