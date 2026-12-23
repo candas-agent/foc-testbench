@@ -116,6 +116,8 @@ class MockSerial:
         if c in ("ME1", "ME0"): self.on = c == "ME1"
         if c == "MVF": return "0.005\n"
         if re.match(r"M-?[\d.]+$", c): self.speeds.append(float(c[1:])); self.last_m = self.ol_t = float(c[1:])
+        if c == "ED" and getattr(self, "on", False) and not self.db and self.last_m:   # ED blocks the loop: cut while turning (23/12 13:51)
+            self.on = False; return self.dump() + "MOTOR DISABLED: overcurrent\n"
         if c == "ED":   # one dump in three cut short, as on the bench on 23/12; raw encoder positions (direction -1)
             self.n_ed = getattr(self, "n_ed", 0) + 1; t = self.dump()
             return t[:len(t) // 2] if self.n_ed % 3 == 1 else t
