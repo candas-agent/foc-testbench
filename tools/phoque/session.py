@@ -8,6 +8,8 @@ Steps (--steps, in this order):
             motor disabled), divider reading against duty x Vbus -> gain / offset per phase
   adcnoise  current sense offsets (start-up calibration, EO) and noise, motor disabled (nothing moves): phase currents logged (EN) with the transistors off,
             then with the 3 phases at 50 % duty (EC0.5, no current: PWM running as in a run); sd in mA and in ADC steps
+  vbus      fixed supply value of the firmware, its voltage ceiling and the bus read at start-up match --vbus (nothing moves)
+  hold      0.01 V ramp on phase U to 2 A (cut running): the voltage DC2 may hold the rotor with; needed at 24 V
   zero      EZ: encoder zero / direction stored in the firmware (nothing moves); `align` instead runs EA (BLOCKING:
             the protections do not run, ~5 s at ALIGN_VOLTAGE)
   deadtime  DC2: library dead-time calibration at 2 A (BLOCKING, ~6 s, rotor held at ALIGN_VOLTAGE first); the measured
@@ -72,6 +74,8 @@ p.add_argument("--prepare-voice", action="store_true", help="only compute the sp
                "the first time) and exit: run it before the go, nothing is sent to the board")
 p.add_argument("--wiring", choices=["direct", "module"], default="direct", help="module: the AMC1301 module in series, as for all the "
                "static vectors of motor2.json; direct: less resistance, fixed-voltage steps refused")
+p.add_argument("--vbus", type=int, choices=[12, 24], default=12, help="bus voltage. 24: env phoque2_enc_24v only (the firmware scales its "
+               "voltages by a fixed supply value: the 12 V one on 24 V applies twice the voltage), flashed BEFORE the supply is raised")
 p.add_argument("--plan-only", action="store_true", help="print the computed voltages and the go question, then exit")
 a = p.parse_args()
 if a.vmax is None: a.vmax = a.vlim + 3   # tool overspeed stop
@@ -83,11 +87,21 @@ for k, slow, fast in (("speeds", "3,5,7,9", "10,20,30"), ("ej_amps", 2.0, 1.5), 
     if getattr(a, k) is None: setattr(a, k, fast if FAST else slow)
 if a.kokoro: os.environ["BENCH_VOICE"] = "kokoro"   # before speech is imported; inherited by dfu_cycle.py
 DEFAULT = p.get_default("steps")
+V24 = a.vbus == 24
+if a.steps == "full" and V24:   # no designer firmware here: his fixed vectors would need a new ramp
+    a.steps = "flash:phoque2_enc_24v,status,vbus,zero,hold,deadtime,rotate,kv,inertia,cogging,tune,verify,adcnoise,phasecal,deadtime_div"
 if a.steps == "full":   # most useful for the simulator first, in case the session is cut short
     a.steps = ("flash:phoque2_enc,status,zero,deadtime,rotate,kv,inertia,cogging,tune,verify,adcnoise,phasecal,deadtime_div,"
                "flash:phoque2_designer,dstatus,dnoise,dvectors,flash:phoque2_designer_smp24,dstatus,dnoise,dvectors,"
                "flash:phoque2_enc" + (",bemf" if a.drill else ""))
 STEPS = a.steps.split(",")
+if V24:
+    if a.wiring != "direct" or not FAST: sys.exit("--vbus 24: only with --wiring direct --vlim 30")
+    if any(s_.startswith("flash:") and s_ != "flash:phoque2_enc_24v" for s_ in STEPS): sys.exit("--vbus 24: only phoque2_enc_24v may be flashed")
+    if any(s_ in ("align", "rdiv", "dvectors") for s_ in STEPS): sys.exit("--vbus 24: no align, rdiv or dvectors")
+    if "vbus" not in STEPS or any(STEPS.index(s_) < STEPS.index("vbus") for s_ in STEPS if s_ in ("hold", "deadtime", "deadtime_div", "rotate", "kv", "inertia", "cogging", "verify")):
+        sys.exit("--vbus 24: `vbus` must run before any step with current")
+    if "deadtime" in STEPS and ("hold" not in STEPS or STEPS.index("hold") > STEPS.index("deadtime")): sys.exit("--vbus 24: `hold` before `deadtime`")
 # 23/12: 0.45 V tripped the 4 A cut without the module. Voltages without it: line measured by rdiv. `align` (EA) stays refused there: it
 # sweeps the angle, no cut runs, and between two phase axes the same voltage gives about twice the current; use `zero`.
 FIXED_V = [s_ for s_ in STEPS if s_ == "align"]
@@ -109,6 +123,9 @@ import json
 M = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "motor2.json"), encoding="utf-8"))
 if a.wiring == "direct": M.update(M["direct"])   # static-vector line without the module
 CUR_LIMIT, CUT = 3.0, 4.0
+if V24: M["deadtime_comp_V"] = 0.467   # virtual bench 23/12 (0.247 V at 12 V = board); measured by `deadtime` in the session
+CEIL = 1.5 if V24 else 1.0   # firmware ceiling PHOQUE_SESSION_MAX_V; 1.5 V at 24 V: owner's OK 23/12 08:56
+HOLD_U0, HOLD_UMAX, HOLD_I = (0.40, 0.72, (0.8, 1.3, 2.0)) if V24 else (0.20, 0.42, (0.8, 1.3, 2.0))
 up = lambda u: float(np.ceil(u / 0.05 - 1e-9) * 0.05)
 w_top = max([float(x) for x in a.speeds.split(",")] + [a.ej_vmax])
 PLAN = dict(
@@ -117,8 +134,8 @@ PLAN = dict(
     foc=up(M["psi_Wb"] * M["pp"] * w_top + M["r_lcr_ohm"] * CUR_LIMIT + M["deadtime_comp_V"]),
     vec=up(M["vector_u0_V"] + M["vector_r_ohm"] * 1.0))   # designer vectors: ~1 A
 if a.dvec != p.get_default("dvec"): PLAN["vec"] = a.dvec
-UMAX = a.umax if a.umax is not None else min(1.0, PLAN["foc"] + 0.15)
-assert 0 < UMAX <= 1.0 and max(PLAN.values()) <= UMAX, (PLAN, UMAX)
+UMAX = a.umax if a.umax is not None else min(CEIL, PLAN["foc"] + 0.15)
+assert 0 < UMAX <= CEIL and max(PLAN.values()) <= UMAX, (PLAN, UMAX)
 # Without the current loop (alignment: not stoppable by the cut; designer vectors) a voltage is a current: never above
 # the one that gives CUR_LIMIT on the static-vector line. Only the closed-loop voltage (current loop + cut) may go up to UMAX.
 down = lambda u: float(np.floor(u / 0.05 + 1e-9) * 0.05)
@@ -130,6 +147,9 @@ GO = (f"alignement {PLAN['align']:.2f} V (~{M['align_current_A']:.1f} A, au plus
       f"boucle fermée {PLAN['foc']:.2f} V (jusqu'à {w_top:g} rad/s à {CUR_LIMIT:g} A), vecteurs du code concepteur "
       f"{PLAN['vec']:.2f} V (~1 A, au plus {KMAX['vec']:.2f} V), courant max {CUR_LIMIT:g} A, coupure {CUT:g} A ; si une étape "
       f"manque de tension : +{a.ustep:.2f} V par essai, boucle fermée au plus {UMAX:.2f} V")
+if V24:
+    GO = (f"24 V ; montée surveillée de {HOLD_U0:.2f} V à {HOLD_UMAX:.2f} V au plus, jusqu'à 2 A, arrêt {a.rdiv_imax} A ; blocage du temps mort à la tension "
+          f"mesurée pour 1.3 A ; boucle fermée {PLAN['foc']:.2f} V, au plus {UMAX:.2f} V, {w_top:g} rad/s ; courant max {CUR_LIMIT:g} A, coupure {CUT:g} A")
 if a.plan_only:
     print("plan:", ", ".join(f"{k} {v:.2f} V" for k, v in PLAN.items()), f"| max {UMAX:.2f} V"); print("go:", GO); sys.exit(0)
 SPEEDS = [float(x) for x in a.speeds.split(",")]
@@ -139,6 +159,8 @@ NAMES = dict(status="Vérification de la carte.", zero="Zéro de l'encodeur.", a
              kv="Mesure du KV, le moteur va tourner de plus en plus vite.", inertia="Mesure de l'inertie, lancers et roues libres.",
              tune="Calcul du réglage de vitesse.", adcnoise="Mesure du bruit de mesure du courant, le moteur ne bouge pas.", phasecal="Calibration des mesures de tension de phase, le moteur ne bouge pas.",
              deadtime_div="Temps mort mesuré par les tensions de phase, le moteur bouge un peu.",
+             vbus="Vérification de la tension d'alimentation, le moteur ne bouge pas.",
+             hold="Montée lente du courant, le moteur bouge d'un cran.",
              rdiv="Mesure de la résistance par les tensions de phase, le moteur bouge d'un cran.",
              dstatus="Vérification de la carte, code du concepteur.",
              dnoise="Bruit de mesure du courant, code du concepteur, le moteur ne bouge pas.",
@@ -288,7 +310,49 @@ def step_align(b):
         if re.search(r"ALIGNMENT FAILED|notice movement", str(e)): raise NeedVolt("align", str(e))
         raise
 
+def step_vbus(b):
+    """the firmware's fixed supply value (EC prints duty x SUPPLY_VOLTAGE), its ceiling and the bus read at start-up all match --vbus"""
+    t = b.ask("EM", r"max [\d.]+", 2); mx = float(re.search(r"max ([\d.]+)", t)[1])
+    t = b.ask("EC0.1", r"EC duty[^\n]*\n", 2); b.cmd("EC"); m = re.search(r"phase ([\d.]+) V vbus ([\d.]+)", t)
+    sup, vb = float(m[1]) / 0.1, float(m[2])
+    out(f"  firmware supply value {sup:.1f} V, session ceiling {mx:.2f} V, bus read at start-up {vb:.2f} V")
+    if abs(sup - a.vbus) > 0.2 or abs(mx - CEIL) > 0.01: raise Stop(f"not the {a.vbus} V firmware")
+    if abs(vb / a.vbus - 1) > 0.06: raise Stop(f"bus {vb:.2f} V instead of {a.vbus} V")
+
+def step_hold(b):
+    """voltage that holds the rotor on phase U, as DC2 does (U against V and W), found by a 0.01 V ramp with the 4 A cut running:
+    23/12, without the module 0.01 V is ~0.3 A and the computed values were wrong by up to 0.9 A. U['align'] = the voltage of the 1.3 A point"""
+    pts = []
+    b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV1", "DB0")
+    t = b.ask("MMG6", r"angle: (-?[\d.]+)", 2); ang = float(re.search(r"angle: (-?[\d.]+)", t)[1])
+    def go(el):   # shaft angle nearest to the present one with this electrical angle
+        x = el / PP; return x + round((ang - x) * PP / (2 * np.pi)) * 2 * np.pi / PP
+    b.cmd(f"M{ang:.4f}")
+    if not a.dry: b.cmd("ME1")
+    try:
+        for el in (-np.pi / 2, np.pi / 2, 0.0, np.pi):   # which one is phase U is read on the currents
+            b.cmd("DB0"); time.sleep(0.2); b.cmd(f"M{go(el):.4f}"); b.watch(1.2)
+            u = HOLD_U0; b.cmd(f"DB{u:.2f}"); time.sleep(0.3); pts = []
+            for it in HOLD_I:
+                while True:
+                    m = [float(v) for v in re.search(r"I ([^\n]*)\n", b.ask("EI100", r"I [^\n]*\n", 1.5))[1].split()]; pk = max(abs(v) for v in m[:3])
+                    if m[5] == 0 and not a.dry: raise Stop("motor disabled by the board")
+                    if max(pk, m[3]) > a.rdiv_imax: raise Stop(f"{u:.2f} V: current {pk:.2f} A, peak {m[3]:.2f} A (tool limit {a.rdiv_imax} A)")
+                    if u < HOLD_UMAX - 0.22 and pk > 1.0: raise Stop(f"{u:.2f} V already gives {pk:.2f} A: check the motor wiring")
+                    if pk >= it or a.dry: break
+                    if u + 0.01 > HOLD_UMAX + 1e-6: raise Stop(f"{it} A not reached at {u:.2f} V ({pk:.2f} A)")
+                    u += 0.01; b.cmd(f"DB{u:.2f}"); time.sleep(0.1)
+                on_u = abs(m[0]) == pk and all(0.5 < -2 * m[k] / m[0] < 1.5 for k in (1, 2))
+                if not on_u and not a.dry: break
+                pts.append((u, abs(m[0]))); out(f"  {u:.2f} V: I {m[0]:+.2f} {m[1]:+.2f} {m[2]:+.2f} A")
+            if len(pts) == len(HOLD_I): break
+        else: raise Stop("phase U axis not found")
+    finally: b.off(); b.cmd("DB0.03", "MC1", "XH0")
+    U["align"] = round(pts[1][0], 2); R["hold"] = U["align"]
+    out(f"  holding voltage for DC2: {U['align']:.2f} V ({pts[1][1]:.2f} A)")
+
 def step_deadtime(b):
+    if V24 and "hold" not in R: raise Stop("24 V: `hold` first")
     try: t = b.ask("DC2", r"Ratio to[^\n]*\n", 30)
     except NeedVolt: raise
     except Stop as e:
@@ -297,7 +361,7 @@ def step_deadtime(b):
     u = float(re.search(r"Measured compensation \[V\]: ([\d.]+)", t)[1])
     m = re.search(r"R[^\n]*?([\d.]+) ?(Ohm|ohm|Ω)", t)
     out(f"  compensation {u:.4f} V" + (f", R {m[1]} Ohm" if m else "") + " | " + t.strip().splitlines()[-1])
-    if not 0.1 < u < 0.4: raise Stop(f"compensation {u} V out of 0.1-0.4")
+    if not 0.1 < u < (0.6 if V24 else 0.4): raise Stop(f"compensation {u} V out of range")
     R["comp"] = u; b.cmd(f"D{u:.4f}")
 
 def step_rotate(b, gains=(1, 20), name="rotate"):
@@ -467,7 +531,7 @@ def step_deadtime_div(b):
     b.cmd(f"M{ang:.4f}")
     if not a.dry: b.cmd("ME1")
     try:
-        for u in ((0.2, 0.25, 0.3, 0.33, 0.35, 0.36, 0.37) if a.wiring == "direct" else (0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6)):   # direct: 0.37 V = 2.1 A measured on the worst axis
+        for u in ((0.35, 0.42, 0.48, 0.53, 0.56, 0.58, 0.60) if V24 else (0.2, 0.25, 0.3, 0.33, 0.35, 0.36, 0.37) if a.wiring == "direct" else (0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6)):   # direct: 0.37 V = 2.1 A measured on the worst axis
             b.cmd(f"DB{u}"); b.watch(0.4)
             e = b.ask("EU", r"U [^\n]*\n", 2); x = [float(v) for v in re.search(r"U ([^\n]*)", e)[1].split()]
             if x[-1] == 0 and not a.dry: raise Stop("motor disabled by the board")
@@ -555,7 +619,7 @@ FW = ["?"]   # firmware flashed by the sequence (result names)
 def apply_voltages(b, s):
     """session voltages U into the firmware before each step (lost at each flash): designer L, bench EM"""
     if s in ("dvectors",): b.ask(f"L{U['vec']:.2f}", r"L [\d.]+", 2)
-    elif s in ("align", "deadtime", "rotate", "kv", "inertia", "verify", "deadtime_div", "rdiv", "cogging"):
+    elif s in ("align", "hold", "deadtime", "rotate", "kv", "inertia", "verify", "deadtime_div", "rdiv", "cogging"):
         b.ask(f"EM{U['foc']:.2f},{U['align']:.2f}", r"EM foc[^\n]*\n", 2)
 
 def step_flash(b, env):
@@ -613,7 +677,7 @@ def step_dvectors(b):
         time.sleep(0.3)
     R[f"{FW[0]}.vec_worst_ratio_err"] = worst
 
-STEP_FN = dict(status=step_status, zero=step_zero, align=step_align, deadtime=step_deadtime, rotate=step_rotate,
+STEP_FN = dict(vbus=step_vbus, hold=step_hold, status=step_status, zero=step_zero, align=step_align, deadtime=step_deadtime, rotate=step_rotate,
                kv=step_kv, inertia=step_inertia, tune=step_tune, verify=step_verify,
                phasecal=step_phasecal, adcnoise=step_adcnoise, deadtime_div=step_deadtime_div, rdiv=step_rdiv, bemf=step_bemf,
                dstatus=step_dstatus, cogging=step_cogging, dnoise=step_dnoise, dvectors=step_dvectors)

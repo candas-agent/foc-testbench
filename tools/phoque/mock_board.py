@@ -14,6 +14,11 @@ class MockSerial:
         self.foc, self.align, self.vec, self.duty, self.ej = 0.6, 0.6, 0.6, 0.0, None
         self.lack = os.environ.get("MOCK_LACK", ""); self.lacked = set()
 
+    @property
+    def vs(self): return 24.0 if self.fw.endswith("24v") else 12.0   # MOCK_VBUS: supply left at another value
+    @property
+    def vbus(self): return float(os.environ.get("MOCK_VBUS", self.vs))
+
     def write(self, b):
         for c in b.decode().split("\n"):
             if c: self.handle(c.strip())
@@ -52,20 +57,20 @@ class MockSerial:
         if c.startswith("EM"):
             if len(c) > 2:
                 f, al = (float(x) for x in c[2:].split(","))
-                if f > 1.0 or al > 1.0: return "EM refused: out of 0..PHOQUE_SESSION_MAX_V\n"
+                if max(f, al) > (1.5 if self.vs > 20 else 1.0): return "EM refused: out of 0..PHOQUE_SESSION_MAX_V\n"
                 self.foc, self.align = f, al
-            return f"EM foc {self.foc:.3f} align {self.align:.3f} max 1.00\n"
+            return f"EM foc {self.foc:.3f} align {self.align:.3f} max {1.5 if self.vs > 20 else 1.0:.2f}\n"
         if c.startswith("EI"):
-            if self.db: i = max(0.0, (self.db - 0.3) * 10); return f"I {i:.3f} {-i / 2:.3f} {-i / 2:.3f} {i + 0.2:.3f} 100 1\n"
+            if self.db: i = max(0.0, (self.db - (0.62 if self.vs > 20 else 0.3)) * (32 if self.vs > 20 else 10) * float(os.environ.get("MOCK_GAIN", 1))); return f"I {i:.3f} {-i / 2:.3f} {-i / 2:.3f} {i + 0.2:.3f} 100 1\n"
             return "I 0.0 0.1 -0.1 1.2 100 1\n"
         if c == "EZ": return "Stored alignment used\nzero el. angle: 3.7368\ndirection: -1\n"
         if c == "EA":
             if self.lack == "align" and "align" not in self.lacked: self.lacked.add("align"); return "Failed to notice movement\nALIGNMENT FAILED\n"
             return "zero el. angle: 3.7368\ndirection: -1\n"
-        if c == "DC2": return "Measured compensation [V]: 0.2492\nRatio to Vbus*dead_zone: 1.038\n"
+        if c == "DC2": return f"Measured compensation [V]: {0.467 if self.vs > 20 else 0.2492}\nRatio to Vbus*dead_zone: 1.038\n"
         if c.startswith("EC"):
             self.ec = float(c[2:]) if len(c) > 2 else None
-            return f"EC duty {self.ec} phase {self.ec * 12:.3f} V vbus 12.1\n" if self.ec else "EC off\n"
+            return f"EC duty {self.ec} phase {self.ec * self.vs:.3f} V vbus {self.vbus:.2f}\n" if self.ec else "EC off\n"
         if c == "EO": return "O 1.65000 1.65120 1.64980\n"
         if c.startswith(("EV", "EW", "EN")): self.kind = 2 if c.startswith("EN") else 1; return "EL full\n"
         if c.startswith("EL"): self.kind = 0; self.speeds = []
@@ -91,7 +96,7 @@ class MockSerial:
             rows = [f"{int(a * 1e6)},0,{int(-v - w)},{int(v)},{int(w)},0" for a, (v, w) in zip(t, x)]
         elif self.kind == 1:
             t = np.arange(n) * 213e-6
-            if self.ec: adc = np.full((n, 3), (self.ec * 12 + 33) / 21 / 3.3 * 4095)
+            if self.ec: adc = np.full((n, 3), (self.ec * self.vs + 33) / 21 / 3.3 * 4095)
             elif self.db:
                 ucmd = np.array([6 + self.db, 6 - self.db / 2, 6 - self.db / 2]); i = np.array([self.db * 5, -self.db * 2.5, -self.db * 2.5])
                 adc = np.tile((ucmd - 0.24 * np.sign(i) * (abs(i) > 0.3) + 33) / 21 / 3.3 * 4095, (n, 1))
