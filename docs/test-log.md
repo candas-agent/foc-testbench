@@ -4773,3 +4773,10 @@ driver fault, no cut in all the runs below.
   0.261 V (board session4 0.267; before 0.217).
 - `--steps final` (now with qstep and kvrun) passes at 12 and 24 V on the model, peak 1.64 / 1.80 A, ~3.5 min each; mock passes.
   Firmware unchanged since build 51304584595 (483e7aa).
+
+## 2026-12-23 12:20: #124 final session rehearsed on the simulated board (no hardware)
+- 20 steps (qstep and kvrun included, b824140), build 51304584595: pass at 12 and 24 V. Six faults (one output dead, all outputs dead, current x6 at 12 and 24 V, wrong supply both ways)
+  stop at `hold` or `vbus`, motor disabled.
+- Fixed before the bench: a log read cut short over USB (seen 6 times on 23/12) was waited for 4 s; with the motor on (`kvrun`, `deadtime_div`) that is longer than the 2 s heartbeat, so the
+  board switched the motor off and the session stopped. Reproduced (the simulated board now has the heartbeat), now asked again after 1.2 s: passes with one read in three cut.
+- `session_check.py` knows qstep and kvrun.

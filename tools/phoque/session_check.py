@@ -12,6 +12,8 @@ import numpy as np
 # step: ((file part, number of files, fewest samples, motor enabled at some point), ...), results the step must leave
 FILES = dict(
     vstep=((("vstep_up", 6, 700, 1), ("vstep_down", 6, 700, 1)), ("vstep_up_tau_us", "vstep_down_tau_us")),
+    qstep=((("qstep_p", 5, 700, 1), ("qstep_m", 5, 700, 1)), ("lq_uH",)),
+    kvrun=((("kvrun_+", 3, 700, 1), ("kvrun_-", 3, 700, 1), ("kvrun", 1, 6, None)), ("kv_applied", "inv_err_V", "inv_err_per_rad_s")),
     cstep=((("cstep_fwd", 3, 300, 1), ("cstep_rev", 3, 300, 1)), ("cstep_tau_us",)),
     rotate=((("rotate_fwd", 1, 400, 1), ("rotate_rev", 1, 400, 1)), ("rotate",)),
     kv=((("kv_fwd", 1, 400, 1), ("kv_rev", 1, 400, 1)), ("kv_board",)),
@@ -23,7 +25,8 @@ FILES = dict(
     deadtime_div=((("deadtime_div", 1, 6, None),), ("ud_div",)), deadtime=((), ("comp",)), hold=((), ("hold", "hold_lo", "hold_hi")))
 # motor values, whatever the supply voltage: low, high, reference (12 V session without the module + scope, 23/12)
 REF = dict(J=(7e-5, 1.1e-4, "8.3e-05 (corrige du frottement)"), tc=(0.012, 0.020, "0.016"), cog14=(0.40, 0.58, "0.49"), kv_board=(250, 335, "294 a l'oscilloscope"),
-           rotate=(0, 0.6, "0.40"), noise_off_mA=(0, 40, "20"), noise_pwm_mA=(0, 40, "18"), zero_err_deg=(-6, 6, "0"))
+           rotate=(0, 0.6, "0.40"), noise_off_mA=(0, 40, "20"), noise_pwm_mA=(0, 40, "18"), zero_err_deg=(-6, 6, "0"),
+           kv_applied=(280, 308, "294 a l'oscilloscope"), lq_uH=(9, 20, "12.7 a 13.2 lus par la meme etape sur le modele (LCR 16.5)"))
 
 def check(log):
     bad, look = [], []; t = open(log, encoding="utf-8", errors="replace").read()
@@ -49,7 +52,7 @@ def check(log):
                 except ValueError as e: bad.append(f"{s} : {name} illisible ({str(e)[:50]})"); continue
                 if len(d) < rows: bad.append(f"{s} : {name} n'a que {len(d)} points (au moins {rows})"); continue
                 if not np.isfinite(d).all(): bad.append(f"{s} : {name} contient des valeurs vides"); continue
-                if part in ("cogging_profile", "deadtime_div"): continue
+                if part in ("cogging_profile", "deadtime_div", "kvrun"): continue
                 dt = np.diff(d[:, 0])
                 if (dt <= 0).any() or dt.max() > 5 * np.median(dt): bad.append(f"{s} : {name} a un trou dans le temps")
                 if en and not (d[:, 5] > 0).any(): bad.append(f"{s} : {name} moteur jamais actif")

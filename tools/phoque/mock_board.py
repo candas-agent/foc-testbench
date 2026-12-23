@@ -20,7 +20,11 @@ class MockSerial:
     def vbus(self): return float(os.environ.get("MOCK_VBUS", 12.0))   # MOCK_VBUS=24: the lab supply at 24 V
 
     def write(self, b):
+        now = time.time(); gap, self.t_rx = now - getattr(self, "t_rx", now), now
+        if gap > 2.0 and getattr(self, "on", False) and getattr(self, "xh", False):   # HEARTBEAT_TIMEOUT_MS
+            self.on = False; self.buf += "MOTOR DISABLED: heartbeat lost\n"; return
         for c in b.decode().split("\n"):
+            if c.startswith("XH"): self.xh = c == "XH1"
             if c: self.handle(c.strip())
 
     def handle(self, c):

@@ -265,16 +265,17 @@ class Board:
     def dump(self):
         """board log (ED) -> array t_s, pos_rad, a, b, c, en (a, b, c: iq A, uq V, target for EL / EJ). pos_rad in the motor's
         direction (encoder direction of EA / EZ). The log stays in the board: a dump cut short over USB (seen 23/12, half
-        of it, cause not reproduced; a normal one takes 0.1 s) is asked again"""
-        for k in range(4):
+        of it, cause not reproduced; a normal one takes 0.1 s) is asked again, after 1.2 s: with the motor on (kvrun, deadtime_div) a longer
+        silence is a lost heartbeat (2 s) and stops the session"""
+        for k in range(8):
             try:
-                t = self.ask("ED", r"EL_END", 4)
+                t = self.ask("ED", r"EL_END", 1.2)
                 rows = [l.split(",") for l in t.split("EL_BEGIN")[1].split("EL_END")[0].strip().splitlines()[1:]]
                 d = np.array(rows, dtype=float)
                 if len(d) and d.shape[1] != 6: raise ValueError("columns")
                 break
             except (Stop, ValueError, IndexError) as e:
-                if k == 3 or re.search(r"MOTOR DISABLED|refused", str(e)): raise Stop(f"board log not read: {str(e)[:120]}")
+                if k == 7 or re.search(r"MOTOR DISABLED|refused", str(e)): raise Stop(f"board log not read: {str(e)[:120]}")
                 out(f"  board log incomplete, asked again ({k + 1})")
         if not len(d): raise Stop("empty board log")
         return np.c_[d[:, 0] * 1e-6, R.get("dir", 1) * d[:, 1] * 2 * np.pi / CPR, d[:, 2:5] * 1e-3, d[:, 5]]
