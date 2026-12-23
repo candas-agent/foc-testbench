@@ -235,10 +235,27 @@ def phoque_port():
         if q.vid == 0x0483 and q.pid == 0x5740 and q.serial_number == PHOQUE_SERIAL: return q.device
     import serial; raise serial.SerialException("Phoque2 (USB serial 207732684845) not found")
 
+class Tee:
+    """serial port that also keeps every exchange, raw, in <log>.serial.txt (#124, owner 23/12: keep as much data as possible).
+    '>' = sent. A write error of the file never stops the session"""
+    def __init__(self, s): self.s = s
+    def note(self, t):
+        try:
+            with open(f"{a.log}.serial.txt", "a", encoding="utf-8", newline="") as f: f.write(t)
+        except OSError: pass
+    def write(self, b): r = self.s.write(b); self.note(f"\n{time.perf_counter():.3f} > {b.decode(errors='replace').strip()}\n"); return r
+    def read(self, n):
+        r = self.s.read(n)
+        if r: self.note(r.decode(errors="replace").replace("\r", ""))
+        return r
+    def __getattr__(self, k): return getattr(self.s, k)
+
 class Board:
     def __init__(self, port):
         self.port = port; self.open()
     def open(self):
+        self.open_port(); self.s = Tee(self.s)
+    def open_port(self):
         if a.sim:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             from sim_board import SimSerial
