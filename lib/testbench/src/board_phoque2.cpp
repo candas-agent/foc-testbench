@@ -95,6 +95,15 @@ static void printTemperature() {
   }
   bench_io.println();
   analogReadResolution(10);
+  { static GPIO_TypeDef* const g[3] = {GPIOA, GPIOB, GPIOC};
+    for (int k = 0; k < 3; k++) {
+      bench_io.print(F("GPIO")); bench_io.print((char)('A' + k)); bench_io.print(F(" mode ")); bench_io.print(g[k]->MODER, HEX);
+      bench_io.print(F(" pull ")); bench_io.print(g[k]->PUPDR, HEX); bench_io.print(F(" in ")); bench_io.print(g[k]->IDR, HEX);
+      bench_io.print(F(" out ")); bench_io.println(g[k]->ODR, HEX);
+    }
+    bench_io.print(F("OPAMP1-3 ")); bench_io.print(OPAMP1->CSR, HEX); bench_io.print(' '); bench_io.print(OPAMP2->CSR, HEX); bench_io.print(' ');
+    bench_io.print(OPAMP3->CSR, HEX); bench_io.print(F(" COMP1-4 ")); bench_io.print(COMP1->CSR, HEX); bench_io.print(' ');
+    bench_io.print(COMP2->CSR, HEX); bench_io.print(' '); bench_io.print(COMP3->CSR, HEX); bench_io.print(' '); bench_io.println(COMP4->CSR, HEX); }
 }
 
 static void printDrvStatus() {

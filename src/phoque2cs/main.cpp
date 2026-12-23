@@ -149,6 +149,40 @@ static void onTempDiag(char* c) {
   onRaw(nullptr);
 }
 
+// H: pin states, then PB12 converted alone (software start, 640.5 cycles), the PWM-triggered sequence stopped; the sequence
+// is not restarted: flash or restart after it
+static uint16_t single(uint32_t ch) {
+  ADC1->SQR1 = ch << 6;
+  ADC1->ISR = ADC_ISR_EOC | ADC_ISR_EOS | ADC_ISR_OVR;
+  ADC1->CR |= ADC_CR_ADSTART;
+  uint32_t t0 = millis();
+  while (!(ADC1->ISR & ADC_ISR_EOC) && millis() - t0 < 10) {}
+  return ADC1->DR;
+}
+
+static void onAlone(char*) {
+  { static GPIO_TypeDef* const g[3] = {GPIOA, GPIOB, GPIOC};
+    for (int k = 0; k < 3; k++) {
+      Serial.print(F("GPIO")); Serial.print((char)('A' + k)); Serial.print(F(" mode ")); Serial.print(g[k]->MODER, HEX);
+      Serial.print(F(" pull ")); Serial.print(g[k]->PUPDR, HEX); Serial.print(F(" in ")); Serial.print(g[k]->IDR, HEX);
+      Serial.print(F(" out ")); Serial.println(g[k]->ODR, HEX);
+    }
+    Serial.print(F("OPAMP1-3 ")); Serial.print(OPAMP1->CSR, HEX); Serial.print(' '); Serial.print(OPAMP2->CSR, HEX); Serial.print(' ');
+    Serial.print(OPAMP3->CSR, HEX); Serial.print(F(" COMP1-4 ")); Serial.print(COMP1->CSR, HEX); Serial.print(' ');
+    Serial.print(COMP2->CSR, HEX); Serial.print(' '); Serial.print(COMP3->CSR, HEX); Serial.print(' '); Serial.println(COMP4->CSR, HEX); }
+  ADC1->CR |= ADC_CR_ADSTP;
+  uint32_t t0 = millis();
+  while ((ADC1->CR & ADC_CR_ADSTART) && millis() - t0 < 10) {}
+  CLEAR_BIT(ADC1->CFGR, ADC_CFGR_EXTEN | ADC_CFGR_DMAEN | ADC_CFGR_DMACFG);
+  SET_BIT(ADC1->SMPR2, 7UL << 3);
+  const int waits[] = {0, 1, 20, 100, 1000};
+  Serial.print(F("PB12 alone after a pause [ms]"));
+  for (int w : waits) { delay(w); Serial.print(' '); Serial.print(w); Serial.print(':'); Serial.print(single(11)); }
+  Serial.print(F("  back to back x1000: ")); uint16_t v = 0;
+  for (int k = 0; k < 1000; k++) v = single(11);
+  Serial.print(v); Serial.print(F("  after U: ")); single(3); Serial.println(single(11));
+}
+
 static void onOffsets(char*) {
   if (vec_on) { Serial.println(F("O refused: vector running")); return; }
   cs.recalibrate();
@@ -298,6 +332,7 @@ void setup() {
   command.add('S', onStatus, "status");
   command.add('R', onRaw, "raw ADC");
   command.add('G', onTempDiag, "temperature channel set-up, G<n> sampling time");
+  command.add('H', onAlone, "pin states, PB12 converted alone (restart after)");
   command.add('P', onDuty, "equal duty P<f>, P = off");
   command.add('O', onOffsets, "recalibrate offsets");
   command.add('N', onNoise, "noise N<n>");
