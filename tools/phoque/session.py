@@ -63,6 +63,10 @@ p.add_argument("--dry", action="store_true"); p.add_argument("--no-voice", actio
 p.add_argument("--dvec", type=float, default=0.45, help="static vector voltage of `dvectors` [V], <= 0.6")
 p.add_argument("--fw", default=".pio/cloud", help="folder of the downloaded builds: <fw>/<env>/firmware.bin")
 p.add_argument("--mock", action="store_true")
+p.add_argument("--sim", default=None, metavar="ENV", help="the real bench firmware on the PC against the motor model "
+               "(sim_board.py, test_native/benchfw simfw_phoque2*): ENV = the env flashed at the start; a flash step restarts it "
+               "with its env. Nothing goes to a board; no voice")
+p.add_argument("--sim-vbus", type=float, default=12.0, help="--sim: bus voltage of the model (the lab supply) [V]")
 p.add_argument("--kokoro", action="store_true", help="Kokoro voice (BENCH_VOICE=kokoro, also for dfu_cycle.py); "
                "default: the Windows voice, nothing to prepare before the start")
 p.add_argument("--drill", action="store_true", help="--steps full ends with `bemf`: the person turns the bell with a drill")
@@ -106,6 +110,7 @@ if V24:
 # sweeps the angle, no cut runs, and between two phase axes the same voltage gives about twice the current; use `zero`.
 FIXED_V = [s_ for s_ in STEPS if s_ == "align"]
 if a.wiring == "direct" and FIXED_V: sys.exit(f"refused without the module (--wiring module if it is in series): {', '.join(FIXED_V)}")
+if a.sim: a.no_voice = True
 if a.mock:   # rehearsal: no voice, a virtual clock (the waits of the real bench cost nothing)
     a.no_voice = True; _clk = [time.time()]
     def _sleep(x): _clk[0] += x
@@ -206,6 +211,10 @@ class Board:
     def __init__(self, port):
         self.port = port; self.open()
     def open(self):
+        if a.sim:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            from sim_board import SimSerial
+            self.s = SimSerial(FW[0] if FW[0] != "?" else a.sim, a.sim_vbus); return
         if a.mock:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             from mock_board import MockSerial
@@ -643,6 +652,7 @@ def apply_voltages(b, s):
 def step_flash(b, env):
     b.off()
     if a.mock: b.s.fw = env; FW[0] = env; out(f"  (mock) {env}"); return
+    if a.sim: b.s.close(); FW[0] = env; b.open(); out(f"  (sim) {env} restarted"); return
     binf = os.path.join(a.fw, env, "firmware.bin")
     if not os.path.isfile(binf): raise Stop(f"missing {binf}")
     b.s.close()

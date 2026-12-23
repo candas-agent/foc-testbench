@@ -11,7 +11,8 @@
  */
 #include "bench.h"
 
-#if defined(BOARD_PHOQUE2) && defined(BENCH_BOARD_HOOKS) && !defined(BENCH_SIMULATOR)
+// BENCH_SIMULATOR (test_native/benchfw, build.sh phoque2): the same code on the PC, SPI devices and pins stubbed
+#if defined(BOARD_PHOQUE2) && defined(BENCH_BOARD_HOOKS)
 #include <SPI.h>
 #include "drivers/drv832x/drv832x.h"
 #include "encoders/sc60228/SC60228.h"
@@ -322,11 +323,17 @@ Sensor* board_sensor() { return &enc_sensor; }
 // EB: restart into the STM32 system bootloader (USB DFU) without the BOOT / RESET buttons, motor disabled only.
 // The USB device is detached first (internal D+ pull-up off) so the PC sees the DFU device enumerate.
 static void jumpToBootloader() {
+#ifdef BENCH_SIMULATOR
+  driver.disable();
+  bench_io.println(F("restarting into the USB DFU bootloader (simulator: nothing happens)"));
+  return;
+#endif
   const uint32_t sys = 0x1FFF0000u;  // G431 system memory
   driver.disable();
   bench_io.println(F("restarting into the USB DFU bootloader"));
   bench_io.flush();
   delay(100);
+#ifndef BENCH_SIMULATOR
   USB->BCDR &= ~USB_BCDR_DPPU;  // D+ pull-up off: USB detach
   USB->CNTR = USB_CNTR_FRES | USB_CNTR_PDWN;
   delay(200);
@@ -343,6 +350,7 @@ static void jumpToBootloader() {
   void (*boot)(void) = (void (*)(void))(*(volatile uint32_t*)(sys + 4));
   boot();
   while (1) { }
+#endif
 }
 
 void board_command(char* cmd) {

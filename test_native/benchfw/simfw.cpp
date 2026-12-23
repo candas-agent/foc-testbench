@@ -145,6 +145,33 @@ void loop();
 // (BENCH_6427_CS_CAL: CS_SHUNT 0.0108 / 0.0114 cancels gaina / gainb)
 #define SIM_CS_SHUNT_ADC 0.008
 #define SIM_CBUS 1000e-6
+#elif defined(BOARD_PHOQUE2)
+// Phoque2 (STM32G431CB + DRV8323RS, 25 kHz, 3 mOhm shunts x 40, V and W measured) with the 5065 outrunner motor 2
+// on the printed mount, motor wired straight on the board (Candas1/simplefoc-work#124, bench values of 21-23/12):
+// R 0.031 Ohm per phase as the board sees it (slow ramp 23/12, LCR 0.030), L from the DE-5000 at 1 kHz (line-line
+// 22.4-33 uH: Ld 11, Lq 16.5 uH), KV 294 (scope, drill), 7 pole pairs, J 8.3e-5 kg m2 and dry friction 0.0164 Nm
+// (inertia runs to 25 rad/s), cogging 14 per turn ~0.49 A pk-pk (x Kt 0.0281), current noise 15-21 mA sd (2-3 ADC
+// steps), bus capacitors 3 x 470 uF. Power stage (tsw, coss): fitted on the static vector ramps of 23/12 at 12 V
+// (dead time DC2 0.249-0.253 V, line u0 0.337 V + 0.031 x I, some current below the knee).
+// SC60228 encoder: from the model's angle (sim_sc60228_raw), mounted so that the stored zero 3.7368 CCW is right.
+#define SIM_BOARD "phoque2"
+#define SIM_LOOP_US 60
+#define SIM_LOOP_OBS_US 80
+#define SIM_TSW -0.07e-6
+#define SIM_COSS 0
+#define SIM_VBUS 12.0
+#define SIM_NOISE 0.018
+#define SIM_ADC_OFF_SHIFT 0
+#define SIM_RDS_SENSE 0
+#define SIM_RDS 0.001
+#define SIM_R 0.030
+#define SIM_LD 11e-6
+#define SIM_LQ 16.5e-6
+#define SIM_KV 294
+#define SIM_PP 7
+#define SIM_MECH 8.3e-5, 0.0164, 0
+#define SIM_COG 0.0069, 14
+#define SIM_CBUS 1.41e-3
 #else
 // B-G431B-ESC1 (12 V lab supply, 25 kHz, dead_zone 2 % = 0.8 us): 3 shunts + op-amps, quiet, 0 A with the
 // MOSFETs off, motor 6427 (reference values: DE-5000 R 0.155, Ld 0.358 / Lq 0.430 mH at 100 Hz, KV 17.17 coast).
@@ -187,6 +214,9 @@ void loop();
 #endif
 #ifndef SIM_KV
 #define SIM_KV 17
+#endif
+#ifndef SIM_PP
+#define SIM_PP 15
 #endif
 #ifndef SIM_LD
 #define SIM_LD 0.36858e-3
@@ -245,7 +275,7 @@ static Cfg cfg = {
     // the firmware, one value (board files: rds = CS_SHUNT; simulated board: the firmware is given rds); 0 = a shunt
     {"rds_sense", SIM_RDS_SENSE},
     // plant (same keys as benchsim)
-    {"R", SIM_R}, {"Ld", SIM_LD}, {"Lq", SIM_LQ}, {"kv", SIM_KV}, {"pp", 15}, {"rds", SIM_RDS}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
+    {"R", SIM_R}, {"Ld", SIM_LD}, {"Lq", SIM_LQ}, {"kv", SIM_KV}, {"pp", SIM_PP}, {"rds", SIM_RDS}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
@@ -381,6 +411,9 @@ static int hallPinLevel(int pin_k) {  // pin_k 0..2 = board pin A, B, C
 }
 #endif
 int digitalRead(int pin) {
+#ifdef BOARD_PHOQUE2
+  if (pin == PHOQUE_DRV_NFAULT) return 1;  // DRV8323 nFAULT: no fault
+#endif
 #ifdef HALL_A_PIN
   if (!g_plant) return 0;
   if (pin == SIM_HALL_PIN_A) return hallPinLevel(0);  // the motor's hall A / B / C wires (board pins)
@@ -396,7 +429,43 @@ int digitalRead(int pin) {
   return 0;
 }
 static std::mt19937 adc_rng(1);
+static int g_adc_res = 10;  // analogReadResolution (Phoque2 board code: 12 bit for the NTC and the phase dividers)
+void analogReadResolution(int bits) { g_adc_res = bits; }
+#ifdef BOARD_PHOQUE2
+// SC60228: 12 bit mechanical angle, direction opposite to the model's (CCW) and offset so that the stored zero of
+// board_phoque2.h (PHOQUE_ENC_ZERO 3.7368, PHOQUE_ENC_DIRECTION CCW) gives the model's electrical angle
+int sim_sc60228_raw() {
+  if (!g_plant) return 0;
+  double m = -(g_plant->th + PHOQUE_ENC_ZERO) / SIM_PP;
+  m = std::fmod(m, 2 * M_PI); if (m < 0) m += 2 * M_PI;
+  return (int)(m / (2 * M_PI) * 4096) & 4095;
+}
+// phase voltage to ground, averaged over the PWM period, as the divider + ADC sample sees it (manual 5.3: Vpin =
+// (V + 33) / 21): driven: duty x bus minus the dead-time loss on the current's side; floating: back-EMF around the
+// star point (pulled to ground by the dividers)
+static double simPhaseVolt(int x) {
+  double ia, ib, ic; g_plant->phaseCurrents(ia, ib, ic);
+  const double i[3] = {ia, ib, ic};
+  if (g_plant->phaseEnabled(x)) {
+    double tdf = (g_plant->P.td + g_plant->P.tsw) * g_plant->P.fpwm;
+    return g_plant->vb * (g_plant->duty(x) - tdf * std::tanh(i[x] / 0.05)) + i[x] * g_plant->P.rds;
+  }
+  double psi = 60 / (std::sqrt(3.0) * M_PI * g_plant->P.kv * g_plant->P.pp * 2) * std::sqrt(3.0);  // line-line peak / speed
+  return g_plant->w * g_plant->P.pp * psi / std::sqrt(3.0) * -std::sin(g_plant->th - x * 2 * M_PI / 3);
+}
+#endif
 int analogRead(int pin) {  // 10 bit as the Arduino default
+#ifdef BOARD_PHOQUE2
+  if (g_plant) {
+    const double full = (1 << g_adc_res) - 1;
+    if (pin == PHOQUE_TEMP_PIN) return (int)std::lround(0.733 / 3.3 * full);  // 30.5 C (NTC to 3.3 V, 22k)
+    int x = pin == PA0 ? 0 : pin == PA1 ? 1 : pin == PA3 ? 2 : -1;
+    if (x >= 0) {
+      double v = (simPhaseVolt(x) + 33) / 21 / 3.3 * full + std::normal_distribution<double>(0, 1.0)(adc_rng);
+      return std::max(0, std::min((int)full, (int)std::lround(v)));
+    }
+  }
+#endif
 #ifdef VBUS_PIN
   if (pin == VBUS_PIN && g_plant) {
     double v = g_plant->vb / VBUS_GAIN / 3.3 * 1023 + std::normal_distribution<double>(0, 0.5)(adc_rng);
@@ -787,10 +856,15 @@ static int serve(int port) {
   const double speed = cfg["speed"];
   auto w0 = std::chrono::steady_clock::now();
   const double s0 = g_plant->time();
+  double s0r = s0;  // model time at the last clock base
   for (;;) {
     // real time: the sim waits for the wall clock (tools measure durations with time.time())
     double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - w0).count() * speed;
-    if (g_plant->time() - s0 > wall) std::this_thread::sleep_for(std::chrono::microseconds(200));
+    // a blocking firmware routine (DC calibration, alignment: delay() advances the model at once) leaves the model
+    // ahead of the wall clock; on the MCU the routine itself took that time, so the clock is re-based instead of
+    // pausing the firmware (which then answered nothing for seconds)
+    if (g_plant->time() - s0r > wall + 0.05) { w0 = std::chrono::steady_clock::now(); s0r = g_plant->time(); wall = 0; }
+    if (g_plant->time() - s0r > wall) std::this_thread::sleep_for(std::chrono::microseconds(200));
     else step();
     if (sls >= 0) {
       if (scl < 0) { scl = accept(sls, nullptr, nullptr); if (scl >= 0) { fcntl(scl, F_SETFL, O_NONBLOCK); srx.clear(); } }
