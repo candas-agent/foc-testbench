@@ -16,13 +16,13 @@
 #include "current_sense/hardware_api.h"
 
 #define GATE(ch, inv) STM_PIN_DATA_EXT(STM_MODE_OUTPUT_PP, GPIO_NOPULL, 0, ch, inv)
-extern "C" {
 extern const PinMap PinMap_TIM[];
 const PinMap PinMap_TIM[] = {
   {PA_8,  TIM1, GATE(1, 0)}, {PA_9,  TIM1, GATE(2, 0)}, {PA_10, TIM1, GATE(3, 0)},
   {PC_13, TIM1, GATE(1, 1)}, {PA_12, TIM1, GATE(2, 1)}, {PB_15, TIM1, GATE(3, 1)},
   {NC, NP, 0}};
 
+extern "C" {
 // The library selects the shunt pin as op-amp input; OPAMP1 gets the DAC instead (linker option --wrap)
 HAL_StatusTypeDef __real_HAL_OPAMP_Init(OPAMP_HandleTypeDef* h);
 HAL_StatusTypeDef __wrap_HAL_OPAMP_Init(OPAMP_HandleTypeDef* h) {
@@ -211,7 +211,11 @@ static volatile uint32_t isrCycles, isrMax, isrCount;
 static uint32_t tick;
 static volatile uint16_t* adc2;  // library's DMA buffer: OPAMP2 (B), OPAMP3 (C)
 
-class ModelSensor : public Sensor { float getSensorAngle() override { return mTheta; } } sensor;
+class ModelSensor : public Sensor {
+ public:
+  void init() override { Sensor::init(); }
+  float getSensorAngle() override { return mTheta; }
+} sensor;
 
 extern "C" void DMA1_Channel5_IRQHandler(void) {  // once per PWM cycle, just after the library's sample
   uint32_t t0 = DWT->CYCCNT;
