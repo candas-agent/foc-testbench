@@ -340,6 +340,8 @@ def step_hold(b):
                     if max(pk, m[3]) > a.rdiv_imax: raise Stop(f"{u:.2f} V: current {pk:.2f} A, peak {m[3]:.2f} A (tool limit {a.rdiv_imax} A)")
                     if u < HOLD_UMAX - 0.22 and pk > 1.0: raise Stop(f"{u:.2f} V already gives {pk:.2f} A: check the motor wiring")
                     if pk >= it or a.dry: break
+                    if u + 0.01 > HOLD_UMAX + 1e-6 or round(100 * u) % 8 == 0:   # commanded voltages in the log (23/12: 0.02 A at 0.72 V, not explained)
+                        e = re.search(r"U ([^\n]*)", b.ask("EU", r"U [^\n]*\n", 2))[1].split(); out(f"  {u:.2f} V: commanded U V W {' '.join(e[:3])} V, I {m[0]:+.2f} {m[1]:+.2f} {m[2]:+.2f} A")
                     if u + 0.01 > HOLD_UMAX + 1e-6: raise Stop(f"{it} A not reached at {u:.2f} V ({pk:.2f} A)")
                     u += 0.01; b.cmd(f"DB{u:.2f}"); time.sleep(0.1)
                 on_u = abs(m[0]) == pk and all(0.5 < -2 * m[k] / m[0] < 1.5 for k in (1, 2))

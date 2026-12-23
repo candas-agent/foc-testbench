@@ -4683,3 +4683,11 @@ driver fault, no cut in all the runs below.
 - Designer's code, vector V, 6.5 cycles: sum of the three currents +168 mA again (+168 with the module at 1.28 A, now at 2.16 A), W 12 % low; 24.5 cycles: 0 mA, W +4 %.
   Repeatable, but **the error did not grow with the current**: "W keeps part of the V sample" (a proportional error) does not explain it. Cause open.
 - His temperature: 119 / 118 C for 30.5 C with our firmware.
+
+## 2026-12-23 10:10: #124 Phoque2 + motor 2 at 24 V, stopped before any motor current (owner at the bench, typed go)
+- Env `phoque2_enc_24v` (build 51291703213), `session.py --vbus 24 --steps full`, supply 24 V limited to 1 A, motor straight on the board. Bus read 24.06 V at start-up.
+- A first start (10:07) was stopped by hand when the ramp began: the owner said the supply had still been at 12 V at the time of the go.
+- Second start (10:10): status, vbus, zero OK; `hold` (new step, 0.01 V ramp on phase U): **0.02 A at 0.72 V, its maximum; > 2 A expected**. Tool stop, motor disabled.
+  No overcurrent, no driver fault, 30.5 C, encoder still at 0. Nothing measured at 24 V.
+- Cause open: phase U not connected (this vector gives 0 A everywhere if U is open), or a fault of the new step (never run on the board before). Next: bell turned by hand,
+  motor disabled, back-EMF of the three phases. The step now logs the commanded phase voltages.
