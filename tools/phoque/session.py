@@ -53,6 +53,8 @@ p.add_argument("--ej-amps", type=float, default=None); p.add_argument("--ej-ms",
 p.add_argument("--ej-repeat", type=int, default=6, help="EJ runs each way (each moves ~25 deg, about one cogging step: averaged over several start angles)")
 p.add_argument("--ej-vmax", type=float, default=None); p.add_argument("--ej-period", type=int, default=None)
 p.add_argument("--fc", type=float, default=10.0, help="velocity loop bandwidth [Hz] for `tune`")
+p.add_argument("--rdiv-logs", type=int, default=20, help="EW logs averaged per rdiv point")
+p.add_argument("--rdiv-imax", type=float, default=3.2, help="rdiv tool stop [A]")
 p.add_argument("--vlim", type=float, default=9.0, help="highest speed allowed [rad/s]: 9 with phoque2_enc, 30 with phoque2_enc_fast (VELOCITY_LIMIT 30, cut 40)")
 p.add_argument("--vmax", type=float, default=None); p.add_argument("--imax", type=float, default=3.8)
 p.add_argument("--dry", action="store_true"); p.add_argument("--no-voice", action="store_true")
@@ -129,6 +131,7 @@ NAMES = dict(status="Vérification de la carte.", zero="Zéro de l'encodeur.", a
              kv="Mesure du KV, le moteur va tourner de plus en plus vite.", inertia="Mesure de l'inertie, lancers et roues libres.",
              tune="Calcul du réglage de vitesse.", adcnoise="Mesure du bruit de mesure du courant, le moteur ne bouge pas.", phasecal="Calibration des mesures de tension de phase, le moteur ne bouge pas.",
              deadtime_div="Temps mort mesuré par les tensions de phase, le moteur bouge un peu.",
+             rdiv="Mesure de la résistance par les tensions de phase, le moteur bouge d'un cran.",
              dstatus="Vérification de la carte, code du concepteur.",
              dnoise="Bruit de mesure du courant, code du concepteur, le moteur ne bouge pas.",
              dvectors="Courant fixe sur chaque phase, code du concepteur, le moteur bouge un peu.",
@@ -400,6 +403,8 @@ def step_verify(b):
     if "rotate" in R: out(f"  speed sd: P1/I20 {R['rotate']:.2f} -> tuned {R['verify']:.2f} rad/s")
 
 ADC_NOM = (21 * 3.3 / 4095, -33.0)   # manual 5.3: Vphase = Vpin * 21 - 33
+# rdiv voltages on the static-vector line of motor2.json (U = u0 + r I): ~1.3, 2.1, 2.75 A, all <= the 0.60 V cap (3 A)
+RDIV_U = (0.45, 0.52, 0.58)
 EV_PERIOD = 213                      # [us] not a multiple of the 40 us PWM period: the samples sweep the PWM cycle
 
 def ev_means(b, c="EV"):
@@ -475,6 +480,42 @@ def step_deadtime_div(b):
     if "comp" in R: b.cmd(f"D{R['comp']:.4f}")
     R["ud_div"] = ud
 
+def step_rdiv(b):
+    """Phase resistance from the phase-voltage dividers (owner 23/12: a board R measurement that works). The rotor is held
+    on one vector at 3 amplitudes; for each, a.rdiv_logs EW logs are averaged (800 samples each, swept over the PWM
+    cycle). Model per phase k and point j: V_kj - mean_k(V_kj) = R * I_kj + c_k (star point at the mean, no back-EMF
+    at standstill, c_k = divider offset left after phasecal). The dividers sit at the board outputs: R = motor + wires +
+    connectors, without MOSFETs, shunts and dead time (which make the 0.09 Ohm the commanded voltage shows).
+    23/12 session2 deadtime_div data (1 log per point) gave 0.072 +- 0.008 Ohm this way."""
+    if "cal" not in R: raise Stop("rdiv needs phasecal first")
+    rows = []
+    b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV1", "DB0")
+    t = b.ask("MMG6", r"angle: (-?[\d.]+)", 2); ang = float(re.search(r"angle: (-?[\d.]+)", t)[1])
+    b.cmd(f"M{ang:.4f}")
+    if not a.dry: b.cmd("ME1")
+    try:
+        for u in RDIV_U:
+            b.cmd(f"DB{u}"); b.watch(0.4); vs, cs = [], []
+            for k in range(a.rdiv_logs):
+                e = b.ask("EU", r"U [^\n]*\n", 2); x = [float(v) for v in re.search(r"U ([^\n]*)", e)[1].split()]
+                if x[-1] == 0 and not a.dry: raise Stop("motor disabled by the board")
+                cur = np.array(x[4:7])
+                if max(abs(cur)) > a.rdiv_imax: raise Stop(f"current {max(abs(cur)):.2f} A (tool limit {a.rdiv_imax} A)")
+                adc, _ = ev_means(b, "EW"); vs.append(volts(adc)); cs.append(cur)
+            vm, cm = np.mean(vs, axis=0), np.mean(cs, axis=0); rows.append((u, vm, cm, np.std(vs, axis=0) / np.sqrt(len(vs))))
+            out(f"  {u:.2f} V: I " + " ".join(f"{c:+.2f}" for c in cm) + " A, V-mean " + " ".join(f"{d:+.4f}" for d in vm - vm.mean())
+                + f" V (+-{rows[-1][3].max() * 1e3:.1f} mV)")
+    finally: b.off(); b.cmd("DB0.03", "MC1", "XH0")
+    x = np.concatenate([r[1] - r[1].mean() for r in rows]); i = np.concatenate([r[2] for r in rows])
+    A = np.c_[i, np.tile(np.eye(3), (len(rows), 1))]; c, *_ = np.linalg.lstsq(A, x, rcond=None); res = x - A @ c
+    se = res.std() * np.sqrt(np.linalg.inv(A.T @ A)[0, 0]) if len(x) > 4 else float("nan")
+    out(f"  R from the phase dividers: {c[0] * 1e3:.1f} +- {se * 1e3:.1f} mOhm per phase (LCR {M['r_lcr_ohm'] * 1e3:.0f}, "
+        f"commanded-voltage slope {M['vector_r_ohm'] * 1e3:.0f}); residual {res.std() * 1e3:.1f} mV")
+    np.savetxt(f"{a.log}.rdiv.csv", np.array([np.r_[r[0], r[1], r[2], r[3]] for r in rows]), delimiter=",", fmt="%.6g",
+               header="u_V,ua_meas,ub_meas,uc_meas,ia,ib,ic,sem_a,sem_b,sem_c")
+    if "comp" in R: b.cmd(f"D{R['comp']:.4f}")
+    R["r_div"] = c[0]
+
 def step_bemf(b):
     b.cmd("ME0"); time.sleep(3.0); res = []
     for k in range(3):
@@ -496,7 +537,7 @@ FW = ["?"]   # firmware flashed by the sequence (result names)
 def apply_voltages(b, s):
     """session voltages U into the firmware before each step (lost at each flash): designer L, bench EM"""
     if s in ("dvectors",): b.ask(f"L{U['vec']:.2f}", r"L [\d.]+", 2)
-    elif s in ("align", "deadtime", "rotate", "kv", "inertia", "verify", "deadtime_div", "cogging"):
+    elif s in ("align", "deadtime", "rotate", "kv", "inertia", "verify", "deadtime_div", "rdiv", "cogging"):
         b.ask(f"EM{U['foc']:.2f},{U['align']:.2f}", r"EM foc[^\n]*\n", 2)
 
 def step_flash(b, env):
@@ -556,7 +597,7 @@ def step_dvectors(b):
 
 STEP_FN = dict(status=step_status, zero=step_zero, align=step_align, deadtime=step_deadtime, rotate=step_rotate,
                kv=step_kv, inertia=step_inertia, tune=step_tune, verify=step_verify,
-               phasecal=step_phasecal, adcnoise=step_adcnoise, deadtime_div=step_deadtime_div, bemf=step_bemf,
+               phasecal=step_phasecal, adcnoise=step_adcnoise, deadtime_div=step_deadtime_div, rdiv=step_rdiv, bemf=step_bemf,
                dstatus=step_dstatus, cogging=step_cogging, dnoise=step_dnoise, dvectors=step_dvectors)
 assert all(s in STEP_FN or s.startswith("flash:") for s in STEPS), STEPS
 b = Board(a.port); good = False
