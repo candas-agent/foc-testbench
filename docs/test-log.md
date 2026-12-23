@@ -4583,3 +4583,9 @@ driver fault, no cut in all the runs below.
   gives at 30.5 C (NTC to 3.3 V): his 100 C cut would trip cold. The same formula gives 17-26 C on his raw values: his ADC reading of
   the NTC differs too (sampling time suspected). Vbus 11.99 V (factor 23) against 12.62 V (24.2): no multimeter reading, not decided.
 - Left on the board: `phoque2_enc`, motor disabled, rest currents < 10 mA; alignment, compensation and gains lost by the last flash.
+
+## 2026-12-23 08:54: #124 Phoque2 bus voltage against the multimeter
+- Multimeter (owner) 12.05 V. Designer's firmware with his factor 23: 11.99 V (-0.5 %), **right**. Bench firmware with its factor 24.2: 12.12 V at
+  start-up (+0.6 %), right too. The 12.62 V printed by `dstatus` applies the bench factor to his ADC reading: not a valid number, to remove.
+- So the two firmwares read the same pin ~4 % apart (0.521 against 0.501 V): real supply of the ADC taken into account by one only, or sampling
+  time; not checked. If it is the ADC supply, our current gain is concerned too.
