@@ -24,7 +24,8 @@ SIM_BUILDS = {
 class SimSerial:
     """serial.Serial look-alike (write, read, reset_input_buffer, close) on a simfw `serve` process"""
 
-    def __init__(self, env, vbus=12.0, port=5571, extra=()):
+    def __init__(self, env, vbus=12.0, port=None, extra=()):
+        port = port or int(os.environ.get("SIM_PORT", 5571))
         if env not in SIM_BUILDS: raise RuntimeError(f"no PC build of {env} (sim_board.SIM_BUILDS)")
         exe = os.path.join(BENCHFW, SIM_BUILDS[env][0])
         if not os.path.isfile(exe): raise RuntimeError(f"missing {exe}: build it (sim_board.py SIM_BUILDS)")
