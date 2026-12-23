@@ -92,7 +92,9 @@
 #define PHOQUE_SESSION_MAX_V 1.0f
 #define CURRENT_LIMIT       3.0f    // [A] owner OK 21/12 (bell breaks away at 1.5-2 A); cut OVERCURRENT_A 4 A kept
 #define OVERCURRENT_A       4.0f    // [A]
+#ifndef VELOCITY_LIMIT  // phoque2_enc_fast: 30 rad/s (owner OK 23/12)
 #define VELOCITY_LIMIT      10.0f   // [rad/s]
+#endif
 
 // Commands and messages: USB-C CDC (PIO_FRAMEWORK_ARDUINO_ENABLE_CDC in the env), any baud rate
 #define BENCH_SERIAL_BAUD   115200

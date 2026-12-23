@@ -53,7 +53,8 @@ p.add_argument("--ej-amps", type=float, default=2.0); p.add_argument("--ej-ms", 
 p.add_argument("--ej-repeat", type=int, default=6, help="EJ runs each way (each moves ~25 deg, about one cogging step: averaged over several start angles)")
 p.add_argument("--ej-vmax", type=float, default=8.0); p.add_argument("--ej-period", type=int, default=250)
 p.add_argument("--fc", type=float, default=10.0, help="velocity loop bandwidth [Hz] for `tune`")
-p.add_argument("--vmax", type=float, default=12.0); p.add_argument("--imax", type=float, default=3.8)
+p.add_argument("--vlim", type=float, default=9.0, help="highest speed allowed [rad/s]: 9 with phoque2_enc, 30 with phoque2_enc_fast (VELOCITY_LIMIT 30, cut 40)")
+p.add_argument("--vmax", type=float, default=None); p.add_argument("--imax", type=float, default=3.8)
 p.add_argument("--dry", action="store_true"); p.add_argument("--no-voice", action="store_true")
 p.add_argument("--dvec", type=float, default=0.45, help="static vector voltage of `dvectors` [V], <= 0.6")
 p.add_argument("--fw", default=".pio/cloud", help="folder of the downloaded builds: <fw>/<env>/firmware.bin")
@@ -69,6 +70,7 @@ p.add_argument("--prepare-voice", action="store_true", help="only compute the sp
                "the first time) and exit: run it before the go, nothing is sent to the board")
 p.add_argument("--plan-only", action="store_true", help="print the computed voltages and the go question, then exit")
 a = p.parse_args()
+if a.vmax is None: a.vmax = a.vlim + 3   # tool overspeed stop
 if a.kokoro: os.environ["BENCH_VOICE"] = "kokoro"   # before speech is imported; inherited by dfu_cycle.py
 DEFAULT = p.get_default("steps")
 if a.steps == "full":   # most useful for the simulator first, in case the session is cut short
@@ -115,7 +117,7 @@ GO = (f"alignement {PLAN['align']:.2f} V (~{M['align_current_A']:.1f} A, au plus
 if a.plan_only:
     print("plan:", ", ".join(f"{k} {v:.2f} V" for k, v in PLAN.items()), f"| max {UMAX:.2f} V"); print("go:", GO); sys.exit(0)
 SPEEDS = [float(x) for x in a.speeds.split(",")]
-assert max(SPEEDS) <= 9 and a.hold * len(SPEEDS) < 26 and 0 < abs(a.ej_amps) <= 3 and a.ej_vmax <= 9 and a.ej_ms <= 1000
+assert a.vlim in (9.0, 30.0) and max(SPEEDS) <= a.vlim and a.hold * len(SPEEDS) < 26 and 0 < abs(a.ej_amps) <= 3 and a.ej_vmax <= a.vlim and a.ej_ms <= 1000
 NAMES = dict(status="Vérification de la carte.", zero="Zéro de l'encodeur.", align="Alignement de l'encodeur, le moteur bouge.",
              deadtime="Mesure du temps mort, le moteur va bouger un peu.", rotate="Rotation lente dans les deux sens.",
              kv="Mesure du KV, le moteur va tourner de plus en plus vite.", inertia="Mesure de l'inertie, lancers et roues libres.",
@@ -507,7 +509,7 @@ def step_dstatus(b):
     vb, vbb = num(t, r"vbus his (-?[\d.]+)"), num(t, r"bench gain (-?[\d.]+)")
     th, hi, lo = num(t, r"temp his (-?\d+)"), num(t, r"NTC high side (-?[\d.na]+)"), num(t, r"NTC low side (-?[\d.na]+)")
     off = [float(x) for x in re.search(r"offsets V ([-\d. ]+)", t)[1].split()[:3]]
-    out(f"  {FW[0]}: Vbus {vb:.2f} V (his factor 23) / {vbb:.2f} V (bench 24.2); temperature his table {th:.0f} C, "
+    out(f"  {FW[0]}: Vbus {vb:.2f} V (his factor 23; meter 12.05 V on 23/12); temperature his table {th:.0f} C, "
         f"NTC to 3.3 V {hi:.1f} C, NTC to ground {lo:.1f} C; offsets " + " ".join(f"{1e3 * (o - 1.65):+.1f}" for o in off)
         + " mV from 1.65 V")
     if "nFAULT 1" not in t: raise Stop("DRV8323 nFAULT low")
