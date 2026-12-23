@@ -10,6 +10,9 @@ Steps (--steps, in this order):
             then with the 3 phases at 50 % duty (EC0.5, no current: PWM running as in a run); sd in mA and in ADC steps
   vbus      fixed supply value of the firmware, its voltage ceiling and the bus read at start-up match --vbus (nothing moves)
   hold      0.01 V ramp on phase U to 2 A (cut running): the voltage DC2 may hold the rotor with; needed at 24 V
+  vstep     (after hold) voltage steps between the 0.8 A and 2 A points, rotor held: L / R from the phase currents
+  cstep     current loop step 0 -> 1.5 A (EJ, 50 ms) each way, logged at 50 us
+  wstep     speed steps 5, 20, 8, 25 rad/s each way, current limited to 2 A
   zero      EZ: encoder zero / direction stored in the firmware (nothing moves); `align` instead runs EA (BLOCKING:
             the protections do not run, ~5 s at ALIGN_VOLTAGE)
   deadtime  DC2: library dead-time calibration at 2 A (BLOCKING, ~6 s, rotor held at ALIGN_VOLTAGE first); the measured
@@ -92,6 +95,9 @@ for k, slow, fast in (("speeds", "3,5,7,9", "10,20,30"), ("ej_amps", 2.0, 1.5), 
 if a.kokoro: os.environ["BENCH_VOICE"] = "kokoro"   # before speech is imported; inherited by dfu_cycle.py
 DEFAULT = p.get_default("steps")
 V24 = a.vbus == 24
+if a.steps == "final":   # last bench session (#124): everything the motor + board model is checked against, same list at 12 and 24 V
+    a.steps = ("flash:" + ("phoque2_enc_24v" if V24 else "phoque2_enc_fast") + ",status,vbus,phasecal,zero,hold,deadtime,vstep,cstep,rotate,kv,wstep,"
+               "inertia,cogging,tune,verify,adcnoise,deadtime_div")
 if a.steps == "full" and V24:   # no designer firmware here: his fixed vectors would need a new ramp
     a.steps = "flash:phoque2_enc_24v,status,vbus,phasecal,zero,hold,deadtime,rotate,kv,inertia,cogging,tune,verify,adcnoise,deadtime_div"
 if a.steps == "full":   # most useful for the simulator first, in case the session is cut short
@@ -103,7 +109,7 @@ if V24:
     if a.wiring != "direct" or not FAST: sys.exit("--vbus 24: only with --wiring direct --vlim 30")
     if any(s_.startswith("flash:") and s_ != "flash:phoque2_enc_24v" for s_ in STEPS): sys.exit("--vbus 24: only phoque2_enc_24v may be flashed")
     if any(s_ in ("align", "rdiv", "dvectors") for s_ in STEPS): sys.exit("--vbus 24: no align, rdiv or dvectors")
-    if "vbus" not in STEPS or any(STEPS.index(s_) < STEPS.index("vbus") for s_ in STEPS if s_ in ("hold", "deadtime", "deadtime_div", "rotate", "kv", "inertia", "cogging", "verify")):
+    if "vbus" not in STEPS or any(STEPS.index(s_) < STEPS.index("vbus") for s_ in STEPS if s_ in ("hold", "vstep", "cstep", "wstep", "deadtime", "deadtime_div", "rotate", "kv", "inertia", "cogging", "verify")):
         sys.exit("--vbus 24: `vbus` must run before any step with current")
     if "deadtime" in STEPS and ("hold" not in STEPS or STEPS.index("hold") > STEPS.index("deadtime")): sys.exit("--vbus 24: `hold` before `deadtime`")
 # 23/12: 0.45 V tripped the 4 A cut without the module. Voltages without it: line measured by rdiv. `align` (EA) stays refused there: it
@@ -165,6 +171,9 @@ NAMES = dict(status="Vérification de la carte.", zero="Zéro de l'encodeur.", a
              tune="Calcul du réglage de vitesse.", adcnoise="Mesure du bruit de mesure du courant, le moteur ne bouge pas.", phasecal="Calibration des mesures de tension de phase, le moteur ne bouge pas.",
              deadtime_div="Temps mort mesuré par les tensions de phase, le moteur bouge un peu.",
              vbus="Vérification de la tension d'alimentation, le moteur ne bouge pas.",
+             vstep="Petits échelons de tension, moteur bloqué.",
+             cstep="Échelons de courant, le moteur part par à-coups.",
+             wstep="Changements brusques de vitesse, dans les deux sens.",
              hold="Montée lente du courant, le moteur bouge d'un cran.",
              rdiv="Mesure de la résistance par les tensions de phase, le moteur bouge d'un cran.",
              dstatus="Vérification de la carte, code du concepteur.",
@@ -374,7 +383,7 @@ def step_hold(b):
             if len(dark) == 4: raise Stop(f"no current on any axis at {HOLD_UMAX:.2f} V ({txt}): dead-time threshold above the ceiling, or no output at all")
             raise Stop(f"current on some axes only ({txt}): an output (half bridge or its gate drive) does not follow, check before any other step")
     finally: b.off(); b.cmd("DB0.03", "MC1", "XH0")
-    U["align"] = round(pts[1][0], 2); R["hold"] = U["align"]
+    U["align"] = round(pts[1][0], 2); R["hold"] = U["align"]; R.update(hold_lo=pts[0][0], hold_hi=pts[2][0], hold_m=go(el))
     out(f"  holding voltage for DC2: {U['align']:.2f} V ({pts[1][1]:.2f} A)")
 
 def step_deadtime(b):
@@ -461,6 +470,74 @@ def step_inertia(b):
     out(f"  J {J:.3e} kg.m2, friction {tc:.4f} N.m ({tc / R['kt']:.2f} A), rel. residual {rel:.2f}, {n} windows")
     if not J > 0: raise Stop(f"J {J} not plausible")
     R.update(J=J, tc=tc)
+
+VSTEP_N, CSTEP_N = 6, 3
+
+def rise(t, y):
+    """delay t0, time constant, first and last level of y(t): y0 + (y1 - y0)(1 - exp(-(t - t0) / tau)), grid search"""
+    best = (np.inf,)
+    T0 = np.arange(t[0], t[-1] * 0.6, 50e-6)[:, None]; ym = y - y.mean()
+    for tau in np.geomspace(50e-6, 5e-3, 60):   # linear in (y0, y1 - y0): closed form for all the delays at once
+        x = np.where(t > T0, 1 - np.exp(-np.maximum(t - T0, 0) / tau), 0.0); xm = x - x.mean(axis=1, keepdims=True)
+        sxx = np.maximum((xm ** 2).sum(axis=1), 1e-12); k = (xm @ ym) / sxx; e = (ym ** 2).sum() - k ** 2 * sxx; j = int(np.argmin(e))
+        if e[j] < best[0]: y0 = y.mean() - k[j] * x[j].mean(); best = (e[j], T0[j, 0], tau, y0, y0 + k[j])
+    return best[1:]
+
+def step_vstep(b):
+    """open-loop voltage steps on phase U between the 0.8 A and 2 A points of `hold` (rotor held, cut running), phase currents logged every
+    loop or two (EN50): di/dt gives L / R of the real motor + board; the model must give the same curves"""
+    if "hold_hi" not in R: raise Stop("vstep needs hold first")
+    lo, hi = R["hold_lo"], R["hold_hi"]; logs = []
+    b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV1", "DB0", f"M{R['hold_m']:.4f}")
+    try:
+        for k in range(2 * VSTEP_N):   # one short run per step, log read with the motor off: a dump cut short over USB (4 s) must not
+            u0, u1 = (lo, hi) if k % 2 == 0 else (hi, lo)   # keep the current on nor reach the 30 s run timeout
+            b.cmd(f"DB{lo:.2f}")
+            if not a.dry: b.cmd("ME1")
+            b.watch(0.8 if k == 0 else 0.4)
+            if u0 != lo: b.cmd(f"DB{u0:.2f}"); b.watch(0.2)
+            b.s.reset_input_buffer(); b.s.write(f"EN50\nDB{u1:.2f}\n".encode()); b.read(r"EL full", 3); b.off(); d = b.dump()
+            if not a.dry and d[-1, 5] == 0: raise Stop("motor disabled by the board")
+            if abs(d[:, 2:5]).max() > a.imax: raise Stop(f"vstep current {abs(d[:, 2:5]).max():.2f} A")
+            np.savetxt(f"{a.log}.vstep_{'up' if u1 > u0 else 'down'}{k // 2}.csv", d, delimiter=",", fmt="%.6g", header="t_s,pos_rad,ia_A,ib_A,ic_A,en")
+            logs.append((k % 2, d))
+    finally: b.off(); b.cmd("DB0.03", "MC1", "XH0")
+    res = []   # fitted once the motor is off: the search takes a while
+    for dn, d in logs:
+        q = d[:, 0] < 15e-3; t0, tau, i0, i1 = rise(d[q, 0], abs(d[q, 2])); res.append((dn, tau, i0, i1, i1 - i0))
+    r = np.array(res)
+    for dn, name in ((0, "up"), (1, "down")):
+        x = r[r[:, 0] == dn]; tau = np.median(x[:, 1]); di = np.median(abs(x[:, 4])); rr = (hi - lo) / max(di, 1e-3)
+        out(f"  {name}: {np.median(x[:, 2]):.2f} -> {np.median(x[:, 3]):.2f} A for {lo:.2f} / {hi:.2f} V, time constant {1e6 * tau:.0f} us "
+            f"(sd {1e6 * x[:, 1].std():.0f}), slope {1e3 * rr:.0f} mOhm, L {1e6 * tau * rr:.1f} uH")
+        R[f"vstep_{name}_tau_us"] = 1e6 * tau
+    if "comp" in R: b.cmd(f"D{R['comp']:.4f}")
+
+def step_cstep(b):
+    """current loop step: EJ torque step logged at 50 us (iq, uq), 50 ms, each way; then coast"""
+    tau = []
+    for k, sg in enumerate([1, -1] * CSTEP_N):
+        b.cmd("ME0", "M0", "XH0"); b.s.reset_input_buffer()
+        if a.dry: out("  dry: EJ skipped"); return
+        b.cmd("EL50"); b.cmd(f"EJ{sg * 1.5:.2f},50,25")
+        t = b.read(r"EJ done[^\n]*\n", 10)
+        if "protection" in t: raise Stop("cstep stopped by a protection")
+        d = b.dump(); np.savetxt(f"{a.log}.cstep_{'fwd' if sg > 0 else 'rev'}{k // 2}.csv", d, delimiter=",", fmt="%.6g", header="t_s,pos_rad,iq_A,uq_V,target,en")
+        q = (d[:, 5] > 0) & (d[:, 0] < 15e-3)
+        if q.sum() > 20: tau.append(rise(d[q, 0], sg * d[q, 2])[1])
+        time.sleep(1.0)
+    if not tau: raise Stop("cstep: no samples")
+    R["cstep_tau_us"] = 1e6 * float(np.median(tau)); out(f"  current loop, 0 -> 1.5 A: time constant {R['cstep_tau_us']:.0f} us (300 Hz loop: 530)")
+
+def step_wstep(b):
+    """speed steps with P1 / I20, current limited to 2 A (MLC2: the steps saturate it; margin to the 4 A cut), logged at 2.5 ms"""
+    try:
+        for sg in (1, -1):
+            b.cmd("MLC2"); d, peak = drive(b, f"wstep_{'fwd' if sg > 0 else 'rev'}", [sg * v for v in (5, 20, 8, 25)], 0.4, 2500, (1, 20))
+            v = sg * speed(d, 0.01); k = d[:, 5] > 0
+            if not a.dry and np.nanmax(v[k]) < 15: raise Stop(f"wstep: only {np.nanmax(v[k]):.1f} rad/s")
+            out(f"  {'+' if sg > 0 else '-'}: top speed {np.nanmax(v[k]):.1f} rad/s for 25, iq {abs(d[k, 2]).max():.2f} A max, peak {peak:.2f} A"); time.sleep(1.0)
+    finally: b.off(); b.cmd(f"MLC{CUR_LIMIT:g}")
 
 def step_cogging(b):
     """iq against the mechanical angle over one turn each way, slow closed loop: cogging = mean of the two directions,
@@ -646,7 +723,7 @@ FW = ["?"]   # firmware flashed by the sequence (result names)
 def apply_voltages(b, s):
     """session voltages U into the firmware before each step (lost at each flash): designer L, bench EM"""
     if s in ("dvectors",): b.ask(f"L{U['vec']:.2f}", r"L [\d.]+", 2)
-    elif s in ("align", "hold", "deadtime", "rotate", "kv", "inertia", "verify", "deadtime_div", "rdiv", "cogging"):
+    elif s in ("align", "hold", "vstep", "wstep", "cstep", "deadtime", "rotate", "kv", "inertia", "verify", "deadtime_div", "rdiv", "cogging"):
         b.ask(f"EM{U['foc']:.2f},{U['align']:.2f}", r"EM foc[^\n]*\n", 2)
 
 def step_flash(b, env):
@@ -705,7 +782,7 @@ def step_dvectors(b):
         time.sleep(0.3)
     R[f"{FW[0]}.vec_worst_ratio_err"] = worst
 
-STEP_FN = dict(vbus=step_vbus, hold=step_hold, status=step_status, zero=step_zero, align=step_align, deadtime=step_deadtime, rotate=step_rotate,
+STEP_FN = dict(vstep=step_vstep, cstep=step_cstep, wstep=step_wstep, vbus=step_vbus, hold=step_hold, status=step_status, zero=step_zero, align=step_align, deadtime=step_deadtime, rotate=step_rotate,
                kv=step_kv, inertia=step_inertia, tune=step_tune, verify=step_verify,
                phasecal=step_phasecal, adcnoise=step_adcnoise, deadtime_div=step_deadtime_div, rdiv=step_rdiv, bemf=step_bemf,
                dstatus=step_dstatus, cogging=step_cogging, dnoise=step_dnoise, dvectors=step_dvectors)
