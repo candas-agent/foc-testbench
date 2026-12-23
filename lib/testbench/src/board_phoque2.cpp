@@ -145,6 +145,7 @@ static void currentWindowStep() {
 // hand or with a drill), for the KV; EW: the same while driven (a static vector: phase voltage vs commanded, dead time).
 // EJ<amps>,<ms>,<vmax>: inertia / friction run: torque mode at <amps> until <ms>
 // or <vmax> rad/s, then the transistors off (coast) until the bell stops, logged at the EL period.
+// EK<period_us>: as EL with Ud [mV] in place of the target (KV plateaus: an error of the zero angle gives Ud ~ speed).
 // EN<period_us>: phase currents logged (ADC noise). EC<duty>: the 3 phases at one duty (no current, divider calibration), EC: off. EU: commanded phase voltages.
 // The board protections (overcurrent, overspeed, heartbeat, run timeout) stay active during EJ.
 #define EL_N 800
@@ -153,7 +154,7 @@ struct ElSample {
   int32_t pos;     // enc_pos [counts, 4096 per turn]
   int16_t a, b, c; // EL/EJ: iq [mA], uq [mV], target [mA or mrad/s]; EV: ADC counts of the U, V, W dividers
   uint8_t en;      // motor enabled
-  uint8_t kind;    // 0 EL/EJ, 1 EV/EW, 2 EN
+  uint8_t kind;    // 0 EL/EJ, 1 EV/EW, 2 EN, 3 EK
 };
 static ElSample el_buf[EL_N];
 static int el_n = 0;
@@ -194,7 +195,7 @@ static void elStep() {
   } else {
     e.a = clip16(motor.current.q * 1000.0f);
     e.b = clip16(motor.voltage.q * 1000.0f);
-    e.c = clip16(motor.target * 1000.0f);
+    e.c = clip16(el_kind == 3 ? motor.voltage.d * 1000.0f : motor.target * 1000.0f);
   }
   if (++el_n >= EL_N) {
     el_on = false;
@@ -206,7 +207,8 @@ static void elStep() {
 static void elDump() {
   bench_io.println(F("EL_BEGIN"));
   bench_io.println(el_n && el_buf[0].kind == 1 ? F("t_us,pos,u_adc,v_adc,w_adc,en")
-                   : el_n && el_buf[0].kind == 2 ? F("t_us,pos,ia_ma,ib_ma,ic_ma,en") : F("t_us,pos,iq_ma,uq_mv,target_m,en"));
+                   : el_n && el_buf[0].kind == 2 ? F("t_us,pos,ia_ma,ib_ma,ic_ma,en")
+                   : el_n && el_buf[0].kind == 3 ? F("t_us,pos,iq_ma,uq_mv,ud_mv,en") : F("t_us,pos,iq_ma,uq_mv,target_m,en"));
   for (int k = 0; k < el_n; k++) {
     const ElSample& e = el_buf[k];
     bench_io.print(e.t_us); bench_io.print(',');
@@ -378,6 +380,7 @@ void board_command(char* cmd) {
     return;
   }
   if (cmd[0] == 'L') { long p = atol(cmd + 1); elStart(0, p > 0 ? (uint32_t)p : el_period); return; }
+  if (cmd[0] == 'K') { long p = atol(cmd + 1); elStart(3, p > 0 ? (uint32_t)p : el_period); return; }
   if (cmd[0] == 'D') { elDump(); return; }
   if (cmd[0] == 'O') {  // EO: current sense offsets of the start-up calibration [V] (ideal: VREF/2 of the DRV8323 amplifiers)
     bench_io.print(F("O ")); bench_io.print(currentSense.offset_ia, 5); bench_io.print(' ');

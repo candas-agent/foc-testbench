@@ -81,7 +81,7 @@ class MockSerial:
             return f"EC duty {self.ec} phase {self.ec * self.vs:.3f} V vbus {self.vbus:.2f}\n" if self.ec else "EC off\n"
         if c == "EO": return "O 1.65000 1.65120 1.64980\n"
         if c.startswith(("EV", "EW", "EN")): self.kind = 2 if c.startswith("EN") else 1; self.db_en = bool(self.db); return "EL full\n"
-        if c.startswith("EL"): self.kind = 0; self.speeds = []
+        if c.startswith(("EL", "EK")): self.kind = 0; self.speeds = []   # EK: Ud in the target column (left as the target here)
         if c.startswith("EJ"):
             amps, ms, vmax = (float(x) for x in c[2:].split(",")); self.ej = (amps, vmax); self.kind = 3
             return "EJ done: still\n"

@@ -296,15 +296,16 @@ def speed(d, w_s=0.02):
 R = dict()   # results shared between the steps
 R["kt"] = 1.5 * PP * M["psi_Wb"]   # Kt from the scope flux (motor2.json), not from the board KV fit
 
-def drive(b, name, targets, hold, period_us, gains):
-    """closed loop velocity, plateaus `targets` [rad/s] of `hold` s each, board log -> data"""
-    b.cmd("ME0", "M0", "MC1", f"MVP{gains[0]}", f"MVI{gains[1]}", f"EL{period_us}", "XH1")
+def drive(b, name, targets, hold, period_us, gains, log="EL"):
+    """closed loop velocity, plateaus `targets` [rad/s] of `hold` s each, board log -> data (log "EK": Ud in the
+    target column)"""
+    b.cmd("ME0", "M0", "MC1", f"MVP{gains[0]}", f"MVI{gains[1]}", f"{log}{period_us}", "XH1")
     if not a.dry: b.cmd("ME1")
     peak = 0.0
     try:
         for v in targets: b.cmd(f"M{v}"); peak = max(peak, b.watch(hold))
     finally: b.off(); b.cmd("M0", "XH0")
-    d = b.dump(); np.savetxt(f"{a.log}.{name}.csv", d, delimiter=",", fmt="%.6g", header="t_s,pos_rad,iq_A,uq_V,target,en")
+    d = b.dump(); np.savetxt(f"{a.log}.{name}.csv", d, delimiter=",", fmt="%.6g", header="t_s,pos_rad,iq_A,uq_V," + ("ud_V" if log == "EK" else "target") + ",en")
     return d, peak
 
 def ripple(name, d, peak, target=None):
@@ -418,18 +419,23 @@ def step_rotate(b, gains=(1, 20), name="rotate"):
 def step_kv(b):
     res = []
     for sg in (1, -1):
-        d, peak = drive(b, f"kv_{'fwd' if sg > 0 else 'rev'}", [sg * v for v in SPEEDS], a.hold, 25000, (1, 20))
+        d, peak = drive(b, f"kv_{'fwd' if sg > 0 else 'rev'}", [sg * v for v in SPEEDS], a.hold, 25000, (1, 20), "EK")
         t0 = d[0, 0]
         for j, v in enumerate(SPEEDS):   # plateau j: from 1.5 s after its start to its end
             k = (d[:, 0] > t0 + j * a.hold + 1.5) & (d[:, 0] < t0 + (j + 1) * a.hold - 0.1) & (d[:, 5] > 0)
             if k.sum() < 20: raise Stop(f"plateau {sg * v}: {k.sum()} samples")
-            w = np.polyfit(d[k, 0], d[k, 1], 1)[0]; res.append((w, d[k, 3].mean(), d[k, 2].mean()))
+            w = np.polyfit(d[k, 0], d[k, 1], 1)[0]; res.append((w, d[k, 3].mean(), d[k, 2].mean(), d[k, 4].mean()))
             if not a.dry and abs(w) < 0.7 * v:
                 if abs(res[-1][1]) > 0.9 * U["foc"]: raise NeedVolt("foc", f"plateau {sg * v:+g}: {w:+.2f} rad/s, Uq at the limit")
                 raise Stop(f"plateau {sg * v:+g}: {w:+.2f} rad/s (Uq {res[-1][1]:+.3f} V, not at the voltage limit)")
-            out(f"  w {w:+.2f} rad/s Uq {res[-1][1]:+.4f} V Iq {res[-1][2]:+.3f} A")
+            out(f"  w {w:+.2f} rad/s Uq {res[-1][1]:+.4f} V Iq {res[-1][2]:+.3f} A Ud {res[-1][3]:+.4f} V")
         out(f"  peak {peak:.2f} A"); time.sleep(1.0)
-    w, u, i = np.array(res).T
+    w, u, i, ud = np.array(res).T
+    # Ud per plateau (#124, 23/12): an error of the zero angle e gives Ud ~ -E sin(e) (grows with speed, sign with the
+    # direction); the model with e = 0.3 rad el. reproduces half of the board's Uq slope gap
+    g = np.polyfit(abs(w), np.sign(w) * ud, 1)[0]; E = np.polyfit(abs(w), np.abs(u - M["r_lcr_ohm"] * i), 1)[0]
+    out(f"  Ud slope {g * 1000:+.2f} mV per rad/s against Uq {E * 1000:.2f}: zero-angle error ~{np.degrees(np.arctan2(-g, E)):+.1f} deg el.")
+    R["zero_err_deg"] = float(np.degrees(np.arctan2(-g, E)))
     # R fixed to the LCR value: with Iq nearly constant, R, U0 and psi cannot be told apart (23/12: free fit gave
     # R -0.34 Ohm, KV 220). Kt for the next steps comes from the scope flux of motor2.json (KV 294, 23/12), not from
     # this fit; the board KV is only reported (with the dead-time compensation on, U0 should be small)
