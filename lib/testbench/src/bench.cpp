@@ -170,6 +170,8 @@ static int ff_mode = 0;
 // page can go past the speed where the back-EMF reaches 4 V (~10 rad/s with KV 17, 15 pole pairs).
 // Not const since 22/12 (#124): bench_set_session_voltage() raises it at run time within a board ceiling (Phoque2 EM).
 static float foc_voltage_limit = FOC_VOLTAGE_LIMIT;
+float bench_supply_v = SUPPLY_VOLTAGE;
+int bench_supply_ok = 1;
 
 static void updateVoltageLimit() {
   if (raw_simplefoc) return;
@@ -217,7 +219,7 @@ float bench_calibrate(float max_current) {
     bench_io.print(F("Measured compensation [V]: "));
     bench_io.println(udt, 4);
     bench_io.print(F("Ratio to Vbus*dead_zone: "));
-    bench_io.println(udt / (SUPPLY_VOLTAGE * DEAD_ZONE), 3);
+    bench_io.println(udt / (bench_supply_v * DEAD_ZONE), 3);
   } else {
     bench_io.println(F("Calibration failed"));
   }
@@ -391,6 +393,7 @@ static void safety() {
   if (motor.enabled && !was_enabled) enable_ms = millis();
   was_enabled = motor.enabled;
   if (!motor.enabled) { overcurrent_cnt = 0; overspeed_ms = wrongdir_ms = 0; id_target_a = 0; return; }
+  if (!bench_supply_ok) { bench_disable(F("supply not read at start-up (restart with the supply on)")); return; }
 
   if (run_timeout_s && millis() - enable_ms > run_timeout_s * 1000UL) {
     fault = 1;
@@ -515,7 +518,7 @@ static void printDeadtime() {
   bench_io.print(F("equal ampl.: "));    bench_io.println(equal_amplitude);
   bench_io.print(F("observer: "));       bench_io.println(observer_on);
   bench_io.print(F("openloop U [V]: ")); bench_io.println(openloop_voltage, 4);
-  bench_io.print(F("expected Vbus*dead_zone [V]: ")); bench_io.println(SUPPLY_VOLTAGE * DEAD_ZONE, 4);
+  bench_io.print(F("expected Vbus*dead_zone [V]: ")); bench_io.println(bench_supply_v * DEAD_ZONE, 4);
 }
 
 static void doDeadtime(char* cmd) {
@@ -836,7 +839,21 @@ static void measureVbus() {
   dbg.vbus = sum / n / 1023.0f * 3.3f * VBUS_GAIN;
   bench_io.print(F("Vbus measured [V]: "));
   bench_io.println(dbg.vbus, 2);
+#ifdef BENCH_SUPPLY_FROM_VBUS
+  // #124 (owner 23/12: one firmware for every supply voltage): the bus read is the supply value of the firmware (the
+  // PWM duty of every voltage, the driver limit, the dead-time ratio); out of range (USB only, wrong supply) the motor
+  // is refused until a restart with the supply on
+  if (dbg.vbus >= BENCH_SUPPLY_MIN && dbg.vbus <= BENCH_SUPPLY_MAX) {
+    bench_supply_v = dbg.vbus;
+  } else {
+    bench_supply_ok = 0;
+    bench_io.println(F("WARNING: Vbus out of the supply range, the motor is refused until a restart with the supply on"));
+  }
+  bench_io.print(F("supply value [V]: ")); bench_io.println(bench_supply_v, 2);
+  if (0) {
+#else
   if (fabsf(dbg.vbus - SUPPLY_VOLTAGE) > VBUS_TOLERANCE * SUPPLY_VOLTAGE) {
+#endif
     bench_io.print(F("WARNING: Vbus differs from SUPPLY_VOLTAGE = "));
     bench_io.println(SUPPLY_VOLTAGE, 1);
   }
@@ -1374,7 +1391,7 @@ static void doSafety(char* cmd) {
     case 'U': {  // XU<Ub>,<dV>,<half us>[,<read delay us>]: zigzag inductance with plain delays, no PWM sync (#110), from ME0.
                  // Plateau on d (voltage mode, as characteriseMotor): Ub > 0 voltage [V]; Ub < 0 voltage raised until
                  // id >= -Ub [A]; Ub = 0 the R ramp stop point (raised until id >= current_limit). The plateau voltage
-                 // never exceeds 4 x V_dt (V_dt = DEAD_ZONE x SUPPLY_VOLTAGE, 0.96 V on the ESC1).
+                 // never exceeds 4 x V_dt (V_dt = DEAD_ZONE x bench_supply_v, 0.96 V on the ESC1).
                  // Then +-dV square on top (dV < 0: fraction of the plateau voltage), d first (Ld) then q (Lq), each
                  // half <half us> (>= 100) long; the current is read every 10 us from 80 us after the switch to the end
                  // of the half, slope by least squares against micros(); L = 2 dV / (slope up - slope down); ~0.4 s
@@ -1390,7 +1407,7 @@ static void doSafety(char* cmd) {
       long hu = c3 ? atol(c3 + 1) : 110;
       long step = c4 ? atol(c4 + 1) : 10;  // optional: delay between reads [us] (the read itself adds its own time)
       if (step < 0 || step > 1000) step = 10;
-      const float ucap = 4.0f * DEAD_ZONE * SUPPLY_VOLTAGE;
+      const float ucap = 4.0f * DEAD_ZONE * bench_supply_v;
       const float itrip = 1.3f * motor.current_limit;
       if (!(ub <= ucap && ub >= -motor.current_limit && dv != 0.0f && dv <= 1.0f && dv >= -0.5f && hu >= 100 && hu <= 20000)) {
         bench_io.print(F("XU: out of range (Ub <= ")); bench_io.print(ucap, 2);
@@ -1674,7 +1691,7 @@ static void doSafety(char* cmd) {
         const float f = (float)atof(cmd + 2), A = q2 ? (float)atof(q2 + 1) : 0.1f, ib = q3 ? (float)atof(q3 + 1) : 1.0f;
         const float itrip = 1.3f * motor.current_limit, w = _2PI * f;
         if (!(f >= 5 && f <= 5000 && A > 0 && A < 2 && ib > 0 && ib <= motor.current_limit)) { bench_io.println(F("XXF: out of range")); return; }
-        float vlim_prev = motor.voltage_limit; motor.voltage_limit = 4.0f * DEAD_ZONE * SUPPLY_VOLTAGE + 2 * A + 1;
+        float vlim_prev = motor.voltage_limit; motor.voltage_limit = 4.0f * DEAD_ZONE * bench_supply_v + 2 * A + 1;
         motor.enable();
         const float th = roundf(motor.electricalAngle() / _PI_3) * _PI_3;
         bool trip = false;
@@ -1725,7 +1742,7 @@ static void doSafety(char* cmd) {
         if (!(P > 0 && P < 100 && I >= 0 && I < 1e6f && fabsf(i0) <= 0.8f * motor.current_limit && fabsf(i1) <= 0.8f * motor.current_limit)) {
           bench_io.println(F("XXS: out of range (P 0..100, I >= 0, |i| <= 0.8 current limit)")); return;
         }
-        const float ucap = 4.0f * DEAD_ZONE * SUPPLY_VOLTAGE + 0.5f, itrip = 1.3f * motor.current_limit;
+        const float ucap = 4.0f * DEAD_ZONE * bench_supply_v + 0.5f, itrip = 1.3f * motor.current_limit;
         PIDController pd(P, I, 0, NOT_SET, ucap), pq(P, I, 0, NOT_SET, ucap);
         LowPassFilter fd(motor.LPF_current_d.Tf), fq(motor.LPF_current_q.Tf);
         float vlim_prev = motor.voltage_limit; motor.voltage_limit = ucap;
@@ -1772,7 +1789,7 @@ static void doSafety(char* cmd) {
       float dv = c2 ? (float)atof(c2 + 1) : -0.5f;
       float hh[2] = {c3 ? (float)atof(c3 + 1) * 1e-3f : 0.15f, c4 ? (float)atof(c4 + 1) * 1e-3f : 0.3f};
       long ms = c5 ? atol(c5 + 1) : xx_ms;
-      const float ucap = 4.0f * DEAD_ZONE * SUPPLY_VOLTAGE;
+      const float ucap = 4.0f * DEAD_ZONE * bench_supply_v;
       const float itrip = 1.3f * motor.current_limit;
       if (!(ic > 0.0f && ic <= 0.8f * motor.current_limit && dv != 0.0f && dv <= 2.0f && dv >= -1.0f &&
             hh[0] >= 0.0f && hh[1] >= hh[0] && hh[1] <= motor.current_limit && ms >= 10 && ms <= 2000)) {
@@ -2205,11 +2222,11 @@ void bench_setup() {
 
   // no position sensor linked: open loop only
 
-  driver.voltage_power_supply = SUPPLY_VOLTAGE;
+  driver.voltage_power_supply = bench_supply_v;
   driver.pwm_frequency = BENCH_PWM_FREQUENCY;
   driver.dead_zone = DEAD_ZONE;
 #ifdef DRIVER_VOLTAGE_LIMIT_RATIO
-  driver.voltage_limit = SUPPLY_VOLTAGE * DRIVER_VOLTAGE_LIMIT_RATIO;
+  driver.voltage_limit = bench_supply_v * DRIVER_VOLTAGE_LIMIT_RATIO;
 #endif
 #ifdef BENCH_CS_PRE_DELAY_MS
   _delay(BENCH_CS_PRE_DELAY_MS);  // #84: MCU idle before the driver / ADC start (start-up offset error vs time since reset)

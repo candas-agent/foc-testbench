@@ -170,7 +170,9 @@ void loop();
 #define SIM_KV 294
 #define SIM_PP 7
 #define SIM_MECH 8.3e-5, 0.0164, 0
-#define SIM_COG 0.0069, 14
+// cogging: the board's iq profile at 1 rad/s (session4 23/12, 12 V) has a 14/turn line of 0.490 A and a 28/turn one of
+// 0.337 A (1.88 A pp); one harmonic only in the model: 14/turn at the board's line (0.0138 Nm = 0.49 A x Kt 0.0281)
+#define SIM_COG 0.0138, 14
 #define SIM_CBUS 1.41e-3
 #else
 // B-G431B-ESC1 (12 V lab supply, 25 kHz, dead_zone 2 % = 0.8 us): 3 shunts + op-amps, quiet, 0 A with the

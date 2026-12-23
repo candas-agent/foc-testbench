@@ -17,7 +17,6 @@ BENCHFW = os.path.normpath(os.path.join(HERE, "..", "..", "test_native", "benchf
 SIM_BUILDS = {
     "phoque2_enc": ("simfw_phoque2", ""),
     "phoque2_enc_fast": ("simfw_phoque2_fast", "-DVELOCITY_LIMIT=30.0f -DOVERSPEED_RAD_S=40.0f"),
-    "phoque2_enc_24v": ("simfw_phoque2_24v", "-DVELOCITY_LIMIT=30.0f -DOVERSPEED_RAD_S=40.0f -DPHOQUE_SESSION_MAX_V=1.5f -DSUPPLY_VOLTAGE=24.0f"),
 }
 
 

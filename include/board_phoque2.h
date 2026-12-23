@@ -11,8 +11,14 @@
 
 // Power stage
 #ifndef SUPPLY_VOLTAGE
-#define SUPPLY_VOLTAGE      12.0f   // [V] first tests at 12 V (finer PWM step: 3.5 mV ~0.3 A); set the REAL supply voltage
+#define SUPPLY_VOLTAGE      12.0f   // [V] only the value before the bus read (BENCH_SUPPLY_FROM_VBUS below)
 #endif
+// #124, owner 23/12 ("one firmware, everything recomputed from the supply voltage"): the bus voltage read at start-up
+// is the supply value the firmware scales its voltages by (12 and 24 V with the same build). Out of this range (USB
+// only, supply off at the reset) the motor is refused until a restart with the supply on. Board limit 36 V (TVS).
+#define BENCH_SUPPLY_FROM_VBUS
+#define BENCH_SUPPLY_MIN    9.0f    // [V]
+#define BENCH_SUPPLY_MAX    30.0f   // [V]
 #define BENCH_PWM_FREQUENCY 25000   // [Hz] as the ESC1
 // TIM1 dead time (SimpleFOC default 2 % = 0.8 us at 25 kHz, also what the Moddingear example uses). The DRV8323 adds
 // its own dead time (DEAD_TIME register, set in board_phoque2.cpp): which one wins in 6x PWM mode is to be checked in
@@ -89,8 +95,12 @@
 #define FOC_VOLTAGE_LIMIT   0.6f    // [V] back-EMF ~0.03 V per rad/s: enough for VELOCITY_LIMIT
 // EM<foc>,<align> (#124, 22/12): run-time session voltages, never above this ceiling (the session tool raises them only
 // within the maximum named in the go line; owner rule 22/12, CLAUDE.md)
-#ifndef PHOQUE_SESSION_MAX_V  // phoque2_enc_24v: 1.5 V at 24 V (dead time ~0.47 V there), only with the owner's OK
-#define PHOQUE_SESSION_MAX_V 1.0f
+// Ceiling with the supply read at start-up: 1.0 V up to 18 V, 1.5 V above (owner's OK for 1.5 V at 24 V, 23/12 08:56:
+// the dead time takes ~0.47 V there). PHOQUE_SESSION_MAX_V defined by an env: that fixed value instead.
+#define PHOQUE_SESSION_MAX_V_LOW   1.0f
+#define PHOQUE_SESSION_MAX_V_HIGH  1.5f
+#ifndef PHOQUE_SESSION_MAX_V
+#define PHOQUE_SESSION_MAX_V (bench_supply_v > 18.0f ? PHOQUE_SESSION_MAX_V_HIGH : PHOQUE_SESSION_MAX_V_LOW)
 #endif
 #define CURRENT_LIMIT       3.0f    // [A] owner OK 21/12 (bell breaks away at 1.5-2 A); cut OVERCURRENT_A 4 A kept
 #define OVERCURRENT_A       4.0f    // [A]

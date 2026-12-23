@@ -44,6 +44,10 @@ void board_command(char* cmd);   // E command
 #ifdef BENCH_BOARD_SENSOR
 Sensor* board_sensor();          // motor sensor of the board, linked by EA (bench_align_sensor)
 int bench_align_sensor(Sensor* s);
+// supply value the voltages are scaled by: SUPPLY_VOLTAGE, or (BENCH_SUPPLY_FROM_VBUS) the bus read at start-up;
+// bench_supply_ok 0: that read was out of BENCH_SUPPLY_MIN..MAX (e.g. USB only): the motor is refused until a restart
+extern float bench_supply_v;
+extern int bench_supply_ok;
 float bench_foc_voltage_limit();                          // closed-loop voltage limit now (FOC_VOLTAGE_LIMIT at boot)
 void bench_set_session_voltage(float foc_v, float align_v);  // run-time limits (Phoque2 EM), caller checks the ceiling  // SA for the board sensor: link, initFOC alignment (THE MOTOR MOVES), disable
 #endif

@@ -168,7 +168,7 @@ static uint32_t el_period = 200, el_t0 = 0, el_last = 0;
 
 static void elStart(uint8_t kind, uint32_t period) {
   el_kind = kind;
-  el_period = period < 50 ? 50 : period;
+  el_period = period < 20 ? 20 : period;  // 20 us: every control loop (~47 us) for the current steps (#124)
   el_n = 0;
   el_t0 = el_last = micros();
   el_on = true;

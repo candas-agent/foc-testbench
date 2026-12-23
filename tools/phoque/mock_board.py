@@ -15,9 +15,9 @@ class MockSerial:
         self.lack = os.environ.get("MOCK_LACK", ""); self.lacked = set()
 
     @property
-    def vs(self): return 24.0 if self.fw.endswith("24v") else 12.0   # MOCK_VBUS: supply left at another value
+    def vs(self): return self.vbus   # generic firmware (23/12): the supply value is the bus read at start-up
     @property
-    def vbus(self): return float(os.environ.get("MOCK_VBUS", self.vs))
+    def vbus(self): return float(os.environ.get("MOCK_VBUS", 12.0))   # MOCK_VBUS=24: the lab supply at 24 V
 
     def write(self, b):
         for c in b.decode().split("\n"):
