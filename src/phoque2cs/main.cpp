@@ -175,12 +175,27 @@ static void onAlone(char*) {
   while ((ADC1->CR & ADC_CR_ADSTART) && millis() - t0 < 10) {}
   CLEAR_BIT(ADC1->CFGR, ADC_CFGR_EXTEN | ADC_CFGR_DMAEN | ADC_CFGR_DMACFG);
   SET_BIT(ADC1->SMPR2, 7UL << 3);
-  const int waits[] = {0, 1, 20, 100, 1000};
-  Serial.print(F("PB12 alone after a pause [ms]"));
-  for (int w : waits) { delay(w); Serial.print(' '); Serial.print(w); Serial.print(':'); Serial.print(single(11)); }
-  Serial.print(F("  back to back x1000: ")); uint16_t v = 0;
-  for (int k = 0; k < 1000; k++) v = single(11);
-  Serial.print(v); Serial.print(F("  after U: ")); single(3); Serial.println(single(11));
+  // same readings on PB12 (channel 11) and, as a control, on PB0 (channel 15, bus voltage divider)
+  const struct { const char* name; uint32_t ch, pos; } pins[] = {{"PB12", 11, 12}, {"PB0", 15, 0}};
+  SET_BIT(ADC1->SMPR2, 7UL << 15);
+  for (auto& q : pins) {
+    Serial.print(q.name); Serial.print(F(" after a pause [ms]"));
+    for (int w : {1, 20, 200}) { delay(w); Serial.print(' '); Serial.print(w); Serial.print(':'); Serial.print(single(q.ch)); }
+    uint16_t v = 0;
+    for (int k = 0; k < 1000; k++) v = single(q.ch);
+    Serial.print(F(", x1000 ")); Serial.print(v);
+    single(3); Serial.print(F(", after U ")); Serial.print(single(q.ch));
+    for (uint32_t pull = 1; pull <= 2; pull++) {   // 1 = up, 2 = down, input mode; then analog again
+      MODIFY_REG(GPIOB->MODER, 3UL << (2 * q.pos), 0);
+      MODIFY_REG(GPIOB->PUPDR, 3UL << (2 * q.pos), pull << (2 * q.pos));
+      delay(5);
+      MODIFY_REG(GPIOB->PUPDR, 3UL << (2 * q.pos), 0);
+      SET_BIT(GPIOB->MODER, 3UL << (2 * q.pos));
+      delay(1);
+      Serial.print(pull == 1 ? F(", 1 ms after pull-up ") : F(", after pull-down ")); Serial.print(single(q.ch));
+    }
+    Serial.println();
+  }
 }
 
 static void onOffsets(char*) {
