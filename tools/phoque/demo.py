@@ -11,9 +11,9 @@ The motor loop runs in the main thread; the scope in another one, so that a scop
 import argparse, os, re, subprocess, sys, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.dirname(HERE)]
 from speech import Speaker
-p = argparse.ArgumentParser(); p.add_argument("--check", action="store_true"); p.add_argument("--go", metavar="OUTDIR"); p.add_argument("--mock", action="store_true")
+p = argparse.ArgumentParser(); p.add_argument("--check", action="store_true"); p.add_argument("--go", metavar="OUTDIR"); p.add_argument("--mock", action="store_true"); p.add_argument("--sim", action="store_true", help="board = sim_board.py (real firmware on the PC), real time; no scope, no voice")
 p.add_argument("--ip"); p.add_argument("--zeros", default=None, help="V, CH1,CH2,CH3 (else measured, motor off)")
-a = p.parse_args(); PP, GAIN, VDIV, ISTOP, WMAX = 7, 0.41, 0.205, 3.5, 20.0
+a = p.parse_args(); FAST = a.mock and not a.sim; a.mock = a.mock or a.sim; PP, GAIN, VDIV, ISTOP, WMAX = 7, 0.41, 0.205, 3.5, 20.0
 class Stop(Exception): pass
 def log(*x): print(time.strftime("%H:%M:%S"), *x, flush=True)
 
@@ -23,7 +23,7 @@ class FakeScope:
     def set(self, c): log("  scope", c)
     write = set
     def query(self, c): return "169 mock" if "IDN" in c else "9.9E37" if not self.f else str(self.f)
-    def query_block(self, c): return b"PNG"
+    def query_block(self, c): time.sleep(0 if FAST else 2.5); return b"PNG"
 def find_scope():
     if a.mock: return FakeScope()
     from rigol_visa import RigolVisa
@@ -60,7 +60,10 @@ def shot(sc, name):
 # ---- board ----
 class Board:
     def __init__(self):
-        if a.mock:
+        if a.sim:
+            from sim_board import SimSerial
+            self.s = SimSerial("phoque2_enc_fast", 12.0)
+        elif a.mock:
             from mock_board import MockSerial
             self.s = MockSerial()
         else:
@@ -121,12 +124,12 @@ def main():
             b.cmd("ME0", "M0", "MC1", "MVP1", "MVI20", "XH1", "ME1"); peak = 0.0; th = None
             try:
                 for k, (v, dt) in enumerate(prof):
-                    b.cmd(f"M{v}"); end = time.time() + (0.3 if a.mock else dt); last = k == len(prof) - 1; t0 = time.time()
+                    b.cmd(f"M{v}"); end = time.time() + (0.3 if FAST else dt); last = k == len(prof) - 1; t0 = time.time()
                     if a.mock: FakeScope.f = abs(v) * PP / 6.2832
                     if last and during: say(during)
                     while time.time() < end:
                         peak = max(peak, b.current(True))
-                        if last and th is None and (a.mock or time.time() - t0 > max(2.0, 14 * tdiv)): th = threading.Thread(target=scope_job, daemon=True); th.start()
+                        if last and th is None and (FAST or time.time() - t0 > max(2.0, 14 * tdiv)): th = threading.Thread(target=scope_job, daemon=True); th.start()
             finally: b.off(); b.cmd("M0", "XH0")
             if th: th.join(8)
             v = abs(prof[-1][0]); f = res.get("f", 0); log(f"  peak {peak:.2f} A, scope {f:.2f} Hz, {v * PP / 6.2832:.2f} Hz expected {res.get('err', '')}")
