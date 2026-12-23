@@ -100,7 +100,7 @@ class MockSerial:
             only = f"EC only {'UVW'[self.ec_only]} " if self.ec_only is not None else ""
             return f"{only}EC duty {self.ec} phase {self.ec * self.vs:.3f} V vbus {self.vbus:.2f}\n" if self.ec else "EC off\n"
         if c == "EO": return "O 1.65000 1.65120 1.64980\n"
-        if c.startswith(("EV", "EW", "EN")): self.kind = 2 if c.startswith("EN") else 1; self.db_en = bool(self.db); return "EL full\n"
+        if c.startswith(("EV", "EW", "EN")): self.kind = 2 if c.startswith("EN") else 1; self.db_en = bool(self.db); self.en_log = int(getattr(self, "on", False)); return "EL full\n"
         if c.startswith(("EL", "EK")): self.kind = 0; self.speeds = []   # EK: Ud in the target column (left as the target here)
         if c.startswith("EJ"):
             amps, ms, vmax = (float(x) for x in c[2:].split(",")); self.ej = (amps, vmax); self.kind = 3
@@ -145,7 +145,7 @@ class MockSerial:
                 th = PP * 150 * t; amp = 3.1e-3 * PP * 150
                 adc = np.c_[(amp * np.cos(th) + 1.57 + 33) / 21 / 3.3 * 4095, (amp * np.cos(th - 2.094) + 1.57 + 33) / 21 / 3.3 * 4095, np.full(n, 1950)]
                 pos = 150 * t / (2 * np.pi) * 4096
-                en = 1 if getattr(self, "on", False) else 0   # kvrun: EW while turning (motor on), EV: motor off
+                en = getattr(self, "en_log", 0)   # latched when the log ran; kvrun: EW while turning (motor on), EV: motor off
                 return "EL_BEGIN\nh\n" + "\n".join(f"{int(a * 1e6)},{int(p)},{int(x)},{int(y)},{int(z)},{en}" for a, p, (x, y, z) in zip(t, pos, adc)) + "\nEL_END\n"
             rows = [f"{int(a * 1e6)},0,{int(x)},{int(y)},{int(z)},{1 if self.db else 0}" for a, (x, y, z) in zip(t, adc)]
         elif self.kind == 3:   # EJ: torque step then coast, J 1.5e-4, Tc 0.019 N.m
