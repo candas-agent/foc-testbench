@@ -4691,3 +4691,6 @@ driver fault, no cut in all the runs below.
   No overcurrent, no driver fault, 30.5 C, encoder still at 0. Nothing measured at 24 V.
 - Cause open: phase U not connected (this vector gives 0 A everywhere if U is open), or a fault of the new step (never run on the board before). Next: bell turned by hand,
   motor disabled, back-EMF of the three phases. The step now logs the commanded phase voltages.
+- 10:15, bell turned by hand (3.3 to 4.0 rad/s, motor disabled, dividers): flux x sqrt3 UV 4.76, VW 4.66, WU 4.62 mWb: **the three wires are connected** and the KV from
+  the board's own dividers is ~291 (scope 294). So phase U is not open. The coordinator's virtual bench replays the step at 24 V with 2.7 A at 0.72 V.
+  Left: a half bridge that does not put out the commanded voltage at 24 V, or a dead-time threshold well above twice the 12 V one. `hold` now also logs the measured phase voltages.

@@ -89,7 +89,7 @@ if a.kokoro: os.environ["BENCH_VOICE"] = "kokoro"   # before speech is imported;
 DEFAULT = p.get_default("steps")
 V24 = a.vbus == 24
 if a.steps == "full" and V24:   # no designer firmware here: his fixed vectors would need a new ramp
-    a.steps = "flash:phoque2_enc_24v,status,vbus,zero,hold,deadtime,rotate,kv,inertia,cogging,tune,verify,adcnoise,phasecal,deadtime_div"
+    a.steps = "flash:phoque2_enc_24v,status,vbus,phasecal,zero,hold,deadtime,rotate,kv,inertia,cogging,tune,verify,adcnoise,deadtime_div"
 if a.steps == "full":   # most useful for the simulator first, in case the session is cut short
     a.steps = ("flash:phoque2_enc,status,zero,deadtime,rotate,kv,inertia,cogging,tune,verify,adcnoise,phasecal,deadtime_div,"
                "flash:phoque2_designer,dstatus,dnoise,dvectors,flash:phoque2_designer_smp24,dstatus,dnoise,dvectors,"
@@ -125,7 +125,7 @@ if a.wiring == "direct": M.update(M["direct"])   # static-vector line without th
 CUR_LIMIT, CUT = 3.0, 4.0
 if V24: M["deadtime_comp_V"] = 0.467   # virtual bench 23/12 (0.247 V at 12 V = board); measured by `deadtime` in the session
 CEIL = 1.5 if V24 else 1.0   # firmware ceiling PHOQUE_SESSION_MAX_V; 1.5 V at 24 V: owner's OK 23/12 08:56
-HOLD_U0, HOLD_UMAX, HOLD_I = (0.40, 0.72, (0.8, 1.3, 2.0)) if V24 else (0.20, 0.42, (0.8, 1.3, 2.0))
+HOLD_U0, HOLD_UMAX, HOLD_I = (0.40, 0.80, (0.8, 1.3, 2.0)) if V24 else (0.20, 0.42, (0.8, 1.3, 2.0))
 up = lambda u: float(np.ceil(u / 0.05 - 1e-9) * 0.05)
 w_top = max([float(x) for x in a.speeds.split(",")] + [a.ej_vmax])
 PLAN = dict(
@@ -338,10 +338,11 @@ def step_hold(b):
                     m = [float(v) for v in re.search(r"I ([^\n]*)\n", b.ask("EI100", r"I [^\n]*\n", 1.5))[1].split()]; pk = max(abs(v) for v in m[:3])
                     if m[5] == 0 and not a.dry: raise Stop("motor disabled by the board")
                     if max(pk, m[3]) > a.rdiv_imax: raise Stop(f"{u:.2f} V: current {pk:.2f} A, peak {m[3]:.2f} A (tool limit {a.rdiv_imax} A)")
-                    if u < HOLD_UMAX - 0.22 and pk > 1.0: raise Stop(f"{u:.2f} V already gives {pk:.2f} A: check the motor wiring")
+                    if u < (0.55 if V24 else 0.20) and pk > 1.0: raise Stop(f"{u:.2f} V already gives {pk:.2f} A: check the motor wiring")
                     if pk >= it or a.dry: break
                     if u + 0.01 > HOLD_UMAX + 1e-6 or round(100 * u) % 8 == 0:   # commanded voltages in the log (23/12: 0.02 A at 0.72 V, not explained)
-                        e = re.search(r"U ([^\n]*)", b.ask("EU", r"U [^\n]*\n", 2))[1].split(); out(f"  {u:.2f} V: commanded U V W {' '.join(e[:3])} V, I {m[0]:+.2f} {m[1]:+.2f} {m[2]:+.2f} A")
+                        e = re.search(r"U ([^\n]*)", b.ask("EU", r"U [^\n]*\n", 2))[1].split(); vm = (volts(ev_means(b, "EW")[0]) - 12.0 if "cal" in R else np.full(3, np.nan))   # what the bridges really put out
+                        out(f"  {u:.2f} V: commanded U V W {' '.join(e[:3])} V, measured - 12: {' '.join(f'{x:+.3f}' for x in vm - vm.mean())} V (mean removed), I {m[0]:+.2f} {m[1]:+.2f} {m[2]:+.2f} A")
                     if u + 0.01 > HOLD_UMAX + 1e-6: raise Stop(f"{it} A not reached at {u:.2f} V ({pk:.2f} A)")
                     u += 0.01; b.cmd(f"DB{u:.2f}"); time.sleep(0.1)
                 on_u = abs(m[0]) == pk and all(0.5 < -2 * m[k] / m[0] < 1.5 for k in (1, 2))
