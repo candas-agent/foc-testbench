@@ -4852,3 +4852,10 @@ Same evening, USB only (motor supply off, uvlo set), builds 51322793765 and 5100
 correctly (540 = 118 C). The reading follows the firmware and what is converted before it (U: 0 V on USB, 1.65 V at 12 V), not a divider:
 PB12 probably not driven by the NTC (joint, missing part, routing). Not proven: multimeter on the NTC / 22 k node, USB only
 (2.7 V expected at 25 C). It is not known whether a finger was on the board during the two watches.
+
+Correction, 17:33 (build of 0e21e19, USB only): PB12 **is driven**. `E` biases the pin with the internal pull, then reads at once and 20 ms later:
+after pull-down 830 then 896, after pull-up 1038 then 908 (four times, +-5), rest value 907 (0.73 V). An open pin would keep the bias, so the
+"probably not driven" above is wrong. 0.73 V = 30.5 C with the NTC to 3.3 V, 97 C with the NTC to ground (designer's statement).
+Open: why his code reads ~20 (USB) / ~540 (12 V) on the same pin (his Vbus, next in the same sequence, is right); why the
+value moves so little (~0.5 C in two days). The flat readings during the two watches prove nothing: the shield covers the
+MOSFETs, a finger could not be placed. Multimeter on the NTC / 22 k node after the holidays (shield off).
