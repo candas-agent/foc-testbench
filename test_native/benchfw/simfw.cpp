@@ -466,7 +466,12 @@ static double simPhaseVolt(int x) {
   if (g_plant->phaseEnabled(x)) return g_plant->vper[x];  // node voltage over the last PWM period (dead time and knee of the plant itself)
   (void)i;
   double psi = 60 / (std::sqrt(3.0) * M_PI * g_plant->P.kv * g_plant->P.pp * 2) * std::sqrt(3.0);  // line-line peak / speed
-  return g_plant->w * g_plant->P.pp * psi / std::sqrt(3.0) * -std::sin(g_plant->th - x * 2 * M_PI / 3);
+  auto emf = [&](int k) { return g_plant->w * g_plant->P.pp * psi / std::sqrt(3.0) * -std::sin(g_plant->th - k * 2 * M_PI / 3); };
+  // a floating node sits at the star point + its own back-EMF; with other phases driven (EC<duty>,<phase>, #124) the
+  // star point follows them through the windings (no current: only the dividers load the nodes)
+  double star = 0; int n = 0;
+  for (int k = 0; k < 3; k++) if (g_plant->phaseEnabled(k)) { star += g_plant->vper[k] - emf(k); n++; }
+  return (n ? star / n : 0.0) + emf(x);
 }
 #endif
 int analogRead(int pin) {  // 10 bit as the Arduino default

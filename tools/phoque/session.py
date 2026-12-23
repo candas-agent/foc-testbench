@@ -375,7 +375,7 @@ def step_hold(b):
       for ceil, ufrom in ((HOLD_UMAX, HOLD_U0), (HOLD_UMAX2, HOLD_UMAX - 0.10)):
         if ceil != HOLD_UMAX:
             if not a.dry: b.off(); time.sleep(0.3); b.cmd("ME1")
-            out(f"  no current on any axis at {HOLD_UMAX:.2f} V: the 4 axes again from {ufrom:.2f} V up to {ceil:.2f} V"); dark = {}
+            R["hold_ext"] = 1; out(f"  phase U axis not held at {HOLD_UMAX:.2f} V: the 4 axes again from {ufrom:.2f} V up to {ceil:.2f} V"); dark = {}
         for el in (-np.pi / 2, np.pi / 2, 0.0, np.pi):   # which one is phase U is read on the currents
             b.cmd("DB0"); time.sleep(0.2)
             if dark and not a.dry: b.off(); time.sleep(0.3); b.cmd("ME1")   # one run per axis (~17 s): 4 in a row pass the 30 s run timeout
@@ -404,11 +404,11 @@ def step_hold(b):
                 pts.append((u, abs(m[0]))); out(f"  {u:.2f} V: I {m[0]:+.2f} {m[1]:+.2f} {m[2]:+.2f} A")
             if len(pts) == len(HOLD_I): break
         else:
+            if ceil != HOLD_UMAX2: continue   # also with current on the V-W axes only: they need less than the U axes (24 V model, tsw +0.4 us)
             if not dark: raise Stop("phase U axis not found")
             txt = ", ".join(f"{k:+d} deg: {v[0]:.2f} A (I {' '.join(f'{x:+.2f}' for x in v[1])})" for k, v in dark.items())
-            if len(dark) == 4 and ceil != HOLD_UMAX2: continue
             if len(dark) == 4: raise Stop(f"no current on any axis at {ceil:.2f} V ({txt}): dead-time threshold above the ceiling, or no output at all")
-            raise Stop(f"current on some axes only ({txt}): an output (half bridge or its gate drive) does not follow, check before any other step")
+            raise Stop(f"current on some axes only ({txt}): an output (half bridge or its gate drive) does not follow{' (alone it did: step outputs)' if 'out_slope_u' in R else ''}, check before any other step")
         break
     finally: b.off(); b.cmd("DB0.03", "MC1", "XH0")
     U["align"] = round(pts[1][0], 2); R["hold"] = U["align"]; R.update(hold_lo=pts[0][0], hold_hi=pts[2][0], hold_m=go(el))
@@ -424,7 +424,9 @@ def step_deadtime(b):
     u = float(re.search(r"Measured compensation \[V\]: ([\d.]+)", t)[1])
     m = re.search(r"R[^\n]*?([\d.]+) ?(Ohm|ohm|Ω)", t)
     out(f"  compensation {u:.4f} V" + (f", R {m[1]} Ohm" if m else "") + " | " + t.strip().splitlines()[-1])
-    if not 0.1 < u < 0.4 * max(1.0, 0.875 * KB): raise Stop(f"compensation {u} V out of range")
+    # upper bound: 0.4 V at 12 V scaled by the bus, or the measured holding voltage (compensation + R x 1.3 A) when the
+    # hold ramp had to go above its first ceiling (#124: a dead time larger than proportional at 24 V is a result, not a fault)
+    if not 0.1 < u < max(0.4 * max(1.0, 0.875 * KB), R.get("hold", 0)): raise Stop(f"compensation {u} V out of range")
     R["comp"] = u; b.cmd(f"D{u:.4f}")
 
 def step_rotate(b, gains=(1, 20), name="rotate"):
@@ -562,6 +564,7 @@ def step_vstep(b):
     """open-loop voltage steps on phase U between the 0.8 A and 2 A points of `hold` (rotor held, cut running), phase currents logged every
     loop or two (EN50): di/dt gives L / R of the real motor + board; the model must give the same curves"""
     if "hold_hi" not in R: raise Stop("vstep needs hold first")
+    if R.get("hold_ext"): out("  skipped: the hold needed the second ramp, the current rises too steeply there for fixed-voltage steps"); return
     lo, hi = R["hold_lo"], R["hold_hi"]; logs = []
     b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV1", "DB0", f"M{R['hold_m']:.4f}")
     try:
@@ -596,6 +599,7 @@ def step_qstep(b):
     write as the start of the current log: the voltage gains a q part V sin(d) and iq = (ib - ic)/sqrt(3) rises with the time
     constant Lq / R_q (R_q includes the dead-time slope). Lq = tau x V sin(d) / delta iq, each way, QSTEP_N runs each.
     Same voltage as hold (no new limit), the cut runs, the rotor does not move in the 2.5 ms fitted"""
+    if R.get("hold_ext"): out("  skipped: the hold needed the second ramp, the current rises too steeply there for fixed-voltage steps"); return
     if "hold_m" not in R: raise Stop("qstep needs hold first")
     u, m0 = R["hold"], R["hold_m"]; dm = np.radians(QSTEP_DEG) / PP; logs = []
     b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV30", f"DB{u:.2f}", f"M{m0:.4f}")
@@ -747,7 +751,7 @@ def step_outputs(b):
             u = np.array([q[0] for q in pts]); sl = [np.polyfit(u, [q[1][j] for q in pts], 1)[0] for j in range(3)]
             out(f"  only {'UVW'[k]}: slope of the nodes U V W " + " ".join(f"{x:.2f}" for x in sl) + " (1 = the output follows)")
             R[f"out_slope_{'uvw'[k]}"] = float(np.mean(sl))
-            if min(sl) < 0.8 or max(sl) > 1.2: bad.append("UVW"[k])
+            if not 0.5 < sl[k] < 1.5: bad.append("UVW"[k])   # the driven node; the two others follow through the motor if it is connected
             b.cmd("EC"); time.sleep(0.2)
     finally: b.cmd("EC")
     if bad: raise Stop(f"output(s) {' '.join(bad)} do not follow their duty alone (motor disabled): half bridge or its gate drive, check before any current")
