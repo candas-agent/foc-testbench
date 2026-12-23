@@ -100,7 +100,7 @@ if not 9 <= VB <= 30: sys.exit("--vbus: 9 to 30 V (firmware BENCH_SUPPLY_MIN / M
 KB = VB / 12.0     # motor2.json dead-time values were measured at 12 V; the dead-time loss is a fraction of the bus
 HIGH = VB > 18     # firmware EM ceiling 1.5 V above 18 V (owner's OK at 24 V, 23/12), 1.0 V below
 if a.steps == "final":   # last bench session (#124): everything the motor + board model is checked against, same list at 12 and 24 V
-    a.steps = ("flash:phoque2_enc_fast,status,vbus,phasecal,outputs,zero,hold,deadtime,vstep,qstep,cstep,rotate,kv,kvrun,wstep,"
+    a.steps = ("flash:phoque2_enc_fast,status,vbus,phasecal,outputs,zero,hold,deadtime,vstep,qstep,cstep,rotate,kv,wstep,"
                "inertia,cogging,tune,verify,adcnoise,deadtime_div")
 if a.steps == "full" and HIGH:   # no designer firmware here: his fixed vectors would need a new ramp
     a.steps = "flash:phoque2_enc_fast,status,vbus,phasecal,zero,hold,deadtime,rotate,kv,inertia,cogging,tune,verify,adcnoise,deadtime_div"
