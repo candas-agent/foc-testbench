@@ -4612,3 +4612,23 @@ driver fault, no cut in all the runs below.
   Separate momentum balance (`check_kv_inertia.py`): **J 8.2e-5 +- 0.3e-5 (sd of the 12 runs), Tc 0.0162 +- 0.0009 N.m = 0.58 A**, same as the
   steady Iq. J good to ~10 %; both use Kt 0.0281 from the scope KV. Replaces 2.18e-4 of 08:46.
 - Board back on `phoque2_enc`, motor disabled, 30.5 C, no fault.
+
+## 2026-12-23 09:20-09:21: #124 Phoque2 currents against the AMC1301 module, 3 phases, 1 and 2 A (12 V, owner at the bench, typed go)
+- `phoque2_enc` (build 51281574733), 24.5-cycle sampling. `static_vector.py --serial --port COM7 --pole-pairs 7 --umax 0.55 --u-start 0.30 --imax 2.6
+  --targets 1 2 --hold 4 --off 1.5 --phase a|b|c --scope 169.254.58.172`. Module U = CH3, V = CH2, W = CH1 (scope CH1 back to x1), gain nominal 0.41 V/A.
+  0.43 V for 1 A, 0.52-0.53 V for 2 A. No fault, no cut. Log: `data/2026-12-23/phoque2_module/`.
+
+  | vector | target | board U / V / W [A] | module U / V / W [A] |
+  |---|---|---|---|
+  | U | 1 | +1.014 / -0.512 / -0.502 | +0.966 / -0.505 / -0.493 |
+  | U | 2 | +2.084 / -1.053 / -1.031 | +1.978 / -1.021 / -1.006 |
+  | V | 1 | -0.523 / +1.051 / -0.528 | -0.496 / +1.011 / -0.502 |
+  | V | 2 | -1.007 / +2.028 / -1.021 | -0.956 / +1.968 / -0.980 |
+  | W | 1 | -0.516 / -0.519 / +1.035 | -0.476 / -0.503 / +1.003 |
+  | W | 2 | -0.999 / -1.010 / +2.009 | -0.930 / -0.991 / +1.962 |
+
+- Fit board / module: V 1.030, W 1.028, U 1.057 (se 0.002-0.004), offsets <= 6 mA, residuals <= 10 mA. Signs right, no V left in W.
+- U is computed on the board (-V-W); the module currents do not add up to 0 (-49..+41 mA, sign of U): module CH3 reads ~3 % low against CH1 / CH2. CH3 is also
+  the noisy channel (20 mV sd against 5, motor off).
+- Remaining ~3 % between board and module: module not calibrated, scope up to ~1 % low; the ~4 % Vbus gap (ADC supply?) has the same sign, not proved.
+  To decide: multimeter in series with one phase.
