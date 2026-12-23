@@ -30,7 +30,7 @@ Designer's code (env phoque2_designer*, src/phoque2cs: his Phoque2 current sense
   flash:<env>  restart into DFU (EB), flash <--fw>/<env>/firmware.bin (gh run download layout), reopen the port. Part of
             the named sequence: the go line names the firmwares.
 --steps full: the measurements most useful to the simulator first (in case the session is cut short):
-            flash:phoque2_enc,status,zero,rotate,kv,inertia,cogging,tune,verify,deadtime,adcnoise,phasecal,deadtime_div,
+            flash:phoque2_enc,status,zero,deadtime,rotate,kv,inertia,cogging,tune,verify,adcnoise,phasecal,deadtime_div,
             then the designer firmwares (dstatus,dnoise,dvectors each), back to phoque2_enc, and `bemf` with --drill.
 --prepare-voice (with --kokoro only): compute the sentences beforehand, nothing sent to the board. Default voice: Windows.
 --mock: a simulated board (mock_board.py) instead of the COM port, to rehearse a sequence (no flash, no voice).
@@ -50,6 +50,7 @@ p.add_argument("log"); p.add_argument("--port", default="auto", help="auto: the 
 p.add_argument("--steps", default="status,adcnoise,phasecal,zero,deadtime,deadtime_div,rotate,kv,inertia,tune,verify")
 p.add_argument("--speeds", default="3,5,7,9"); p.add_argument("--hold", type=float, default=5.0)
 p.add_argument("--ej-amps", type=float, default=2.0); p.add_argument("--ej-ms", type=int, default=400)
+p.add_argument("--ej-repeat", type=int, default=6, help="EJ runs each way (each moves ~25 deg, about one cogging step: averaged over several start angles)")
 p.add_argument("--ej-vmax", type=float, default=8.0); p.add_argument("--ej-period", type=int, default=250)
 p.add_argument("--fc", type=float, default=10.0, help="velocity loop bandwidth [Hz] for `tune`")
 p.add_argument("--vmax", type=float, default=12.0); p.add_argument("--imax", type=float, default=3.8)
@@ -71,7 +72,7 @@ a = p.parse_args()
 if a.kokoro: os.environ["BENCH_VOICE"] = "kokoro"   # before speech is imported; inherited by dfu_cycle.py
 DEFAULT = p.get_default("steps")
 if a.steps == "full":   # most useful for the simulator first, in case the session is cut short
-    a.steps = ("flash:phoque2_enc,status,zero,rotate,kv,inertia,cogging,tune,verify,deadtime,adcnoise,phasecal,deadtime_div,"
+    a.steps = ("flash:phoque2_enc,status,zero,deadtime,rotate,kv,inertia,cogging,tune,verify,adcnoise,phasecal,deadtime_div,"
                "flash:phoque2_designer,dstatus,dnoise,dvectors,flash:phoque2_designer_smp24,dstatus,dnoise,dvectors,"
                "flash:phoque2_enc" + (",bemf" if a.drill else ""))
 STEPS = a.steps.split(",")
@@ -225,6 +226,7 @@ def speed(d, w_s=0.02):
     v = np.full(len(t), np.nan); v[k:-k] = (x[2 * k:] - x[:-2 * k]) / (t[2 * k:] - t[:-2 * k]); return v
 
 R = dict()   # results shared between the steps
+R["kt"] = 1.5 * PP * M["psi_Wb"]   # Kt from the scope flux (motor2.json), not from the board KV fit
 
 def drive(b, name, targets, hold, period_us, gains):
     """closed loop velocity, plateaus `targets` [rad/s] of `hold` s each, board log -> data"""
@@ -301,12 +303,15 @@ def step_kv(b):
             out(f"  w {w:+.2f} rad/s Uq {res[-1][1]:+.4f} V Iq {res[-1][2]:+.3f} A")
         out(f"  peak {peak:.2f} A"); time.sleep(1.0)
     w, u, i = np.array(res).T
-    A = np.c_[w * PP, np.sign(w), i]; c, *_ = np.linalg.lstsq(A, u, rcond=None)
-    psi = c[0]; kv = 60 / (2 * np.pi * np.sqrt(3) * PP * psi); kt = 1.5 * PP * psi
-    out(f"  psi {1e3 * psi:.3f} mWb, U0 {c[1]:+.3f} V, R {c[2]:.3f} Ohm -> KV {kv:.0f} rpm/V (peak line-line), Kt {kt:.4f} N.m/A, "
-        f"friction Iq {np.mean(abs(i)):.2f} A")
-    if not 100 < kv < 600: raise Stop(f"KV {kv:.0f} not plausible")
-    R.update(kt=kt, kv=kv, psi=psi)
+    # R fixed to the LCR value: with Iq nearly constant, R, U0 and psi cannot be told apart (23/12: free fit gave
+    # R -0.34 Ohm, KV 220). Kt for the next steps comes from the scope flux of motor2.json (KV 294, 23/12), not from
+    # this fit; the board KV is only reported (with the dead-time compensation on, U0 should be small)
+    A = np.c_[w * PP, np.sign(w)]; c, *_ = np.linalg.lstsq(A, u - M["r_lcr_ohm"] * i, rcond=None)
+    psi = c[0]; kv = 60 / (2 * np.pi * np.sqrt(3) * PP * psi)
+    out(f"  board fit (R {M['r_lcr_ohm']} Ohm fixed): psi {1e3 * psi:.3f} mWb, U0 {c[1]:+.3f} V -> KV {kv:.0f} rpm/V "
+        f"(scope {M.get('kv_scope', 0)}, used for Kt {R['kt']:.4f} N.m/A); friction Iq {np.mean(abs(i)):.2f} A")
+    if not 100 < kv < 600: out(f"  board KV {kv:.0f} not plausible (not used)")
+    R.update(kv_board=kv, psi_board=psi)
 
 def fit_inertia(runs, kt, step=20, wmin=1.0):
     """dw = (1/J) Kt int(iq dt) - (Tc/J) int(sign(w) dt) over 20-sample windows, |w| > 1 rad/s. dw is the output (its
@@ -328,14 +333,14 @@ def fit_inertia(runs, kt, step=20, wmin=1.0):
 def step_inertia(b):
     if "kt" not in R: raise Stop("inertia needs Kt: run the kv step first")
     runs = []
-    for sg in (1, -1):
+    for k_run, sg in enumerate([1, -1] * a.ej_repeat):
         b.cmd("ME0", "M0", "XH0"); b.s.reset_input_buffer()
         if a.dry: out("  dry: EJ skipped"); return
         b.cmd(f"EL{a.ej_period}"); b.cmd(f"EJ{sg * a.ej_amps:.2f},{a.ej_ms},{a.ej_vmax}")
         t = b.read(r"EJ done[^\n]*\n", 10); out("  " + re.search(r"EJ done[^\n]*", t)[0])
         if "protection" in t: raise Stop("EJ stopped by a protection")
         d = b.dump(); runs.append(d)
-        np.savetxt(f"{a.log}.inertia_{'fwd' if sg > 0 else 'rev'}.csv", d, delimiter=",", fmt="%.6g", header="t_s,pos_rad,iq_A,uq_V,target,en")
+        np.savetxt(f"{a.log}.inertia_{'fwd' if sg > 0 else 'rev'}{k_run // 2}.csv", d, delimiter=",", fmt="%.6g", header="t_s,pos_rad,iq_A,uq_V,target,en")
         v = speed(d, 0.004); out(f"  {'+' if sg > 0 else '-'}: {len(d)} samples over {d[-1, 0] - d[0, 0]:.3f} s, top speed {np.nanmax(abs(v)):.1f} rad/s, "
                                   f"driven {np.sum(d[:, 5] > 0)} / coast {np.sum(d[:, 5] == 0)} samples"); time.sleep(0.7)
     J, tc, rel, n = fit_inertia(runs, R["kt"])
