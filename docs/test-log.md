@@ -4780,3 +4780,9 @@ driver fault, no cut in all the runs below.
 - Fixed before the bench: a log read cut short over USB (seen 6 times on 23/12) was waited for 4 s; with the motor on (`kvrun`, `deadtime_div`) that is longer than the 2 s heartbeat, so the
   board switched the motor off and the session stopped. Reproduced (the simulated board now has the heartbeat), now asked again after 1.2 s: passes with one read in three cut.
 - `session_check.py` knows qstep and kvrun.
+
+## 2026-12-23 13:00: #124 24 V session revised (owner: understand 24 V, no fallback to 12 V), rehearsed on the simulated board (no hardware)
+- Version aae6566 + this commit, build 51322793765 (7f8d9e0): `outputs` (each half bridge alone, no motor current) and a second hold ramp up to 1.21 V. 24 V then 12 V in one go,
+  12 V only when 24 V went to its end. Pass; six faults stop with the motor disabled; threshold at 1.05 V: second ramp, session to its end.
+- `deadtime_div` is skipped after a second ramp: the PC model reached the 4 A cut there; a step known to trip is not run. `MOCK_U0` sets the simulated threshold.
+- The `hold` step never ran on the board at 12 V: a fault of the step itself is not excluded for the 24 V stop of 10:10. 0.72 V at 24 V is the duty of 0.36 V at 12 V (~1.4 A).

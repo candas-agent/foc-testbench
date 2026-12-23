@@ -11,6 +11,7 @@ import numpy as np
 
 # step: ((file part, number of files, fewest samples, motor enabled at some point), ...), results the step must leave
 FILES = dict(
+    outputs=((), ("out_slope_u", "out_slope_v", "out_slope_w")),
     vstep=((("vstep_up", 6, 700, 1), ("vstep_down", 6, 700, 1)), ("vstep_up_tau_us", "vstep_down_tau_us")),
     qstep=((("qstep_p", 5, 700, 1), ("qstep_m", 5, 700, 1)), ("lq_uH",)),
     kvrun=((("kvrun_+", 3, 700, 1), ("kvrun_-", 3, 700, 1), ("kvrun", 1, 6, None)), ("kv_applied", "inv_err_V", "inv_err_per_rad_s")),
@@ -43,6 +44,7 @@ def check(log):
     if stop: bad.append(f"arret pendant [{began[-1] if began else '?'}]")
     for s in steps:
         if s not in began: bad.append(f"{s} : pas faite"); continue
+        if s in ("vstep", "qstep", "deadtime_div") and "hold_ext" in R: print(f"  {s} : sautee, prevu quand la seconde montee a servi"); continue
         for part, n, rows, en in FILES.get(s, ((), ()))[0]:
             fs = sorted(glob.glob(glob.escape(f"{log}.{part}") + ("*.csv" if n > 1 else ".csv")))
             if len(fs) < n: bad.append(f"{s} : {len(fs)} fichier(s) {part} sur {n}")

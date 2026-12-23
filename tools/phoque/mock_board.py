@@ -3,6 +3,7 @@ of the designer firmware (phoque2_designer*) with the values measured on 21/12, 
 (parsing, step order, the voltage safety net) before the bench. Not a motor model: it never tells whether the
 motor would really do it. MOCK_LACK=foc or align: the first closed-loop / alignment try lacks voltage (safety net test)."""
 import os, re, time
+U0_24 = float(os.environ.get("MOCK_U0", 0.62))   # MOCK_U0=1.05: 24 V threshold above the first hold ramp (second ramp, vstep / qstep skipped)
 import numpy as np
 
 PP, PSI, R, IFR = 7, 3.10e-3, 0.095, 0.57
@@ -73,7 +74,7 @@ class MockSerial:
                 el = (getattr(self, "last_m", 0.0) * 7) % (2 * np.pi); u_axis = min(abs(el - np.pi / 2), abs(el - 3 * np.pi / 2)) < 0.3
                 i = 0.0 if dead == "all" or u_axis else max(0.0, (self.db - 0.55) * 32)
                 return f"I 0.010 {i:.3f} {-i:.3f} {i + 0.02:.3f} 100 1\n"
-            if self.db: i = max(0.0, (self.db - (0.62 if self.vs > 20 else 0.33)) * 32 * float(os.environ.get("MOCK_GAIN", 1))); return f"I {i:.3f} {-i / 2:.3f} {-i / 2:.3f} {i + 0.2:.3f} 100 1\n"
+            if self.db: i = max(0.0, (self.db - (U0_24 if self.vs > 20 else 0.33)) * 32 * float(os.environ.get("MOCK_GAIN", 1))); return f"I {i:.3f} {-i / 2:.3f} {-i / 2:.3f} {i + 0.2:.3f} 100 1\n"
             return "I 0.0 0.1 -0.1 1.2 100 1\n"
         if c == "EZ": return "Stored alignment used\nzero el. angle: 3.7368\ndirection: -1\n"
         if c == "EA":
@@ -110,7 +111,7 @@ class MockSerial:
         n = 800
         dbl = getattr(self, "db_log", None)
         if self.kind == 2 and dbl and self.db_en:   # EN then DB: current step on phase U, 450 us
-            f = lambda u: max(0.0, (u - (0.62 if self.vs > 20 else 0.33)) * 32); t = np.arange(n) * 50e-6
+            f = lambda u: max(0.0, (u - (U0_24 if self.vs > 20 else 0.33)) * 32); t = np.arange(n) * 50e-6
             i = f(dbl[1]) + (f(dbl[0]) - f(dbl[1])) * np.exp(-np.maximum(t - 1e-3, 0) / 450e-6)
             rows = [f"{int(x * 1e6)},0,{int(1e3 * y)},{int(-5e2 * y)},{int(-5e2 * y)},1" for x, y in zip(t, i)]
         elif self.kind == 2:   # EN: currents at rest

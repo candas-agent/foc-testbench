@@ -773,6 +773,7 @@ def step_adcnoise(b):
 
 def step_deadtime_div(b):
     if "cal" not in R or ("hold" in STEPS and "hold" not in R): raise Stop("deadtime_div needs phasecal (and hold) first")   # between two phases the same voltage gives more current: 0.9 x hold
+    if R.get("hold_ext"): out("  skipped: second hold ramp used, these fixed levels reach the 4 A cut there (PC model); dead time from DC2, hold and kvrun"); return
     rows = []
     b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV1", "DB0")
     t = b.ask("MMG6", r"angle: (-?[\d.]+)", 2); ang = float(re.search(r"angle: (-?[\d.]+)", t)[1])
