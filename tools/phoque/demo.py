@@ -1,7 +1,7 @@
 """Phoque2 video demo (#124): the PC announces each step aloud, sets the Rigol, turns the motor, reads the scope. THE MOTOR TURNS (--go).
 
   python tools/phoque/demo.py --check            # motor off: scope found, set up, zero of the 3 channels; board, supply, encoder
-  python tools/phoque/demo.py --go <outdir>      # the demo, ~2 min; needs the owner's typed go
+  python tools/phoque/demo.py --go <outdir>      # the demo, ~30 s; needs the owner's typed go
   add --mock to rehearse without board, scope or voice
 
 AMC1301 module in series, U on CH3, V on CH2, W on CH1, x1. 12 V, closed loop only (stored encoder zero, no alignment, no fixed vector).
@@ -96,14 +96,8 @@ def board_check(b):
     b.ask("EM0.95,0.30", r"EM foc"); z = b.ask("EZ", r"zero el\. angle: ([\d.]+)\s+direction: (-?\d)", 5); b.cmd("D0.2493", "MLC2")
     log(f"  board OK, bus {m[2]} V, encoder zero {z[1]}, direction {z[2]}, rest current {b.current(False):.2f} A")
 
-# (sentence before, time base [s/div], ((speed [rad/s], s), ...), sentence once it turns, name)
-STEPS = [
-    ("Première étape. Je fais tourner le moteur lentement, à deux radians par seconde.", 0.1, ((2, 9),), "Les trois courants sont décalés d'un tiers de période.", "1_2rads"),
-    ("J'accélère, à cinq radians par seconde. Je règle la base de temps de l'oscilloscope en même temps.", 0.05, ((5, 7),), None, "2_5rads"),
-    ("Maintenant, dix radians par seconde.", 0.02, ((5, 0.8), (10, 7)), None, "3_10rads"),
-    ("Et vingt radians par seconde, soit environ trois tours par seconde.", 0.01, ((5, 0.8), (10, 0.8), (20, 8)), "Les sinusoïdes sont plus rapides, mais leur hauteur change peu : le moteur ne fait que vaincre ses frottements.", "4_20rads"),
-    ("Dernière étape. J'inverse le sens de rotation en pleine marche.", 0.05, ((10, 5), (-10, 6)), "Le moteur est reparti dans l'autre sens.", "5_reverse"),
-]
+# one run, ~20 s with the motor on (run timeout 30 s): (sentence, speed at the end [rad/s], ramp [s], plateau [s])
+RUN = [("Cinq radians par seconde.", 5, 0.4, 4.5), ("Je double : dix.", 10, 0.4, 4.5), ("Vingt.", 20, 0.6, 5.0), ("J'inverse le sens.", -20, 2.0, 4.0)]
 def main():
     say = Speaker(enabled=not a.mock)
     log("scope"); sc = find_scope(); z = [float(x) for x in a.zeros.split(",")] if a.zeros else None
@@ -111,30 +105,26 @@ def main():
     try:
         board_check(b)
         if a.check: scope_setup(sc); log("CHECK OK, motor off"); return
-        os.makedirs(a.go, exist_ok=True)
-        say("Bonjour. Je suis Claude. Depuis l'ordinateur, je pilote l'oscilloscope, la carte et le moteur.", wait=True)
-        say("Je règle l'oscilloscope. Trois voies, une par fil du moteur, un demi ampère par carreau."); scope_setup(sc); shot(sc, "0_rest"); say("Le moteur est arrêté. Les trois lignes sont plates, il n'y a pas de courant.", wait=True)
-        for before, tdiv, prof, during, name in STEPS:
-            assert max(abs(v) for v, _ in prof) <= WMAX and sum(t for _, t in prof) < 20
-            log(f"[{name}]"); sc.set(f":TIM:SCAL {tdiv:g}"); say(before, wait=True); res = {}
-            def scope_job():
-                try:
-                    f = sc.query(":MEAS:ITEM? FREQ,CHAN3"); res["f"] = float(f); shot(sc, name)
-                except Exception as e: res["err"] = str(e)[:80]
-            b.cmd("ME0", "M0", "MC1", "MVP1", "MVI20", "XH1", "ME1"); peak = 0.0; th = None
-            try:
-                for k, (v, dt) in enumerate(prof):
-                    b.cmd(f"M{v}"); end = time.time() + (0.3 if FAST else dt); last = k == len(prof) - 1; t0 = time.time()
-                    if a.mock: FakeScope.f = abs(v) * PP / 6.2832
-                    if last and during: say(during)
-                    while time.time() < end:
-                        peak = max(peak, b.current(True))
-                        if last and th is None and (FAST or time.time() - t0 > max(2.0, 14 * tdiv)): th = threading.Thread(target=scope_job, daemon=True); th.start()
-            finally: b.off(); b.cmd("M0", "XH0")
-            if th: th.join(8)
-            v = abs(prof[-1][0]); f = res.get("f", 0); log(f"  peak {peak:.2f} A, scope {f:.2f} Hz, {v * PP / 6.2832:.2f} Hz expected {res.get('err', '')}")
-            if name == "4_20rads" and 20 < f < 25: say(f"L'oscilloscope mesure {str(round(f, 1)).replace('.', ' virgule ')} hertz. Le calcul donne 22 virgule 3. C'est cohérent.", wait=True)
-        sc.set(":TIM:SCAL 0.02"); say("Terminé. Le moteur est arrêté. Merci d'avoir regardé.", wait=True); log("DEMO OK")
+        os.makedirs(a.go, exist_ok=True); assert max(abs(x[1]) for x in RUN) <= WMAX and sum(x[2] + x[3] for x in RUN) < 24
+        scope_setup(sc)   # before the film really starts: only the time base changes in front of the camera
+        t00 = time.time(); say("Bonjour, je suis Claude. Je règle l'oscilloscope, puis je démarre le moteur."); sc.set(":TIM:SCAL 0.02"); say("C'est parti.", wait=True)
+        b.cmd("ME0", "M0", "MC1", "MVP1", "MVI20", "XH1", "ME1"); v0, res, th, t_on = 0.0, {}, None, time.time()
+        def freq():
+            try: res["f"] = float(sc.query(":MEAS:ITEM? FREQ,CHAN3"))
+            except Exception as e: res["err"] = str(e)[:80]
+        try:
+            for text, v, ramp, hold in RUN:
+                say(text); t0, peak = time.time(), 0.0
+                while (t := time.time() - t0) < ramp + hold:
+                    if t < ramp + 0.3: b.cmd(f"M{v0 + (v - v0) * min(1.0, t / ramp):.1f}")
+                    peak = max(peak, b.current(True))
+                    if v == 20 and th is None and t > ramp + 2: th = threading.Thread(target=freq, daemon=True); th.start()
+                log(f"  {v:+d} rad/s: peak {peak:.2f} A"); v0 = v
+        finally: b.off(); b.cmd("M0", "XH0")
+        log(f"  motor on {time.time() - t_on:.1f} s, scope {res.get('f', 0):.2f} Hz at 20 rad/s (22.28 expected) {res.get('err', '')}")
+        say("Arrêt. Merci !", wait=True); log(f"DEMO OK, {time.time() - t00:.0f} s"); 
+        try: shot(sc, "end")
+        except Exception as e: log("  screenshot:", e)
     except BaseException as e:
         b.off(); log("STOP:", e or type(e).__name__); say("Arrêt. Le moteur est coupé.", wait=True); sys.exit(1)
     finally: b.off(); b.cmd("M0", "XH0", "MLC3", "MVP0.5", "MVI10")
