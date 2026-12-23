@@ -4,6 +4,8 @@ Back-EMF capture with the Rigol DS1000Z oscilloscope (DS1104Z on the bench) over
 Nothing is sent to the board: the scope only. The motor is unplugged from the board and turned by hand.
 
 Wiring: probe grounds on motor phase C, CH1 on phase A, CH2 on phase B (line-line voltages U_AC and U_BC).
+--ch 1 (or any list): only those channels (others left as they are, e.g. the AMC1301 module), trigger on the first;
+one probe = one line voltage (analysis: bemf_coast.py --csv ... --wiring line).
 Wheel turned by hand at ~1 turn/s: ~15 Hz electrical, ~3.5 V peak line-line.
 
 Setup sent to the scope: CH1 and CH2 on, DC coupling, probe ratio left as set on the scope, --vdiv V/div, --offs V offset,
@@ -112,28 +114,30 @@ def main():
     ap.add_argument("--offs", type=float, default=0.0, help="vertical offset on CH1 and CH2, V")
     ap.add_argument("--auto", action="store_true", help="no trigger wait: auto sweep, run 1 s, stop (DC scale check)")
     ap.add_argument("--timeout", type=float, default=30.0, help="wait for the trigger, s")
+    ap.add_argument("--ch", default="1,2", help="scope channels captured, comma separated (trigger on the first)")
     ap.add_argument("--out", default=None, help="CSV path (default C:/Dev/data/<date>/bemf_<n>.csv)")
     a = ap.parse_args()
 
     sc = Scope(a.ip)
     print(sc.query("*IDN?"))
     sc.write(":RUN")  # memory depth can only be changed while running
-    for ch in (1, 2):
+    chs = [int(c) for c in a.ch.split(",")]
+    for ch in chs:
         sc.write(":CHAN%d:DISP ON" % ch)
         sc.write(":CHAN%d:COUP DC" % ch)
         sc.write(":CHAN%d:SCAL %g" % (ch, a.vdiv))
         sc.write(":CHAN%d:OFFS %g" % (ch, a.offs))
-    for ch in (3, 4):
-        sc.write(":CHAN%d:DISP OFF" % ch)
+    if a.ch == "1,2":
+        for ch in (3, 4):
+            sc.write(":CHAN%d:DISP OFF" % ch)
     sc.write(":ACQ:MDEP %s" % a.mdep)
     sc.write(":TIM:MODE MAIN")
     sc.write(":TIM:MAIN:SCAL %g" % a.tdiv)
     sc.write(":TRIG:MODE EDGE")
-    sc.write(":TRIG:EDG:SOUR CHAN1")
+    sc.write(":TRIG:EDG:SOUR CHAN%d" % chs[0])
     sc.write(":TRIG:EDG:SLOP POS")
     sc.write(":TRIG:EDG:LEV %g" % a.level)
-    probes = [sc.query(":CHAN%d:PROB?" % ch) for ch in (1, 2)]
-    print("probe ratio CH1 %s, CH2 %s (not changed)" % tuple(probes))
+    print("probe ratio " + ", ".join("CH%d %s" % (ch, sc.query(":CHAN%d:PROB?" % ch)) for ch in chs) + " (not changed)")
 
     if a.auto:
         sc.write(":TRIG:SWE AUTO")
@@ -154,17 +158,19 @@ def main():
             time.sleep(0.2)
 
     npts = int(float(sc.query(":ACQ:MDEP?")))
-    t, v1, xinc = read_channel(sc, 1, npts)
-    _, v2, _ = read_channel(sc, 2, npts)
+    vs = []
+    for ch in chs:
+        t, v, xinc = read_channel(sc, ch, npts)
+        vs.append(v)
     sc.close()
 
     path = a.out or next_path(os.path.join("C:/Dev/data", datetime.date.today().isoformat()))
-    n = min(len(v1), len(v2))
-    np.savetxt(path, np.column_stack([t[:n], v1[:n], v2[:n]]), delimiter=",", header="t,ch1_V,ch2_V",
-               comments="", fmt=["%.9g", "%.5g", "%.5g"])
+    n = min(len(v) for v in vs)
+    np.savetxt(path, np.column_stack([t[:n]] + [v[:n] for v in vs]), delimiter=",",
+               header=",".join(["t"] + ["ch%d_V" % ch for ch in chs]), comments="", fmt=["%.9g"] + ["%.5g"] * len(vs))
     print("sample rate %.6g Sa/s, %d points" % (1.0 / xinc, n))
-    print("CH1 pk-pk %.3f V, CH2 pk-pk %.3f V" % (np.ptp(v1), np.ptp(v2)))
-    print("CH1 mean %.4f V, CH2 mean %.4f V" % (v1.mean(), v2.mean()))
+    for ch, v in zip(chs, vs):
+        print("CH%d pk-pk %.3f V, mean %.4f V" % (ch, np.ptp(v), v.mean()))
     print("saved", path)
 
 
