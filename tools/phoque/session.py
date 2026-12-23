@@ -100,7 +100,7 @@ if not 9 <= VB <= 30: sys.exit("--vbus: 9 to 30 V (firmware BENCH_SUPPLY_MIN / M
 KB = VB / 12.0     # motor2.json dead-time values were measured at 12 V; the dead-time loss is a fraction of the bus
 HIGH = VB > 18     # firmware EM ceiling 1.5 V above 18 V (owner's OK at 24 V, 23/12), 1.0 V below
 if a.steps == "final":   # last bench session (#124): everything the motor + board model is checked against, same list at 12 and 24 V
-    a.steps = ("flash:phoque2_enc_fast,status,vbus,phasecal,outputs,zero,hold,deadtime,vstep,qstep,cstep,rotate,kv,kvrun,wstep,"
+    a.steps = ("flash:phoque2_enc_fast,status,vbus,phasecal,outputs,zero,hold,deadtime,vstep,qstep,cstep,rotate,kv,wstep,"
                "inertia,cogging,tune,verify,adcnoise,deadtime_div")
 if a.steps == "full" and HIGH:   # no designer firmware here: his fixed vectors would need a new ramp
     a.steps = "flash:phoque2_enc_fast,status,vbus,phasecal,zero,hold,deadtime,rotate,kv,inertia,cogging,tune,verify,adcnoise,deadtime_div"
@@ -833,6 +833,7 @@ def step_deadtime_div(b):
             rows.append((u, ucmd, vm, cur))
             out(f"  {u:.2f} V: I " + " ".join(f"{c:+.2f}" for c in cur) + " A, commanded - measured "
                 + " ".join(f"{d:+.3f}" for d in ucmd - vm) + " V")
+            if max(abs(cur)) >= 2.0: break   # enough: between two phases the hold voltage gave 3.6 A, then the 4 A cut (24 V, 23/12 14:34)
     finally: b.off(); b.cmd("DB0.03", "MC1", "XH0")
     # line-to-line differences remove the common error; loss per phase against its current sign
     loss = np.array([(r[1] - r[2]) - (r[1] - r[2]).mean() for r in rows]); cur = np.array([r[3] for r in rows])

@@ -68,6 +68,8 @@ Traps that cost time on this bench, with the way around them. One line each; det
   NaN (no start-up read, the run-time PC2 read is printed by `X`). Neither is a fault; check currents while running.
 - STM32F1 + SimpleFOC dev: no `SIMPLEFOC_STM32_ADC_INTERRUPT` (currents freeze, simplefoc#594).
 - `_sin` / `_cos` of a negative angle return 0 on STM32 (dev): open loop with a negative angle applies no voltage.
+  A PC build does not show it (the conversion wraps): check the start angle, and that the 3 commanded voltages differ (#124, 23/12).
+- A long serial answer (`ED` log dump, ~0.1 s) blocks the control loop: motor off first, or the overcurrent cut trips while turning (#124, 23/12).
 - Commander: a command longer than `MAX_COMMAND_LENGTH` (20 characters) is dropped without a message: keep
   bench commands short (hence `SJ` / `SG` / `SU` instead of one long observer command).
 - In trapezoidal modes the R_ds_on reading of the floating phase means nothing: the bench overcurrent cut trips.

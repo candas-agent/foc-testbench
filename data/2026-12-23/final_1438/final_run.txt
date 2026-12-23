@@ -1,0 +1,20 @@
+14:39:45 supply_12v ok
+14:39:45 VOIX: Douze volts, c'est bon. Ne touche plus à l'alimentation. La séance à douze volts commence.
+14:46:20 final_12v ok
+14:46:21 
+== final_12v.log: 20 etapes commencees sur 20
+  J             9.137e-05  reference 8.3e-05 (corrige du frottement)
+  tc            0.01616    reference 0.016
+  cog14         0.4834     reference 0.49
+  kv_board      299.5      reference 294 a l'oscilloscope
+  rotate        0.3974     reference 0.40
+  noise_off_mA  18.12      reference 20
+  noise_pwm_mA  16.8       reference 18
+  zero_err_deg  18         reference 0   <- a verifier
+  lq_uH         14.96      reference 12.7 a 13.2 lus par la meme etape sur le modele (LCR 16.5)
+  temps mort [V] : calibration 0.249, tensions de phase 0.219, montee lente 0.258 ; ecart 16 %
+  Complet : toutes les etapes et tous les fichiers sont la et lisibles.
+  A verifier : zero_err_deg, temps mort (les methodes ne concordent pas)
+
+14:46:21 VOIX: Les mesures sont terminées. Le moteur est coupé. Tout est complet.
+14:46:27 SUITE FINIE

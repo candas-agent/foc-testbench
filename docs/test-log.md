@@ -4795,6 +4795,33 @@ driver fault, no cut in all the runs below.
 - Cause from the code: in open loop `_electricalAngle()` is not normalized (Arduino-FOC 479ff25, FOCMotor.cpp:610) and `_sin()`
   converts the angle to unsigned int. On the Cortex-M4 a negative float gives 0, so sin = cos = 0 and no phase voltage; on a PC
   it wraps, so the PC model passed. Same symptom at 10:11. The 12 V `deadtime_div` that worked was probably at a positive angle (not logged).
-  To be confirmed by a run at a positive angle.
+  Known bug: Candas1/simplefoc-work#9, docs/pitfalls.md; fix simplefoc/Arduino-FOC#524. Confirmed by the 13:48 run below.
 - Tool fix: open-loop angle brought to a positive equivalent at 0 V before any voltage (hold, vstep, qstep, deadtime_div, rdiv), and
   a stop when the 3 commanded voltages are equal. Simulated board with this fault: the old tool stops as on the bench, the new one completes.
+
+### 2026-12-23 13:46 to 14:46 - Phoque2, final session at 24 V and 12 V (#124)
+Build 51322793765, motor 2, wires straight to the board. Data: data/2026-12-23/final_1346, final_1428 (24 V), final_1438 (12 V);
+`*.serial.txt.gz` = every exchange with the board. Tool commits 7f6e360, 4c4b763, d0aef6a.
+
+| | 24 V 13:46 | 24 V 14:28 | 12 V 14:38 |
+|---|---|---|---|
+| hold, phase U | 0.68 V, 1.42 A | 0.68 V, 1.44 A | 0.39 V, 1.33 A |
+| dead time DC2 [V] | 0.4590 | 0.4594 | 0.2493 |
+| dead time, dividers [V] | - | ~0.56 (0.51-0.64) | 0.219 |
+| vstep L up / down [uH] | 12.5 (scattered) / 10.2 | 9.5 / 8.9 | 9.2 / 9.6 |
+| qstep Lq [uH] | 15.4 | 16.2 | 15.0 |
+| cstep time constant [us] | 1181 | 1135 | 1050 |
+| KV at 30 rad/s | 296 | 297 | 300 |
+| Ud slope -> zero error [deg el.] | 19.7 | 20.0 | 18.0 |
+| J (raw) [kg.m2] / friction [A] | - | 9.57e-5 / 0.57 | 9.14e-5 / 0.57 |
+| cogging 14 / 28 / 12 per turn [A] | - | 0.491 / 0.339 / 0.134 | 0.483 / 0.338 / 0.130 |
+| speed sd at 2 rad/s, P1/I20 | 0.40 | 0.40 | 0.40 |
+
+- 24 V hold agrees with the PC model (0.68 V): the earlier 24 V stop was the negative open-loop angle, not the board.
+- 13:51 overcurrent cut in `kvrun`: ED was asked while turning; elDump() blocks the loop ~0.1 s, the vector stays still while the rotor
+  turns ~6 rad el. Step removed from the sequence: a divider sample is 0 or 24 V, +-0.4 V on the fitted line amplitude (0.43 V expected).
+- 14:34 overcurrent cut at the last level of `deadtime_div` (0.70 V, 3.57 A read at 0.68 V): between two phases the hold voltage gives
+  more current. The step now stops at 2 A. The 24 V csv was rebuilt from the raw exchanges.
+- 12 V: 20 steps, no cut, session_check complete.
+- Encoder zero (3.7368 stored) probably off: rotor held on phase U reads +10 to +22 deg el. (vstep, qstep, both voltages), same sign and size
+  as the Ud slope. Kt and the KV from Uq alone have to be computed again with it. Not explained: dividers against DC2, higher at 24 V, lower at 12 V.

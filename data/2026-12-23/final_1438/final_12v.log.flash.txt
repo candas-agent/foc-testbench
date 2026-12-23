@@ -1,0 +1,53 @@
+14:40:00 === eb: .pio/cloud/51322793765\phoque2_enc_fast\firmware.bin
+14:40:00 port open COM7
+14:40:00 > EB
+14:40:00 port closed: ClearCommError failed (PermissionError(13, 'Le périphérique ne reconnaît pas la commande.', None, 22))
+14:40:01 Found DFU: [0483:df11] ver=0200, devnum=7, cfg=1, intf=0, path="1-1.3", alt=2, name="@OTP Memory   /0x1FFF7000/01*01Ke", serial="207732684845"
+14:40:01 Found DFU: [0483:df11] ver=0200, devnum=7, cfg=1, intf=0, path="1-1.3", alt=1, name="@Option Bytes   /0x1FFF7800/01*40Be", serial="207732684845"
+14:40:01 Found DFU: [0483:df11] ver=0200, devnum=7, cfg=1, intf=0, path="1-1.3", alt=0, name="@Internal Flash   /0x08000000/64*02Kg", serial="207732684845"
+14:40:20   dfu: Download done.
+14:40:20   dfu: File downloaded successfully
+14:40:20   dfu: Submitting leave request...
+14:40:20   dfu: Warning: Invalid DFU suffix signature
+14:40:20   dfu: A valid DFU suffix will be required in a future dfu-util release
+14:40:20   dfu: Error during download get_status
+14:40:20 dfu-util exit 74
+14:40:21 port open COM7
+14:40:29   FOC test bench, board: Phoque2
+14:40:29   Vbus measured [V]: 12.15
+14:40:29   supply value [V]: 12.15
+14:40:29   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+14:40:29   STM32-DRV: Initializing TIM1
+14:40:29   STM32-DRV: Timer resolution set to: 3400
+14:40:29   STM32-DRV: Configured TIM1_CH3
+14:40:29   STM32-DRV: Configured TIM1_CH2
+14:40:29   STM32-DRV: Configured TIM1_CH1
+14:40:29   STM32-DRV: Synchronising 1 timers
+14:40:29   STM32-CS: ADC2 pins: 2
+14:40:29   STM32-CS: Using ADC: 2
+14:40:29   STM32-CS: Using timer: 1
+14:40:29   STM32-CS: ADC channel: 1
+14:40:29   STM32-CS: ADC channel: 2
+14:40:29   MOT:Monitor enabled!
+14:40:29   MOT:Init
+14:40:29   MOT:Enable driver.
+14:40:29   MOT:Tunned PI params for BW [Hz]: 300.00
+14:40:29   MOT:Pq: 0.03
+14:40:29   MOT:Iq: 56.55
+14:40:29   MOT:Pd: 0.03
+14:40:29   MOT:Id: 56.55
+14:40:29   MOT:No sensor.
+14:40:29   MOT:Align current sense.
+14:40:29   MOT:Success: 1
+14:40:29   MOT:Ready.
+14:40:29   Ready, motor DISABLED (ME1 to enable). Velocity open loop, target 0. 'D' prints the dead-time settings.
+14:40:29 > P
+14:40:31 > E
+14:40:32   encoder pos 0 (0.00 deg) reads 133399 errors 0 on 1
+14:40:32   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+14:40:32   temp raw 909 (0.733 V): NTC high side 30.5 C, NTC low side 96.9 C
+14:40:32 > E
+14:40:34   encoder pos 0 (0.00 deg) reads 169595 errors 0 on 1
+14:40:34   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+14:40:34   temp raw 909 (0.733 V): NTC high side 30.5 C, NTC low side 96.9 C
+14:40:34 DONE

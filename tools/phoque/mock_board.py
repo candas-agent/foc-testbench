@@ -88,6 +88,7 @@ class MockSerial:
                 el = (getattr(self, "last_m", 0.0) * 7) % (2 * np.pi); u_axis = min(abs(el - np.pi / 2), abs(el - 3 * np.pi / 2)) < 0.3
                 i = 0.0 if dead == "all" or u_axis else max(0.0, (self.db - 0.55) * 32)
                 return f"I 0.010 {i:.3f} {-i:.3f} {i + 0.02:.3f} 100 1\n"
+            if self.db >= float(os.environ.get("MOCK_CUT", 9)): self.db = 0.0; self.on = False; return "MOTOR DISABLED: overcurrent\n"
             if self.db: i = max(0.0, (self.db - (U0_24 if self.vs > 20 else 0.33)) * 32 * float(os.environ.get("MOCK_GAIN", 1))); return f"I {i:.3f} {-i / 2:.3f} {-i / 2:.3f} {i + 0.2:.3f} 100 1\n"
             return "I 0.0 0.1 -0.1 1.2 100 1\n"
         if c == "EZ": return "Stored alignment used\nzero el. angle: 3.7368\ndirection: -1\n"
@@ -100,7 +101,7 @@ class MockSerial:
             only = f"EC only {'UVW'[self.ec_only]} " if self.ec_only is not None else ""
             return f"{only}EC duty {self.ec} phase {self.ec * self.vs:.3f} V vbus {self.vbus:.2f}\n" if self.ec else "EC off\n"
         if c == "EO": return "O 1.65000 1.65120 1.64980\n"
-        if c.startswith(("EV", "EW", "EN")): self.kind = 2 if c.startswith("EN") else 1; self.db_en = bool(self.db); return "EL full\n"
+        if c.startswith(("EV", "EW", "EN")): self.kind = 2 if c.startswith("EN") else 1; self.db_en = bool(self.db); self.en_log = int(getattr(self, "on", False)); return "EL full\n"
         if c.startswith(("EL", "EK")): self.kind = 0; self.speeds = []   # EK: Ud in the target column (left as the target here)
         if c.startswith("EJ"):
             amps, ms, vmax = (float(x) for x in c[2:].split(",")); self.ej = (amps, vmax); self.kind = 3
@@ -145,7 +146,7 @@ class MockSerial:
                 th = PP * 150 * t; amp = 3.1e-3 * PP * 150
                 adc = np.c_[(amp * np.cos(th) + 1.57 + 33) / 21 / 3.3 * 4095, (amp * np.cos(th - 2.094) + 1.57 + 33) / 21 / 3.3 * 4095, np.full(n, 1950)]
                 pos = 150 * t / (2 * np.pi) * 4096
-                en = 1 if getattr(self, "on", False) else 0   # kvrun: EW while turning (motor on), EV: motor off
+                en = getattr(self, "en_log", 0)   # latched when the log ran; kvrun: EW while turning (motor on), EV: motor off
                 return "EL_BEGIN\nh\n" + "\n".join(f"{int(a * 1e6)},{int(p)},{int(x)},{int(y)},{int(z)},{en}" for a, p, (x, y, z) in zip(t, pos, adc)) + "\nEL_END\n"
             rows = [f"{int(a * 1e6)},0,{int(x)},{int(y)},{int(z)},{1 if self.db else 0}" for a, (x, y, z) in zip(t, adc)]
         elif self.kind == 3:   # EJ: torque step then coast, J 1.5e-4, Tc 0.019 N.m
