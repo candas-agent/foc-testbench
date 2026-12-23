@@ -77,7 +77,9 @@ class MockSerial:
         if c == "MMG6": return "Monitor | angle: 1.234\n"
         if c == "MVF": return "0.005\n"
         if re.match(r"M-?[\d.]+$", c): self.speeds.append(float(c[1:]))
-        if c == "ED": return self.dump()
+        if c == "ED":   # one dump in three cut short, as on the bench on 23/12; raw encoder positions (direction -1)
+            self.n_ed = getattr(self, "n_ed", 0) + 1; t = self.dump()
+            return t[:len(t) // 2] if self.n_ed % 3 == 1 else t
         return ""
 
     def dump(self):
@@ -104,7 +106,7 @@ class MockSerial:
                 tq = (kt * amps if en else 0) - tc * np.sign(w if w else amps); w2 = w + tq / J * dt
                 if not en and np.sign(w2) != np.sign(w): w2 = 0.0
                 w = w2; x += w * dt
-                rows.append(f"{int(k * dt * 1e6)},{int(x / 2 / np.pi * 4096)},{int(amps * 1000 * en)},0,0,{en}")
+                rows.append(f"{int(k * dt * 1e6)},{int(-x / 2 / np.pi * 4096)},{int(amps * 1000 * en)},0,0,{en}")
                 if not en and w == 0: break
         else:
             sp = [x for x in self.speeds if x != 0] or [0.0]; hold = 8.0 if len(sp) == 1 else 5.0
@@ -114,7 +116,7 @@ class MockSerial:
             if self.lack == "foc" and "foc" not in self.lacked and len(sp) == 1:
                 self.lacked.add("foc"); w = w * 0.3; uq = np.full(n, self.foc) * np.sign(w)   # saturated, too slow
             pos = np.cumsum(w * dtl); iq = IFR * np.sign(w) + 0.1 * np.sin(14 * pos)   # cogging 14 / turn
-            rows = [f"{int(a * 1e6)},{int(p / 2 / np.pi * 4096)},{int(i * 1000)},{int(u * 1000)},0,1" for a, p, i, u in zip(t, pos, iq, uq)]
+            rows = [f"{int(a * 1e6)},{int(-p / 2 / np.pi * 4096)},{int(i * 1000)},{int(u * 1000)},0,1" for a, p, i, u in zip(t, pos, iq, uq)]
         return "EL_BEGIN\nh\n" + "\n".join(rows) + "\nEL_END\n"
 
     def read(self, n=4096):

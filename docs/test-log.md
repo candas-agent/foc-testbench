@@ -4542,3 +4542,14 @@ driver fault, no cut in all the runs below.
   definition) is 14 % low on the KV: cause not known, its Vq was only 0.12-0.25 V. To do: repeat it at higher speed (go needed).
 - First attempt: 0 points read, single shot reported STOP (probably before the scope was armed); redone with `--auto`, then
   fixed in `bemf_capture.py` (6b93cb0, not tried on the scope yet). Captures: `data/2026-12-23/phoque2_kv/`.
+
+## 2026-12-23 08:28-08:33: #124 Phoque2 motor 2, USB-only flash, first run of session.py (12 V, owner at the bench, typed go)
+- USB only (12 V off, Vbus read 3.1 V): `EB` + dfu_cycle.py flash of `phoque2_enc` (build 51005374761, 4db1d68) OK without buttons, encoder
+  followed 128.8 deg by hand with 0 error, 30.5 C, DRV8323 fault 1 (no 12 V: expected).
+- Session (go 08:31): flash, status, align OK (0.60 V, zero 3.838, CCW, est. pp 8.19). `rotate +` turned, then the tool stopped, `ME0`:
+  the board log arrived cut at row ~421 of 800 (no `EL_END` in 30 s). Same log read again: complete in 0.07 s, 10 more reads with
+  the tool's timing complete too: cause not reproduced. No protection tripped.
+- The log read afterwards: 2 rad/s P1/I20 at 0.55 V limit, mean speed 1.93-2.03 rad/s per second, iq mean ~0.6 A (-1.4..+2.4).
+- Second fault found in session.py: raw encoder positions, reversed against the motor (direction -1) -> the next step `kv` would
+  have given a negative KV and stopped. Fixed: direction from EA / EZ, dump asked again (up to 4 times), wrong-way check in `ripple`.
+  Mock board: reversed encoder + one dump in three cut; full sequence passes, the old tool stops at `kv` on it.

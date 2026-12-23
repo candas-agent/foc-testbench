@@ -189,12 +189,21 @@ class Board:
     def ask(self, c, until, timeout=2.0):
         self.s.reset_input_buffer(); self.cmd(c); return self.read(until, timeout)
     def dump(self):
-        """board log (ED) -> array t_s, pos_rad, a, b, c, en (a, b, c: iq A, uq V, target for EL / EJ)"""
-        t = self.ask("ED", r"EL_END", 30)
-        rows = [l.split(",") for l in t.split("EL_BEGIN")[1].split("EL_END")[0].strip().splitlines()[1:]]
-        d = np.array(rows, dtype=float)
+        """board log (ED) -> array t_s, pos_rad, a, b, c, en (a, b, c: iq A, uq V, target for EL / EJ). pos_rad in the motor's
+        direction (encoder direction of EA / EZ). The log stays in the board: a dump cut short over USB (seen 23/12, half
+        of it, cause not reproduced; a normal one takes 0.1 s) is asked again"""
+        for k in range(4):
+            try:
+                t = self.ask("ED", r"EL_END", 4)
+                rows = [l.split(",") for l in t.split("EL_BEGIN")[1].split("EL_END")[0].strip().splitlines()[1:]]
+                d = np.array(rows, dtype=float)
+                if len(d) and d.shape[1] != 6: raise ValueError("columns")
+                break
+            except (Stop, ValueError, IndexError) as e:
+                if k == 3 or re.search(r"MOTOR DISABLED|refused", str(e)): raise Stop(f"board log not read: {str(e)[:120]}")
+                out(f"  board log incomplete, asked again ({k + 1})")
         if not len(d): raise Stop("empty board log")
-        return np.c_[d[:, 0] * 1e-6, d[:, 1] * 2 * np.pi / CPR, d[:, 2:5] * 1e-3, d[:, 5]]
+        return np.c_[d[:, 0] * 1e-6, R.get("dir", 1) * d[:, 1] * 2 * np.pi / CPR, d[:, 2:5] * 1e-3, d[:, 5]]
     def watch(self, hold):
         """keeps the heartbeat, checks the enabled flag and the peak current every 0.4 s for `hold` s"""
         end, peak, buf = time.time() + hold, 0.0, ""
@@ -234,6 +243,7 @@ def ripple(name, d, peak, target=None):
         uq = np.mean(abs(d[k, 3]))
         if uq > 0.9 * U["foc"]: raise NeedVolt("foc", f"{name}: {v.mean():+.2f} rad/s for {target:+g}, Uq {uq:.3f} V at the limit")
         raise Stop(f"{name}: {v.mean():+.2f} rad/s for {target:+g} (Uq {uq:.3f} V, not at the voltage limit)")
+    if target is not None and not a.dry and v.mean() * target < 0: raise Stop(f"{name}: turns the wrong way")
     turns = abs(d[k, 1][-1] - d[k, 1][0]) / (2 * np.pi)
     out(f"  {name}: mean {v.mean():+.2f} rad/s, sd {v.std():.2f}, min {v.min():+.2f}, max {v.max():+.2f}, "
         f"stopped {100 * np.mean(abs(v) < 0.2):.0f} %, {turns:.1f} turns, peak {peak:.2f} A")
@@ -246,9 +256,12 @@ def step_status(b):
     out(f"  DRV8323 OK, board {temp:.1f} C")
     if not temp < 60: raise Stop(f"board temperature {temp}")
 
-def step_zero(b): out("  " + b.ask("EZ", r"direction: -?\d", 5).strip().replace("\n", " | "))
+def got_zero(t):
+    out("  " + t.strip().replace("\n", " | ")[-300:]); R["dir"] = int(re.findall(r"direction: (-?\d)", t)[-1])
+
+def step_zero(b): got_zero(b.ask("EZ", r"direction: -?\d", 5))
 def step_align(b):
-    try: out("  " + b.ask("EA", r"direction: -?\d", 30).strip().replace("\n", " | ")[-300:])
+    try: got_zero(b.ask("EA", r"direction: -?\d", 30))
     except NeedVolt: raise
     except Stop as e:
         if re.search(r"ALIGNMENT FAILED|notice movement", str(e)): raise NeedVolt("align", str(e))

@@ -1,0 +1,20 @@
+08:31:27 session ['flash:phoque2_enc', 'status', 'align', 'rotate', 'kv', 'inertia', 'cogging', 'tune', 'verify', 'deadtime', 'adcnoise', 'phasecal', 'deadtime_div', 'flash:phoque2_designer', 'dstatus', 'dnoise', 'dvectors', 'flash:phoque2_designer_smp24', 'dstatus', 'dnoise', 'dvectors', 'flash:phoque2_enc'], port COM7
+08:31:27 plan: align 0.60 V, foc 0.55 V, vec 0.45 V, maximum 0.70 V | go: alignement 0.60 V (~2.5 A, au plus 0.60 V), boucle fermée 0.55 V (jusqu'à 9 rad/s à 3 A), vecteurs du code concepteur 0.45 V (~1 A, au plus 0.60 V), courant max 3 A, coupure 4 A ; si une étape manque de tension : +0.05 V par essai, boucle fermée au plus 0.70 V
+08:31:33 [flash:phoque2_enc]
+08:32:09   08:32:09   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3 | 08:32:09   temp raw 907 (0.731 V): NTC high side 30.5 C, NTC low side 96.9 C | 08:32:09 DONE
+08:32:16 [status]
+08:32:16   DRV8323 OK, board 30.5 C
+08:32:22 [align]
+08:32:28   omatic sensor alignment, the motor moves... | MOT:Align sensor. | MOT:sensor dir: CCW | WARN-MOT:PP check: fail - est. pp: 8.19 | Skip dir calib. | MOT:Zero elec. angle: 3.84 | MOT:Align current sense. | MOT:Success: 1 | MOT:Ready. | Alignment done | zero el. angle: 3.8380 | direction: -1
+08:32:34 [rotate]
+08:33:13 STOP: no answer (EL_END) in 30 s: 
+4152554,-5287,650,378,2000,1
+4162592,-5302,447,378,2000,1
+4172648,-5315,717,435,2000,1
+4182707,-5331,480,411,2000,1
+4192775,-5356,-11,35,2000,1
+4202859,-5379,-1112,-356,2000,1
+4212862,-5386,-10
+08:33:15 after ME0: I -0.0175 0.0193 -0.0017 0.194 5633 0
+08:33:15 results: 
+08:33:15 voltages used: align 0.60 V, foc 0.55 V, vec 0.45 V (plan: align 0.60, foc 0.55, vec 0.45)
