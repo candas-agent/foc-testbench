@@ -312,7 +312,7 @@ def step_align(b):
 
 def step_vbus(b):
     """the firmware's fixed supply value (EC prints duty x SUPPLY_VOLTAGE), its ceiling and the bus read at start-up all match --vbus"""
-    t = b.ask("EM", r"max [\d.]+", 2); mx = float(re.search(r"max ([\d.]+)", t)[1])
+    t = b.ask(f"EM{U['foc']:.2f},0.30", r"max [\d.]+\s", 2); mx = float(re.search(r"max ([\d.]+)", t)[1])
     t = b.ask("EC0.1", r"EC duty[^\n]*\n", 2); b.cmd("EC"); m = re.search(r"phase ([\d.]+) V vbus ([\d.]+)", t)
     sup, vb = float(m[1]) / 0.1, float(m[2])
     out(f"  firmware supply value {sup:.1f} V, session ceiling {mx:.2f} V, bus read at start-up {vb:.2f} V")
