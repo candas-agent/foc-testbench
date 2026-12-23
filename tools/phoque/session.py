@@ -308,10 +308,15 @@ def step_kv(b):
     # R fixed to the LCR value: with Iq nearly constant, R, U0 and psi cannot be told apart (23/12: free fit gave
     # R -0.34 Ohm, KV 220). Kt for the next steps comes from the scope flux of motor2.json (KV 294, 23/12), not from
     # this fit; the board KV is only reported (with the dead-time compensation on, U0 should be small)
-    A = np.c_[w * PP, np.sign(w)]; c, *_ = np.linalg.lstsq(A, u - M["r_lcr_ohm"] * i, rcond=None)
-    psi = c[0]; kv = 60 / (2 * np.pi * np.sqrt(3) * PP * psi)
-    out(f"  board fit (R {M['r_lcr_ohm']} Ohm fixed): psi {1e3 * psi:.3f} mWb, U0 {c[1]:+.3f} V -> KV {kv:.0f} rpm/V "
-        f"(scope {M.get('kv_scope', 0)}, used for Kt {R['kt']:.4f} N.m/A); friction Iq {np.mean(abs(i)):.2f} A")
+    # KV per plateau (23/12: the voltage error left by the dead-time compensation changes with speed, so a linear fit
+    # across plateaus is wrong (335); per plateau the board read 220 at 10 rad/s and 281-290 at 30, scope 294).
+    # The fastest plateau is retained.
+    kvs = 60 / (2 * np.pi * np.sqrt(3) * PP * (np.abs(u - M["r_lcr_ohm"] * i) / (np.abs(w) * PP)))   # abs: encoder sign may be opposite to the motor
+    for wj, kj in zip(w, kvs): out(f"  plateau {wj:+.1f} rad/s: KV {kj:.0f} rpm/V")
+    top = abs(w) >= abs(w).max() * 0.9
+    kv = float(np.mean(kvs[top])); psi = 60 / (2 * np.pi * np.sqrt(3) * PP * kv)
+    out(f"  board KV at the fastest plateau {kv:.0f} rpm/V (R {M['r_lcr_ohm']} Ohm; scope {M.get('kv_scope', 0)}, "
+        f"used for Kt {R['kt']:.4f} N.m/A); friction Iq {np.mean(abs(i)):.2f} A")
     if not 100 < kv < 600: out(f"  board KV {kv:.0f} not plausible (not used)")
     R.update(kv_board=kv, psi_board=psi)
 
