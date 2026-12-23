@@ -12,7 +12,7 @@ import argparse, os, re, subprocess, sys, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.dirname(HERE)]
 from speech import Speaker
 p = argparse.ArgumentParser(); p.add_argument("--check", action="store_true"); p.add_argument("--go", metavar="OUTDIR"); p.add_argument("--mock", action="store_true"); p.add_argument("--sim", action="store_true", help="board = sim_board.py (real firmware on the PC), real time; no scope, no voice")
-p.add_argument("--ip"); p.add_argument("--zeros", default=None, help="V, CH1,CH2,CH3 (else measured, motor off)")
+p.add_argument("--en", action="store_true", help="spoken in English"); p.add_argument("--ip"); p.add_argument("--zeros", default=None, help="V, CH1,CH2,CH3 (else measured, motor off)")
 a = p.parse_args(); FAST = a.mock and not a.sim; a.mock = a.mock or a.sim; PP, GAIN, VDIV, ISTOP, WMAX = 7, 0.41, 0.205, 3.5, 20.0
 class Stop(Exception): pass
 def log(*x): print(time.strftime("%H:%M:%S"), *x, flush=True)
@@ -109,8 +109,17 @@ RUN = [("Voici une phase. J'ajoute les deux autres.", 5, 0.4, 5.1, ((2.6, [":CHA
        ("Dix radians par seconde. Je zoome.", 10, 0.4, 5.1, ((3.0, [":TIM:SCAL 0.02"]),)),
        ("Vingt. J'agrandis les courbes.", 20, 0.6, 5.4, ((2.0, lambda: vdiv(VDIV)), (4.2, [":MEAS:ITEM FREQ,CHAN3"]))),
        ("J'inverse le sens.", -20, 2.0, 3.5, ((3.6, [":TIM:SCAL 0.01"]),))]
+EN = {"Voici une phase. J'ajoute les deux autres.": "Here is one phase. I add the other two.",
+      "Dix radians par seconde. Je zoome.": "Ten radians per second. I zoom in.",
+      "Vingt. J'agrandis les courbes.": "Twenty. I make the curves bigger.",
+      "J'inverse le sens.": "Now I reverse the direction.",
+      "Bonjour, je suis Claude. Je démarre le moteur.": "Hello, I am Claude. I am starting the motor.",
+      "Arrêt. Merci !": "Stop. Thank you!"}   # the other sentences are for the person at the bench: always in French
 def main():
-    say = Speaker(enabled=not a.mock)
+    fr = Speaker(enabled=not a.mock); en = Speaker(enabled=not a.mock, culture="en-US")
+    def say(text, wait=False):
+        if a.en and text in EN: en(EN[text], wait=wait)
+        else: fr(text, wait=wait)
     log("scope"); sc = find_scope(); z = [float(x) for x in a.zeros.split(",")] if a.zeros else None
     log("board"); b = Board()
     try:

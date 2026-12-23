@@ -4825,3 +4825,14 @@ Build 51322793765, motor 2, wires straight to the board. Data: data/2026-12-23/f
 - 12 V: 20 steps, no cut, session_check complete.
 - Encoder zero (3.7368 stored) probably off: rotor held on phase U reads +10 to +22 deg el. (vstep, qstep, both voltages), same sign and size
   as the Ud slope. Kt and the KV from Uq alone have to be computed again with it. Not explained: dividers against DC2, higher at 24 V, lower at 12 V.
+
+## 2026-12-23 - Phoque2, filmed demo with the oscilloscope (Candas1/simplefoc-work#124)
+
+12 V (12.13 V read), AMC1301 module in series, axis free, `tools/phoque/demo.py --go`, closed loop, 2 A target. Motor on
+from about 15:05:16 to 15:05:39 UTC (23.4 s), normal end, no driver fault. Peak current: 1.77 A at 5 rad/s, 1.86 A at 10,
+1.68 A at 20, 1.82 A during the ramp to -20 rad/s (full firmware model: 1.9 A at most).
+
+Procedure deviation: the go used (15:04:25 UTC) said "at the bench" but not "axis free", which was taken from the
+owner's message two minutes earlier. The go line must hold all the conditions itself: ask again when one is missing.
+
+CH3 (phase U) showed about 0.4 A rms of fast noise with the motor off; the high resolution mode of the scope removes it.
