@@ -89,7 +89,9 @@
 #define FOC_VOLTAGE_LIMIT   0.6f    // [V] back-EMF ~0.03 V per rad/s: enough for VELOCITY_LIMIT
 // EM<foc>,<align> (#124, 22/12): run-time session voltages, never above this ceiling (the session tool raises them only
 // within the maximum named in the go line; owner rule 22/12, CLAUDE.md)
+#ifndef PHOQUE_SESSION_MAX_V  // phoque2_enc_24v: 1.5 V at 24 V (dead time ~0.47 V there), only with the owner's OK
 #define PHOQUE_SESSION_MAX_V 1.0f
+#endif
 #define CURRENT_LIMIT       3.0f    // [A] owner OK 21/12 (bell breaks away at 1.5-2 A); cut OVERCURRENT_A 4 A kept
 #define OVERCURRENT_A       4.0f    // [A]
 #ifndef VELOCITY_LIMIT  // phoque2_enc_fast: 30 rad/s (owner OK 23/12)
