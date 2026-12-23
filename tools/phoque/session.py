@@ -88,10 +88,9 @@ if a.steps == "full":   # most useful for the simulator first, in case the sessi
                "flash:phoque2_designer,dstatus,dnoise,dvectors,flash:phoque2_designer_smp24,dstatus,dnoise,dvectors,"
                "flash:phoque2_enc" + (",bemf" if a.drill else ""))
 STEPS = a.steps.split(",")
-# 23/12: 0.45 V tripped the 4 A cut without the module. The fixed voltages (alignment 0.60 V, not stoppable by the cut; vectors) come
-# from vector_u0_V / vector_r_ohm, measured WITH it: without it (line measured 23/12 by rdiv) `deadtime` holds the rotor on a phase axis at
-# the lower alignment voltage; `align` sweeps the angle (up to 1.5 x the current between two axes) and the others use 0.45-0.6 V: refused.
-FIXED_V = [s_ for s_ in STEPS if s_ in ("align", "deadtime_div", "dvectors")]
+# 23/12: 0.45 V tripped the 4 A cut without the module. Voltages without it: line measured by rdiv. `align` (EA) stays refused there: it
+# sweeps the angle, no cut runs, and between two phase axes the same voltage gives about twice the current; use `zero`.
+FIXED_V = [s_ for s_ in STEPS if s_ == "align"]
 if a.wiring == "direct" and FIXED_V: sys.exit(f"refused without the module (--wiring module if it is in series): {', '.join(FIXED_V)}")
 if a.mock:   # rehearsal: no voice, a virtual clock (the waits of the real bench cost nothing)
     a.no_voice = True; _clk = [time.time()]
@@ -468,7 +467,7 @@ def step_deadtime_div(b):
     b.cmd(f"M{ang:.4f}")
     if not a.dry: b.cmd("ME1")
     try:
-        for u in (0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6):
+        for u in ((0.2, 0.25, 0.3, 0.33, 0.35, 0.36, 0.37) if a.wiring == "direct" else (0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6)):   # direct: 0.37 V = 2.1 A measured on the worst axis
             b.cmd(f"DB{u}"); b.watch(0.4)
             e = b.ask("EU", r"U [^\n]*\n", 2); x = [float(v) for v in re.search(r"U ([^\n]*)", e)[1].split()]
             if x[-1] == 0 and not a.dry: raise Stop("motor disabled by the board")
@@ -480,8 +479,8 @@ def step_deadtime_div(b):
     finally: b.off(); b.cmd("DB0.03", "MC1", "XH0")
     # line-to-line differences remove the common error; loss per phase against its current sign
     loss = np.array([(r[1] - r[2]) - (r[1] - r[2]).mean() for r in rows]); cur = np.array([r[3] for r in rows])
-    big = abs(cur) > 1.0
-    if big.sum() < 3: raise Stop("deadtime_div: no phase above 1 A")
+    big = abs(cur) > (0.5 if a.wiring == "direct" else 1.0)
+    if big.sum() < 3: raise Stop("deadtime_div: currents too low")
     ud = np.mean(loss[big] * np.sign(cur[big]))
     out(f"  dead-time loss per phase (|i| > 1 A, line-to-line referenced): {ud:.3f} V; calibration DC2: {R.get('comp', float('nan')):.3f} V")
     np.savetxt(f"{a.log}.deadtime_div.csv", np.array([np.r_[r[0], r[1], r[2], r[3]] for r in rows]), delimiter=",", fmt="%.5g",
