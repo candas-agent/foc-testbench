@@ -329,10 +329,13 @@ def step_hold(b):
         x = el / PP; return x + round((ang - x) * PP / (2 * np.pi)) * 2 * np.pi / PP
     b.cmd(f"M{ang:.4f}")
     if not a.dry: b.cmd("ME1")
+    dark = {}   # axes without current at the ceiling (23/12 10:11, 24 V: 0.02 A at 0.72 V on the first axis): the other axes
+                # are still tried, so that a half bridge that puts nothing out (no current on the two U axes, current
+                # between V and W) is told apart from a dead-time threshold above the ceiling (no current anywhere)
     try:
         for el in (-np.pi / 2, np.pi / 2, 0.0, np.pi):   # which one is phase U is read on the currents
             b.cmd("DB0"); time.sleep(0.2); b.cmd(f"M{go(el):.4f}"); b.watch(1.2)
-            u = HOLD_U0; b.cmd(f"DB{u:.2f}"); time.sleep(0.3); pts = []
+            u = HOLD_U0; b.cmd(f"DB{u:.2f}"); time.sleep(0.3); pts = []; short = False
             for it in HOLD_I:
                 while True:
                     m = [float(v) for v in re.search(r"I ([^\n]*)\n", b.ask("EI100", r"I [^\n]*\n", 1.5))[1].split()]; pk = max(abs(v) for v in m[:3])
@@ -344,13 +347,21 @@ def step_hold(b):
                         e = re.search(r"U ([^\n]*)", b.ask("EU", r"U [^\n]*\n", 2))[1].split(); out(f"  {u:.2f} V: commanded U V W {' '.join(e[:3])} V, I {m[0]:+.2f} {m[1]:+.2f} {m[2]:+.2f} A")
                     if u + 0.01 > HOLD_UMAX + 1e-6 and "cal" in R:   # still no current at the ceiling: what the outputs really give
                         vm = np.mean([volts(ev_means(b, "EW")[0]) for _ in range(6)], axis=0); out("  measured - mean: " + " ".join(f"{x:+.3f}" for x in vm - vm.mean()) + " V")
-                    if u + 0.01 > HOLD_UMAX + 1e-6: raise Stop(f"{it} A not reached at {u:.2f} V ({pk:.2f} A)")
+                    if u + 0.01 > HOLD_UMAX + 1e-6:
+                        if it != HOLD_I[0]: raise Stop(f"{it} A not reached at {u:.2f} V ({pk:.2f} A)")   # current came, then stalled
+                        dark[round(np.degrees(el))] = (pk, m[:3]); short = True
+                        out(f"  axis {np.degrees(el):+.0f} deg el: {HOLD_I[0]} A not reached at {u:.2f} V, next axis"); break
                     u += 0.01; b.cmd(f"DB{u:.2f}"); time.sleep(0.1)
+                if short: break
                 on_u = abs(m[0]) == pk and all(0.5 < -2 * m[k] / m[0] < 1.5 for k in (1, 2))
                 if not on_u and not a.dry: break
                 pts.append((u, abs(m[0]))); out(f"  {u:.2f} V: I {m[0]:+.2f} {m[1]:+.2f} {m[2]:+.2f} A")
             if len(pts) == len(HOLD_I): break
-        else: raise Stop("phase U axis not found")
+        else:
+            if not dark: raise Stop("phase U axis not found")
+            txt = ", ".join(f"{k:+d} deg: {v[0]:.2f} A (I {' '.join(f'{x:+.2f}' for x in v[1])})" for k, v in dark.items())
+            if len(dark) == 4: raise Stop(f"no current on any axis at {HOLD_UMAX:.2f} V ({txt}): dead-time threshold above the ceiling, or no output at all")
+            raise Stop(f"current on some axes only ({txt}): an output (half bridge or its gate drive) does not follow, check before any other step")
     finally: b.off(); b.cmd("DB0.03", "MC1", "XH0")
     U["align"] = round(pts[1][0], 2); R["hold"] = U["align"]
     out(f"  holding voltage for DC2: {U['align']:.2f} V ({pts[1][1]:.2f} A)")
