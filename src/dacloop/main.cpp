@@ -107,7 +107,10 @@ static void measurePhase() {
   Serial.println();
 }
 static void waitCycles(int n) {
-  while (n--) { uint32_t t = TIM2->CNT; while (TIM2->CNT >= t) {} while (TIM2->CNT < t) {} }
+  while (n--) {
+    uint32_t prev = TIM2->CNT, e = 0;
+    while (e < period) { uint32_t c = TIM2->CNT; e += (c + period - prev) % period; prev = c; }
+  }
 }
 static float meanA(int n, float* sd = nullptr) {  // raw ADC steps, as the library reads them
   float s = 0, s2 = 0;
