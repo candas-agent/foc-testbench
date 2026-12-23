@@ -13,6 +13,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `speech.py`: spoken step announcements for multi-step bench runs (CLAUDE.md safety rules). Natural French voice (Kokoro) for the sentences given to `speak.prepare()`, once `python tools/speech.py --install` has been run, Windows voice otherwise; `python tools/speech.py "texte"` to try it.
 - `example_swd.py`: GD32 split example (env gd32_example_split) over SWD: init results.
 - `zero_count.py`: F103 mainboard, current reads that are exactly 0 per calibration, and cycles of getABCurrents before / after; --on-code moves the offsets onto an ADC code, outputs off (env zerocount_f103).
+- `macros529_read.py`: F103 / ESC1, cycles of `_sign`, `_constrain`, `_round`, PID, `loopFOC()` and `move()` for simplefoc#529 against dev, no peripheral (envs macros529_*).
 - `git_prune.py`: removes the bench computer's worktrees and local branches whose work is all on origin/main (clean, unchanged for 12 h; never main, bench/*, backup/*). `--dry-run` to only list. Run at the start of each session (CLAUDE.md).
 
 ## Equivalence ("same behaviour" checks)
