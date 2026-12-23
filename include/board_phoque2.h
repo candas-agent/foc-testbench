@@ -83,7 +83,7 @@
 #define PHASE_INDUCTANCE    14.0e-6f // [H] DE-5000 1 kHz line-line min 22.4 / max ~33 uH: Ld ~11, Lq ~16.5 uH (21/12)
 
 // Limits: 1 V on this motor is ~33 A at standstill (1.5 R in the path, no dead-time loss). All far below the other boards; never raise without asking.
-#define ALIGN_VOLTAGE       0.6f    // [V] ~3 A (0.61 V gave 3 A on a vector); the bell follows from 2 A. Owner: use the library routines (21/12)
+#define ALIGN_VOLTAGE       0.40f   // [V] ~2 A with the motor wired DIRECTLY (23/12: u0 0.337 V + 0.031 Ohm x I). The 0.6 V of 21-23/12 was with the AMC module in series (+0.06 Ohm): direct, 0.6 V gives > 8 A. Owner: use the library routines (21/12)
 #define BENCH_EA_CS_ALIGN           // EA also runs the library current sense alignment (initFOC with skip_align = false)
 #define OPENLOOP_VOLTAGE    0.03f   // [V]
 #define FOC_VOLTAGE_LIMIT   0.6f    // [V] back-EMF ~0.03 V per rad/s: enough for VELOCITY_LIMIT
