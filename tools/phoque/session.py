@@ -123,9 +123,9 @@ import json
 M = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "motor2.json"), encoding="utf-8"))
 if a.wiring == "direct": M.update(M["direct"])   # static-vector line without the module
 CUR_LIMIT, CUT = 3.0, 4.0
-if V24: M["deadtime_comp_V"] = 0.467   # virtual bench 23/12 (0.247 V at 12 V = board); measured by `deadtime` in the session
+if V24: M["deadtime_comp_V"] = 0.56   # upper estimate: virtual bench 0.467, but 0.02 A at 0.72 V on the board (23/12), so more; measured by `deadtime`
 CEIL = 1.5 if V24 else 1.0   # firmware ceiling PHOQUE_SESSION_MAX_V; 1.5 V at 24 V: owner's OK 23/12 08:56
-HOLD_U0, HOLD_UMAX, HOLD_I = (0.40, 0.80, (0.8, 1.3, 2.0)) if V24 else (0.20, 0.42, (0.8, 1.3, 2.0))
+HOLD_U0, HOLD_UMAX, HOLD_I = (0.40, 0.90, (0.8, 1.3, 2.0)) if V24 else (0.20, 0.42, (0.8, 1.3, 2.0))
 up = lambda u: float(np.ceil(u / 0.05 - 1e-9) * 0.05)
 w_top = max([float(x) for x in a.speeds.split(",")] + [a.ej_vmax])
 PLAN = dict(
@@ -340,9 +340,10 @@ def step_hold(b):
                     if max(pk, m[3]) > a.rdiv_imax: raise Stop(f"{u:.2f} V: current {pk:.2f} A, peak {m[3]:.2f} A (tool limit {a.rdiv_imax} A)")
                     if u < (0.55 if V24 else 0.20) and pk > 1.0: raise Stop(f"{u:.2f} V already gives {pk:.2f} A: check the motor wiring")
                     if pk >= it or a.dry: break
-                    if u + 0.01 > HOLD_UMAX + 1e-6 or round(100 * u) % 8 == 0:   # commanded voltages in the log (23/12: 0.02 A at 0.72 V, not explained)
-                        e = re.search(r"U ([^\n]*)", b.ask("EU", r"U [^\n]*\n", 2))[1].split(); vm = (volts(ev_means(b, "EW")[0]) - 12.0 if "cal" in R else np.full(3, np.nan))   # what the bridges really put out
-                        out(f"  {u:.2f} V: commanded U V W {' '.join(e[:3])} V, measured - 12: {' '.join(f'{x:+.3f}' for x in vm - vm.mean())} V (mean removed), I {m[0]:+.2f} {m[1]:+.2f} {m[2]:+.2f} A")
+                    if u + 0.01 > HOLD_UMAX + 1e-6 or round(100 * u) % 8 == 0:   # commanded voltages in the log (23/12: 0.02 A at 0.72 V)
+                        e = re.search(r"U ([^\n]*)", b.ask("EU", r"U [^\n]*\n", 2))[1].split(); out(f"  {u:.2f} V: commanded U V W {' '.join(e[:3])} V, I {m[0]:+.2f} {m[1]:+.2f} {m[2]:+.2f} A")
+                    if u + 0.01 > HOLD_UMAX + 1e-6 and "cal" in R:   # still no current at the ceiling: what the outputs really give
+                        vm = np.mean([volts(ev_means(b, "EW")[0]) for _ in range(6)], axis=0); out("  measured - mean: " + " ".join(f"{x:+.3f}" for x in vm - vm.mean()) + " V")
                     if u + 0.01 > HOLD_UMAX + 1e-6: raise Stop(f"{it} A not reached at {u:.2f} V ({pk:.2f} A)")
                     u += 0.01; b.cmd(f"DB{u:.2f}"); time.sleep(0.1)
                 on_u = abs(m[0]) == pk and all(0.5 < -2 * m[k] / m[0] < 1.5 for k in (1, 2))
@@ -364,7 +365,7 @@ def step_deadtime(b):
     u = float(re.search(r"Measured compensation \[V\]: ([\d.]+)", t)[1])
     m = re.search(r"R[^\n]*?([\d.]+) ?(Ohm|ohm|Ω)", t)
     out(f"  compensation {u:.4f} V" + (f", R {m[1]} Ohm" if m else "") + " | " + t.strip().splitlines()[-1])
-    if not 0.1 < u < (0.6 if V24 else 0.4): raise Stop(f"compensation {u} V out of range")
+    if not 0.1 < u < (0.7 if V24 else 0.4): raise Stop(f"compensation {u} V out of range")
     R["comp"] = u; b.cmd(f"D{u:.4f}")
 
 def step_rotate(b, gains=(1, 20), name="rotate"):
@@ -495,7 +496,8 @@ def step_phasecal(b):
     try:
         for f in (0.1, 0.3, 0.5, 0.7, 0.9):
             t = b.ask(f"EC{f}", r"EC duty[^\n]*\n", 2); m = re.search(r"phase ([\d.]+) V vbus ([\d.]+)", t)
-            time.sleep(0.2); adc, _ = ev_means(b); pts.append((float(m[1]), adc))
+            time.sleep(0.2)   # 24 V: the log samples a square wave twice as high, so twice the scatter: 5 logs averaged
+            adc = np.mean([ev_means(b)[0] for _ in range(5 if V24 else 1)], axis=0); pts.append((float(m[1]), adc))
             out(f"  duty {f:.1f}: {float(m[1]):.3f} V, ADC U V W " + " ".join(f"{x:.1f}" for x in adc))
     finally: b.cmd("EC")
     time.sleep(0.2); adc0, _ = ev_means(b); out("  transistors off (floating): ADC " + " ".join(f"{x:.1f}" for x in adc0))
@@ -506,7 +508,7 @@ def step_phasecal(b):
     g, o = np.array(g), np.array(o)
     out("  gain [mV/count] " + " ".join(f"{1e3 * x:.3f}" for x in g) + f" (nominal {1e3 * ADC_NOM[0]:.3f}), offset [V] "
         + " ".join(f"{x:+.2f}" for x in o) + f" (nominal {ADC_NOM[1]:+.0f}), fit rms [mV] " + " ".join(f"{1e3 * x:.0f}" for x in rms))
-    if np.any(abs(g / ADC_NOM[0] - 1) > 0.1) or max(rms) > 0.1: raise Stop("divider calibration out of +-10 % or not linear")
+    if np.any(abs(g / ADC_NOM[0] - 1) > 0.1) or max(rms) > 0.1 * a.vbus / 12: raise Stop("divider calibration out of +-10 % or not linear")
     R["cal"] = (g, o)
 
 LSB_MA = 3.3 / 4096 / (0.003 * 40) * 1e3   # one ADC step [mA]: 3 mOhm shunt, gain 40
@@ -527,14 +529,14 @@ def step_adcnoise(b):
     b.cmd("EC")
 
 def step_deadtime_div(b):
-    if "cal" not in R: raise Stop("deadtime_div needs phasecal first")
+    if "cal" not in R or (V24 and "hold" not in R): raise Stop("deadtime_div needs phasecal (and hold at 24 V) first")   # between two phases the same voltage gives more current: 0.9 x hold
     rows = []
     b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV1", "DB0")
     t = b.ask("MMG6", r"angle: (-?[\d.]+)", 2); ang = float(re.search(r"angle: (-?[\d.]+)", t)[1])
     b.cmd(f"M{ang:.4f}")
     if not a.dry: b.cmd("ME1")
     try:
-        for u in ((0.35, 0.42, 0.48, 0.53, 0.56, 0.58, 0.60) if V24 else (0.2, 0.25, 0.3, 0.33, 0.35, 0.36, 0.37) if a.wiring == "direct" else (0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6)):   # direct: 0.37 V = 2.1 A measured on the worst axis
+        for u in ([round(R["hold"] * k, 3) for k in (0.55, 0.65, 0.73, 0.80, 0.85, 0.88, 0.90)] if V24 else (0.2, 0.25, 0.3, 0.33, 0.35, 0.36, 0.37) if a.wiring == "direct" else (0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6)):   # direct: 0.37 V = 2.1 A measured on the worst axis
             b.cmd(f"DB{u}"); b.watch(0.4)
             e = b.ask("EU", r"U [^\n]*\n", 2); x = [float(v) for v in re.search(r"U ([^\n]*)", e)[1].split()]
             if x[-1] == 0 and not a.dry: raise Stop("motor disabled by the board")

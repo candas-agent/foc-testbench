@@ -4694,3 +4694,6 @@ driver fault, no cut in all the runs below.
 - 10:15, bell turned by hand (3.3 to 4.0 rad/s, motor disabled, dividers): flux x sqrt3 UV 4.76, VW 4.66, WU 4.62 mWb: **the three wires are connected** and the KV from
   the board's own dividers is ~291 (scope 294). So phase U is not open. The coordinator's virtual bench replays the step at 24 V with 2.7 A at 0.72 V.
   Left: a half bridge that does not put out the commanded voltage at 24 V, or a dead-time threshold well above twice the 12 V one. `hold` now also logs the measured phase voltages.
+- 10:17, new go (ramp up to 0.80 V): stopped at `phasecal`, before any motor current. **The three outputs work at 24 V**: duty 0.1 to 0.9 read 2.4 to 21.6 V on the 3 phases,
+  fit rms 120 / 37 / 144 mV. The 100 mV limit of the tool was set at 12 V; the log samples a square wave twice as high at 24 V. Limit now scaled with the bus, 5 logs averaged.
+  Left: a dead-time threshold more than twice the 12 V one (above 0.72 V on phase U). To be tested: ramp ceiling 0.90 V.

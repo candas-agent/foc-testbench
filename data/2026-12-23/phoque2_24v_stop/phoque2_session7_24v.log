@@ -1,0 +1,23 @@
+10:16:35 session ['flash:phoque2_enc_24v', 'status', 'vbus', 'phasecal', 'zero', 'hold', 'deadtime', 'rotate', 'kv', 'inertia', 'cogging', 'tune', 'verify', 'adcnoise', 'deadtime_div'], port COM7
+10:16:35 plan: align 0.38 V, foc 1.15 V, vec 0.40 V, maximum 1.30 V | go: 24 V ; montée surveillée de 0.40 V à 0.80 V au plus, jusqu'à 2 A, arrêt 2.5 A ; blocage du temps mort à la tension mesurée pour 1.3 A ; boucle fermée 1.15 V, au plus 1.30 V, 30 rad/s ; courant max 3 A, coupure 4 A
+10:16:42 [flash:phoque2_enc_24v]
+10:17:17   10:17:17   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3 | 10:17:17   temp raw 910 (0.734 V): NTC high side 30.6 C, NTC low side 96.8 C | 10:17:17 DONE
+10:17:25 [status]
+10:17:25   DRV8323 OK, board 30.6 C
+10:17:32 [vbus]
+10:17:33   firmware supply value 24.0 V, session ceiling 1.50 V, bus read at start-up 24.05 V
+10:17:40 [phasecal]
+10:17:45   board log incomplete, asked again (1)
+10:17:49   board log incomplete, asked again (2)
+10:17:53   board log incomplete, asked again (3)
+10:17:53   duty 0.1: 2.400 V, ADC U V W 2107.1 2086.0 2078.7
+10:17:54   duty 0.3: 7.200 V, ADC U V W 2371.2 2370.9 2384.2
+10:17:55   duty 0.5: 12.000 V, ADC U V W 2662.8 2663.0 2675.0
+10:17:56   duty 0.7: 16.800 V, ADC U V W 2948.9 2945.2 2949.4
+10:17:57   duty 0.9: 21.600 V, ADC U V W 3240.7 3229.2 3229.8
+10:17:57   transistors off (floating): ADC 2308.7 2302.9 2306.3
+10:17:57   gain [mV/count] 16.868 16.778 16.732 (nominal 16.923), offset [V] -32.97 -32.61 -32.56 (nominal -33), fit rms [mV] 120 37 144
+10:17:57 STOP: divider calibration out of +-10 % or not linear
+10:17:59 after ME0: I -0.0052 0.0062 -0.0010 0.205 6428 0
+10:17:59 results: kt 0.02814
+10:17:59 voltages used: align 0.38 V, foc 1.15 V, vec 0.40 V (plan: align 0.38, foc 1.15, vec 0.40)
