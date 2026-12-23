@@ -48,10 +48,10 @@ p = argparse.ArgumentParser()
 p.add_argument("log"); p.add_argument("--port", default="auto", help="auto: the Phoque2 by its USB serial number "
                "(as dfu_cycle.py), whatever hub or COM number; it can change after a flash")
 p.add_argument("--steps", default="status,adcnoise,phasecal,zero,deadtime,deadtime_div,rotate,kv,inertia,tune,verify")
-p.add_argument("--speeds", default="3,5,7,9"); p.add_argument("--hold", type=float, default=5.0)
-p.add_argument("--ej-amps", type=float, default=2.0); p.add_argument("--ej-ms", type=int, default=400)
+p.add_argument("--speeds", default=None, help="KV plateaus [rad/s]; default 3,5,7,9 (--vlim 9) or 10,20,30 (--vlim 30)"); p.add_argument("--hold", type=float, default=5.0)
+p.add_argument("--ej-amps", type=float, default=None); p.add_argument("--ej-ms", type=int, default=None)
 p.add_argument("--ej-repeat", type=int, default=6, help="EJ runs each way (each moves ~25 deg, about one cogging step: averaged over several start angles)")
-p.add_argument("--ej-vmax", type=float, default=8.0); p.add_argument("--ej-period", type=int, default=250)
+p.add_argument("--ej-vmax", type=float, default=None); p.add_argument("--ej-period", type=int, default=None)
 p.add_argument("--fc", type=float, default=10.0, help="velocity loop bandwidth [Hz] for `tune`")
 p.add_argument("--vlim", type=float, default=9.0, help="highest speed allowed [rad/s]: 9 with phoque2_enc, 30 with phoque2_enc_fast (VELOCITY_LIMIT 30, cut 40)")
 p.add_argument("--vmax", type=float, default=None); p.add_argument("--imax", type=float, default=3.8)
@@ -71,6 +71,12 @@ p.add_argument("--prepare-voice", action="store_true", help="only compute the sp
 p.add_argument("--plan-only", action="store_true", help="print the computed voltages and the go question, then exit")
 a = p.parse_args()
 if a.vmax is None: a.vmax = a.vlim + 3   # tool overspeed stop
+# Owner 23/12: plan from the start the speed that gives the precision (KV read 220 at 10 rad/s, 281-290 at 30, scope 294;
+# J over several turns). With phoque2_enc_fast (--vlim 30) the defaults are those of the 23/12 fast session.
+FAST = a.vlim >= 30
+for k, slow, fast in (("speeds", "3,5,7,9", "10,20,30"), ("ej_amps", 2.0, 1.5), ("ej_ms", 400, 1000),
+                      ("ej_vmax", 8.0, 25.0), ("ej_period", 250, 800)):
+    if getattr(a, k) is None: setattr(a, k, fast if FAST else slow)
 if a.kokoro: os.environ["BENCH_VOICE"] = "kokoro"   # before speech is imported; inherited by dfu_cycle.py
 DEFAULT = p.get_default("steps")
 if a.steps == "full":   # most useful for the simulator first, in case the session is cut short
