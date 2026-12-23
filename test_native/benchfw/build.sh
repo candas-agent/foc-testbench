@@ -30,8 +30,8 @@ case "$BOARD" in
   sim-encoder)    DEFS="-DBOARD_SIM -DSIM_SENSOR_ENCODER" ;;
   sim-sensorless) DEFS="-DBOARD_SIM" ;;
   # Phoque2 bench firmware (env phoque2_enc: SC60228 encoder as the motor sensor, board_phoque2.cpp with its E
-  # commands; DRV8323 and SPI stubbed). Env build flags in EXTRA_DEFS (e.g. -DVELOCITY_LIMIT=30.0f -DOVERSPEED_RAD_S=40.0f)
-  phoque2)        DEFS="-DBOARD_PHOQUE2 -DPHOQUE_NO_HALLS -DPHOQUE_ENC_MOTOR"; BOARD_SRC=$T/board_phoque2.cpp ;;
+  # commands; DRV8323 and SPI stubbed; closed loop forced to foc_current as on the board). Env build flags in EXTRA_DEFS (e.g. -DVELOCITY_LIMIT=30.0f -DOVERSPEED_RAD_S=40.0f)
+  phoque2)        DEFS="-DBOARD_PHOQUE2 -DPHOQUE_NO_HALLS -DPHOQUE_ENC_MOTOR -DBENCH_SIM_AS_BOARD"; BOARD_SRC=$T/board_phoque2.cpp ;;
   *) echo "board: gd32f130, esc1, f103, f103-dev, sim-hall, sim-encoder, sim-sensorless or phoque2"; exit 2 ;;
 esac
 DEFS="$DEFS -DBENCH_FORCE_SERIAL -DBENCH_SIMULATOR $EXTRA_DEFS"  # all boards on Serial (RTT not simulated); simulator-only bench settings (MLU)

@@ -575,7 +575,7 @@ static void doMotor(char* cmd) {
       motor.controller = MotionControlType::velocity_openloop;
       bench_io.println(F("No aligned sensor: only open loop allowed (MC3 velocity, MC4 angle), back to velocity open loop"));
     }
-#ifdef BENCH_SIMULATOR
+#if defined(BENCH_SIMULATOR) && !defined(BENCH_SIM_AS_BOARD)  // AS_BOARD: the board's rule (Phoque2 PC build)
     // virtual bench: voltage and DC current torque control allowed in closed loop (normal SimpleFOC modes); the
     // limits follow the mode (velocity PI limit in volts in voltage mode: foc_voltage_limit, MLU)
     else if (motor.torque_controller != TorqueControlType::foc_current) {
