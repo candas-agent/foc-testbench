@@ -170,6 +170,9 @@ GO = (f"alignement {PLAN['align']:.2f} V (~{M['align_current_A']:.1f} A, au plus
 if "hold" in STEPS:
     GO = (f"{VB:g} V ; montée surveillée de {HOLD_U0:.2f} V à {HOLD_UMAX:.2f} V au plus, jusqu'à 2 A, arrêt {a.rdiv_imax} A ; blocage du temps mort à la tension "
           f"mesurée pour 1.3 A ; boucle fermée {PLAN['foc']:.2f} V, au plus {UMAX:.2f} V, {w_top:g} rad/s ; courant max {CUR_LIMIT:g} A, coupure {CUT:g} A")
+if not a.sim:   # also with --mock / --plan-only: a rehearsal must not pass on a build that is not there (23/12)
+    _miss = [f for f in (os.path.join(a.fw or ".", x.split(":")[1], "firmware.bin") for x in STEPS if x.startswith("flash:")) if not os.path.isfile(f)]
+    if _miss: sys.exit("missing firmware (wrong --fw?): " + ", ".join(_miss))
 if a.plan_only:
     print("plan:", ", ".join(f"{k} {v:.2f} V" for k, v in PLAN.items()), f"| max {UMAX:.2f} V"); print("go:", GO); sys.exit(0)
 SPEEDS = [float(x) for x in a.speeds.split(",")]

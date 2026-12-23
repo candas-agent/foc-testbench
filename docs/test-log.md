@@ -4754,9 +4754,11 @@ driver fault, no cut in all the runs below.
 
 ## 2026-12-23 12:40: #124 Ud on the KV plateaus (EK), full session on the refitted model
 - Firmware EK<period>: board log with Ud in place of the target; the kv step prints the Ud slope and the zero-angle error. Model with the
-  zero moved by MSE 0 / +0.3 / -0.3 rad el.: +0.2 / +17.0 / -17.8 deg read. Build 51304586645 (phoque2_enc_fast, phoque2_enc), 483e7aa.
+  zero moved by MSE 0 / +0.3 / -0.3 rad el.: +0.2 / +17.0 / -17.8 deg read. Build 51304584595 (phoque2_enc_fast, phoque2_enc), 483e7aa.
 - `--steps final` on the refitted model passes at 12 and 24 V (rotate sd 0.39 / 0.40, cogging 1.86 / 1.85 A pp, Ud error +0.2 / -0.7 deg).
 - With the soft dead-time knee the voltage-step L is biased on the rising step (12 V: up 7.9 uH / 53 mOhm, down 12.9 uH / 35 mOhm; 24 V: 9.5 / 10.8):
   read L on the falling step. Current-loop step 0-1.5 A: 971 us at 12 V, 1434 us at 24 V (model before the refit: 830).
 - Lq from `cstep` (iq / uq / speed at ~94 us, calculation only, synthetic data, 5 draws each): not usable. True 16.5 uH reads 8.6 / 1.8 / 32.7 uH with 0 / 20 / 50 mV of residual dead
   time. The model keeps the LCR values of 21/12 (Ld ~11, Lq ~16.5 uH); `vstep` checks Ld only (rotor held on the vector).
+- Correction: the firmware build of 483e7aa is run **51304584595**; 51304586645 is the PC simulation run and holds no board firmware (the rehearsal on the mock did not see it).
+  `session.py` now refuses to start, rehearsals included, when a firmware of its list is missing.
