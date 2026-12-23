@@ -4725,3 +4725,22 @@ driver fault, no cut in all the runs below.
   the board's 0.49 A line. The 24 V session measures these again (hold, vstep, cstep and deadtime_div are new on the board).
 - Not checkable on the PC: why the board gave 0.02 A at 0.72 V on 23/12 10:10 (model gives 1.5 A at 0.67 V). The session now tries the 4 axes and says
   whether it is the dead-time threshold (no axis) or one output (some axes).
+
+## 2026-12-23 12:15: #124 Phoque2 PC model refitted on session4 (12 V), checked on measurements left out of the fit
+- Fitted: dead-time shape on `deadtime_div` (tsw -0.07 us / coss 0 -> -0.03 us / 2 nF: currents at 0.20-0.37 V rms error 0.30 -> 0.07 A,
+  the board's current below the knee now there) and the cogging profile (14/turn 0.49 A, 28/turn 0.34 A, 12/turn 0.12 A, relative phases;
+  plant: two more cogging lines, Arduino-FOC-sim 006c6b2, default 0).
+- Left out of the fit, `--steps final` at 12 V on the real firmware:
+
+  | | board session4 | model before | model after |
+  |---|---|---|---|
+  | rotate 2 rad/s, speed sd | 0.40 | 0.30 | **0.39** |
+  | cogging pp / 14 / 28 per turn [A] | 1.88 / 0.49 / 0.34 | 1.15 / 0.50 / - | 1.86 / 0.51 / 0.35 |
+  | DC2 dead time [V] | 0.249 | 0.247 | 0.249 |
+  | verify (tuned PI) sd | 1.71 (P .227 I 3.56) | 1.72 (P .175) | 1.93 (P .197 I 3.10) |
+  | Uq at 10 / 20 / 30 rad/s [V] | 0.2245 / 0.3916 / 0.5536 | 0.211 / 0.397 / 0.582 | 0.212 / 0.409 / 0.590 |
+  | J [kg.m2] | 8.3e-5 (09:05 runs) | 7.8e-5 | 8.8e-5 |
+
+- Uq versus speed is NOT explained by the dead-time shape (board: slope 13 % lower, +0.035 V at zero speed). A zero-angle error of 0.3 rad el.
+  in the model (MSE) gives 0.204 / 0.389 / 0.561 V: half of the slope gap, not the offset. Next session: log Ud on the kv plateaus (an angle
+  error shows as Ud proportional to speed) and compare the stored zero with an alignment.

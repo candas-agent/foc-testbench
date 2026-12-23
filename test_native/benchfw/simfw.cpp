@@ -151,14 +151,15 @@ void loop();
 // R 0.031 Ohm per phase as the board sees it (slow ramp 23/12, LCR 0.030), L from the DE-5000 at 1 kHz (line-line
 // 22.4-33 uH: Ld 11, Lq 16.5 uH), KV 294 (scope, drill), 7 pole pairs, J 8.3e-5 kg m2 and dry friction 0.0164 Nm
 // (inertia runs to 25 rad/s), cogging 14 per turn ~0.49 A pk-pk (x Kt 0.0281), current noise 15-21 mA sd (2-3 ADC
-// steps), bus capacitors 3 x 470 uF. Power stage (tsw, coss): fitted on the static vector ramps of 23/12 at 12 V
-// (dead time DC2 0.249-0.253 V, line u0 0.337 V + 0.031 x I, some current below the knee).
+// steps), bus capacitors 3 x 470 uF. Power stage (tsw, coss): fitted on the dead-time steps through the phase dividers
+// of session4 (23/12 09:44, 12 V, line axis 0.20-0.37 V: 0.09 0.17 0.56 0.96 1.43 1.77 2.04 A; model 0.15 0.16 0.41
+// 0.97 1.49 1.76 2.02, rms 0.07 A; before: tsw -0.07 us, coss 0: 0.01 A up to 0.25 V, rms 0.30 A).
 // SC60228 encoder: from the model's angle (sim_sc60228_raw), mounted so that the stored zero 3.7368 CCW is right.
 #define SIM_BOARD "phoque2"
 #define SIM_LOOP_US 60
 #define SIM_LOOP_OBS_US 80
-#define SIM_TSW -0.07e-6
-#define SIM_COSS 0
+#define SIM_TSW -0.03e-6
+#define SIM_COSS 2e-9
 #define SIM_VBUS 12.0
 #define SIM_NOISE 0.018
 #define SIM_ADC_OFF_SHIFT 0
@@ -170,9 +171,13 @@ void loop();
 #define SIM_KV 294
 #define SIM_PP 7
 #define SIM_MECH 8.3e-5, 0.0164, 0
-// cogging: the board's iq profile at 1 rad/s (session4 23/12, 12 V) has a 14/turn line of 0.490 A and a 28/turn one of
-// 0.337 A (1.88 A pp); one harmonic only in the model: 14/turn at the board's line (0.0138 Nm = 0.49 A x Kt 0.0281)
-#define SIM_COG 0.0138, 14
+// cogging: the board's iq profile at 1 rad/s (session4 23/12, 12 V, both ways; 08:46 run with the module gives the same
+// within 3 %) has lines 14/turn 0.490 A, 28/turn 0.337 A, 12/turn 0.117 A (1.88 A pp); x Kt 0.0281 -> Nm, phases from
+// the profile (encoder angle = - model angle; its origin is the start-up position, so only relative phases are known)
+#define SIM_COG 0.01377, 14
+#define SIM_COGPH -0.173
+#define SIM_COG2 0.00947, 28, -0.280
+#define SIM_COG3 0.00329, 12, 1.093
 #define SIM_CBUS 1.41e-3
 #else
 // B-G431B-ESC1 (12 V lab supply, 25 kHz, dead_zone 2 % = 0.8 us): 3 shunts + op-amps, quiet, 0 A with the
@@ -239,6 +244,15 @@ static const double sim_hall_err[7] = {SIM_HALL_ERR};
 #ifndef SIM_COG
 #define SIM_COG 0, 270  // cogging amplitude [Nm] and periods per turn (27 slots / 30 poles), none by default
 #endif
+#ifndef SIM_COGPH
+#define SIM_COGPH 0
+#endif
+#ifndef SIM_COG2
+#define SIM_COG2 0, 0, 0  // second and third cogging lines: amplitude [Nm], periods per turn, phase
+#endif
+#ifndef SIM_COG3
+#define SIM_COG3 0, 0, 0
+#endif
 #ifndef SIM_EDDY
 #define SIM_EDDY 0, 0, 3000, 0  // eddy currents: ed, eq, fe, feq (none)
 #endif
@@ -258,7 +272,7 @@ static const double sim_hall_err[7] = {SIM_HALL_ERR};
 #define SIM_ADC_EMPTY 1
 #endif
 #endif
-static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS}, sim_cog[2] = {SIM_COG}, sim_gains[2] = {SIM_GAINS}, sim_vbus_read[2] = {SIM_VBUS_READ}, sim_eddy[4] = {SIM_EDDY};
+static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS}, sim_cog[2] = {SIM_COG}, sim_cog2[3] = {SIM_COG2}, sim_cog3[3] = {SIM_COG3}, sim_gains[2] = {SIM_GAINS}, sim_vbus_read[2] = {SIM_VBUS_READ}, sim_eddy[4] = {SIM_EDDY};
 #ifndef SIM_LOOP_COMP_US
 #if defined(BOARD_STM32F103_SPLIT)
 #define SIM_LOOP_COMP_US 31  // extra loop time while the dead-time compensation is active (soft float)
@@ -290,7 +304,8 @@ static Cfg cfg = {
     {"adc_sp", 1}, {"adc_tsamp", 0}, {"adc_tconv", 0}, {"adc_tau", 0}, {"adc_ring", 0}, {"adc_ring_t", 1e-6},
     // amplifier rail read by a window past the compare edge [A]: 0 = from adc_mid, CS_SHUNT, CS_GAIN; < 0 flips the sign
     {"adc_rail", 0},
-    {"J", sim_mech[0]}, {"B", sim_mech[2]}, {"tc", sim_mech[1]}, {"ts", 0}, {"vs", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", sim_cog[0]}, {"ncog", sim_cog[1]}, {"cogph", 0},
+    {"J", sim_mech[0]}, {"B", sim_mech[2]}, {"tc", sim_mech[1]}, {"ts", 0}, {"vs", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", sim_cog[0]}, {"ncog", sim_cog[1]}, {"cogph", SIM_COGPH},
+    {"cog2", sim_cog2[0]}, {"ncog2", sim_cog2[1]}, {"cogph2", sim_cog2[2]}, {"cog3", sim_cog3[0]}, {"ncog3", sim_cog3[1]}, {"cogph3", sim_cog3[2]},
     {"hoff", sim_hall_err[0]}, {"hea", sim_hall_err[1]}, {"heb", sim_hall_err[2]}, {"hec", sim_hall_err[3]},
     {"hda", sim_hall_err[4]}, {"hdb", sim_hall_err[5]}, {"hdc", sim_hall_err[6]}, {"hhyst", 0}, {"hjit", SIM_HJIT}, {"th0", 20},
     // current sense: offset / gain errors appearing after the start-up offset calibration [A], [-]
@@ -652,6 +667,7 @@ static double* plantParam(const std::string& k) {
   std::map<std::string, double*> m = {{"R", &P.R}, {"Ld", &P.Ld}, {"Lq", &P.Lq}, {"kv", &P.kv}, {"rds", &P.rds},
       {"tsw", &P.tsw}, {"coss", &P.coss}, {"vf", &P.vf}, {"vbus", &P.vbus}, {"noise", &P.noise}, {"J", &P.J},
       {"B", &P.B}, {"tc", &P.tc}, {"ts", &P.ts}, {"vs", &P.vs}, {"tl", &P.tl}, {"cog", &P.cog}, {"ncog", &P.ncog}, {"cogph", &P.cogph},
+      {"cog2", &P.cog2}, {"ncog2", &P.ncog2}, {"cogph2", &P.cogph2}, {"cog3", &P.cog3}, {"ncog3", &P.ncog3}, {"cogph3", &P.cogph3},
       {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
       {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hda", &P.hda}, {"hdb", &P.hdb}, {"hdc", &P.hdc}, {"hhyst", &P.hhyst}, {"hjit", &P.hjit}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
       {"isink", &P.isink}, {"isrc", &P.isrc}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"ed", &P.ed}, {"eq", &P.eq}, {"fe", &P.fe}, {"feq", &P.feq}, {"h5", &P.h5}, {"h7", &P.h7},
@@ -711,6 +727,7 @@ static void startFirmware() {
   pp.adc_ring = cfg["adc_ring"]; pp.adc_ring_t = cfg["adc_ring_t"];
   pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"]; pp.ts = cfg["ts"]; pp.vs = cfg["vs"];
   pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
+  pp.cog2 = cfg["cog2"]; pp.ncog2 = cfg["ncog2"]; pp.cogph2 = cfg["cogph2"]; pp.cog3 = cfg["cog3"]; pp.ncog3 = cfg["ncog3"]; pp.cogph3 = cfg["cogph3"];
   pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"]; pp.hjit = cfg["hjit"];
   pp.hda = cfg["hda"]; pp.hdb = cfg["hdb"]; pp.hdc = cfg["hdc"];
   {
