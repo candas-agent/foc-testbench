@@ -36,7 +36,8 @@ Traps that cost time on this bench, with the way around them. One line each; det
   it writes DEMCR = 0; TRCENA off stops the DWT cycle counter, and the STM32 core's `delayMicroseconds()` (a CYCCNT
   loop) never returns. `_delay()` (SysTick) is not affected. Seen as `XM` hanging in its inductance step on the ESC1.
   The bench firmware restarts the counter before each X command (`dwtOn()` in bench.cpp); any other code that calls
-  `delayMicroseconds()` after a pyOCD session needs the same.
+  `delayMicroseconds()` after a pyOCD session needs the same. Same for cycle counts taken at start-up: after
+  `pyocd flash`, reset and keep the session open until the measurement ends, else some counts are wrong (23/12, macros529).
 - **ST-Link 54FF67065072495023531087**: a SWD read hung on it (25/11), so it was removed from the bench. Use the
   530066000700004E51544E4E probe; check which one pyOCD lists before flashing.
 - **F103 mainboard: a flash can switch the board off** (22/12, 3946 on 26 V): the firmware holds the power latch (PA5), the

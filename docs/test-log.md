@@ -4454,3 +4454,38 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   53.6 % / 51.1 %. A probe access during the start-up stops the cycle counter (cycles at 0): leave the board alone then.
 - Raw files on the bench computer: C:\Dev\notes\zerocount-fw (zero_off, zero_pwm_short, zero_pwm, zero_oncode, zero_oncode2: .json and .txt).
 - The board did not stay on with the power contacts bridged by hand; with a push button on them it does.
+
+## 2026-12-23: cost of simplefoc/Arduino-FOC#529 (`_sign`, `_round`, `_constrain` as functions) on the F103 and the ESC1 (no issue, project thread; no motor, no peripheral)
+- Envs macros529_<version>_<board> (src/macros529, d8025de, build 51405041147), tools/macros529_read.py. dev = simplefoc
+  ae7b3ad; pr = head 309c294 merged into it; fix = pr + `_sign` as `(val > 0) - (val < 0)`; cmp = fix + `_constrain` with plain
+  comparisons (Arduino-FOC fork e25c783, 2808ab0, 9ea146c). Real library code on a driver, sensor and current sense in
+  memory; default Arduino options (-Os, no -ffast-math). DWT cycles, mean of 256 calls.
+- GD32F103 3946 (64 MHz, soft float, probe 3.3 V only, bus read 2.2 V) and ESC1 (STM32G431, 170 MHz, FPU, USB only, bus read
+  3.6 V). dev flashed again and read again: the same 27 numbers on both boards. Previous firmwares put back.
+
+| mean cycles | F103 dev | pr | fix | cmp | ESC1 dev | pr | fix | cmp |
+|---|---|---|---|---|---|---|---|---|
+| `_sign`, x < 0 / 0 / > 0 | 123 / 164 / 185 | 49 / 28 / 28 (wrong) | 191 / 170 / 191 | same as fix | 30 | 33 (wrong) | 33 | 33 |
+| `_constrain`, below / inside / above | 90 / 159 / 155 | 249 / 250 / 251 | as pr | as dev | 26 / 31 / 31 | 167 / 165 / 163 | as pr | as dev |
+| `_round` | 193 | 98 | 98 | 98 | 30 | 54 | 54 | 54 |
+| PID | 1382 | 1587 | 1587 | 1382 | 233 | 480 | 479 | 233 |
+| BLDCDriver6PWM::setPwm, no timer write | 1286 | 1879 | 1879 | 1280 | 125 | 809 | 809 | 123 |
+| loopFOC voltage, sine | 3851 | 4550 | 4552 | 3845 | 2385 | 3421 | 3413 | 2405 |
+| loopFOC voltage, SVPWM | 4286 | 4985 | 4988 | 4280 | 2517 | 3584 | 3542 | 2534 |
+| loopFOC foc_current, sine | 9716 | 10761 | 10792 | 9700 | 4589 | 6403 | 6420 | 4575 |
+| loopFOC foc_current, SVPWM | 10163 | 11188 | 11267 | 10155 | 4703 | 6514 | 6555 | 4686 |
+| move velocity | 2856 | 3172 | 3174 | 2856 | 1539 | 1870 | 2026 | 1396 |
+| move angle | 4771 | 5410 | 5415 | 4777 | 1935 | 3041 | 2839 | 1890 |
+| move angle_openloop, forward / backward | 1184 / 1132 | 976 / 1002 (wrong) | 1219 / 1219 | 1217 / 1221 | 332 / 333 | 330 / 330 (wrong) | 339 / 340 | 339 / 340 |
+
+- The PR makes loopFOC slower: F103 +10 to +18 %, ESC1 +38 to +43 %. Cause: without -ffast-math, `__builtin_fminf` / `fmaxf`
+  are calls to the C library on Cortex-M3 and M4F (checked in the assembly; on a Cortex-M7 with an FPv5 FPU they are one
+  instruction each). With plain comparisons (cmp) the loss is gone. Same finding as on the GD32F130 on 2026-11-18.
+- `_sign` of the PR on both boards: -2147483648 for x < 0 and for -0.0, 0 for x >= 0. fix: -1 / 0 / 1, -0.0 gives 0.
+- `_constrain(NAN, -1, 1)`: dev and cmp NaN, pr and fix 1 (the high limit).
+- Other ways to write `_sign` for a float, F103: `x == 0` then signbit 102 to 121 cycles, integer tests on the bits 31 to 52
+  (dropped, owner's decision: it does not work for every type); ESC1: all 29 to 35.
+- Arduino-FOC-sim (dev 6045cfc) on a computer, library = fix: targeted tests 619 cases and examples 877 scenarios (full series),
+  no failure left except `integer_macros`: `_round()` of an integer does not compile with the PR (it does on dev). The encoder
+  index search, the open-loop angle and the sign of the currents pass again. `_sign()` of an integer: refused by the PR, accepted
+  by fix. End-to-end suite not run to the end with fix (stopped, no longer needed: owner's choice to propose no fix).
