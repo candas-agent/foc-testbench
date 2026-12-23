@@ -39,6 +39,12 @@ Traps that cost time on this bench, with the way around them. One line each; det
   `delayMicroseconds()` after a pyOCD session needs the same.
 - **ST-Link 54FF67065072495023531087**: a SWD read hung on it (25/11), so it was removed from the bench. Use the
   530066000700004E51544E4E probe; check which one pyOCD lists before flashing.
+- **F103 mainboard: a flash can switch the board off** (22/12, 3946 on 26 V): the firmware holds the power latch (PA5), the
+  reset before the erase releases it, SWD is lost and the supply reads 0 A. Keep the power button bridged during the
+  whole flash, or flash on the ST-Link 3.3 V with the main supply unplugged. Do not erase after a halt
+  only (no reset) to keep PA5: the interrupts stay on, the erased vector table gives a HardFault and the erase times out.
+- **F103 env without lib/testbench: ADC at 32 MHz** (max 14 MHz, #64): the variant never sets the ADC prescaler. On the
+  GD32F103 3946 all the codes are then odd (22/12). Add `__HAL_RCC_ADC_CONFIG(RCC_ADCPCLK2_DIV6)` before the ADC init.
 - Only one tool on the ST-Link at a time (pyOCD, OpenOCD or an upload).
 - Disconnect the ST-Link 3.3 V when the board is supplied.
 - GD32F130 bus voltage is read at start-up only: when the 26 V arrives with the board already on, reset by software

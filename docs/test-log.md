@@ -4401,3 +4401,56 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
   q R 0.191, Lq 0.442. Earlier on -B: Ld 0.396-0.401, Lq 0.444.
 - Ld ~0.39 on A, C and -B = +14 % over the LCR 0.342 (phase axis, 1 kHz): NOT a single phase's sense chain. Lq +4..+7 %.
   Raw: Vaio C:/Dev/notes/issue-110/xxf_axes_esc1_2026-12-21.txt.
+
+## 2026-12-22 23:38: cost of CurrentSense::getABCurrents before / after the measured phases type (GD32F103 3946, no issue yet)
+- Env zerocount_f103 (16b7fd1, build 51186399907), src/zerocount + tools/zero_count.py. Before = simplefoc dev ae7b3ad,
+  after = candas-agent/Arduino-FOC 14ee0db (PR 13 of the fork: CurrentPhases). Board on the ST-Link 3.3 V, outputs off.
+- Cycles at 64 MHz, call included, mean of 256 inputs (min):
+
+  | sensors | before | after | after, Auto | gain |
+  |---|---|---|---|---|
+  | A B C | 562 (556) | 378 (372) | 555 (549) | 184 = 2.88 us |
+  | A B | 272 (269) | 219 (216) | 275 (272) | 53 = 0.83 us |
+  | A C | 461 (454) | 280 (273) | 463 (456) | 181 = 2.83 us |
+  | B C | 398 (391) | 282 (275) | 401 (394) | 116 = 1.81 us |
+
+  Library getFOCCurrents (A B): 2225 cycles, of which getPhaseCurrents 1029.
+- Results bit for bit identical on 20000 inputs per wiring without an exact 0. Sensors A C, a = 0, c = 1 A: beta -0.577
+  before, -1.155 after (right: -1.155).
+- Exact zeros on the board, 23:41, Vbus read 25.0 V, outputs off (`zero_count.py --cals 10`): 0 of 640000 reads (320000 on
+  A, 320000 on B). None of the 10 calibrations allowed one: an exact 0 needs the offset (mean of 2000 reads) to land on an
+  ADC code. Offsets A 2443.8 .. 2446.0, B 2459.3 .. 2461.3 codes; noise sd 3.74 / 3.69 codes.
+- Estimate (simulated calibrations, normal noise, sd 3.0 to 4.5 codes, true zero anywhere between two codes): 186 of 1.2
+  million allow an exact 0, about 1 in 6500 per phase; then about 10 % of the reads at 0 A are exactly 0 until the next one.
+- PWM active at 0 V, no motor, 26 V limit 1 A, owner at the bench (`--cals 2 --pwm`, then `--cals 150 --pwm`), about 23:55:
+  0 of 9.6 million reads (4.8 million per phase), 0 of 150 calibrations allowed one (alone this only says < 2 %).
+  Offsets A 2024.5 .. 2025.6, B 2053.8 .. 2054.5 codes; noise sd A 4.16, B 2.82 codes; most frequent code 28 % (A) and
+  39 % (B) of the reads. Vbus 24.95 .. 26.18 V, 0 conversions skipped, no error, outputs off at the end (CCER 0x888).
+  Simulated calibrations with this measured noise: A 1 of 20000 (then 28 % of the reads are 0), B 0 of 20000.
+- Reproduced on purpose, 2026-12-23 after midnight, outputs off, 25 V (`--cals 5 --count 96000 --on-code`, 2709daa: the probe moves
+  the offsets onto an ADC code after each calibration, A 2442.3 -> 2443, B 2457.3 -> 2457): 42.8 % of the reads of A and
+  40.1 % of B are exactly 0 (480000 reads each). As if the sensors were on A C with 1 A added on C (computed on the PC from
+  5000 pairs of codes read): before 44.5 % wrong results, up to 1.32 A; after 0.
+- The ADC gave ONLY ODD codes in all the runs above (0 even codes in 5.8 million reads per phase). Cause: ADC clock at 32
+  MHz (max 14 MHz, #64), because this env leaves out lib/testbench (clock_f103_adc.c). ADCPRE changed by the probe,
+  outputs off, 4000 reads each: /2 = 32 MHz 100 % odd (3 times), /4, /6 and /8 43 to 57 % odd (A) and 46 to 48 % (B).
+  Older captures of the STM32F103 6427 and of the ESC1 have even and odd codes. A first --on-code run had put A on 2442
+  (even): 0 exact zeros. ADC at 10.7 MHz in this env from 3393cfc.
+- Conclusion: the case is real but rare. Estimate: about 1 calibration in 6500 per phase with all
+  the codes (ADC clock in its limit), 1 in 13000 with the odd ones only. It then lasts until the next calibration.
+  This board (sensors A B) would not give a wrong result, only A C and B C do.
+- Same measurements with getABCurrents of 6acc76b (PR 13 of the fork: switch, original formulas, `Auto` renamed
+  `Unknown`) and the ADC at 10.7 MHz, 2026-12-23 about 00:40 (3393cfc, build 51197981597, outputs off, Vbus read 23.5 V):
+
+  | sensors | before | after | after, Unknown | gain |
+  |---|---|---|---|---|
+  | A B C | 562 (556) | 384 (378) | 562 (556) | 178 = 2.78 us |
+  | A B | 272 (269) | 221 (218) | 275 (272) | 51 = 0.80 us |
+  | A C | 461 (454) | 281 (274) | 462 (455) | 180 = 2.81 us |
+  | B C | 398 (391) | 283 (276) | 403 (396) | 115 = 1.80 us |
+
+  1 to 6 cycles more than 14ee0db. 0 of 20000 results differ per wiring. `--on-code` (A on 2428, B on 2447, 480000 reads
+  each): 28.1 % / 16.1 % exact zeros; as if on A C with 1 A on C: before 26.6 % wrong, up to 1.28 A, after 0. Odd codes
+  53.6 % / 51.1 %. A probe access during the start-up stops the cycle counter (cycles at 0): leave the board alone then.
+- Raw files on the bench computer: C:\Dev\notes\zerocount-fw (zero_off, zero_pwm_short, zero_pwm, zero_oncode, zero_oncode2: .json and .txt).
+- The board did not stay on with the power contacts bridged by hand; with a push button on them it does.
