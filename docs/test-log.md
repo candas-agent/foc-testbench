@@ -4875,3 +4875,15 @@ The pull test on PB12 gives the same 1033 / 833 as the bench firmware: charge sh
 30.5 C nor 119 C is a temperature: **no over-temperature protection on this board**. One missing part alone would leave the pin
 driven by the other: broken joint or track, both parts missing, or another pin on this board version. To look at with the shield off.
 Lesson: test a pin against a known driven pin before concluding.
+
+**Thermistor located and checked, 18:01-18:07 (board dismounted, USB only).** TH1 is on the back, behind the MOSFETs. Owner's multimeter: 18.5 kohm
+across TH1 unpowered (100 k // 22 k = 18.0), 2.68 V on USB (2.7 V at 25 C): **the NTC and the 22 k are good, low side as the designer says**.
+The chip still reads PB12 at 0.73 V (floating). `X` (designer env, internal pull low then high, one conversion 1 ms later) on the free analog pins:
+
+| PB12 | PB11 | PA4 | PA6 | PA0 / PA1 / PA3 | PB2 | PB0 |
+|---|---|---|---|---|---|---|
+| 649/1015 | 1050/2040 | 806/1736 | 824/2183 | 2019 / 2013 / 2016 | 2102 | 178 |
+
+2.68 V would be 3326: on none of them. PB12 keeps less charge than the other open pins, which have a track and a connector: it looks like a pin
+with no track, so an open joint at the MCU (UFQFPN48 pin 25, first pin after the corner next to the motor wires, USB side) is
+suspected, not proven. 95 s watch for a press on that corner: no contact (not known whether it was pressed).
