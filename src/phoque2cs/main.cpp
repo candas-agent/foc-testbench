@@ -198,6 +198,48 @@ static void onAlone(char*) {
   }
 }
 
+// X: look for the NTC divider (2.68 V on the board, 23/12) on every analog pin that is not a driver, brake, SPI or current
+// sense pin: each one converted alone, after a conversion of a low then of a high pin (a driven pin gives twice the same value)
+static uint16_t convert(ADC_TypeDef* adc, uint32_t ch) {
+  adc->SQR1 = ch << 6;
+  adc->ISR = ADC_ISR_EOC | ADC_ISR_EOS | ADC_ISR_OVR;
+  adc->CR |= ADC_CR_ADSTART;
+  uint32_t t0 = millis();
+  while (!(adc->ISR & ADC_ISR_EOC) && millis() - t0 < 10) {}
+  return adc->DR;
+}
+
+static void onScan(char*) {
+  for (ADC_TypeDef* adc : {ADC1, ADC2}) {
+    adc->CR |= ADC_CR_ADSTP;
+    uint32_t t0 = millis();
+    while ((adc->CR & ADC_CR_ADSTART) && millis() - t0 < 10) {}
+    CLEAR_BIT(adc->CFGR, ADC_CFGR_EXTEN | ADC_CFGR_DMAEN | ADC_CFGR_DMACFG);
+  }
+  const struct { const char* name; ADC_TypeDef* adc; uint32_t ch; GPIO_TypeDef* port; uint32_t pos; } pins[] = {
+    {"PB12", ADC1, 11, GPIOB, 12}, {"PB11", ADC1, 14, GPIOB, 11}, {"PA0", ADC1, 1, GPIOA, 0}, {"PA1", ADC1, 2, GPIOA, 1},
+    {"PA3", ADC1, 4, GPIOA, 3}, {"PB0", ADC1, 15, GPIOB, 0}, {"PA4", ADC2, 17, GPIOA, 4}, {"PA6", ADC2, 3, GPIOA, 6},
+    {"PB2", ADC2, 12, GPIOB, 2}};
+  for (auto& q : pins) {
+    MODIFY_REG(q.port->PUPDR, 3UL << (2 * q.pos), 0);
+    SET_BIT(q.port->MODER, 3UL << (2 * q.pos));
+    __IO uint32_t* smpr = q.ch < 10 ? &q.adc->SMPR1 : &q.adc->SMPR2;
+    SET_BIT(*smpr, 7UL << (3 * (q.ch % 10)));
+    uint16_t v[2];
+    for (uint32_t k = 0; k < 2; k++) {   // 640.5 cycles; the pin is charged low, then high by the internal pull
+      MODIFY_REG(q.port->MODER, 3UL << (2 * q.pos), 0);
+      MODIFY_REG(q.port->PUPDR, 3UL << (2 * q.pos), (k ? 1UL : 2UL) << (2 * q.pos));
+      delay(5);
+      MODIFY_REG(q.port->PUPDR, 3UL << (2 * q.pos), 0);
+      SET_BIT(q.port->MODER, 3UL << (2 * q.pos));
+      delay(1);
+      v[k] = convert(q.adc, q.ch);
+    }
+    Serial.print(q.name); Serial.print(' '); Serial.print(v[0]); Serial.print('/'); Serial.print(v[1]); Serial.print(F("  "));
+  }
+  Serial.println();
+}
+
 static void onOffsets(char*) {
   if (vec_on) { Serial.println(F("O refused: vector running")); return; }
   cs.recalibrate();
@@ -348,6 +390,7 @@ void setup() {
   command.add('R', onRaw, "raw ADC");
   command.add('G', onTempDiag, "temperature channel set-up, G<n> sampling time");
   command.add('H', onAlone, "pin states, PB12 converted alone (restart after)");
+  command.add('X', onScan, "look for the NTC on the other analog pins (restart after)");
   command.add('P', onDuty, "equal duty P<f>, P = off");
   command.add('O', onOffsets, "recalibrate offsets");
   command.add('N', onNoise, "noise N<n>");
