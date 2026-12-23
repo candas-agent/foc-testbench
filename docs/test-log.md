@@ -4859,3 +4859,19 @@ after pull-down 830 then 896, after pull-up 1038 then 908 (four times, +-5), res
 Open: why his code reads ~20 (USB) / ~540 (12 V) on the same pin (his Vbus, next in the same sequence, is right); why the
 value moves so little (~0.5 C in two days). The flat readings during the two watches prove nothing: the shield covers the
 MOSFETs, a finger could not be placed. Multimeter on the NTC / 22 k node after the holidays (shield off).
+
+**Conclusion, 17:50 (12 V, 0.1 A limit, motor off, builds 51384921908 and of the control version of `H`): PB12 floats at the MCU.** The 17:33
+"is driven" is wrong. In the designer's firmware, ADC1 set-up right (channel 11 in SQR1, analog mode, no pull), result unchanged from 2.5
+to 640.5 cycles (533-549). Single conversions with the sequence stopped, PB0 (bus divider) as a control:
+
+| | PB12 (NTC) | PB0 (Vbus) |
+|---|---|---|
+| after a pause of 1 / 20 / 200 ms | 347-725 / 232-338 / 576-578 | 645 / 645 / 644-646 |
+| 1000 conversions back to back | 65-67 | 646 |
+| right after U (~1.6 V) | 1048-1052 | 646 |
+| 1 ms after pull-up / pull-down | 1033 / 832-834 | 645-646 / 644-645 |
+
+The pull test on PB12 gives the same 1033 / 833 as the bench firmware: charge shared with the ADC sampling capacitor, not a divider. So neither
+30.5 C nor 119 C is a temperature: **no over-temperature protection on this board**. One missing part alone would leave the pin
+driven by the other: broken joint or track, both parts missing, or another pin on this board version. To look at with the shield off.
+Lesson: test a pin against a known driven pin before concluding.
