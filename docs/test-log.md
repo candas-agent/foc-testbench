@@ -4836,3 +4836,6 @@ Procedure deviation: the go used (15:04:25 UTC) said "at the bench" but not "axi
 owner's message two minutes earlier. The go line must hold all the conditions itself: ask again when one is missing.
 
 CH3 (phase U) showed about 0.4 A rms of fast noise with the motor off; the high resolution mode of the scope removes it.
+
+English version of the same demo (`--en`), new complete go line: motor on from about 15:09:08 to 15:09:31 UTC (23.0 s), normal
+end, no driver fault, peak 1.80 / 1.84 / 1.74 / 1.69 A at 5 / 10 / 20 / ramp to -20 rad/s.
