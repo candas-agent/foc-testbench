@@ -235,10 +235,27 @@ def phoque_port():
         if q.vid == 0x0483 and q.pid == 0x5740 and q.serial_number == PHOQUE_SERIAL: return q.device
     import serial; raise serial.SerialException("Phoque2 (USB serial 207732684845) not found")
 
+class Tee:
+    """serial port that also keeps every exchange, raw, in <log>.serial.txt (#124, owner 23/12: keep as much data as possible).
+    '>' = sent. A write error of the file never stops the session"""
+    def __init__(self, s): self.s = s
+    def note(self, t):
+        try:
+            with open(f"{a.log}.serial.txt", "a", encoding="utf-8", newline="") as f: f.write(t)
+        except OSError: pass
+    def write(self, b): r = self.s.write(b); self.note(f"\n{time.perf_counter():.3f} > {b.decode(errors='replace').strip()}\n"); return r
+    def read(self, n):
+        r = self.s.read(n)
+        if r: self.note(r.decode(errors="replace").replace("\r", ""))
+        return r
+    def __getattr__(self, k): return getattr(self.s, k)
+
 class Board:
     def __init__(self, port):
         self.port = port; self.open()
     def open(self):
+        self.open_port(); self.s = Tee(self.s)
+    def open_port(self):
         if a.sim:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             from sim_board import SimSerial
@@ -468,29 +485,33 @@ def step_kvrun(b):
     gap with the model (KV per plateau 266-309 from the commanded voltage)"""
     if "cal" not in R: raise Stop("kvrun needs phasecal first")
     rows = []
+    # one run per plateau and the log read with the motor off: ED blocks the control loop for ~0.1 s, the voltage vector stays
+    # still while the rotor turns 6 rad el. at 10 rad/s -> overcurrent cut (24 V, 23/12 13:51)
     for sg in (1, -1):
-        b.cmd("ME0", "M0", "MC1", "MVP1", "MVI20", "XH1")
-        if not a.dry: b.cmd("ME1")
-        try:
-            for v in SPEEDS:
+        for i, v in enumerate(SPEEDS):
+            b.cmd("ME0", "M0", "MC1", "MVP1", "MVI20", "XH1")
+            if not a.dry: b.cmd("ME1")
+            try:
+                for x in SPEEDS[:i]: b.cmd(f"M{sg * x}"); b.watch(0.8)   # same speed steps as `kv`
                 b.cmd(f"M{sg * v}"); b.watch(1.5)
                 uq, ud, iq = [], [], []
                 for _ in range(3):   # before the log: an ask would swallow its "EL full"
                     uq.append(float(re.search(r"Vq: (-?[\d.]+)", b.ask("MMG1", r"Vq: -?[\d.]+", 2))[1]))
                     ud.append(float(re.search(r"Vd: (-?[\d.]+)", b.ask("MMG2", r"Vd: -?[\d.]+", 2))[1]))
                     iq.append(float(re.search(r"Cq: (-?[\d.]+)", b.ask("MMG3", r"Cq: -?[\d.]+", 2))[1]))
-                b.s.reset_input_buffer(); b.cmd(f"EW{EV_PERIOD}"); b.read(r"EL full", 3); d = b.dump()
-                if not a.dry and d[:, 5].min() < 1: raise Stop("motor disabled during the kvrun log")
-                ph = volts(d[:, 2:5] * 1e3); th = PP * d[:, 1]; X = np.c_[np.ones(len(th)), np.cos(th), np.sin(th)]
-                amp = [np.hypot(*np.linalg.lstsq(X, ph[:, j] - ph[:, (j + 1) % 3], rcond=None)[0][1:]) for j in range(3)]
-                w = np.polyfit(d[:, 0], d[:, 1], 1)[0]
-                rows.append((w, np.mean(amp) / np.sqrt(3), np.hypot(np.mean(uq), np.mean(ud)), np.mean(uq), np.mean(ud), np.mean(iq), np.std(amp) / np.mean(amp)))
-                np.savetxt(f"{a.log}.kvrun_{sg * v:+g}.csv", d, delimiter=",", fmt="%.6g", header="t_s,pos_rad,u_adc,v_adc,w_adc,en")
-                r = rows[-1]
-                out(f"  w {r[0]:+.2f} rad/s: applied {r[1]:.4f} V (phase peak, line spread {100 * r[6]:.1f} %), commanded {r[2]:.4f} V "
-                    f"(Uq {r[3]:+.4f} Ud {r[4]:+.4f}), applied - commanded {r[1] - r[2]:+.4f} V, Iq {r[5]:+.3f} A")
-        finally: b.off(); b.cmd("M0", "XH0")
-        time.sleep(1.0)
+                b.s.reset_input_buffer(); b.cmd(f"EW{EV_PERIOD}"); b.read(r"EL full", 3)
+            finally: b.off(); b.cmd("M0", "XH0")
+            d = b.dump()
+            if not a.dry and d[:, 5].min() < 1: raise Stop("motor disabled during the kvrun log")
+            ph = volts(d[:, 2:5] * 1e3); th = PP * d[:, 1]; X = np.c_[np.ones(len(th)), np.cos(th), np.sin(th)]
+            amp = [np.hypot(*np.linalg.lstsq(X, ph[:, j] - ph[:, (j + 1) % 3], rcond=None)[0][1:]) for j in range(3)]
+            w = np.polyfit(d[:, 0], d[:, 1], 1)[0]
+            rows.append((w, np.mean(amp) / np.sqrt(3), np.hypot(np.mean(uq), np.mean(ud)), np.mean(uq), np.mean(ud), np.mean(iq), np.std(amp) / np.mean(amp)))
+            np.savetxt(f"{a.log}.kvrun_{sg * v:+g}.csv", d, delimiter=",", fmt="%.6g", header="t_s,pos_rad,u_adc,v_adc,w_adc,en")
+            r = rows[-1]
+            out(f"  w {r[0]:+.2f} rad/s: applied {r[1]:.4f} V (phase peak, line spread {100 * r[6]:.1f} %), commanded {r[2]:.4f} V "
+                f"(Uq {r[3]:+.4f} Ud {r[4]:+.4f}), applied - commanded {r[1] - r[2]:+.4f} V, Iq {r[5]:+.3f} A")
+            time.sleep(1.0)
     w, va, vc, uq, ud, iq, _ = np.array(rows).T
     e = np.sqrt(np.maximum(va ** 2 - ud ** 2, 0)) - M["r_lcr_ohm"] * np.abs(iq)   # back-EMF on q from the applied voltage
     kv = 60 / (2 * np.pi * np.sqrt(3) * PP * (e / (np.abs(w) * PP)))

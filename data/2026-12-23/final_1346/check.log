@@ -1,0 +1,9 @@
+13:45:53 session ['status', 'vbus'], port COM7
+13:45:53 plan: align 0.71 V, foc 1.25 V, vec 0.75 V, maximum 1.50 V | go: alignement 0.71 V (~1.4 A, au plus 0.75 V), boucle fermée 1.25 V (jusqu'à 30 rad/s à 3 A), vecteurs du code concepteur 0.75 V (~1 A, au plus 0.75 V), courant max 3 A, coupure 4 A ; si une étape manque de tension : +0.05 V par essai, boucle fermée au plus 1.50 V
+13:45:53 [status]
+13:45:53   DRV8323 OK, board 30.6 C
+13:45:53 [vbus]
+13:45:53   firmware supply value 24.0 V, session ceiling 1.50 V, bus read at start-up 24.05 V
+13:45:54 after ME0: I -0.0232 0.0272 -0.0040 0.200 5473 0
+13:45:54 results: kt 0.02814
+13:45:54 voltages used: align 0.71 V, foc 1.25 V, vec 0.75 V (plan: align 0.71, foc 1.25, vec 0.75)
