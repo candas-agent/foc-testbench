@@ -70,6 +70,8 @@ p.add_argument("--umax", type=float, default=None, help="session voltage maximum
 p.add_argument("--ustep", type=float, default=0.05, help="voltage step when a step fails for lack of voltage [V]")
 p.add_argument("--prepare-voice", action="store_true", help="only compute the spoken sentences (Kokoro, ~20 s each "
                "the first time) and exit: run it before the go, nothing is sent to the board")
+p.add_argument("--wiring", choices=["direct", "module"], default="direct", help="module: the AMC1301 module in series, as for all the "
+               "static vectors of motor2.json; direct: less resistance, fixed-voltage steps refused")
 p.add_argument("--plan-only", action="store_true", help="print the computed voltages and the go question, then exit")
 a = p.parse_args()
 if a.vmax is None: a.vmax = a.vlim + 3   # tool overspeed stop
@@ -86,6 +88,10 @@ if a.steps == "full":   # most useful for the simulator first, in case the sessi
                "flash:phoque2_designer,dstatus,dnoise,dvectors,flash:phoque2_designer_smp24,dstatus,dnoise,dvectors,"
                "flash:phoque2_enc" + (",bemf" if a.drill else ""))
 STEPS = a.steps.split(",")
+# 23/12: 0.45 V tripped the 4 A cut without the module. The fixed voltages (alignment 0.60 V, not stoppable by the cut; vectors) come
+# from vector_u0_V / vector_r_ohm, measured WITH it: refused until that line is measured with the motor straight on the board (rdiv).
+FIXED_V = [s_ for s_ in STEPS if s_ in ("align", "deadtime", "deadtime_div", "dvectors")]
+if a.wiring == "direct" and FIXED_V: sys.exit(f"refused without the module (--wiring module if it is in series): {', '.join(FIXED_V)}")
 if a.mock:   # rehearsal: no voice, a virtual clock (the waits of the real bench cost nothing)
     a.no_voice = True; _clk = [time.time()]
     def _sleep(x): _clk[0] += x
