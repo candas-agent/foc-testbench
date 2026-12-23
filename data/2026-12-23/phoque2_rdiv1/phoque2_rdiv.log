@@ -1,0 +1,27 @@
+09:26:01 session ['flash:phoque2_enc', 'status'], port COM7
+09:26:01 plan: align 0.60 V, foc 0.55 V, vec 0.45 V, maximum 0.70 V | go: alignement 0.60 V (~2.5 A, au plus 0.60 V), boucle fermée 0.55 V (jusqu'à 9 rad/s à 3 A), vecteurs du code concepteur 0.45 V (~1 A, au plus 0.60 V), courant max 3 A, coupure 4 A ; si une étape manque de tension : +0.05 V par essai, boucle fermée au plus 0.70 V
+09:26:07 [flash:phoque2_enc]
+09:26:43   09:26:43   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3 | 09:26:43   temp raw 903 (0.727 V): NTC high side 30.3 C, NTC low side 97.1 C | 09:26:43 DONE
+09:26:50 [status]
+09:26:50   DRV8323 OK, board 30.5 C
+09:26:51 after ME0: I 0.0063 -0.0002 -0.0062 0.202 6408 0
+09:26:51 results: kt 0.02814
+09:26:51 voltages used: align 0.60 V, foc 0.55 V, vec 0.45 V (plan: align 0.60, foc 0.55, vec 0.45)
+09:27:05 session ['status', 'phasecal', 'rdiv'], port COM7
+09:27:05 plan: align 0.60 V, foc 0.55 V, vec 0.45 V, maximum 0.70 V | go: alignement 0.60 V (~2.5 A, au plus 0.60 V), boucle fermée 0.55 V (jusqu'à 9 rad/s à 3 A), vecteurs du code concepteur 0.45 V (~1 A, au plus 0.60 V), courant max 3 A, coupure 4 A ; si une étape manque de tension : +0.05 V par essai, boucle fermée au plus 0.70 V
+09:27:12 [status]
+09:27:12   DRV8323 OK, board 30.5 C
+09:27:20 [phasecal]
+09:27:24   board log incomplete, asked again (1)
+09:27:24   duty 0.1: 1.200 V, ADC U V W 2016.6 2011.9 2012.3
+09:27:25   duty 0.3: 3.600 V, ADC U V W 2164.2 2158.4 2156.5
+09:27:26   duty 0.5: 6.000 V, ADC U V W 2308.0 2301.5 2296.3
+09:27:27   duty 0.7: 8.400 V, ADC U V W 2451.6 2443.2 2445.2
+09:27:28   duty 0.9: 10.800 V, ADC U V W 2588.9 2582.7 2589.3
+09:27:29   transistors off (floating): ADC 2298.0 2292.1 2295.4
+09:27:29   gain [mV/count] 16.757 16.823 16.634 (nominal 16.923), offset [V] -32.64 -32.69 -32.26 (nominal -33), fit rms [mV] 43 31 30
+09:27:37 [rdiv]
+09:27:38 STOP: MOTOR DISABLED: overcurrent
+09:27:39 after ME0: I 0.0006 -0.0032 0.0026 0.169 6437 0
+09:27:39 results: kt 0.02814
+09:27:39 voltages used: align 0.60 V, foc 0.55 V, vec 0.45 V (plan: align 0.60, foc 0.55, vec 0.45)

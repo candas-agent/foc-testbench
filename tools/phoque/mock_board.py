@@ -55,7 +55,9 @@ class MockSerial:
                 if f > 1.0 or al > 1.0: return "EM refused: out of 0..PHOQUE_SESSION_MAX_V\n"
                 self.foc, self.align = f, al
             return f"EM foc {self.foc:.3f} align {self.align:.3f} max 1.00\n"
-        if c.startswith("EI"): return "I 0.0 0.1 -0.1 1.2 100 1\n"
+        if c.startswith("EI"):
+            if self.db: i = max(0.0, (self.db - 0.3) * 10); return f"I {i:.3f} {-i / 2:.3f} {-i / 2:.3f} {i + 0.2:.3f} 100 1\n"
+            return "I 0.0 0.1 -0.1 1.2 100 1\n"
         if c == "EZ": return "Stored alignment used\nzero el. angle: 3.7368\ndirection: -1\n"
         if c == "EA":
             if self.lack == "align" and "align" not in self.lacked: self.lacked.add("align"); return "Failed to notice movement\nALIGNMENT FAILED\n"

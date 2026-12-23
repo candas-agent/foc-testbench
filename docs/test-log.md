@@ -4632,3 +4632,11 @@ driver fault, no cut in all the runs below.
   the noisy channel (20 mV sd against 5, motor off).
 - Remaining ~3 % between board and module: module not calibrated, scope up to ~1 % low; the ~4 % Vbus gap (ADC supply?) has the same sign, not proved.
   To decide: multimeter in series with one phase.
+
+## 2026-12-23 09:27: #124 Phoque2 phase resistance from the dividers, stopped by the overcurrent cut (12 V, owner at the bench, typed go)
+- Motor rewired just before, straight to the board (AMC1301 module removed). `session.py --steps status,phasecal,rdiv`: phasecal OK (fit rms 30-43 mV), then at the
+  direct jump to 0.45 V the board cut: `MOTOR DISABLED: overcurrent` (> 4 A on 11 loops running), DRV8323 no fault, 0 A after. Bell moved 0.2 deg only.
+- Not explained: 0.45 V gave ~1.25-1.45 A before (designer vectors 08:49, `deadtime_div` 08:48). First suspect: the new wiring
+  (two motor wires touching), to be checked by the owner. No current value recorded at the cut.
+- `rdiv` now ramps from 0.20 V by 0.01 V, reads the current at each step, points at 1 / 1.5 / 2 A, tool stop 2.5 A, ceiling 0.58 V, and stops if the current
+  is far too high for the voltage. Mock only so far.

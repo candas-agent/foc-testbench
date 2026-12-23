@@ -53,8 +53,8 @@ p.add_argument("--ej-amps", type=float, default=None); p.add_argument("--ej-ms",
 p.add_argument("--ej-repeat", type=int, default=6, help="EJ runs each way (each moves ~25 deg, about one cogging step: averaged over several start angles)")
 p.add_argument("--ej-vmax", type=float, default=None); p.add_argument("--ej-period", type=int, default=None)
 p.add_argument("--fc", type=float, default=10.0, help="velocity loop bandwidth [Hz] for `tune`")
-p.add_argument("--rdiv-logs", type=int, default=20, help="EW logs averaged per rdiv point")
-p.add_argument("--rdiv-imax", type=float, default=3.2, help="rdiv tool stop [A]")
+p.add_argument("--rdiv-logs", type=int, default=12, help="EW logs averaged per rdiv point")
+p.add_argument("--rdiv-imax", type=float, default=2.5, help="rdiv tool stop [A]")
 p.add_argument("--vlim", type=float, default=9.0, help="highest speed allowed [rad/s]: 9 with phoque2_enc, 30 with phoque2_enc_fast (VELOCITY_LIMIT 30, cut 40)")
 p.add_argument("--vmax", type=float, default=None); p.add_argument("--imax", type=float, default=3.8)
 p.add_argument("--dry", action="store_true"); p.add_argument("--no-voice", action="store_true")
@@ -404,7 +404,7 @@ def step_verify(b):
 
 ADC_NOM = (21 * 3.3 / 4095, -33.0)   # manual 5.3: Vphase = Vpin * 21 - 33
 # rdiv voltages on the static-vector line of motor2.json (U = u0 + r I): ~1.3, 2.1, 2.75 A, all <= the 0.60 V cap (3 A)
-RDIV_U = (0.45, 0.52, 0.58)
+RDIV_I, RDIV_U0, RDIV_UMAX = (1.0, 1.5, 2.0), 0.20, 0.58   # current points [A], ramp start and ceiling [V]
 EV_PERIOD = 213                      # [us] not a multiple of the 40 us PWM period: the samples sweep the PWM cycle
 
 def ev_means(b, c="EV"):
@@ -482,7 +482,8 @@ def step_deadtime_div(b):
 
 def step_rdiv(b):
     """Phase resistance from the phase-voltage dividers (owner 23/12: a board R measurement that works). The rotor is held
-    on one vector at 3 amplitudes; for each, a.rdiv_logs EW logs are averaged (800 samples each, swept over the PWM
+    on one vector at 3 currents (ramp 0.01 V from RDIV_U0, current read at each step: 23/12 a direct jump to 0.45 V
+    tripped the 4 A cut); for each, a.rdiv_logs EW logs are averaged (800 samples each, swept over the PWM
     cycle). Model per phase k and point j: V_kj - mean_k(V_kj) = R * I_kj + c_k (star point at the mean, no back-EMF
     at standstill, c_k = divider offset left after phasecal). The dividers sit at the board outputs: R = motor + wires +
     connectors, without MOSFETs, shunts and dead time (which make the 0.09 Ohm the commanded voltage shows).
@@ -494,8 +495,17 @@ def step_rdiv(b):
     b.cmd(f"M{ang:.4f}")
     if not a.dry: b.cmd("ME1")
     try:
-        for u in RDIV_U:
-            b.cmd(f"DB{u}"); b.watch(0.4); vs, cs = [], []
+        u = RDIV_U0; b.cmd(f"DB{u:.2f}"); time.sleep(0.3)
+        for it in RDIV_I:
+            while True:
+                m = [float(v) for v in re.search(r"I ([^\n]*)\n", b.ask("EI100", r"I [^\n]*\n", 1.5))[1].split()]; pk = max(abs(v) for v in m[:3])
+                if m[5] == 0 and not a.dry: raise Stop("motor disabled by the board")
+                if max(pk, m[3]) > a.rdiv_imax: raise Stop(f"{u:.2f} V: current {pk:.2f} A, peak {m[3]:.2f} A (tool limit {a.rdiv_imax} A)")
+                if pk > 0.5 + max(0.0, u - 0.25) / 0.05: raise Stop(f"{u:.2f} V already gives {pk:.2f} A: check the motor wiring (short?)")
+                if pk >= it or a.dry: break
+                if u + 0.01 > RDIV_UMAX + 1e-6: raise Stop(f"{it} A not reached at {u:.2f} V ({pk:.2f} A)")
+                u += 0.01; b.cmd(f"DB{u:.2f}"); time.sleep(0.1)
+            vs, cs = [], []
             for k in range(a.rdiv_logs):
                 e = b.ask("EU", r"U [^\n]*\n", 2); x = [float(v) for v in re.search(r"U ([^\n]*)", e)[1].split()]
                 if x[-1] == 0 and not a.dry: raise Stop("motor disabled by the board")
