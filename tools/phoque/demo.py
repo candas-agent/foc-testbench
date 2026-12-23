@@ -113,7 +113,7 @@ EN = {"Voici une phase. J'ajoute les deux autres.": "Here is one phase. I add th
       "Dix radians par seconde. Je zoome.": "Ten radians per second. I zoom in.",
       "Vingt. J'agrandis les courbes.": "Twenty. I make the curves bigger.",
       "J'inverse le sens.": "Now I reverse the direction.",
-      "Bonjour, je suis Claude. Je démarre le moteur.": "Hello, I am Claude. I am starting the motor.",
+      "Bonjour, je suis Claude. Je démarre le moteur.": "Hello, I'm Claude. I'm testing Simple F O C on this motor. Let's start.",
       "Arrêt. Merci !": "Stop. Thank you!"}   # the other sentences are for the person at the bench: always in French
 def main():
     fr = Speaker(enabled=not a.mock); en = Speaker(enabled=not a.mock, culture="en-US")
