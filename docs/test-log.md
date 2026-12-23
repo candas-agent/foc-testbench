@@ -4526,3 +4526,19 @@ driver fault, no cut in all the runs below.
   First run had false overcurrent cuts: simulated-board default adc_off_shift 0.2 V (R_ds_on boards) read +1.67 A on all
   three shunt phases at enable; Phoque2 has shunts -> adc_off_shift=0. DC2 in the sim 0.357 V vs board 0.249 (dead time
   model not fitted to this board).
+
+## 2026-12-23 08:21-08:24: #124 Phoque2 motor 2, KV on the scope (motor unplugged, turned by the owner's drill)
+- Scope 169.254.58.172 (DS1104Z), CH1 only, x10 probe (the one from CH4), 2 V/div, 10 ms/div, 250 kSa/s, 30000 points (4 channels
+  shown). `tools/phoque/kv_scope.py 1 <name> 10` = 3 x `bemf_capture.py --auto`, then `bemf_coast.py --wiring line --pp 7
+  --cal-vdiv 2`. CH1 calibration made with another probe: about +-1 %. Rest level 0.000 V.
+- Probe ground on BLACK, KV in rpm/V (peak line-line), ~1600 rpm (184-189 Hz el.), 22 windows per capture:
+
+  | tip | capture 1 | 2 | 3 | mean | h5 | h7 |
+  |---|---|---|---|---|---|---|
+  | red | 294.95 | 295.14 | 294.99 | 295.0 | 2.1 % | 0.3 % |
+  | yellow | 293.88 | 293.91 | 293.67 | 293.8 | 2.1 % | 0.4 % |
+
+- **KV 294 rpm/V, psi 2.67 mWb** (label 320). Pairs within 0.4 %. The firmware method of 22/12 (254, psi 3.10 mWb, same KV
+  definition) is 14 % low on the KV: cause not known, its Vq was only 0.12-0.25 V. To do: repeat it at higher speed (go needed).
+- First attempt: 0 points read, single shot reported STOP (probably before the scope was armed); redone with `--auto`, then
+  fixed in `bemf_capture.py` (6b93cb0, not tried on the scope yet). Captures: `data/2026-12-23/phoque2_kv/`.
