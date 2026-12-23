@@ -4697,3 +4697,6 @@ driver fault, no cut in all the runs below.
 - 10:17, new go (ramp up to 0.80 V): stopped at `phasecal`, before any motor current. **The three outputs work at 24 V**: duty 0.1 to 0.9 read 2.4 to 21.6 V on the 3 phases,
   fit rms 120 / 37 / 144 mV. The 100 mV limit of the tool was set at 12 V; the log samples a square wave twice as high at 24 V. Limit now scaled with the bus, 5 logs averaged.
   Left: a dead-time threshold more than twice the 12 V one (above 0.72 V on phase U). To be tested: ramp ceiling 0.90 V.
+- **Correction (coordinator's remark)**: "the three outputs work at 24 V" is not proven. With the motor connected, 0.03 Ohm links the phases: at equal duty a dead output follows the
+  two others. At most two outputs could be told good. An output that does not drive at 24 V stays possible, next to a dead-time threshold above 0.72 V. `hold` tries the 4 axes to
+  tell them apart (one run per axis, so that the 30 s run timeout does not end the test).

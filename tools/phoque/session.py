@@ -334,7 +334,9 @@ def step_hold(b):
                 # between V and W) is told apart from a dead-time threshold above the ceiling (no current anywhere)
     try:
         for el in (-np.pi / 2, np.pi / 2, 0.0, np.pi):   # which one is phase U is read on the currents
-            b.cmd("DB0"); time.sleep(0.2); b.cmd(f"M{go(el):.4f}"); b.watch(1.2)
+            b.cmd("DB0"); time.sleep(0.2)
+            if dark and not a.dry: b.off(); time.sleep(0.3); b.cmd("ME1")   # one run per axis (~17 s): 4 in a row pass the 30 s run timeout
+            b.cmd(f"M{go(el):.4f}"); b.watch(1.2)
             u = HOLD_U0; b.cmd(f"DB{u:.2f}"); time.sleep(0.3); pts = []; short = False
             for it in HOLD_I:
                 while True:

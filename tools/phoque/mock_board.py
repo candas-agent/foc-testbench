@@ -61,6 +61,8 @@ class MockSerial:
                 if max(f, al) > (1.5 if self.vs > 20 else 1.0): return "EM refused: out of 0..PHOQUE_SESSION_MAX_V\n"
                 self.foc, self.align = f, al
             return f"EM foc {self.foc:.3f} align {self.align:.3f} max {1.5 if self.vs > 20 else 1.0:.2f}\n"
+        if c == "ME1": self.t_en = time.time()
+        if c.startswith("EI") and self.db and time.time() - getattr(self, "t_en", 0) > 30: return "MOTOR DISABLED: run timeout\n"   # RUN_TIMEOUT_S
         if c.startswith("EI"):
             dead = os.environ.get("MOCK_DEAD", "")   # "U": half bridge U puts nothing out; "all": threshold above the ceiling
             if self.db and dead:
