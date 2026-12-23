@@ -86,7 +86,7 @@ assert 0 < a.dvec <= 0.6
 # Alignment: the static-vector line seen by the board (dead time + board resistance) at the alignment current.
 # Closed loop: back-EMF at the top speed + board resistance x current limit + dead time (whether the compensation
 # is on or not), rounded up to 0.05 V. R = the LCR value (0.030 Ohm; the 0.095 printed by the library dead-time
-# routine is not a motor value, its characterisation routines are known wrong, #110); psi = the measured one (KV 254).
+# routine is not a motor value, its characterisation routines are known wrong, #110); psi from the scope back-EMF (KV 294, 23/12).
 # The current stays limited by the current loop (CURRENT_LIMIT 3 A) and the 4 A cut; a missing volt is the safety net's job.
 import json
 M = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "motor2.json"), encoding="utf-8"))

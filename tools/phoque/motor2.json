@@ -1,8 +1,10 @@
 {
   "_source": "Phoque2 + 5065 motor 2, bench 21/12 evening (docs/test-log.md, data/2026-12-21/phoque2); simplefoc-work #124",
   "pp": 7,
-  "psi_Wb": 0.00310,
-  "kv_measured": 254,
+  "psi_Wb": 0.00268,
+  "kv_scope": 294,
+  "_kv": "23/12 scope, motor unplugged, drill ~1600 rpm: 295.0 (black-red), 293.8 (black-yellow), +-1 %, 2 % harmonics; psi = 60 / (2 pi sqrt3 pp KV). Board Uq-slope fit 21/12 (3-9 rad/s) read 254 (-14 %, cause unknown)",
+  "kv_board_21_12": 254,
   "kv_label": 320,
   "r_board_ohm": 0.095,
   "r_lcr_ohm": 0.030,
