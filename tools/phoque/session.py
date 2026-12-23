@@ -833,6 +833,7 @@ def step_deadtime_div(b):
             rows.append((u, ucmd, vm, cur))
             out(f"  {u:.2f} V: I " + " ".join(f"{c:+.2f}" for c in cur) + " A, commanded - measured "
                 + " ".join(f"{d:+.3f}" for d in ucmd - vm) + " V")
+            if max(abs(cur)) >= 2.0: break   # enough: between two phases the hold voltage gave 3.6 A, then the 4 A cut (24 V, 23/12 14:34)
     finally: b.off(); b.cmd("DB0.03", "MC1", "XH0")
     # line-to-line differences remove the common error; loss per phase against its current sign
     loss = np.array([(r[1] - r[2]) - (r[1] - r[2]).mean() for r in rows]); cur = np.array([r[3] for r in rows])

@@ -23,7 +23,7 @@ FILES = dict(
     cogging=((("cogging_fwd", 1, 400, 1), ("cogging_rev", 1, 400, 1), ("cogging_profile", 1, 360, None)), ("cog14",)),
     tune=((), ("P", "I")), verify=((("verify_fwd", 1, 400, 1), ("verify_rev", 1, 400, 1)), ("verify",)),
     adcnoise=((("adcnoise_EC", 2, 700, None),), ("noise_off_mA", "noise_pwm_mA")),
-    deadtime_div=((("deadtime_div", 1, 6, None),), ("ud_div",)), deadtime=((), ("comp",)), hold=((), ("hold", "hold_lo", "hold_hi")))
+    deadtime_div=((("deadtime_div", 1, 3, None),), ("ud_div",)), deadtime=((), ("comp",)), hold=((), ("hold", "hold_lo", "hold_hi")))
 # motor values, whatever the supply voltage: low, high, reference (12 V session without the module + scope, 23/12)
 REF = dict(J=(7e-5, 1.1e-4, "8.3e-05 (corrige du frottement)"), tc=(0.012, 0.020, "0.016"), cog14=(0.40, 0.58, "0.49"), kv_board=(250, 335, "294 a l'oscilloscope"),
            rotate=(0, 0.6, "0.40"), noise_off_mA=(0, 40, "20"), noise_pwm_mA=(0, 40, "18"), zero_err_deg=(-6, 6, "0"),

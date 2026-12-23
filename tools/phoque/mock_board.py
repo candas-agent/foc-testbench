@@ -88,6 +88,7 @@ class MockSerial:
                 el = (getattr(self, "last_m", 0.0) * 7) % (2 * np.pi); u_axis = min(abs(el - np.pi / 2), abs(el - 3 * np.pi / 2)) < 0.3
                 i = 0.0 if dead == "all" or u_axis else max(0.0, (self.db - 0.55) * 32)
                 return f"I 0.010 {i:.3f} {-i:.3f} {i + 0.02:.3f} 100 1\n"
+            if self.db >= float(os.environ.get("MOCK_CUT", 9)): self.db = 0.0; self.on = False; return "MOTOR DISABLED: overcurrent\n"
             if self.db: i = max(0.0, (self.db - (U0_24 if self.vs > 20 else 0.33)) * 32 * float(os.environ.get("MOCK_GAIN", 1))); return f"I {i:.3f} {-i / 2:.3f} {-i / 2:.3f} {i + 0.2:.3f} 100 1\n"
             return "I 0.0 0.1 -0.1 1.2 100 1\n"
         if c == "EZ": return "Stored alignment used\nzero el. angle: 3.7368\ndirection: -1\n"
