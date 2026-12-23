@@ -4700,3 +4700,28 @@ driver fault, no cut in all the runs below.
 - **Correction (coordinator's remark)**: "the three outputs work at 24 V" is not proven. With the motor connected, 0.03 Ohm links the phases: at equal duty a dead output follows the
   two others. At most two outputs could be told good. An output that does not drive at 24 V stays possible, next to a dead-time threshold above 0.72 V. `hold` tries the 4 axes to
   tell them apart (one run per axis, so that the 30 s run timeout does not end the test).
+
+## 2026-12-23 11:45: #124 one Phoque2 firmware for every supply voltage, full session replayed on the PC model at 12 and 24 V (no hardware)
+- Owner's request (10:25): no 12 / 24 V written in the firmware or the tool. Firmware `phoque2_enc_fast` (5a6946d, cloud build 51300501668 OK):
+  the bus read at start-up is the supply value (`BENCH_SUPPLY_FROM_VBUS`, 9-30 V, outside = motor refused until restart), session ceiling 1.0 V up to
+  18 V, 1.5 V above. `phoque2_enc_24v` removed. `session.py --vbus <V>`: ramp, dead-time and fixed-vector voltages computed from motor2.json and that value.
+- The **real board firmware** (board_phoque2.cpp: EM/EJ/EL/EW/EC/EZ, DRV8323 and SC60228 stubs) now builds on the PC against the motor model
+  (`build.sh ... phoque2`, `session.py --sim phoque2_enc_fast --sim-vbus V`). `--steps final` passes all 18 steps at 12 and 24 V, no cut:
+
+  | | 12 V | 24 V |
+  |---|---|---|
+  | hold (1.5 A on phase U) [V] | 0.38 | 0.67 |
+  | dead time DC2 [V] | 0.247 | 0.465 |
+  | L from voltage steps [uH] | 11.8 / 12.8 | 11.7 / 12.6 |
+  | current loop 0-1.5 A [us] | 830 | 830 |
+  | rotate 2 rad/s sd | 0.30 | 0.29 |
+  | J [kg.m2] / friction [A] | 7.8e-5 / 0.59 | 8.1e-5 / 0.58 |
+  | cogging 14/turn [A] | 0.50 | 0.50 |
+  | dead time from dividers [V] | 0.217 | 0.437 |
+  | peak current [A] | 1.42 | 1.74 |
+
+- Model vs board session4 (12 V, 09:40): Uq per rad/s 11 % lower on the board and offset higher (0.060 vs 0.026 V); speed ripple at 2 rad/s 0.40 vs 0.30;
+  board has a 28/turn cogging line (0.34 A) the model lacks; board passes 0.09 A at 0.20 V below the dead-time knee, the model ~0. Model cogging set to
+  the board's 0.49 A line. The 24 V session measures these again (hold, vstep, cstep and deadtime_div are new on the board).
+- Not checkable on the PC: why the board gave 0.02 A at 0.72 V on 23/12 10:10 (model gives 1.5 A at 0.67 V). The session now tries the 4 axes and says
+  whether it is the dead-time threshold (no axis) or one output (some axes).
