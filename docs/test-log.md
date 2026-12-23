@@ -4751,3 +4751,10 @@ driver fault, no cut in all the runs below.
 - Before a session: set the supply first, then let `session.py` reflash (restart, bus read again). Changing the supply after the start-up would scale every voltage wrongly.
 - Cogging profile, repeatability: session 2 (08:46, module) against session 4 (09:43, direct): same shape, correlation 0.97, once shifted by 181 deg: `enc_pos` starts at 0 at each
   restart. 14 / 28 / 12 per turn: 0.469 / 0.315 / 0.117 against 0.490 / 0.337 / 0.117 A. `cogging` now also records the absolute shaft angle, to tie the profile to the electrical angle.
+
+## 2026-12-23 12:40: #124 Ud on the KV plateaus (EK), full session on the refitted model
+- Firmware EK<period>: board log with Ud in place of the target; the kv step prints the Ud slope and the zero-angle error. Model with the
+  zero moved by MSE 0 / +0.3 / -0.3 rad el.: +0.2 / +17.0 / -17.8 deg read. Build 51304586645 (phoque2_enc_fast, phoque2_enc), 483e7aa.
+- `--steps final` on the refitted model passes at 12 and 24 V (rotate sd 0.39 / 0.40, cogging 1.86 / 1.85 A pp, Ud error +0.2 / -0.7 deg).
+- With the soft dead-time knee the voltage-step L is biased on the rising step (12 V: up 7.9 uH / 53 mOhm, down 12.9 uH / 35 mOhm; 24 V: 9.5 / 10.8):
+  read L on the falling step. Current-loop step 0-1.5 A: 971 us at 12 V, 1434 us at 24 V (model before the refit: 830).
