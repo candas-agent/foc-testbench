@@ -74,6 +74,7 @@ class MemoryCurrentSense : public CurrentSense {
 class MemorySensor : public Sensor {
  public:
   float angle = 0.5f;
+  void init() override { Sensor::init(); }  // public
   float getSensorAngle() override {
     angle += 0.002f;
     if (angle > _2PI) angle -= _2PI;
