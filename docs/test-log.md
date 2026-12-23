@@ -4725,3 +4725,8 @@ driver fault, no cut in all the runs below.
   the board's 0.49 A line. The 24 V session measures these again (hold, vstep, cstep and deadtime_div are new on the board).
 - Not checkable on the PC: why the board gave 0.02 A at 0.72 V on 23/12 10:10 (model gives 1.5 A at 0.67 V). The session now tries the 4 axes and says
   whether it is the dead-time threshold (no axis) or one output (some axes).
+
+## 2026-12-23 10:47: #124 Phoque2 on the single firmware (USB only, supply off, motor disabled)
+- Flashed `phoque2_enc_fast`, build 51300501668 (5a6946d). Start-up as expected without the supply: Vbus 3.36 V, "out of the supply range, the motor is refused until a restart
+  with the supply on", supply value 12.00 (default), DRV8323 undervoltage. 0 A, encoder still. `dbg.magic` not checked: no SWD on this board.
+- Before a session: set the supply first, then let `session.py` reflash (restart, bus read again). Changing the supply after the start-up would scale every voltage wrongly.
