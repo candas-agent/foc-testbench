@@ -81,6 +81,20 @@ static void printTemperature() {
   bench_io.print(F(" (")); bench_io.print(v, 3);
   bench_io.print(F(" V): NTC high side ")); bench_io.print(degc(r_top), 1);
   bench_io.print(F(" C, NTC low side ")); bench_io.print(degc(r_bot), 1); bench_io.println(F(" C"));
+  // Is the pin driven by the divider (#124)? Bias it with the internal pull (~40k), then read at once and 20 ms later: a
+  // divider (~18k) brings the same value back, an open pin keeps the bias.
+  analogReadResolution(12);
+  for (int up = 0; up < 2; up++) {
+    pinMode(PHOQUE_TEMP_PIN, up ? INPUT_PULLUP : INPUT_PULLDOWN);
+    delay(20);
+    int now = analogRead(PHOQUE_TEMP_PIN);   // back to analog mode, pull off
+    delay(20);
+    int later = analogRead(PHOQUE_TEMP_PIN);
+    bench_io.print(up ? F(", after pull-up ") : F("temp pin after pull-down ")); bench_io.print(now);
+    bench_io.print(F(" then ")); bench_io.print(later);
+  }
+  bench_io.println();
+  analogReadResolution(10);
 }
 
 static void printDrvStatus() {
