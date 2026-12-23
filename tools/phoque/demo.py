@@ -43,11 +43,15 @@ def scope_setup(sc):
     """3 channels on the same centre line, 0.5 A per division; returns the zero of each channel (motor off)"""
     from amc_scope import setup_channel, capture
     import numpy as np
-    sc.set(":CHAN4:DISP OFF"); sc.set(":ACQ:TYPE NORM"); sc.set(":ACQ:MDEP AUTO"); sc.set(":TIM:MODE MAIN"); sc.set(":TIM:OFFS 0"); sc.set(":TIM:SCAL 0.01"); sc.write(":RUN"); z = []
+    sc.set(":CHAN4:DISP OFF"); sc.set(":ACQ:TYPE HRES"); sc.set(":ACQ:MDEP AUTO"); sc.set(":TIM:MODE MAIN"); sc.set(":TIM:OFFS 0"); sc.set(":TIM:SCAL 0.01"); sc.write(":RUN"); z = []
     for ch in (1, 2, 3): setup_channel(sc, ch, VDIV, -1.644)
     time.sleep(0 if a.mock else 1.0)
     for ch in (1, 2, 3):
-        v = 1.644 if a.mock else float(np.mean(capture(sc, ch, 2)[0]))
+        for k in range(5):   # the first screen read after a setting can still hold the old one (1.07 V read once, 23/12)
+            d = np.full(9, 1.644) if a.mock else capture(sc, ch, 1)[0]; v = float(np.mean(d))
+            if 1.5 < v < 1.8: break
+            time.sleep(0.5)
+        if np.std(d) / GAIN > 0.2: raise Stop(f"CH{ch}: {np.std(d) / GAIN:.2f} A of noise at rest, cable or ground contact")
         if not 1.5 < v < 1.8: raise Stop(f"CH{ch}: {v:.3f} V at rest, 1.64 expected: module supply, cable or probe switch (x1)")
         z.append(v); sc.set(f":CHAN{ch}:OFFS {-v:g}")
     sc.set(":TRIG:MODE EDGE"); sc.set(":TRIG:EDG:SOUR CHAN3"); sc.set(":TRIG:EDG:SLOP POS"); sc.set(f":TRIG:EDG:LEV {z[2]:g}"); sc.set(":TRIG:SWE AUTO")
