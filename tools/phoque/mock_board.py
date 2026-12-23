@@ -13,6 +13,7 @@ class MockSerial:
     def __init__(self, *a, **k):
         self.buf, self.fw, self.speeds, self.ec, self.db, self.kind = "", "phoque2_enc", [], None, 0.0, 0; self.db0 = 0.0
         self.foc, self.align, self.vec, self.duty, self.ej = 0.6, 0.6, 0.6, 0.0, None
+        self.ol, self.ol_t, self.mlv, self.t_ol = float(os.environ.get("MOCK_ANGLE", 1.234)), None, 1.0, time.time()   # open-loop angle, target
         self.lack = os.environ.get("MOCK_LACK", ""); self.lacked = set()
 
     @property
@@ -56,8 +57,21 @@ class MockSerial:
             return f"VEC {c[0]} {v:.3f} 1000 {cur[0]:.4f} {cur[1]:.4f} {cur[2]:.4f} {abs(i):.3f} 14000 done\n"
         return ""
 
+    def ol_step(self):
+        """open-loop angle, slewed to the target at MLV while enabled. Negative (MOCK_ANGLE=-4.332, the bench on 23/12): the
+        Cortex-M4 _sin() gives 0, no voltage between the phases, no current"""
+        now = time.time(); dt, self.t_ol = now - self.t_ol, now
+        if getattr(self, "on", False) and self.ol_t is not None:
+            self.ol += max(-self.mlv * dt, min(self.mlv * dt, self.ol_t - self.ol))
+        return self.ol >= 0
+
     # ---- bench firmware (phoque2_enc) ----
     def bench(self, c):
+        pos = self.ol_step()
+        if c == "MC4": self.ol_t = self.ol
+        if c.startswith("MLV"): self.mlv = float(c[3:])
+        if not pos and self.db and c == "EU": return "U 12.0244 12.0244 12.0244 24.049 -0.030 0.040 -0.010 1\n"
+        if not pos and self.db and c.startswith("EI"): return "I -0.030 0.040 -0.010 0.200 100 1\n"
         if c == "E": return "encoder pos -581 (-51.06 deg) reads 1 errors 0 on 1\nDRV8323 nFAULT pin 1 fault 0 ocp 0\ntemp raw 800 (0.6 V): NTC high side 30.5 C, NTC low side 96 C\n"
         if c == "EM": return "EM refused: out of 0..PHOQUE_SESSION_MAX_V\n"   # as the board (23/12)
         if c.startswith("EM"):
@@ -95,13 +109,13 @@ class MockSerial:
                               f"{-self.db * 2.5:.3f} {-self.db * 2.5:.3f} 1\n")
         if c.startswith("DB"): self.db0, self.db = self.db, float(c[2:])
         if c == "ME0": self.db_log = (self.db0, self.db) if self.db else getattr(self, "db_log", None); self.db = 0.0
-        if c == "MMG6": return "Monitor | angle: 1.234\n"
+        if c == "MMG6": return f"Monitor | angle: {self.ol:.3f}\n"
         if c == "MMG1": return f"Monitor | Vq: {PSI * PP * (self.last_m or 0) + 0.02:.3f}\n"   # kvrun
         if c == "MMG2": return "Monitor | Vd: 0.004\n"
         if c == "MMG3": return "Monitor | Cq: 0.570\n"
         if c in ("ME1", "ME0"): self.on = c == "ME1"
         if c == "MVF": return "0.005\n"
-        if re.match(r"M-?[\d.]+$", c): self.speeds.append(float(c[1:])); self.last_m = float(c[1:])
+        if re.match(r"M-?[\d.]+$", c): self.speeds.append(float(c[1:])); self.last_m = self.ol_t = float(c[1:])
         if c == "ED":   # one dump in three cut short, as on the bench on 23/12; raw encoder positions (direction -1)
             self.n_ed = getattr(self, "n_ed", 0) + 1; t = self.dump()
             return t[:len(t) // 2] if self.n_ed % 3 == 1 else t

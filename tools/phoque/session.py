@@ -358,12 +358,35 @@ def step_vbus(b):
     if abs(sup / vb - 1) > 0.01 or abs(mx - CEIL) > 0.01: raise Stop(f"firmware supply value {sup:.1f} V / ceiling {mx:.2f} V: not the generic firmware (bus read at start-up) or wrong ceiling")
     if abs(vb / a.vbus - 1) > 0.06: raise Stop(f"bus {vb:.2f} V instead of {a.vbus} V")
 
+def ol_angle(b):
+    """present shaft angle, moved by whole electrical turns to 1 rad or more: same electrical angle, so the same axis"""
+    t = b.ask("MMG6", r"angle: (-?[\d.]+)[^\n]*\n", 2); x = float(re.search(r"angle: (-?[\d.]+)", t)[1]); turn = 2 * np.pi / PP
+    return x + max(0, np.ceil((1.0 - x) / turn)) * turn
+
+def ol_start(b, m, mlv=1):
+    """open-loop angle mode, voltage mode, at angle m [rad] (> 0), motor disabled at the end. In open loop the library gives the
+    angle to _sin() without normalizing it, and a negative float converted to unsigned is 0 on the Cortex-M4 (it wraps on a PC):
+    sin = cos = 0, the 3 phases at the same voltage (#124, 23/12: no current at 24 V, shaft angle -4.33 rad). The open-loop
+    angle starts at the sensor angle, so it is brought to m at 0 V, fast, before any voltage is asked"""
+    if m <= 0.1: raise Stop(f"open-loop angle {m:.3f} rad: must be positive")
+    b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV50", "DB0", f"M{m:.4f}")
+    if not a.dry: b.cmd("ME1")
+    try: b.watch(0.8)
+    finally: b.off()
+    x = float(re.search(r"angle: (-?[\d.]+)", b.ask("MMG6", r"angle: (-?[\d.]+)[^\n]*\n", 2))[1])
+    if abs(x - m) > 0.01 and not a.dry: raise Stop(f"open-loop angle {x:.3f} rad for {m:.3f}")
+    b.cmd(f"MLV{mlv}")
+
+def ol_check(b, u):
+    """the 3 commanded voltages must differ when u volts are asked: else no current can flow, whatever the voltage"""
+    e = [float(v) for v in re.search(r"U ([^\n]*)", b.ask("EU", r"U [^\n]*\n", 2))[1].split()[:3]]
+    if max(e) - min(e) < 0.5 * u and not a.dry: raise Stop(f"{u:.2f} V asked but the 3 phases are commanded at {e} V: no voltage on the motor (tool or firmware fault, not the board)")
+
 def step_hold(b):
     """voltage that holds the rotor on phase U, as DC2 does (U against V and W), found by a 0.01 V ramp with the 4 A cut running:
     23/12, without the module 0.01 V is ~0.3 A and the computed values were wrong by up to 0.9 A. U['align'] = the voltage of the 1.3 A point"""
     pts = []
-    b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV1", "DB0")
-    t = b.ask("MMG6", r"angle: (-?[\d.]+)", 2); ang = float(re.search(r"angle: (-?[\d.]+)", t)[1])
+    ang = ol_angle(b); ol_start(b, ang)
     def go(el):   # shaft angle nearest to the present one with this electrical angle
         x = el / PP; return x + round((ang - x) * PP / (2 * np.pi)) * 2 * np.pi / PP
     b.cmd(f"M{ang:.4f}")
@@ -380,7 +403,7 @@ def step_hold(b):
             b.cmd("DB0"); time.sleep(0.2)
             if dark and not a.dry: b.off(); time.sleep(0.3); b.cmd("ME1")   # one run per axis (~17 s): 4 in a row pass the 30 s run timeout
             b.cmd(f"M{go(el):.4f}"); b.watch(1.2)
-            u = ufrom; b.cmd(f"DB{u:.2f}"); time.sleep(0.3); pts = []; short = False
+            u = ufrom; b.cmd(f"DB{u:.2f}"); time.sleep(0.3); ol_check(b, u); pts = []; short = False
             for it in HOLD_I:
                 while True:
                     m = [float(v) for v in re.search(r"I ([^\n]*)\n", b.ask("EI100", r"I [^\n]*\n", 1.5))[1].split()]; pk = max(abs(v) for v in m[:3])
@@ -566,7 +589,7 @@ def step_vstep(b):
     if "hold_hi" not in R: raise Stop("vstep needs hold first")
     if R.get("hold_ext"): out("  skipped: the hold needed the second ramp, the current rises too steeply there for fixed-voltage steps"); return
     lo, hi = R["hold_lo"], R["hold_hi"]; logs = []
-    b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV1", "DB0", f"M{R['hold_m']:.4f}")
+    ol_start(b, R["hold_m"])
     try:
         for k in range(2 * VSTEP_N):   # one short run per step, log read with the motor off: a dump cut short over USB (4 s) must not
             u0, u1 = (lo, hi) if k % 2 == 0 else (hi, lo)   # keep the current on nor reach the 30 s run timeout
@@ -602,7 +625,7 @@ def step_qstep(b):
     if R.get("hold_ext"): out("  skipped: the hold needed the second ramp, the current rises too steeply there for fixed-voltage steps"); return
     if "hold_m" not in R: raise Stop("qstep needs hold first")
     u, m0 = R["hold"], R["hold_m"]; dm = np.radians(QSTEP_DEG) / PP; logs = []
-    b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV30", f"DB{u:.2f}", f"M{m0:.4f}")
+    ol_start(b, m0, 30)
     try:
         for k in range(2 * QSTEP_N):
             sg = 1 if k % 2 == 0 else -1
@@ -775,8 +798,7 @@ def step_deadtime_div(b):
     if "cal" not in R or ("hold" in STEPS and "hold" not in R): raise Stop("deadtime_div needs phasecal (and hold) first")   # between two phases the same voltage gives more current: 0.9 x hold
     if R.get("hold_ext"): out("  skipped: second hold ramp used, these fixed levels reach the 4 A cut there (PC model); dead time from DC2, hold and kvrun"); return
     rows = []
-    b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV1", "DB0")
-    t = b.ask("MMG6", r"angle: (-?[\d.]+)", 2); ang = float(re.search(r"angle: (-?[\d.]+)", t)[1])
+    ang = ol_angle(b); ol_start(b, ang)
     b.cmd(f"M{ang:.4f}")
     if not a.dry: b.cmd("ME1")
     try:
@@ -812,8 +834,7 @@ def step_rdiv(b):
     23/12 session2 deadtime_div data (1 log per point) gave 0.072 +- 0.008 Ohm this way."""
     if "cal" not in R: raise Stop("rdiv needs phasecal first")
     rows = []
-    b.cmd("ME0", "XH1", "MC4", "MT0", "D0", "MLV1", "DB0")
-    t = b.ask("MMG6", r"angle: (-?[\d.]+)", 2); ang = float(re.search(r"angle: (-?[\d.]+)", t)[1])
+    ang = ol_angle(b); ol_start(b, ang)
     b.cmd(f"M{ang:.4f}")
     if not a.dry: b.cmd("ME1")
     try:

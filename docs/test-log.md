@@ -4786,3 +4786,15 @@ driver fault, no cut in all the runs below.
   12 V only when 24 V went to its end. Pass; six faults stop with the motor disabled; threshold at 1.05 V: second ramp, session to its end.
 - `deadtime_div` is skipped after a second ramp: the PC model reached the 4 A cut there; a step known to trip is not run. `MOCK_U0` sets the simulated threshold.
 - The `hold` step never ran on the board at 12 V: a fault of the step itself is not excluded for the 24 V stop of 10:10. 0.72 V at 24 V is the duty of 0.36 V at 12 V (~1.4 A).
+
+### 2026-12-23 13:12 - Phoque2, final sequence at 24 V, stopped at `hold`: negative open-loop angle (#124)
+- env phoque2_enc_fast, build 51322793765 (7f8d9e0), tool 2d2a5ff, bus 24.05 V. Raw data: data/2026-12-23/final_1412.
+- `phasecal` and `outputs` OK: each half bridge alone follows its duty (slopes 0.99-1.00), no driver fault.
+- `hold`: no current on the 4 axes up to 1.21 V. The commanded phase voltages were 12.0244 V on U, V and W at every step.
+- Shaft angle at the start: -4.332 rad (MMG6, open loop); voltage limit, torque and motion modes read back correct, Vq 1.210 V.
+- Cause from the code: in open loop `_electricalAngle()` is not normalized (Arduino-FOC 479ff25, FOCMotor.cpp:610) and `_sin()`
+  converts the angle to unsigned int. On the Cortex-M4 a negative float gives 0, so sin = cos = 0 and no phase voltage; on a PC
+  it wraps, so the PC model passed. Same symptom at 10:11. The 12 V `deadtime_div` that worked was probably at a positive angle (not logged).
+  To be confirmed by a run at a positive angle.
+- Tool fix: open-loop angle brought to a positive equivalent at 0 V before any voltage (hold, vstep, qstep, deadtime_div, rdiv), and
+  a stop when the 3 commanded voltages are equal. Simulated board with this fault: the old tool stops as on the bench, the new one completes.
