@@ -4589,3 +4589,26 @@ driver fault, no cut in all the runs below.
   start-up (+0.6 %), right too. The 12.62 V printed by `dstatus` applies the bench factor to his ADC reading: not a valid number, to remove.
 - So the two firmwares read the same pin ~4 % apart (0.521 against 0.501 V): real supply of the ADC taken into account by one only, or sampling
   time; not checked. If it is the ADC supply, our current gain is concerned too.
+
+## 2026-12-23 09:02-09:06: #124 Phoque2 motor 2, KV to 30 rad/s and inertia (12 V, owner at the bench, typed go), all steps passed
+- Build 51281574733 (174a391), `phoque2_enc_fast` (VELOCITY_LIMIT 30, overspeed 40), `session.py --vlim 30 --speeds 10,20,30 --hold 5 --ej-amps 1.5
+  --ej-vmax 25 --ej-period 800 --ej-ms 1000 --steps flash:phoque2_enc_fast,status,zero,deadtime,kv,inertia,flash:phoque2_enc`. foc limit 0.95 V, not
+  raised. One board log cut twice in a row, read at the third try. Data: `data/2026-12-23/phoque2_session3/`.
+- `DC2`: 0.2515 V (0.2492, 0.2478 before), on for the KV.
+- KV from the board: tool fit 335 (psi 2.352 mWb, U0 +0.089 V), **not valid**: the voltage error is not constant with the speed. "Error" = Uq - psi we -
+  R Iq with the scope psi 2.675 mWb and R 0.030; KV from each single point:
+
+  | w [rad/s] | +10 | +20 | +30 | -10 | -20 | -30 |
+  |---|---|---|---|---|---|---|
+  | Uq [V] | .2674 | .4372 | .5888 | -.2669 | -.4440 | -.6063 |
+  | Iq mean [A] | .563 | .591 | .603 | -.547 | -.566 | -.579 |
+  | Iq sd [A] | .57 | .46 | .15 | .56 | .45 | .20 |
+  | error [mV] | +63 | +45 | +9 | -63 | -52 | -27 |
+  | KV, R 0.030 | 220 | 263 | **290** | 220 | 258 | **281** |
+
+  At 30 rad/s the board gives 281-290 (300-311 with R 0.095): around the scope value 294, which stays the reference. The error falls with the Iq
+  ripple: dead-time compensation imperfect while the current swings (hypothesis, not tested).
+- **Inertia**: 12 runs of 1.5 A to 25-28 rad/s then coast (~100 deg each part, ~4 cogging periods). Tool fit J 8.76e-5 kg.m2, Tc 0.0161 N.m, residual 0.35.
+  Separate momentum balance (`check_kv_inertia.py`): **J 8.2e-5 +- 0.3e-5 (sd of the 12 runs), Tc 0.0162 +- 0.0009 N.m = 0.58 A**, same as the
+  steady Iq. J good to ~10 %; both use Kt 0.0281 from the scope KV. Replaces 2.18e-4 of 08:46.
+- Board back on `phoque2_enc`, motor disabled, 30.5 C, no fault.
