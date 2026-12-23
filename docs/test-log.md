@@ -4467,3 +4467,24 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
 - _sin / _cos of a negative angle: same wrong values on the board and in the ARM build (simplefoc PR 524).
 - Not covered: timing, interrupts, peripherals, and the functions not listed.
 - The ESC1 keeps armbits_esc1_nofma: flash an esc1* env before a motor test.
+
+## 2026-12-24 - Simulated motor on the ESC1 through the internal DAC, proof of concept (no issue)
+Envs `dacloop_esc1` (SimpleFOC dev ae7b3ad) and `dacloop_esc1_pr604` (simplefoc/Arduino-FOC#604, ddd124a), commit cf0d1ce,
+build 51462743724. ESC1 on USB only (bus 3.9 V), gate pins never connected to TIM1. 3 runs each, reset between runs.
+The library is not modified; DAC3 replaces the shunt of phase A at the input of OPAMP1 (linker `--wrap=HAL_OPAMP_Init`).
+
+| | dev | PR 604 |
+|---|---|---|
+| Start-up offset - mean read after it, ADC steps (mA) | -1.30, -1.19, -1.06 (31..38 mA) | -0.20, -0.23, -0.34 (6..10 mA) |
+| Gain read / programmed, 0..4095 | 16.02 / 16, worst residual 6 steps | 16.02 / 16 |
+| Last DAC edge seen by the sample, after the middle of the low side | 0.26 µs | 0.25 µs |
+
+- One zero read in 2000 gives -1.02 steps: the start-up bug of #94 is found on USB only, without a motor.
+- Instant of the sample: the DAC and op-amp delay (edge ~0.2 µs wide) is included, not separated. At duty 0 only.
+- Closed loop (velocity + foc_current, 20 kHz, model of the 6427 in an interrupt): initFOC passes, alignment and current sense
+  included. iq read 0.434 / 0.394 / -0.437 A at 10 / 3 / -10 rad/s, 0.438 / 0.398 / -0.438 A expected from the model's
+  friction; speed within 0.2 %.
+- Time without the model: loopFOC + move 46.6 µs, 57.7 µs at most. The model takes 14 µs per PWM cycle (28 % of the CPU).
+- Limits: only phase A goes through the ADC (on the STM32G431 the DAC reaches OPAMP1 only, RM0440 table 204; PA5 is at ground
+  on this board). In closed loop phases B and C are written in the DMA buffer, and OPAMP1 has gain 2 instead of 16. Duty cycles are read
+  in the timer's registers, not on the pins. No fault was injected on purpose besides the PR 604 comparison.
