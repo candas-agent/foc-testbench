@@ -53,7 +53,7 @@ class MockSerial:
 
     # ---- bench firmware (phoque2_enc) ----
     def bench(self, c):
-        if c == "E": return "DRV8323 nFAULT pin 1 fault 0 ocp 0\ntemp raw 800 (0.6 V): NTC high side 30.5 C, NTC low side 96 C\n"
+        if c == "E": return "encoder pos -581 (-51.06 deg) reads 1 errors 0 on 1\nDRV8323 nFAULT pin 1 fault 0 ocp 0\ntemp raw 800 (0.6 V): NTC high side 30.5 C, NTC low side 96 C\n"
         if c == "EM": return "EM refused: out of 0..PHOQUE_SESSION_MAX_V\n"   # as the board (23/12)
         if c.startswith("EM"):
             if len(c) > 2:
