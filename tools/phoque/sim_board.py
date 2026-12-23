@@ -29,7 +29,7 @@ class SimSerial:
         exe = os.path.join(BENCHFW, SIM_BUILDS[env][0])
         if not os.path.isfile(exe): raise RuntimeError(f"missing {exe}: build it (sim_board.py SIM_BUILDS)")
         self.fw, self.port = env, f"sim:{env}"
-        extra = (*extra, *os.environ.get("SIM_EXTRA", "").split())   # SIM_EXTRA="coss=2e-9 tsw=-1e-7": plant values
+        extra = ("tx_us=4", *extra, *os.environ.get("SIM_EXTRA", "").split())   # tx_us: USB print time (ED ~0.1 s on the board, 23/12)   # SIM_EXTRA="coss=2e-9 tsw=-1e-7": plant values
         self.proc = subprocess.Popen([exe, f"serve={port}", f"vbus={vbus}", "stamp=0", *extra],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         end = time.time() + 10

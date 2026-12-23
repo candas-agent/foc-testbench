@@ -357,7 +357,7 @@ static Cfg cfg = {
     {"fw_csdrv", 1},
 #endif
     // ADC: mid-scale voltage, low side off shift (R_ds_on sense reads ~0.2 V high with the MOSFETs off), 12 bit
-    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_empty", SIM_ADC_EMPTY}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12}, {"adc_read_us", 0},
+    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_empty", SIM_ADC_EMPTY}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12}, {"adc_read_us", 0}, {"tx_us", 0},
     // console: time stamps on the firmware output, echo of the script commands
     {"stamp", 1}, {"echo", 1},
     // serve=<TCP port>: real time server for the Python tools (BENCH_SIM=127.0.0.1:<port>), speed = sim / wall time
@@ -389,8 +389,12 @@ class SimSerial : public Stream {
   static inline std::deque<char> in;   // commands typed / read from the script
   static inline std::string out_log;   // everything the firmware printed
   static inline bool show = true, stamp = true, line_start = true;
+  // tx_us [us per byte] > 0: printing blocks the firmware that long, the model runs on with the last PWM (MCU USB CDC:
+  // Phoque2 ED of ~24 kB took ~0.1 s, 23/12 -> ~4 us/byte; the 13:51 overcurrent cut of kvrun at 24 V came from it)
+  static inline double tx_us = 0;
   void out(const char* x) override {
     out_log += x;
+    if (tx_us > 0 && g_plant) g_plant->advance(strlen(x) * tx_us * 1e-6);
     if (!show) return;
     for (const char* c = x; *c; c++) {
       if (line_start && stamp) printf("[%9.4f] ", simNow());
@@ -792,6 +796,7 @@ static void startFirmware() {
   g_plant->onHall = hallEdge;
   g_plant->onEnc = encEdge;
   SimSerial::stamp = cfg["stamp"] != 0;
+  SimSerial::tx_us = cfg["tx_us"];
   setup();
   // offset / gain errors that appear after the start-up calibration (e.g. drift of the R_ds_on sensing)
   Plant& plant = *g_plant;
