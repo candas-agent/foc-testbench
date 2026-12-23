@@ -4846,3 +4846,9 @@ The designer says the NTC is on the low side, with 22 k as the other resistor. T
 Read: 0.73 V with the bench firmware (raw 901 to 917 over all the logs of 22-23/12, i.e. ~0.5 C in two days), raw 539 to 1173
 with his code on the same board. So neither formula is checked, and a value this constant may not be the NTC at all.
 Until a finger or heat test, or a multimeter on PB12, do not rely on either temperature for protection.
+
+Same evening, USB only (motor supply off, uvlo set), builds 51322793765 and 51005374761: PB12 raw 900-916 with the bench firmware (95 s),
+19-22 with the designer's code, drivers dev d559eb3 (50 s); this morning at 12 V his code gave 539-541 and once 1173. His table uses the 22 k
+correctly (540 = 118 C). The reading follows the firmware and what is converted before it (U: 0 V on USB, 1.65 V at 12 V), not a divider:
+PB12 probably not driven by the NTC (joint, missing part, routing). Not proven: multimeter on the NTC / 22 k node, USB only
+(2.7 V expected at 25 C). It is not known whether a finger was on the board during the two watches.
