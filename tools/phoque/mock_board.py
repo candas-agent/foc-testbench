@@ -10,7 +10,7 @@ PP, PSI, R, IFR = 7, 3.10e-3, 0.095, 0.57
 
 class MockSerial:
     def __init__(self, *a, **k):
-        self.buf, self.fw, self.speeds, self.ec, self.db, self.kind = "", "phoque2_enc", [], None, 0.0, 0
+        self.buf, self.fw, self.speeds, self.ec, self.db, self.kind = "", "phoque2_enc", [], None, 0.0, 0; self.db0 = 0.0
         self.foc, self.align, self.vec, self.duty, self.ej = 0.6, 0.6, 0.6, 0.0, None
         self.lack = os.environ.get("MOCK_LACK", ""); self.lacked = set()
 
@@ -69,7 +69,7 @@ class MockSerial:
                 el = (getattr(self, "last_m", 0.0) * 7) % (2 * np.pi); u_axis = min(abs(el - np.pi / 2), abs(el - 3 * np.pi / 2)) < 0.3
                 i = 0.0 if dead == "all" or u_axis else max(0.0, (self.db - 0.55) * 32)
                 return f"I 0.010 {i:.3f} {-i:.3f} {i + 0.02:.3f} 100 1\n"
-            if self.db: i = max(0.0, (self.db - (0.62 if self.vs > 20 else 0.3)) * (32 if self.vs > 20 else 10) * float(os.environ.get("MOCK_GAIN", 1))); return f"I {i:.3f} {-i / 2:.3f} {-i / 2:.3f} {i + 0.2:.3f} 100 1\n"
+            if self.db: i = max(0.0, (self.db - (0.62 if self.vs > 20 else 0.33)) * 32 * float(os.environ.get("MOCK_GAIN", 1))); return f"I {i:.3f} {-i / 2:.3f} {-i / 2:.3f} {i + 0.2:.3f} 100 1\n"
             return "I 0.0 0.1 -0.1 1.2 100 1\n"
         if c == "EZ": return "Stored alignment used\nzero el. angle: 3.7368\ndirection: -1\n"
         if c == "EA":
@@ -80,15 +80,15 @@ class MockSerial:
             self.ec = float(c[2:]) if len(c) > 2 else None
             return f"EC duty {self.ec} phase {self.ec * self.vs:.3f} V vbus {self.vbus:.2f}\n" if self.ec else "EC off\n"
         if c == "EO": return "O 1.65000 1.65120 1.64980\n"
-        if c.startswith(("EV", "EW", "EN")): self.kind = 2 if c.startswith("EN") else 1; return "EL full\n"
+        if c.startswith(("EV", "EW", "EN")): self.kind = 2 if c.startswith("EN") else 1; self.db_en = bool(self.db); return "EL full\n"
         if c.startswith("EL"): self.kind = 0; self.speeds = []
         if c.startswith("EJ"):
             amps, ms, vmax = (float(x) for x in c[2:].split(",")); self.ej = (amps, vmax); self.kind = 3
             return "EJ done: still\n"
         if c == "EU": return (f"U {6 + self.db:.4f} {6 - self.db / 2:.4f} {6 - self.db / 2:.4f} 12.1 {self.db * 5:.3f} "
                               f"{-self.db * 2.5:.3f} {-self.db * 2.5:.3f} 1\n")
-        if c.startswith("DB"): self.db = float(c[2:])
-        if c == "ME0": self.db = 0.0
+        if c.startswith("DB"): self.db0, self.db = self.db, float(c[2:])
+        if c == "ME0": self.db_log = (self.db0, self.db) if self.db else getattr(self, "db_log", None); self.db = 0.0
         if c == "MMG6": return "Monitor | angle: 1.234\n"
         if c == "MVF": return "0.005\n"
         if re.match(r"M-?[\d.]+$", c): self.speeds.append(float(c[1:])); self.last_m = float(c[1:])
@@ -99,7 +99,12 @@ class MockSerial:
 
     def dump(self):
         n = 800
-        if self.kind == 2:   # EN: currents at rest
+        dbl = getattr(self, "db_log", None)
+        if self.kind == 2 and dbl and self.db_en:   # EN then DB: current step on phase U, 450 us
+            f = lambda u: max(0.0, (u - (0.62 if self.vs > 20 else 0.33)) * 32); t = np.arange(n) * 50e-6
+            i = f(dbl[1]) + (f(dbl[0]) - f(dbl[1])) * np.exp(-np.maximum(t - 1e-3, 0) / 450e-6)
+            rows = [f"{int(x * 1e6)},0,{int(1e3 * y)},{int(-5e2 * y)},{int(-5e2 * y)},1" for x, y in zip(t, i)]
+        elif self.kind == 2:   # EN: currents at rest
             rng = np.random.default_rng(1); t = np.arange(n) * 213e-6; x = rng.normal(0, 8, (n, 2))
             rows = [f"{int(a * 1e6)},0,{int(-v - w)},{int(v)},{int(w)},0" for a, (v, w) in zip(t, x)]
         elif self.kind == 1:
