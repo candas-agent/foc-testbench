@@ -13,6 +13,9 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
   is disabled (`dbg.enabled` 0, `ME0` first) and not turning; never flash during a ⚡ tool run. The ELF given to the
   tools must be the flashed one (`dbg.magic` 0: wrong ELF or not running, not a reading). Never enable the motor or run
   a ⚡ tool in the user's absence.
+- Every bench session starts by flashing each board it uses with the firmware of that session, even if the notes say it
+  is already there (owner's rule 2026-12-23): between sessions a board can keep a test firmware without a motor console
+  (e.g. armbits_*). Then check `dbg.magic` or the start-up text before the first measurement.
 - Never raise ALIGN_VOLTAGE, OPENLOOP_VOLTAGE, FOC_VOLTAGE_LIMIT or CURRENT_LIMIT without asking: phase resistance
   ~0.17 Ohm, 1 V is ~6 A.
 - Keep the safety features (run timeout, overcurrent cut, heartbeat) enabled; never weaken them without asking.
