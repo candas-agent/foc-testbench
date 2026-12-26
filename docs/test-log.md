@@ -4488,3 +4488,26 @@ The library is not modified; DAC3 replaces the shunt of phase A at the input of 
 - Limits: only phase A goes through the ADC (on the STM32G431 the DAC reaches OPAMP1 only, RM0440 table 204; PA5 is at ground
   on this board). In closed loop phases B and C are written in the DMA buffer, and OPAMP1 has gain 2 instead of 16. Duty cycles are read
   in the timer's registers, not on the pins. No fault was injected on purpose besides the PR 604 comparison.
+
+## 2026-12-26 - Known SimpleFOC bugs on two microcontrollers, USB only, no motor (no issue)
+Envs `fixcheck_*` (src/fixcheck, tools/fixcheck.py), commit ef5d469, build 51913959138: the same firmware with SimpleFOC dev ae7b3ad and
+with all the fixes together (candas-agent/Arduino-FOC test/all-known-fixes, 8d97862). ESC1 (bus 3.9 V) and GD32F103 3946 (bus 2.2 V).
+The driver, the current sense and the angle sensor of the motor are fakes, no gate pin is used. Each firmware read twice, same text.
+
+| | dev | all the fixes |
+|---|---|---|
+| ESC1 | 7 of 34 checks right | 34 |
+| GD32F103 3946 | 7 | 33 |
+
+- The last one on the 3946 (lowest speed of a PWM sensor, 50.8 for 100 rad/s) comes from the test: this MCU writes the next duty cycle too
+  late 3 times in 1 s, the signal then really keeps its angle for two periods.
+- PWM sensor at 920 Hz, dev / fixes: wrong readings 36-38 / 0 of 100, peak at each turn 191 / 113 rad/s for 100 (ESC1), angle jump when 4
+  pulses are lost 3.77 / 0 rad. Cost: one reading can block 2.0 ms (1.2 before), 2.3 ms without a signal.
+- Cycles, dev / fixes. ESC1 (170 MHz): sqrt 23 / 34, Hall interrupt 606 / 711, loopFOC voltage 2208 / 2307, foc_current 4367 / 4518.
+  3946 (64 MHz): sqrt 59 / 270, Hall interrupt 230 / 310, loopFOC voltage 2908 / 2942, dc_current 7111 / 7388, foc_current 8814 / 8852.
+  The three enable pins of a 3PWM driver written at each loop, not in these numbers: 112 cycles (3946), 108 (ESC1).
+- 3946, tools/phase_sw61.py, envs init62_* and sw61_* (build 51910517533), bus 2.0 V: with dev the three low sides are on after init()
+  (low pins 0 % high, active low) and, in software 6PWM, in PHASE_OFF and PHASE_HI. With the fixes they are off (100 %). PHASE_ON and
+  PHASE_LO the same as dev. This is the GD32F103 check that was missing for #61 and #62.
+- Two firmwares were wrong first: no timer for PB6 in the core's table of the ESC1, then a timer interrupt at the edge that pulseIn() measures.
+- Both boards keep fixcheck_*_all: flash a motor firmware before any motor test.
