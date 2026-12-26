@@ -216,12 +216,11 @@ static void checksHall() {
 // ---- PWM angle sensor (AS5600 type), real signal from a timer on PIN_1, real pulseIn() ----
 #define PWM_HZ 920
 static HardwareTimer* tim; static uint32_t tim_ch;
-static volatile float turn, turn_step; static volatile bool lost;
+static float turn; static bool lost;
 static void applyTurn() {
   uint32_t top = tim->getOverflow(TICK_FORMAT);
   tim->setCaptureCompare(tim_ch, lost ? 0 : (uint32_t)(top * (128.0f + 4096.0f * turn) / 4351.0f), TICK_COMPARE_FORMAT);
 }
-static void onPeriod() { if (turn_step == 0) return; float t = turn + turn_step; turn = t >= 1 ? t - 1 : t; applyTurn(); }
 static void signalOn() { tim->setMode(tim_ch, TIMER_OUTPUT_COMPARE_PWM1, PIN_1); applyTurn(); tim->resume(); }
 static float angleError(float a) {
   float e = fmodf(a - turn * _2PI, _2PI);
@@ -236,7 +235,7 @@ static void checksPwm() {
   tim = new HardwareTimer((TIM_TypeDef*)pinmap_peripheral(pn, PinMap_TIM));
   tim_ch = STM_PIN_CHANNEL(pinmap_function(pn, PinMap_TIM));
   tim->setOverflow(PWM_HZ, HERTZ_FORMAT);
-  turn = 0.5f; turn_step = 0; lost = false;
+  turn = 0.5f; lost = false;
   pwm1.init(); signalOn(); delay(5);
   float worst = 0; int bad = 0; uint32_t longest = 0;
   for (int k = 0; k < 100; k++) {
@@ -249,29 +248,37 @@ static void checksPwm() {
   info("PWM sensor: worst error [rad]", worst);
   info("PWM sensor: longest reading [us]", longest);
   // 4 pulses lost
-  turn = 0.6f; applyTurn(); delay(5); pwm1.update(); pwm1.update();
+  turn = 0.6f; applyTurn(); delay(5);
+  for (int k = 0; k < 50; k++) { pwm1.update(); if (angleError(pwm1.getMechanicalAngle()) < 0.06f) break; delayMicroseconds(271); }
+  check("PWM sensor: angle error before the lost pulses [rad]", angleError(pwm1.getMechanicalAngle()), 0, 0.06f);
   float a0 = pwm1.getAngle(), jump = 0; longest = 0;
   lost = true; applyTurn(); uint32_t t0 = millis();
   while (millis() - t0 < 5) { uint32_t t = micros(); pwm1.update(); longest = max(longest, micros() - t); jump = max(jump, fabsf(pwm1.getAngle() - a0)); }
   lost = false; applyTurn(); delay(3);
   check("PWM sensor: angle jump when 4 pulses are lost [rad]", jump, 0, 0.06f);
   info("PWM sensor: longest reading without a signal [us]", longest);
-  // turning at 100 rad/s
-  tim->attachInterrupt(onPeriod);
-  turn_step = 100.0f / _2PI / PWM_HZ;
-  for (int k = 0; k < 20; k++) { pwm1.update(); pwm1.getVelocity(); }
-  float vmax = 0, vmin = 1e6f; double vsum = 0; int n = 0; t0 = millis();
-  while (millis() - t0 < 1000) {
-    pwm1.update(); float v = pwm1.getVelocity(); vmax = max(vmax, v); vmin = min(vmin, v); vsum += v; n++;
+  // turning at 100 rad/s. No interrupt here: at an edge of the signal it would shift what pulseIn() measures. The next
+  // duty cycle is computed before the reading and written just after the falling edge, for the next period.
+  const float turn_step = 100.0f / _2PI / PWM_HZ;
+  const uint32_t top = tim->getOverflow(TICK_FORMAT);
+  float vmax = 0, vmin = 1e6f; double vsum = 0; int n = 0;
+  for (int k = 0; k < PWM_HZ + 40; k++) {
+    turn += turn_step; if (turn >= 1) turn -= 1;
+    uint32_t ticks = top * (128.0f + 4096.0f * turn) / 4351.0f;
+    pwm1.update(); tim->setCaptureCompare(tim_ch, ticks, TICK_COMPARE_FORMAT);
+    float v = pwm1.getVelocity();
+    if (k < 40) { t0 = millis(); continue; }
+    vmax = max(vmax, v); vmin = min(vmin, v); vsum += v; n++;
   }
-  turn_step = 0;
+  info("PWM sensor: time of these readings [ms]", millis() - t0);
   info("PWM sensor: readings in 1 s", n);
   check("PWM sensor, 100 rad/s: highest speed read", vmax, 95, 130);
   check("PWM sensor, 100 rad/s: lowest speed read", vmin, 70, 105);
   check("PWM sensor, 100 rad/s: mean speed read", vsum / n, 97, 103);
   // read by interrupt, magnet at rest
-  turn = 0.5f; applyTurn(); tim->detachInterrupt();
+  turn = 0.5f; applyTurn();
   pwm2.init(); pwm2.enableInterrupt(onEdge); signalOn(); delay(10);
+  for (int k = 0; k < 20; k++) { pwm2.update(); pwm2.getVelocity(); delay(3); }  // the start is not counted
   float vabs = 0; t0 = millis();
   while (millis() - t0 < 1000) { pwm2.update(); vabs = max(vabs, fabsf(pwm2.getVelocity())); delayMicroseconds(1000000 / PWM_HZ); }
   info("PWM sensor by interrupt: highest speed read at rest", vabs);

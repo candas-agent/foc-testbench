@@ -23,7 +23,7 @@ def by_swd(elf, probe):
                                                  target_override="stm32f103rc") as s:
         t = s.board.target
         t.resume()
-        for _ in range(30):  # the checks last about 5 s
+        for _ in range(30):  # the checks last up to 20 s
             if t.read32(syms["fixcheck_magic"][0]) == MAGIC:
                 n = t.read32(syms["fixcheck_len"][0])
                 return bytes(t.read_memory_block8(syms["fixcheck_log"][0], n)).decode(errors="replace")
