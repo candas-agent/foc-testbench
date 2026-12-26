@@ -12,6 +12,8 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `gd32_drv_regs.py`: GD32F130 TIMER0/GPIO registers set by the driver, to compare two firmwares.
 - `speech.py`: spoken step announcements for multi-step bench runs (CLAUDE.md safety rules). Natural French voice (Kokoro) for the sentences given to `speak.prepare()`, once `python tools/speech.py --install` has been run, Windows voice otherwise; `python tools/speech.py "texte"` to try it.
 - `example_swd.py`: GD32 split example (env gd32_example_split) over SWD: init results.
+- `f103_regs.py`: gen 1 mainboard, read only over SWD: TIM1, ADC1-3, pin configuration and levels of the PWM / current / hall pins, decoded (polarities, dead time, idle levels); `--ref` marks the differences with another firmware's read.
+- `intfoc_board.py`: env intfoc_f103 (all-integer FOC firmware on the gen 1 mainboard), read only: interrupt rate, place in the PWM period and duration, ADC codes at rest, hall code, bus voltage, outputs off. Sends no command.
 - `intfoc_cost_read.py`: F103, env intfoc_cost_f103, no peripheral: time of the all-integer FOC firmware (src/intfoc) from the ADC codes to the compare values, and check sums to compare with the PC build (`test_native/intfoc/cost_host`).
 - `zero_count.py`: F103 mainboard, current reads that are exactly 0 per calibration, and cycles of getABCurrents before / after; --on-code moves the offsets onto an ADC code, outputs off (env zerocount_f103).
 - `dacloop.py`: ESC1 on USB with a simulated motor, no real one (envs dacloop_*): zero, gain and instant of the current sample, then closed loop.
