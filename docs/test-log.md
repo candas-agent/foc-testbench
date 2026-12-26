@@ -4578,3 +4578,36 @@ The clock stands still during a loop there. setPwm not covered (fake driver): at
 - with a cost of 0 the traces are equal until the change from foc_current to dc_current, then differ by 0.13 mA at most: the filters and
   controllers now get the time of the start of loopFOC instead of the time of their own call, so the first step after a mode change (and
   monitor()) sees a slightly different dt. Not seen by loopfoc_equiv nor equiv_foc, whose clocks stand still during a loop.
+
+## 2026-12-26 - Time of small networks with memory next to loopFOC and the integer loop (GD32F103 3946 and ESC1, no issue: exploration)
+
+Envs `nettime_f103*` and `nettime_esc1*` (7 firmwares per board, cloud 51958658076, branch claude/nettime), tools/nettime.py. Calculation
+only: no peripheral, USB only, random weights (generic timing). One period of a GRU: N cells, 12 inputs -> 3 outputs (7 -> 2 in the
+JSON), weights in RAM, tables in flash, interrupts off, mean of 64 periods. References in the same program: loopFOC of dev ae7b3ad
+(foc_current, registers replaced by RAM) and the integer loop of src/fastmath. Raw results: bench computer `C:/Dev/notes/nettime-fw/`.
+
+| time [us], 12 -> 3 | GD32F103 64 MHz: N = 8 / 12 / 16 / 24 / 32 | G431 170 MHz: N = 8 / 12 / 16 / 24 / 32 |
+|---|---|---|
+| C, 16 bit weights, -Os | 125 / 206 / 304 / 549 / 860 | 41.5 / 69.6 / 102 / 178 / 288 |
+| C, 8 bit weights | same as 16 bits | 42.8 / 71.5 / 105 / 182 / 292 |
+| assembler kernel, 16 bits (M3 MLA, M4 SMLAD) | 68.8 / 108 / 154 / 276 / 416 | 19.4 / 28.1 / 39.0 / 61.2 / 86.6 |
+| assembler kernel, 8 bits (M4: SXTB16 + SMLAD) | 71.0 / 112 / 160 / 287 / 433 | 23.8 / 34.0 / 45.0 / 70.6 / 109 |
+| weights = one power of 2, ADD / SUB with shift, assembler | 41.6 / 62.2 / 83.7 / 134 / 192 | 31.8 / 49.7 / 69.7 / 120 / 183 |
+| two powers of 2, assembler | 50.1 / 76.9 / 106 / 176 / 260 | 47.6 / 77.0 / 111 / 199 / 311 |
+| one power of 2, C | 55.3 / 88.2 / 126 / - / - | 37.0 / 57.7 / 82.4 / - / - |
+| 16 bit kernel copied to RAM | 72.1 / 114 / 162 / 290 / 437 | 19.1 / 29.3 / 40.5 / 66.7 / 97.4 |
+| 16 bit kernel copied to the CCM RAM | - | 17.2 / 26.0 / 35.6 / 57.7 / 83.2 |
+| C, floats (FPU), -O2 | - | 48.7 / 74.7 / 112 / - / - |
+| FastGRNN cell, assembler kernel, 16 bits | 41.1 / 60.7 / 81.9 / 142 / 204 | 13.8 / 19.1 / 25.8 / 37.9 / 51.1 |
+| loopFOC dev / integer loop / + hall in integers | 168.2 / 17.2 / 11.4 | 28.1 / 10.1 / 8.8 |
+
+- -O2 on the C loops: within 2 % of -Os on both boards.
+- G431: the Arduino core leaves FLASH_ACR at 0x40608 (8 wait states, caches on, prefetch off; read on the board, and FLASH_LATENCY_8
+  in variant_B_G431B_ESC1.cpp). Same firmware with prefetch on: -1 to -7 %. With prefetch and 4 wait states (value of ST's LL template
+  NUCLEO-G431KB at 170 MHz; table of RM0440 not read, not verified): loopFOC 17.7 us, integer loop 5.9 / 5.3 us, 16 bit kernel
+  17.4 / 26.2 / 35.9 / 57.6 / 82.7 us, one power of 2 in assembler 20.7 / 31.6 / 43.6 / 72.7 / 108 us. The straight-line shift code never
+  repeats, so it depends on the flash; the kernel is called again and again and stays in the cache.
+- G431, fit over the five sizes (kernel in CCM): 13 cycles per turn of the kernel (8 products) and about 210 cycles per cell for the rest
+  (tables, gates, calls): at 16 cells the products are less than half of the period.
+- GD32F103: weights as shifts are 1.8 times faster than MLA; on the G431 they are slower than SMLAD with every flash setting.
+- Boards left on `nettime_f103_shd` and `nettime_esc1_shd` (calculation only): flash a motor env before any motor test.
