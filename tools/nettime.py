@@ -7,7 +7,7 @@ Stops at the first problem. The board must be in a state where flashing is allow
   python tools/nettime.py f103 --dir .pio/cloud/<run> --probe <ST-Link id> --json out.json [envs...]
   python tools/nettime.py esc1 --dir .pio/cloud/<run> --probe <ST-Link id> --port COM8 --json out.json [envs...]
   python tools/nettime.py table f103.json esc1.json       # markdown table of the results
-Default envs: nettime_<board> and its _sha1, _sha2, _shb, _shc, _shd.
+Default envs: nettime_<board> and its _sha1, _sha2, _sha3, _shb, _shc, _shd.
 """
 import argparse
 import json
@@ -20,13 +20,14 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 MAGIC = 0x4E455431
-N_ENTRIES = 120
+N_ENTRIES = 140
 HEAD = "<6I8s"
 KINDS = {0: "C 16 bits -Os", 1: "C 8 bits -Os", 2: "C 16 bits -O2", 3: "C 8 bits -O2", 4: "asm 16 bits", 5: "asm 8 bits",
          6: "C shifts, 1 power", 7: "C shifts, 2 powers", 8: "asm 16 bits by pointer, flash", 9: "asm 16 bits, code in RAM",
          10: "asm 16 bits, code in CCM RAM", 11: "C float -O2", 12: "asm shifts, 1 power", 13: "asm shifts, 2 powers",
+         14: "FastGRNN C 16 bits -O2", 15: "FastGRNN asm 16 bits", 16: "FastGRNN asm 8 bits",
          20: "loopFOC dev", 21: "integer loop", 22: "integer loop, hall in integers", 30: "empty call"}
-SETS = {"": "none", "_sha1": "a1", "_sha2": "a2", "_shb": "b", "_shc": "c", "_shd": "d"}
+SETS = {"": "none", "_sha1": "a1", "_sha2": "a2", "_sha3": "a3", "_shb": "b", "_shc": "c", "_shd": "d"}
 OCD = os.path.expanduser("~/.platformio/packages/tool-openocd")
 
 

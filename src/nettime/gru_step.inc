@@ -4,6 +4,7 @@
 //          4 weights written in the code as shifts and additions (GS_SHP: prefix of the generated functions)
 //          5 assembler kernel, 16 bits, called through the pointer `kptr` (code in flash or copied to RAM)
 //          6 C, floats (FPU)
+// GS_CELL: 0 GRU, 1 FastGRNN (kinds 0 to 3 only): N + NO sums instead of 3 N + NO.
 // Weights: `pool`, filled with random values (the time does not depend on them, except for the clamps of the tables).
 GS_ATTR __attribute__((noinline)) static void GS_NAME() {
   enum { N = GS_N, NI = GS_NI, NO = GS_NO, NB = NI + N, R = 3 * N + NO };
@@ -79,14 +80,27 @@ GS_ATTR __attribute__((noinline)) static void GS_NAME() {
   #define GS_DOT(r0, r1) for (int g = r0; g < r1; g += 4, w += STEP) kf(a + g, w, x)
 #endif
 
+#if !GS_CELL
+  enum { OUT0 = 3 * N };
   GS_DOT(0, 2 * N);                                    // update gate, reset gate
   AT zz[N];
   for (int k = 0; k < N; k++) { zz[k] = look(sig, GS_INT(a[k])); hh[k] = GS_Q12(hs[k], look(sig, GS_INT(a[N + k]))); }
   GS_DOT(2 * N, 3 * N);                                // candidate, from the state through the reset gate
   for (int k = 0; k < N; k++) { const AT c = look(tnh, GS_INT(a[2 * N + k])); hs[k] = hh[k] = c + GS_Q12(zz[k], hs[k] - c); }
   GS_DOT(3 * N, 3 * N + NO);                           // outputs, from the new state
+#else
+  // FastGRNN: one set of sums for the gate and the candidate (two biases), hard sigmoid and tanh (clamps, no table)
+  enum { OUT0 = N };
+  GS_DOT(0, N);
+  for (int k = 0; k < N; k++) {
+    const int32_t p = a[k];
+    const int32_t z = hardSig(p + bias[N + k]), c = hardTanh(p + bias[2 * N + k]);
+    hs[k] = hh[k] = (((((zeta * (4096 - z)) >> 12) + nu) * c) >> 12) + ((z * hs[k]) >> 12);
+  }
+  GS_DOT(N, N + NO);
+#endif
   for (int k = 0; k < NO; k++) {
-    int32_t d = duty[k] + (GS_INT(a[3 * N + k]) >> 16);
+    int32_t d = duty[k] + (GS_INT(a[OUT0 + k]) >> 16);
     d = d < 0 ? 0 : d > 2048 ? 2048 : d;
     duty[k] = d; out[k] = d;
   }
@@ -99,3 +113,4 @@ GS_ATTR __attribute__((noinline)) static void GS_NAME() {
 #undef GS_NAME
 #undef GS_KIND
 #undef GS_ATTR
+#undef GS_CELL

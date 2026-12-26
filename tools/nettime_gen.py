@@ -5,7 +5,7 @@ time is measured. Two versions of the same weights: C (four rows at a time, up t
 time, one ADD / SUB with a shifted operand per power of 2).
 
 PlatformIO runs it before the build (extra_scripts = pre:tools/nettime_gen.py, option custom_nettime_set); by hand:
-  python tools/nettime_gen.py <set> [out]        sets: none, a1 / a2 (8, 12, 16 cells; 12 / 7 inputs), b (24), c (32, 12 inputs), d (32, 7 inputs)
+  python tools/nettime_gen.py <set> [out]        sets: none, a1 (8, 12 cells, 12 inputs), a2 (8, 12, 16 cells, 7 inputs), a3 (16, 12 inputs), b (24), c (32, 12 inputs), d (32, 7 inputs)
 """
 import os
 import random
@@ -14,8 +14,9 @@ import sys
 C_MAX = 16  # the C version only up to this size (flash)
 SETS = {
     "none": [],
-    "a1": [(n, 12, 3) for n in (8, 12, 16)],
+    "a1": [(8, 12, 3), (12, 12, 3)],
     "a2": [(n, 7, 2) for n in (8, 12, 16)],
+    "a3": [(16, 12, 3)],
     "b": [(24, 12, 3), (24, 7, 2)],
     "c": [(32, 12, 3)],
     "d": [(32, 7, 2)],
@@ -86,7 +87,7 @@ def generate(name):
                 for part, w in parts:
                     out += fn(f"{p}{part}_{n}_{ni}", w)
                 out += [f"#define GS_N {n}", f"#define GS_NI {ni}", f"#define GS_NO {no}", f"#define GS_SHP {p}",
-                        f"#define GS_NAME step_{p}_{n}_{ni}", "#define GS_KIND 4", "#define GS_ATTR",
+                        f"#define GS_NAME step_{p}_{n}_{ni}", "#define GS_KIND 4", "#define GS_CELL 0", "#define GS_ATTR",
                         '#include "gru_step.inc"', "#undef GS_N", "#undef GS_NI", "#undef GS_NO", "#undef GS_SHP"]
                 table.append(f"{{{n}, {ni}, {no}, {kind}, step_{p}_{n}_{ni}}},")
     out.append("#define NT_SHIFT_ROWS " + " ".join(table))

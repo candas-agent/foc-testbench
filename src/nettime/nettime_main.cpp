@@ -7,8 +7,12 @@
  * Results in the global `nt`, read by tools/nettime.py (and printed on the serial port with NT_SERIAL).
  */
 #include <Arduino.h>
+#ifndef NT_SHIFT_ONLY
 #include <SimpleFOC.h>
 #include "../fastmath/fastfoc.h"
+#endif
+#include <string.h>
+#include <unistd.h>
 #include "netkernels.h"
 
 #define NT_MAGIC 0x4E455431u
@@ -20,6 +24,7 @@ enum Kind {
   K_A16_PTR, K_A16_RAM, K_A16_CCM,  // the 16 bit kernel called through a pointer: in flash, copied to RAM, to the CCM RAM
   K_F32,                            // C loops with floats (FPU only)
   K_SHA1, K_SHA2,                   // the shifts and additions in assembler
+  K_FG_C16_O2, K_FG_A16, K_FG_A8,   // FastGRNN cell (one set of sums, hard sigmoid and tanh): C -O2, assembler kernels
   K_FOC_DEV = 20, K_FOC_FIXED, K_FOC_FIXED_INT,  // loopFOC of SimpleFOC dev; integer loop; + hall position in integers
   K_EMPTY = 30                      // the call of an empty function, as a check of the method
 };
@@ -27,7 +32,7 @@ struct Entry { uint8_t n, ni, no, kind; uint32_t mean, min, max; };
 struct Results {
   uint32_t magic, state, cpu_hz, count, ccm_ok, heap_end;
   char set[8];                      // set of shift networks in this firmware (tools/nettime_gen.py)
-  Entry e[120];
+  Entry e[140];
 } nt;
 
 #ifdef __ARM_FEATURE_DSP
@@ -40,7 +45,16 @@ typedef int32_t NkIn;
 alignas(4) static uint8_t pool[POOL_BYTES];        // weights of the variant being measured
 static int32_t bias[3 * N_MAX + 4];
 static float biasf[3 * N_MAX + 4];
-static int16_t sig[1024], tnh[1024];
+struct Table {                                      // in flash, as a real firmware would keep them
+  int16_t v[1024];
+  constexpr Table(int mul, int off) : v() { for (int i = 0; i < 1024; i++) v[i] = (i - off) * mul; }
+};
+static constexpr Table sig_table(4, 0), tnh_table(8, 512);
+static const int16_t* const sig = sig_table.v;
+static const int16_t* const tnh = tnh_table.v;
+static int32_t zeta = 3000, nu = 200;
+static inline int32_t hardSig(int32_t a) { a = (a >> 14) + 2048; return a < 0 ? 0 : a > 4096 ? 4096 : a; }
+static inline int32_t hardTanh(int32_t a) { a >>= 14; return a < -4096 ? -4096 : a > 4096 ? 4096 : a; }
 static int32_t h[N_MAX], duty[3];
 static float hf[N_MAX];
 static volatile int32_t raw[8];
@@ -103,7 +117,8 @@ static inline int32_t look(const int16_t* t, int32_t a) { a = (a >> 14) + 512; i
 struct Row { uint8_t n, ni, no, kind; void (*step)(); };
 #define ROWS_INT(n, ni, no) {n, ni, no, K_C16, step_c16_##n##_##ni}, {n, ni, no, K_C8, step_c8_##n##_##ni}, \
   {n, ni, no, K_C16_O2, step_c16o2_##n##_##ni}, {n, ni, no, K_C8_O2, step_c8o2_##n##_##ni}, \
-  {n, ni, no, K_A16, step_a16_##n##_##ni}, {n, ni, no, K_A8, step_a8_##n##_##ni}, {n, ni, no, K_A16_PTR, step_a16p_##n##_##ni},
+  {n, ni, no, K_A16, step_a16_##n##_##ni}, {n, ni, no, K_A8, step_a8_##n##_##ni}, {n, ni, no, K_A16_PTR, step_a16p_##n##_##ni}, \
+  {n, ni, no, K_FG_C16_O2, step_fgc16o2_##n##_##ni}, {n, ni, no, K_FG_A16, step_fga16_##n##_##ni}, {n, ni, no, K_FG_A8, step_fga8_##n##_##ni},
 #ifdef __ARM_FP
 #define ROWS_F(n, ni, no) {n, ni, no, K_F32, step_f32_##n##_##ni},
 #else
@@ -156,10 +171,11 @@ static void measure(const Row& r, int kind) {
   store(r.n, r.ni, r.no, kind, st);
 }
 
+#ifndef NT_SHIFT_ONLY
 // ---------- the two current loops, as in src/loopcost (library) and src/fastmath (integers): registers replaced by RAM
 #define ARR 2000
 #define VBUS 26.0f
-#define N_IN 256
+#define N_IN 96
 static volatile int32_t adc[4];
 static volatile uint32_t ccr[3];
 static const float ADC_CONV = 3.3f / 4096.0f;
@@ -226,9 +242,10 @@ static void measureLoop(BLDCMotor& m, int kind) {
   store(0, 0, 0, kind, st);
 }
 
+#endif
+
 // ---------- the 16 bit kernel copied to RAM
-alignas(4) static uint8_t ram_code[1152];
-#include <unistd.h>
+alignas(4) static uint8_t ram_code[NK_PAIR ? 640 : 1152];
 static void measureRam() {
   nt.heap_end = (uint32_t)sbrk(0);
 #ifdef __ARM_FEATURE_DSP
@@ -276,7 +293,6 @@ void setup() {
   strncpy(nt.set, NT_SET_NAME, sizeof(nt.set) - 1);
   empty_cost = 0xFFFFFFFFu;
   for (int i = 0; i < 32; i++) { const uint32_t t0 = cycles(), t = cycles() - t0; if (t < empty_cost) empty_cost = t; }
-  for (int i = 0; i < 1024; i++) { sig[i] = i * 4; tnh[i] = (i - 512) * 8; }
 
   nt.state = 1;
   { Stat st; for (int i = 0; i < 64; i++) { const uint32_t t0 = cycles(); emptyStep(); st.add(cycles() - t0 - empty_cost); } store(0, 0, 0, K_EMPTY, st); }
