@@ -1,0 +1,21 @@
+# Temporary: trial of the simulator check on a pull request that comes from a fork of another account (read-only token,
+# no secret). It plays pull request 13 of our library fork. Removed at the end of the trial.
+name: Simulator
+on:
+  pull_request:
+    branches: [main]
+    paths: ["sim-fork-trial.txt"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simulator-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    uses: candas-agent/Arduino-FOC-sim/.github/workflows/library-pr.yml@dev
+    with:
+      pr: "13"
+      library: candas-agent/Arduino-FOC
