@@ -368,7 +368,13 @@ class ModelHall : public HallSensor {
   }
 } hall;
 SmoothingSensor smooth(hall, motor);
-MXLEMMINGObserverSensor observer(motor);
+struct Observer : MXLEMMINGObserverSensor {
+  using MXLEMMINGObserverSensor::MXLEMMINGObserverSensor;
+  void restartAt(float el, float alpha, float beta) {  // locked on the model, instead of waiting for it to converge
+    flux_alpha = M_FLUX * _cos(el); flux_beta = M_FLUX * _sin(el); i_alpha_prev = alpha; i_beta_prev = beta;
+    electrical_angle_prev = electrical_angle = el; angle_track = 0; angle_prev_ts = _micros();
+  }
+} observer(motor);
 
 // Same sensors as in the simulation (Arduino-FOC-sim sketches/angle_delay): observer alone, halls mixed with the observer
 struct ElectricalSensor : Sensor {
@@ -462,10 +468,7 @@ static Result timeCase(bool irq, int mode, int source) {
   Sensor* const s[] = {&sensor, &smooth, &observerOnly, &both};
   motor.enable();
   noInterrupts();
-  float th = _normalizeAngle(mTheta * M_PP);
-  observer.flux_alpha = M_FLUX * _cos(th); observer.flux_beta = M_FLUX * _sin(th);
-  observer.i_alpha_prev = mAlpha; observer.i_beta_prev = mBeta; observer.electrical_angle_prev = observer.electrical_angle = th;
-  observer.angle_track = 0; observer.angle_prev_ts = _micros();
+  observer.restartAt(_normalizeAngle(mTheta * M_PP), mAlpha, mBeta);
   hall.electric_rotations = 0;
   observerOnly.restart(); both.restart(); both.hallBad = false; both.gap = 0;
   interrupts();
