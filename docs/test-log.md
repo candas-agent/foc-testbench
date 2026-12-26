@@ -4626,7 +4626,8 @@ perf_dev_f103, cloud 51984792647, read on the same board).
   low sides 1 and OSSI 1 (MOSFETs off if MOE ever falls), ADC1 + ADC2 simultaneous started by channel 4 (SimpleFOC:
   ADC1 alone, two conversions in a row, started by the update), sampling code 1 (7.5 cycles; SimpleFOC 0), hall pins
   with pull-ups, PC2 analog (bus voltage on ADC3). Gate pins were at 2 MHz (bench firmware 10 MHz): set to 10 MHz in
-  728b4e6.
+  728b4e6 (cloud 51986427041), flashed and read again: the six pins as the bench firmware, interrupt 16080 per
+  second, nothing else changed. The board keeps this firmware (no motor console: reflash before any motor test).
 - To watch at the first powered start: the zero of the currents reads 2434 / 2446 on USB only, 386 / 398 codes from
   the ADC middle, and the firmware refuses to start beyond 400 (`OFFSET_MAX_CODES`). To read again under 26 V before
   choosing that limit. The hall table and the current gains in the env are those of the 6427 board, not measured on
