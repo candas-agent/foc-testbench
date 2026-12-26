@@ -4597,3 +4597,39 @@ of the F103 bench firmware) with it, and every 8 periods with the plain HallSens
   stamps the edges in microseconds. Lead: time stamp the edge inside the period (timer count in the hall interrupt)
   or average the speed over the six sectors of an electrical turn at high speed. Not done.
 - SimpleFOC has no speed limit in torque mode: that scenario is not comparable (45 rad/s against 11.9).
+
+## 2026-12-26 - integer FOC firmware: register layer on the gen 1 board, no motor (#134)
+
+GD32F103 3946, 64 MHz, USB / ST-Link only (bus read 2.9 V), no motor, no hall plugged, no command sent. Env
+`intfoc_f103` (`src/intfoc_f103/main.cpp`: TIM1, ADC1 + ADC2, hall pins by registers, no SimpleFOC), read with
+`tools/intfoc_board.py` (state, read only) and `tools/f103_regs.py` (registers against the bench firmware
+perf_dev_f103, cloud 51984792647, read on the same board).
+
+- First version (6b766b1, cloud 51985263246), outputs cut with MOE = 0: control interrupt 0 per second. No injected
+  conversion ever started (ADC1 SR 0) although the channel 4 flag rose, and the timer update fell at the bottom of
+  the counter. On this GD32 the timer does not start the ADCs while MOE is 0.
+- Corrected (8b553ef, cloud 51985896184): MOE always 1 and the outputs switched by the channel enable bits, as
+  SimpleFOC leaves this board at rest; one update made with RCR = 0 at start-up when the update is at the bottom.
+  Two reads of 2 s:
+
+| | read |
+|---|---|
+| control interrupt | 16085 and 16081 per second (16000 nominal, internal oscillator) |
+| interrupt entered at timer count | 1865 to 1867 after the top (2000): trigger at 1976 going up + conversion |
+| compare values loaded | just after the top (update_dir 1) |
+| interrupt duration, motor disabled (hall fault, no current loop) | mean 221 cycles 3.45 us, max 288 cycles 4.50 us |
+| ADC codes at rest, phase A / B | 2432-2436 mean 2433.9 / 2444-2450 mean 2446.8 |
+| hall code | 7 (nothing plugged): counted as bad at every period, hall fault raised, start refused |
+| gate pins | high sides 0, low sides 1 = bench firmware at rest; DTG 40, MOE 1, CCER 0x1888 (channels off) |
+
+- Differences left with the bench firmware, on purpose: ARR 2000 (16000 Hz; SimpleFOC 1999), idle levels of the
+  low sides 1 and OSSI 1 (MOSFETs off if MOE ever falls), ADC1 + ADC2 simultaneous started by channel 4 (SimpleFOC:
+  ADC1 alone, two conversions in a row, started by the update), sampling code 1 (7.5 cycles; SimpleFOC 0), hall pins
+  with pull-ups, PC2 analog (bus voltage on ADC3). Gate pins were at 2 MHz (bench firmware 10 MHz): set to 10 MHz in
+  728b4e6.
+- To watch at the first powered start: the zero of the currents reads 2434 / 2446 on USB only, 386 / 398 codes from
+  the ADC middle, and the firmware refuses to start beyond 400 (`OFFSET_MAX_CODES`). To read again under 26 V before
+  choosing that limit. The hall table and the current gains in the env are those of the 6427 board, not measured on
+  the 3946.
+- Not done: any motor command (needs the owner at the bench), the duration of the interrupt with the current loop
+  running on real signals (calculation alone: 7.4 us, entry above), `intfoc_f103_upd` (update trigger; not needed).
