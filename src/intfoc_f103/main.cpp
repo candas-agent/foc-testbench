@@ -130,7 +130,7 @@ extern "C" void ADC1_2_IRQHandler(void) {
 
 // ---------------------------------------------------------------- set-up of the registers
 // CRL / CRH hold 4 bits per pin: 0x4 floating input, 0x8 input with pull (ODR picks up or down), 0x0 analog,
-// 0x2 output push-pull 2 MHz, 0xA alternate function push-pull 2 MHz
+// 0x2 output push-pull 2 MHz, 0x9 alternate function push-pull 10 MHz (the gate pins, as the bench firmware)
 static void pinConfig(GPIO_TypeDef* port, int pin, uint32_t bits) {
   volatile uint32_t* reg = pin < 8 ? &port->CRL : &port->CRH;
   const int shift = (pin & 7) * 4;
@@ -177,8 +177,8 @@ static void boardInit() {
   TIM1->SR = 0;
   TIM1->BDTR |= TIM_BDTR_MOE;                            // stays 1: the channels are off through CCER
 
-  pinConfig(GPIOA, 8, 0xA); pinConfig(GPIOA, 9, 0xA); pinConfig(GPIOA, 10, 0xA);     // high sides C, B, A
-  pinConfig(GPIOB, 13, 0xA); pinConfig(GPIOB, 14, 0xA); pinConfig(GPIOB, 15, 0xA);   // low sides C, B, A
+  pinConfig(GPIOA, 8, 0x9); pinConfig(GPIOA, 9, 0xA); pinConfig(GPIOA, 10, 0xA);     // high sides C, B, A
+  pinConfig(GPIOB, 13, 0x9); pinConfig(GPIOB, 14, 0xA); pinConfig(GPIOB, 15, 0xA);   // low sides C, B, A
   pinConfig(GPIOC, 4, 0x0); pinConfig(GPIOC, 5, 0x0); pinConfig(GPIOC, 2, 0x0);      // currents B, A; bus voltage
   GPIOC->BSRR = 7u << 10;                                                            // halls: inputs with pull-up
   pinConfig(GPIOC, 10, 0x8); pinConfig(GPIOC, 11, 0x8); pinConfig(GPIOC, 12, 0x8);
