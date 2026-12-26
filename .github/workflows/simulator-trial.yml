@@ -1,4 +1,4 @@
-name: Simulator
+name: Simulator   # trial 2: the wrong sign is replaced by a fix
 on:
   pull_request:
     paths: [".github/workflows/simulator-trial.yml"]
