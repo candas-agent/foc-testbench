@@ -14,6 +14,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `example_swd.py`: GD32 split example (env gd32_example_split) over SWD: init results.
 - `zero_count.py`: F103 mainboard, current reads that are exactly 0 per calibration, and cycles of getABCurrents before / after; --on-code moves the offsets onto an ADC code, outputs off (env zerocount_f103).
 - `dacloop.py`: ESC1 on USB with a simulated motor, no real one (envs dacloop_*): zero, gain and instant of the current sample, then closed loop.
+  Envs dacloop_esc1_times* (_cordic*: sine by the CORDIC): time of loopFOC and move apart, with and without the observer (`--timeout 240`).
 - `git_prune.py`: removes the bench computer's worktrees and local branches whose work is all on origin/main (clean, unchanged for 12 h; never main, bench/*, backup/*). `--dry-run` to only list. Run at the start of each session (CLAUDE.md).
 
 ## Equivalence ("same behaviour" checks)
