@@ -1,0 +1,12 @@
+name: Simulator   # trial, removed before the merge
+on:
+  pull_request:
+    paths: [".github/workflows/simulator-trial.yml"]
+permissions:
+  contents: read
+jobs:
+  simulator:
+    uses: candas-agent/Arduino-FOC-sim/.github/workflows/library-pr.yml@dev
+    with:
+      library: candas-agent/Arduino-FOC
+      pr: "13"
