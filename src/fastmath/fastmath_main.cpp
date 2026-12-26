@@ -6,6 +6,9 @@
  * Not counted: register accesses, look-up of the ADC channel, interrupts.
  *  1. parts of the library, cycles per call;  2. variants of the functions, cycles;  3. whole loopFOC, cycles;
  *  4. compare values of each loop against dev on the same inputs (fixed dt).
+ * The two last loops take the position from a hall estimator in integers (interpolated, with the speed; an edge every 16
+ * calls), the last one with a fixed time step and no clock: the content of a six-step firmware's FOC. Their position is
+ * not the one of dev: their difference of compare values means nothing.
  * Results in the global `fm`, read by tools/fastmath_read.py.
  */
 #include <Arduino.h>
@@ -13,13 +16,13 @@
 #include "fastfoc.h"
 using namespace fast;
 
-#define FM_MAGIC 0x5E2F0F01u
+#define FM_MAGIC 0x5E2F0F02u
 enum Part { P_MICROS, P_HALL_UPDATE, P_EL_ANGLE, P_PHASE_CURRENTS, P_CLARKE, P_PARK, P_LPF, P_PID, P_SET_PHASE_VOLTAGE,
             P_SET_PWM, P_MOVE_VELOCITY, P_HALL_VELOCITY, N_PARTS };
 enum Fn { F_SC_DEV, F_SC_TABLE, F_SC_BITS, F_SC_POLY, F_SC_ROT, F_SC_FIXED, F_SC_LIBM, F_AT_DEV, F_AT_BITS, F_AT_SMALL,
           F_AT_FIXED, F_AT_LIBM, F_NORM_DEV, F_NORM_FAST, F_SQRT_DEV, F_SQRT_NEWTON, F_SQRT_LIBM, F_CONS_DEV, F_CONS_BITS,
           F_ABS_LIB, F_ABS_BITS, F_HALF_MUL, F_HALF_BITS, F_ADD, F_MUL, F_DIV, F_LESS_FLOAT, F_LESS_BITS, N_FNS };
-enum LoopKind { L_DEV, L_FLOAT, L_BITS, L_FIXED, L_FIXED_INT, N_LOOPS };
+enum LoopKind { L_DEV, L_FLOAT, L_BITS, L_FIXED, L_FIXED_INT, L_FIXED_EST, L_FIXED_EST_DT, N_LOOPS };
 
 struct Results {
   uint32_t magic, state, cpu_hz, sizes;       // sizes: N_PARTS | N_FNS << 8 | N_LOOPS << 16
@@ -114,14 +117,17 @@ struct RamHw : Hw {
   void raw(int32_t* a, int32_t* b) override { *a = adc_a; *b = adc_b; }
   void ticks(int32_t a, int32_t b, int32_t c) override { ccr[0] = a; ccr[1] = b; ccr[2] = c; }
   bool phase(uint32_t* p) override { *p = hall.electric_sector * 10923u; return true; }
+  volatile int hall_code = 1;
+  int halls() override { return hall_code; }
 } hw;
 
 BLDCMotor dev(15);
 FastFloat<false> light(15);
 FastFloat<true> bits(15);
-FastFixed fixed(15), fixed_int(15);
-BLDCMotor* const motors[N_LOOPS] = {&dev, &light, &bits, &fixed, &fixed_int};
-FastMotor* const fasts[N_LOOPS] = {nullptr, &light, &bits, &fixed, &fixed_int};
+FastFixed fixed(15), fixed_int(15), fixed_est(15), fixed_est_dt(15);
+static HallEstimator est[2];
+BLDCMotor* const motors[N_LOOPS] = {&dev, &light, &bits, &fixed, &fixed_int, &fixed_est, &fixed_est_dt};
+FastMotor* const fasts[N_LOOPS] = {nullptr, &light, &bits, &fixed, &fixed_int, &fixed_est, &fixed_est_dt};
 
 static void setupMotor(BLDCMotor& m) {
   m.linkDriver(&driver);
@@ -156,6 +162,8 @@ static void restart(int l) {
 static void input(int i) {
   hall.electric_sector = i % 6;
   hall.electric_rotations = 40 + i / 6;
+  static const uint8_t CODE[6] = {1, 3, 2, 6, 4, 5};
+  hw.hall_code = CODE[(i / 16) % 6];
   adc_a = in_ra[i]; adc_b = in_rb[i];
 }
 
@@ -244,6 +252,7 @@ static void parts() {
 }
 
 static void loops() {
+  fixed_est_dt.dt_fixed = 62;  // [us] 16 kHz
   for (int l = 0; l < N_LOOPS; l++) {
     Stat st;
     for (int k = 0; k < 8; k++)
@@ -321,6 +330,7 @@ void setup() {
     if (fasts[l]) { fasts[l]->hw = &hw; fasts[l]->config(); }
   }
   fixed_int.int_angle = true;
+  fixed_est.est = &est[0]; fixed_est_dt.est = &est[1];
   fm.range_ok = fixed.range_ok;
   fm.state = 1; parts();
   fm.state = 2; functions();

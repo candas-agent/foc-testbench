@@ -134,7 +134,9 @@ void FastFixed::config() {
 
 void FastFixed::loopFOC() {
   uint32_t ph;
-  if (!(int_angle && hw->phase(&ph))) {
+  if (est) {
+    ph = est->step(hw->halls());
+  } else if (!(int_angle && hw->phase(&ph))) {
     sensor->update();
     if (!enabled) return;
     ph = (uint32_t)(int32_t)(sensor->getMechanicalAngle() * el_ph);
