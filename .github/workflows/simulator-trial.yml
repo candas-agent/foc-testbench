@@ -10,6 +10,7 @@ jobs:
     with:
       library: candas-agent/Arduino-FOC
       pr: "16"
+      end-to-end: true
   comment:
     needs: simulator
     if: ${{ !cancelled() }}
