@@ -4514,3 +4514,30 @@ loopFOC() called from an interrupt every 3 PWM cycles, SVPWM, time of the model'
   foc_current + halls + observer every 100 µs 99/96/91/68 %; estimated_current + smoothed halls every 100 µs 99/98/98/98 %.
   Dead stop in 2 ms, every 100 µs: 58 A peak with foc_current, 305 A with estimated_current.
 - The ESC1 keeps dacloop_esc1_times_o2: flash an esc1* env before a motor test.
+
+## 2026-12-26 - #54: sine and cosine by the CORDIC of the G431 in loopFOC() (ESC1, USB only)
+Envs `dacloop_esc1_times`, `dacloop_esc1_times_cordic` (functions of SimpleFOCDrivers, utilities/stm32math), `dacloop_esc1_times_cordic2`
+(src/dacloop/cordic.cpp: no fmod, interrupts masked, arc tangent too), commit e6f1c91, build 51937825708, 2 runs each, -Os.
+Bus 3.90 to 3.92 V, gate pins never connected to TIM1, simulated motor. loopFOC() called from an interrupt, mean, µs:
+
+| Mode, angle | library | drivers' CORDIC | cordic2 |
+|---|---|---|---|
+| foc_current, smoothed halls | 40.0 | 39.2 | 37.1 |
+| foc_current, observer | 49.2 | 49.2 | 48.0 |
+| foc_current, halls + observer | 61.9 | 61.0 | 61.1 |
+| estimated_current, smoothed halls | 29.1 | 28.4 | 28.0 |
+| _sincos alone | 0.93 | 1.07 | 0.49 |
+| _atan2 alone | 0.47 | 0.47 | 0.93 |
+| _sincos, highest error, 0..2pi | 1.4e-4 | 1.6e-6 | 1.6e-6 |
+| _sincos, highest error, negative angles or several turns | 1 (wrong, #9) | 3e-6 at 10 turns | 5e-6 at 10 turns |
+| _atan2, highest error | 0.012 deg | same function | 0.0001 deg |
+| _atan2(0, 0) | NaN (#56) | NaN | 0 |
+| _sincos in loop() while an interrupt calls it | 0 wrong | 1669 wrong of 1.57 million, error up to 1.34 | 0 wrong of 3.0 million |
+
+- loopFOC() gains 0 to 1.3 µs with the drivers' functions, 0.4 µs lost to 2.9 µs gained with cordic2. Runs repeat within 0.2 µs, but two
+  builds of the same code do not: getFOCCurrents alone reads 4.1 µs in the morning build and 5.8 here with the same library, probably the place
+  of the code in flash. Gains of 1 to 2 µs are therefore not proven to come from the CORDIC. loopFOC() has 2 sine/cosine pairs: under 2 µs of 40.
+- The arc tangent by the CORDIC is slower than the library's: the vector has to be scaled first (division).
+- The drivers' functions must not be used in an interrupt and in loop() at the same time.
+- Not tried: cordic2's sine with the library's arc tangent, DMA or reading the result later.
+- The ESC1 keeps dacloop_esc1_times_cordic2: flash an esc1* env before a motor test.
