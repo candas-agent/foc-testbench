@@ -53,6 +53,8 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
 - **Gen 1 hoverboard mainboard** (STM32F103RC / GD32F103RC, envs `*_f103`): plain SimpleFOC (`BENCH_NO_DEADTIME`),
   right motor, RTT, power button bridged. `ALIGN_VOLTAGE` 0.8 V (~1.5 A). 64 MHz.
 - **B-G431B-ESC1** (env `esc1`): 12 V, serial 115200 through the ST-Link, `pio test` suites.
+  Flash at 4 wait states since 2026-12-26 (`lib/testbench/src/clock_g431_esc1.c`; the core variant has 8): loop times
+  measured before are longer, compare with `-D BENCH_ESC1_FLASH_8WS`. Not in the envs without lib/testbench (armbits_*, dacloop_*).
 - **Phoque2** (env `phoque2`, STM32G431CB + DRV8323RS): 5065 outrunner on the printed mount (PR #1), on-board SC60228
   encoder, USB-C serial, Moddingear core/library forks. Status and next steps: docs/phoque2.md. Phase resistance of a
   few tens of mΩ: never copy the limits of the Moddingear example.
