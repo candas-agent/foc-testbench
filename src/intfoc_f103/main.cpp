@@ -9,7 +9,7 @@
  *   - the end of the conversion calls ADC1_2_IRQHandler: currents, halls, fastStep(), new compare values;
  *   - the compare values are taken by the timer at the next top (preload, one update per period).
  *
- * Safety: starts with the outputs off (MOE = 0: every MOSFET off through the idle levels). The motor only runs after
+ * Safety: starts with the outputs off (the six channels disabled: every MOSFET off, as the bench firmware at rest). The motor only runs after
  * an enable command, while the PC renews its heartbeat (HEARTBEAT_MS) and for at most `run_ms`; over-current, hall
  * and offset faults of the controller switch the outputs off. Commands and state: the globals `ifoc_cmd` and
  * `ifoc_state`, written and read over SWD (tools/intfoc_board.py). Pins and polarities: include/board_stm32f103_split.h
@@ -18,6 +18,16 @@
 #include <Arduino.h>
 #include "../intfoc/intfoc.h"
 using namespace ifoc;
+
+// What starts the ADCs. Default: TIM1 channel 4, a little before the top of the counter (sampling centred on the top).
+// IFOC_TRIGGER_UPDATE: the timer update itself, at the top, as SimpleFOC does on this board.
+#ifdef IFOC_TRIGGER_UPDATE
+#define IFOC_JEXTSEL 0u                      // TIM1 TRGO
+#define IFOC_CR2_TRIGGER TIM_CR2_MMS_1       // TRGO = update
+#else
+#define IFOC_JEXTSEL 1u                      // TIM1 CC4
+#define IFOC_CR2_TRIGGER 0u
+#endif
 
 // ---------------------------------------------------------------- board constants
 static const uint32_t PWM_PERIOD = 2000;     // [timer ticks] 64 MHz / (2 x 2000) = 16 kHz
@@ -69,13 +79,21 @@ static void cycleCounterOn() {  // a debug probe that disconnects switches it of
 }
 
 // ---------------------------------------------------------------- outputs
+// The outputs are switched by the channel enable bits, with MOE always 1, exactly as the bench firmware (SimpleFOC)
+// leaves this board when its motor is disabled: channels off = high side pins low, low side pins high = every MOSFET
+// off (read on the board, tools/f103_regs.py). MOE cannot be used for it: with MOE = 0 the timer does not start the
+// ADCs any more (seen on the GD32F103: no conversion at all).
+// high sides (CHx) active high, low sides (CHxN) active LOW; channel 4 has no pin, it starts the ADCs
+static const uint32_t CCER_OFF = TIM_CCER_CC1NP | TIM_CCER_CC2NP | TIM_CCER_CC3NP | TIM_CCER_CC4E;
+static const uint32_t CCER_ON = CCER_OFF | TIM_CCER_CC1E | TIM_CCER_CC1NE | TIM_CCER_CC2E | TIM_CCER_CC2NE |
+                                TIM_CCER_CC3E | TIM_CCER_CC3NE;
 static inline void outputsOff() {
-  TIM1->BDTR &= ~TIM_BDTR_MOE;   // every output to its idle level: high sides low, low sides high (= all MOSFETs off)
+  TIM1->CCER = CCER_OFF;
   outputs_on = false;
 }
 static inline void outputsOn() {
   TIM1->CCR1 = TIM1->CCR2 = TIM1->CCR3 = PWM_PERIOD / 2;
-  TIM1->BDTR |= TIM_BDTR_MOE;
+  TIM1->CCER = CCER_ON;
   outputs_on = true;
 }
 
@@ -150,15 +168,14 @@ static void boardInit() {
   TIM1->CCMR2 = (6u << TIM_CCMR2_OC3M_Pos) | TIM_CCMR2_OC3PE | (7u << TIM_CCMR2_OC4M_Pos) | TIM_CCMR2_OC4PE;
   TIM1->CCR1 = TIM1->CCR2 = TIM1->CCR3 = PWM_PERIOD / 2;
   TIM1->CCR4 = PWM_PERIOD - ADC_LEAD_TICKS;
-  // high sides (CHx) active high, low sides (CHxN) active LOW on this board (SIMPLEFOC_PWM_LOWSIDE_ACTIVE_HIGH=false)
-  TIM1->CCER = TIM_CCER_CC1E | TIM_CCER_CC1NE | TIM_CCER_CC1NP | TIM_CCER_CC2E | TIM_CCER_CC2NE | TIM_CCER_CC2NP |
-               TIM_CCER_CC3E | TIM_CCER_CC3NE | TIM_CCER_CC3NP | TIM_CCER_CC4E;
-  // idle levels (outputs disabled): high sides 0, low sides 1 = every MOSFET off
-  TIM1->CR2 = TIM_CR2_OIS1N | TIM_CR2_OIS2N | TIM_CR2_OIS3N;
-  // dead time; OSSI / OSSR: the timer keeps driving the pins to their off levels when disabled; MOE stays 0
+  TIM1->CCER = CCER_OFF;
+  // idle levels, used if MOE ever falls: high sides 0, low sides 1 = every MOSFET off
+  TIM1->CR2 = TIM_CR2_OIS1N | TIM_CR2_OIS2N | TIM_CR2_OIS3N | IFOC_CR2_TRIGGER;
+  // dead time; OSSR / OSSI: the timer drives the pins of a disabled channel to their off level
   TIM1->BDTR = DEAD_TICKS | TIM_BDTR_OSSI | TIM_BDTR_OSSR;
   TIM1->EGR = TIM_EGR_UG;                                // load the preloaded registers
   TIM1->SR = 0;
+  TIM1->BDTR |= TIM_BDTR_MOE;                            // stays 1: the channels are off through CCER
 
   pinConfig(GPIOA, 8, 0xA); pinConfig(GPIOA, 9, 0xA); pinConfig(GPIOA, 10, 0xA);     // high sides C, B, A
   pinConfig(GPIOB, 13, 0xA); pinConfig(GPIOB, 14, 0xA); pinConfig(GPIOB, 15, 0xA);   // low sides C, B, A
@@ -169,7 +186,7 @@ static void boardInit() {
   // ADC1 (master) + ADC2: one injected conversion each, at the same instant, started by TIM1 channel 4
   ADC1->CR1 = (5u << ADC_CR1_DUALMOD_Pos) | ADC_CR1_JEOCIE;          // injected simultaneous mode
   ADC2->CR1 = 0;
-  ADC1->CR2 = (1u << ADC_CR2_JEXTSEL_Pos) | ADC_CR2_JEXTTRIG;        // TIM1 CC4
+  ADC1->CR2 = (IFOC_JEXTSEL << ADC_CR2_JEXTSEL_Pos) | ADC_CR2_JEXTTRIG;
   ADC2->CR2 = (7u << ADC_CR2_JEXTSEL_Pos) | ADC_CR2_JEXTTRIG;        // slave: software selection, started by ADC1
   ADC1->JSQR = 15u << ADC_JSQR_JSQ4_Pos;                             // PC5 = channel 15: phase A
   ADC2->JSQR = 14u << ADC_JSQR_JSQ4_Pos;                             // PC4 = channel 14: phase B
@@ -185,11 +202,21 @@ static void boardInit() {
   NVIC_SetPriority(ADC1_2_IRQn, 0);
   NVIC_EnableIRQ(ADC1_2_IRQn);
   TIM1->CR1 |= TIM_CR1_CEN;
-  // on which side of the counter are the compare values loaded? Wait for one update and look at the direction
-  // (1 = counting down = just after the top, where it must be)
+  // The compare values must be loaded at the top of the counter (one update per period, RCR = 1), where the low
+  // sides conduct and the currents are sampled. Which side the update falls on depends on the start: look at the
+  // counting direction right after an update (down = just after the top). If it is at the bottom, one update is
+  // made with RCR = 0 (the next one comes half a period later, at the top), then RCR = 1 again.
   noInterrupts();
-  TIM1->SR = ~TIM_SR_UIF;
-  while (!(TIM1->SR & TIM_SR_UIF)) {}
+  auto waitUpdate = []() { TIM1->SR = ~TIM_SR_UIF; while (!(TIM1->SR & TIM_SR_UIF)) {} };
+  for (int attempt = 0; attempt < 3; attempt++) {
+    waitUpdate();
+    if (TIM1->CR1 & TIM_CR1_DIR) break;
+    TIM1->RCR = 0;   // taken at the next update (bottom)
+    waitUpdate();    // bottom: the repetition counter is now 0, the next update is the top
+    TIM1->RCR = 1;   // taken at that update: from then on, one update per period, at the top
+    waitUpdate();
+  }
+  waitUpdate();
   ifoc_state.update_dir = (TIM1->CR1 & TIM_CR1_DIR) ? 1 : 0;
   interrupts();
 }
