@@ -23,6 +23,9 @@
 #define PIN_1 PB6
 #define PIN_2 PB7
 #define PIN_3 PB8
+// the core leaves PB6 out of its table (weak) for this board; with this one no gate pin can be given to a timer either
+extern const PinMap PinMap_TIM[];
+const PinMap PinMap_TIM[] = {{PB_6, TIM4, STM_PIN_DATA_EXT(STM_MODE_AF_PP, GPIO_NOPULL, GPIO_AF2_TIM4, 1, 0)}, {NC, NP, 0}};
 #endif
 
 #define FIXCHECK_MAGIC 0xF1C5C4ECu
