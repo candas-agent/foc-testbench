@@ -1,0 +1,22 @@
+name: Simulator
+on:
+  pull_request:
+    paths: [".github/workflows/simulator-trial.yml"]
+permissions:
+  contents: read
+jobs:
+  simulator:
+    uses: candas-agent/Arduino-FOC-sim/.github/workflows/library-pr.yml@claude/project-thread-mste47
+    with:
+      library: candas-agent/Arduino-FOC
+      pr: "16"
+  comment:
+    needs: simulator
+    if: ${{ !cancelled() }}
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    uses: candas-agent/Arduino-FOC-sim/.github/workflows/library-pr-comment.yml@claude/project-thread-mste47
+    with:
+      run-id: ${{ github.run_id }}
