@@ -4568,3 +4568,13 @@ The clock stands still during a loop there. setPwm not covered (fake driver): at
   dev. Likely the beat with the 50 us steps of the simulated motor (a small model gives the same order: speed read 0.55 % low at 66.8 us,
   0.10 % at 72.9 us).
 - Boards left with loopcost_dev (3946) and dacloop_esc1 (ESC1), no motor console: reflash before any motor test.
+
+**Simulator** (Arduino-FOC-sim dev ff42af0, library 733d86c, ARM machines, built as for an STM32): targeted 673 cases, 0 failed (run
+51942938833); examples full 877, 0 new failure (51942940673); phased 1837 runs, 1 new failure (51942942524):
+`gimbal-magnetic_i2c-3pwm_cs-dc_current-nocascade-sine-adc_16bit`, iq ripple 9.4 mA instead of 6.9 (allowed 8.6). Replayed on the PC:
+- it appears with the step "one clock read". The simulator charges 1 us of simulated time per clock read, so the loop is 4 us shorter in
+  foc_current and beats differently with the 25 kHz PWM. dev alone, with a read cost of 0 / 0.5 / 1 / 2 us: ripple 0.15 / 11.3 / 6.9 /
+  5.7 mA; with a cost of 0, dev and the step give the same 0.15 mA. A timing detail of the model, not a calculation change.
+- with a cost of 0 the traces are equal until the change from foc_current to dc_current, then differ by 0.13 mA at most: the filters and
+  controllers now get the time of the start of loopFOC instead of the time of their own call, so the first step after a mode change (and
+  monitor()) sees a slightly different dt. Not seen by loopfoc_equiv nor equiv_foc, whose clocks stand still during a loop.
