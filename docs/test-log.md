@@ -4507,3 +4507,123 @@ The library is not modified; DAC3 replaces the shunt of phase A at the input of 
 - No profile table: no esc1 env has `-D BENCH_PROFILE`, `XP` prints the `X` text. Not measured: motor running, 12 V on.
 - Board left on NEW `esc1_vbus` (cloud 51961204404), motor disabled.
 - `esc1_zigzag` does not build, on main either (cloud 51961419948: `pinmap.h:38` error from bench.cpp): not looked at.
+## 2026-12-26 - Lighter calculations of the current loop without FPU (GD32F103 3946, no issue: exploration)
+Env `fastmath_f103`, commit d75db96, build 51939755426, dev ae7b3ad, -Os, 64 MHz. No peripheral, motor impossible: formulas of the
+library on variables in RAM. Not counted: registers, ADC channel look-up, interrupts, smoothing of the halls. All variants in the same
+firmware. Two runs identical. The GD32F103 has no flash wait state: an STM32F103 was 1.5 x slower on loopFOC (2026-11: 199 / 293 us).
+
+| loopFOC, foc_current + SVPWM, 2 currents, halls | cycles | us | compare values against dev, same inputs |
+|---|---|---|---|
+| dev | 10821 | 169.1 | |
+| same formulas regrouped (one sincos, one dt, one filter coefficient, no derivative, one division, inverse Park + SVPWM merged) | 5769 | 90.1 | identical (6144 values) |
+| + one table index for sin and cos, compare / limit on the float bits, SVPWM in integers | 3411 | 53.3 | 1 tick of 2000 at most |
+| integers from ADC codes to ticks, float target and angle | 1108 | 17.3 | 1 tick at most |
+| same, hall position in integers | 738 | 11.5 | 1 tick at most |
+
+- Parts of dev [us]: hall update 4.8, electricalAngle 8.1, getPhaseCurrents 11.0, Clarke 4.1, Park 12.7 (sincos 7.6), filter 11.5 (x2), PID 21.6
+  (x2), setPhaseVoltage 50.3 (sincos 7.6, setPwm + compare values 24.3), _micros 1.3; move() in velocity 56.1. Voltage mode loopFOC 70.4.
+- The regrouped versions assume the same gains and filter on d and q, no D, no ramp, no user Ts: not a drop-in replacement of dev.
+
+| function | us | error |
+|---|---|---|
+| sincos dev / one index / + bits | 7.6 / 4.3 / 3.6 | 0.008 deg |
+| sincos polynomial / integers / sinf + cosf | 11.6 / 1.6 / 42.5 | 0.003 / 0.007 deg / - |
+| incremental rotation | 11.9 | drifts d^3 / 6 per step: 0.0014 deg at d = 0.053 rad (10 rad/s, 354 us), 14 deg after 10000 steps |
+| atan2 dev / dev + bits / order 2 + bits / integers / atan2f | 14.7 / 9.8 / 6.1 / 1.1 / 27.4 | 0.012 / 0.012 / 0.22 / 0.027 deg / - |
+| _normalizeAngle dev / without fmodf | 5.1 / 3.3 | |
+| sqrt dev / + one Newton step / sqrtf | 0.9 / 5.2 / 10.0 | 3.4 % / 0.17 % / - |
+| limit dev / bits; a < b / bits; 0.5 x / exponent | 2.2 / 0.25; 1.3 / 0.45; 0.7 / 0.2 | exact (20 million random cases on the PC) |
+
+- fabsf and the sign change are already done on the bits by the compiler (gcc, -Os, Cortex-M3); compare, 0.5 x are not.
+- a + b 76, a x b 57, a / b 166 cycles.
+- Tool trap: pyocd clears DEMCR when it disconnects, also after a flash: the cycle counter stopped during the first run (16777215
+  everywhere). fastmath_read.py now resets the board while connected and refuses such values (this version not run on the board yet).
+- Model (Arduino-FOC-sim d67644a, experiments/fastmath.py: hub motor, 26 V, ideal angle or raw halls, 12-bit ADC, with and without
+  63 mA noise and 1 deg edge jitter, 1 to 40 rad/s): at the same loop time (440, 97 and 62.5 us) all the versions give the same
+  current and torque per ampere (within 0.1 point). No cost in precision. At its own pace (estimated: 213 us dev, 62.5 us integers),
+  10 rad/s, ideal angle: time to 90 % of a current step at 400 Hz bandwidth 1.3 -> 0.8 ms; at 800 Hz overshoot 30 -> 15 %. At the
+  bench tuning (100 Hz): 3.3 -> 2.8 ms, speed ripple of the wheel unchanged at 2 and 5 rad/s.
+- Integers: the scales limit the gains. The measured firmware refused the 800 Hz tuning in the model; time step limited to 1 ms
+  instead of 4 since (constants only, not measured again).
+- The board keeps fastmath_f103 (no motor console): reflash before any motor test.
+
+## 2026-12-26 - loopFOC regrouped in the library itself: GD32F103 and ESC1, USB only (simplefoc-work #134)
+Library candas-agent/Arduino-FOC `claude/project-thread-htsb29`, dev ae7b3ad + one commit per step. Motor impossible.
+
+**GD32F103 3946**, envs `loopcost_*` (foc-testbench 88a5f16, build 51941529833), 64 MHz, -Os, `tools/loopcost.py`. Real library classes, the
+three register functions replaced by RAM. Mean time [us]; dev run twice, same values within 1 cycle.
+
+| step (cumulated) | foc_current | d and q different, D, ramp | dc_current | estimated_current | voltage | move velocity | flash |
+|---|---|---|---|---|---|---|---|
+| dev | 167.5 | 185.6 | 140.7 | 95.0 | 70.8 | 54.8 | |
+| s1 sine and cosine once | 162.7 | 180.9 | 142.3 | 96.6 | 72.4 | 54.8 | +56 B |
+| s2 one clock read (v2 of simplefoc#596) | 158.1 | 176.3 | 142.9 | 96.9 | 72.4 | 55.4 | +112 |
+| s3 derivative skipped when D is 0 | 155.6 | 178.2 | 141.6 | 96.9 | 72.4 | 54.8 | +128 |
+| s4 one division in setPwm | 149.8 | 172.4 | 135.8 | 91.0 | 66.4 | 54.8 | +88 |
+| **s5 loop time average in integers** | **146.5 (-12.5 %)** | 169.1 (-8.9 %) | 132.5 (-5.8 %) | 87.8 (-7.6 %) | 63.2 (-10.7 %) | 51.6 (-5.9 %) | **+16** |
+| s6 filter coefficient and dt shared by d and q | 143.3 (-14.4 %) | 171.7 | 134.7 | 89.3 | 63.2 | 53.8 | +336 |
+
+- Compare values: 0 of 6144 differ from dev, in every step (fixed inputs and Ts).
+- s6 reverted (733d86c = same code as s5): slower than s5 outside foc_current, move angle slower than dev, flash, ESC1.
+- Far from the 90 us of the separate motor class (previous entry): that one also skipped the current conversion per pin, the loop time
+  average, the duty in float between the motor and the timer, d / q settings, D, ramp and Ts.
+
+**Bit for bit on the PC** (`test_native/loopfoc_equiv`): 16000 random scenarios (BLDC, stepper, hybrid; all torque and motion modes and
+modulations; different d / q settings, D, ramp, Ts, pauses, mode changes, clock wrap, dt = 0, setPhaseVoltage at another angle, monitor()),
+8000 of them in ARM soft float (qemu): voltages, currents and angles identical to dev with s4 and s6; loopfoc_time_us at most 1 us apart.
+The clock stands still during a loop there. setPwm not covered (fake driver): at most 1 timer tick, entry of 2026-11.
+
+**ESC1**, simulated motor `dacloop_*`, foc_current, ideal sensor [us]:
+
+| | loopFOC | whole loop | rms speed error at 10 / 3 / -10 rad/s |
+|---|---|---|---|
+| dev (2 runs) | 46.6 | 73.0 | 0.015 / 0.009 / 0.020 |
+| s5 (2 runs) | 42.1 (-10 %) | 66.9 | 0.047 / 0.015 / 0.039 |
+| s5, loop lengthened (`_s5_slow`, build 51942947213) | 42.2 | 72.5 | 0.014 / 0.011 / 0.019 |
+| s6 | 44.4 | 70.1 | 0.019 / 0.010 / 0.020 |
+
+- The larger speed error of s5 comes from the duration of the loop, not from its calculations: gone when the loop lasts as long as with
+  dev. Likely the beat with the 50 us steps of the simulated motor (a small model gives the same order: speed read 0.55 % low at 66.8 us,
+  0.10 % at 72.9 us).
+- Boards left with loopcost_dev (3946) and dacloop_esc1 (ESC1), no motor console: reflash before any motor test.
+
+**Simulator** (Arduino-FOC-sim dev ff42af0, library 733d86c, ARM machines, built as for an STM32): targeted 673 cases, 0 failed (run
+51942938833); examples full 877, 0 new failure (51942940673); phased 1837 runs, 1 new failure (51942942524):
+`gimbal-magnetic_i2c-3pwm_cs-dc_current-nocascade-sine-adc_16bit`, iq ripple 9.4 mA instead of 6.9 (allowed 8.6). Replayed on the PC:
+- it appears with the step "one clock read". The simulator charges 1 us of simulated time per clock read, so the loop is 4 us shorter in
+  foc_current and beats differently with the 25 kHz PWM. dev alone, with a read cost of 0 / 0.5 / 1 / 2 us: ripple 0.15 / 11.3 / 6.9 /
+  5.7 mA; with a cost of 0, dev and the step give the same 0.15 mA. A timing detail of the model, not a calculation change.
+- with a cost of 0 the traces are equal until the change from foc_current to dc_current, then differ by 0.13 mA at most: the filters and
+  controllers now get the time of the start of loopFOC instead of the time of their own call, so the first step after a mode change (and
+  monitor()) sees a slightly different dt. Not seen by loopfoc_equiv nor equiv_foc, whose clocks stand still during a loop.
+
+## 2026-12-26: #134 EFeru hoverboard controller, calculation time on the GD32F103 3946 (USB only, no peripheral)
+Envs `eferucost_f103` (-Os, as the firmware's PlatformIO build), `_og` (its Makefile), `_o2`; commit 77cab2e, cloud 51977738645; EFeru
+4f141cb (`BLDC_controller_step`, generated, integers; downloaded at build, not in this repository). Same board, core and options as
+`fastmath_f103`, 64 MHz, cycle counter. No PWM, ADC or pin: the motor cannot move. The controller replays 10 moments of 512 steps
+(32 ms) of simulated runs of the whole firmware on two 6427 motors (39 V, 1 Nm; `tools/eferu_traces.py`, Arduino-FOC-sim branch
+claude/project-thread-2optoh): state and parameters, then the inputs of each step. Duty cycles identical to the simulation in all
+30 runs. Second read of -Os: same cycles. Mean / max [us]; "both" = currents from ADC codes, level 2 limit, two steps, limits and
+compare values (own code in RAM; not counted: registers, buzzer, battery filter, interrupt entry).
+
+| moment (-Os) | one motor | both |
+|---|---|---|
+| motors disabled | 10.00 / 12.62 | 24.53 / 28.16 |
+| FOC voltage, start against the load | 11.91 / 14.36 | 28.67 / 32.16 |
+| FOC voltage (default), 323 rpm | 12.44 / 13.81 | 29.55 / 31.31 |
+| FOC speed, 300 rpm | 12.17 / 15.25 | 29.03 / 33.94 |
+| FOC torque, accelerating | 12.50 / 15.66 | 29.80 / 36.02 |
+| FOC voltage, field weakening allowed, 145 rpm | 12.52 / 14.72 | 29.70 / 33.44 |
+| FOC voltage, field weakening active, 640 rpm | 12.67 / 15.16 | 30.06 / 33.36 |
+| sinusoidal, 349 rpm | 6.67 / 10.03 | 18.11 / 24.84 |
+| sinusoidal, phase advance, 1108 rpm | 7.41 / 10.50 | 19.58 / 26.73 |
+| commutation, 335 rpm | 6.62 / 10.02 | 18.02 / 24.78 |
+
+- FOC voltage mode, one motor, mean: -Og 14.41, -Os 12.44, -O2 11.50; both: 35.34 / 29.55 / 28.17. Right motor alone: within 0.5 us.
+- Same day, `fastmath_f103` (same build run): dev 169.08, regrouped 90.14, bits 53.30, integers 17.25, integers with integer hall
+  angle 11.47 us (as on 2026-12-26 morning).
+- Not the same content: the EFeru step also computes the wheel speed, the speed / current limits, the mode manager and the
+  diagnostics, with a 6-step hall angle interpolated; our integer loopFOC has no speed calculation (move() is apart) but space
+  vector modulation and a low-pass filter per axis.
+- Both motors at 16 kHz: 29.6 us mean, 36 us max of the 62.5 us period (47 % / 58 %), at -Os, without the register accesses.
+- Board found on `nettime_f103_shd` (cloud 51958658076), left on `eferucost_f103`: no motor console, reflash before any motor test.
