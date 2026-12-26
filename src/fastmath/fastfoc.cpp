@@ -129,7 +129,7 @@ void FastFixed::config() {
   ki = (int32_t)(fi + 0.5f);                                 // per us, x 2^24
   lim = (int32_t)fl;
   top = (int32_t)(driver->voltage_limit * tpv * 16.0f);
-  range_ok = fp < 1e9f && fi < 5e5f && fi > 50 && fl < 1e8f && sp_max < (1 << 22);  // ki x 4000 us < 2^31
+  range_ok = fp < 1e9f && fi < 2e6f && fi > 50 && fl < 1e8f && sp_max < (1 << 22);  // ki x 1000 us < 2^31
 }
 
 void FastFixed::loopFOC() {
@@ -142,7 +142,7 @@ void FastFixed::loopFOC() {
   if (!enabled) return;
   uint32_t us = elapsed();
   if (us > 300000u) { restart(); return; }
-  if (us > 4000u) us = 4000u;
+  if (us > 1000u) us = 1000u;  // range of ki x us
   int32_t s, c;
   sincosFixed((dir < 0 ? -ph : ph) - zero, &s, &c);
 

@@ -4488,3 +4488,43 @@ The library is not modified; DAC3 replaces the shunt of phase A at the input of 
 - Limits: only phase A goes through the ADC (on the STM32G431 the DAC reaches OPAMP1 only, RM0440 table 204; PA5 is at ground
   on this board). In closed loop phases B and C are written in the DMA buffer, and OPAMP1 has gain 2 instead of 16. Duty cycles are read
   in the timer's registers, not on the pins. No fault was injected on purpose besides the PR 604 comparison.
+
+## 2026-12-26 - Lighter calculations of the current loop without FPU (GD32F103 3946, no issue: exploration)
+Env `fastmath_f103`, commit d75db96, build 51939755426, dev ae7b3ad, -Os, 64 MHz. No peripheral, motor impossible: formulas of the
+library on variables in RAM. Not counted: registers, ADC channel look-up, interrupts, smoothing of the halls. All variants in the same
+firmware. Two runs identical. The GD32F103 has no flash wait state: an STM32F103 was 1.5 x slower on loopFOC (2026-11: 199 / 293 us).
+
+| loopFOC, foc_current + SVPWM, 2 currents, halls | cycles | us | compare values against dev, same inputs |
+|---|---|---|---|
+| dev | 10821 | 169.1 | |
+| same formulas regrouped (one sincos, one dt, one filter coefficient, no derivative, one division, inverse Park + SVPWM merged) | 5769 | 90.1 | identical (6144 values) |
+| + one table index for sin and cos, compare / limit on the float bits, SVPWM in integers | 3411 | 53.3 | 1 tick of 2000 at most |
+| integers from ADC codes to ticks, float target and angle | 1108 | 17.3 | 1 tick at most |
+| same, hall position in integers | 738 | 11.5 | 1 tick at most |
+
+- Parts of dev [us]: hall update 4.8, electricalAngle 8.1, getPhaseCurrents 11.0, Clarke 4.1, Park 12.7 (sincos 7.6), filter 11.5 (x2), PID 21.6
+  (x2), setPhaseVoltage 50.3 (sincos 7.6, setPwm + compare values 24.3), _micros 1.3; move() in velocity 56.1. Voltage mode loopFOC 70.4.
+- The regrouped versions assume the same gains and filter on d and q, no D, no ramp, no user Ts: not a drop-in replacement of dev.
+
+| function | us | error |
+|---|---|---|
+| sincos dev / one index / + bits | 7.6 / 4.3 / 3.6 | 0.008 deg |
+| sincos polynomial / integers / sinf + cosf | 11.6 / 1.6 / 42.5 | 0.003 / 0.007 deg / - |
+| incremental rotation | 11.9 | drifts d^3 / 6 per step: 0.0014 deg at d = 0.053 rad (10 rad/s, 354 us), 14 deg after 10000 steps |
+| atan2 dev / dev + bits / order 2 + bits / integers / atan2f | 14.7 / 9.8 / 6.1 / 1.1 / 27.4 | 0.012 / 0.012 / 0.22 / 0.027 deg / - |
+| _normalizeAngle dev / without fmodf | 5.1 / 3.3 | |
+| sqrt dev / + one Newton step / sqrtf | 0.9 / 5.2 / 10.0 | 3.4 % / 0.17 % / - |
+| limit dev / bits; a < b / bits; 0.5 x / exponent | 2.2 / 0.25; 1.3 / 0.45; 0.7 / 0.2 | exact (20 million random cases on the PC) |
+
+- fabsf and the sign change are already done on the bits by the compiler (gcc, -Os, Cortex-M3); compare, 0.5 x are not.
+- a + b 76, a x b 57, a / b 166 cycles.
+- Tool trap: pyocd clears DEMCR when it disconnects, also after a flash: the cycle counter stopped during the first run (16777215
+  everywhere). fastmath_read.py now resets the board while connected and refuses such values (this version not run on the board yet).
+- Model (Arduino-FOC-sim d67644a, experiments/fastmath.py: hub motor, 26 V, ideal angle or raw halls, 12-bit ADC, with and without
+  63 mA noise and 1 deg edge jitter, 1 to 40 rad/s): at the same loop time (440, 97 and 62.5 us) all the versions give the same
+  current and torque per ampere (within 0.1 point). No cost in precision. At its own pace (estimated: 213 us dev, 62.5 us integers),
+  10 rad/s, ideal angle: time to 90 % of a current step at 400 Hz bandwidth 1.3 -> 0.8 ms; at 800 Hz overshoot 30 -> 15 %. At the
+  bench tuning (100 Hz): 3.3 -> 2.8 ms, speed ripple of the wheel unchanged at 2 and 5 rad/s.
+- Integers: the scales limit the gains. The measured firmware refused the 800 Hz tuning in the model; time step limited to 1 ms
+  instead of 4 since (constants only, not measured again).
+- The board keeps fastmath_f103 (no motor console): reflash before any motor test.

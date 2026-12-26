@@ -45,6 +45,9 @@ def main():
     from pyocd.core.helpers import ConnectHelper
     with ConnectHelper.session_with_chosen_probe(unique_id=a.probe, connect_mode="attach",
                                                  target_override="cortex_m") as s:
+        # pyocd switches the cycle counter off when it disconnects (DEMCR = 0), also after a flash: run again while connected
+        s.target.reset()
+        time.sleep(1)
         for _ in range(60):
             v = list(struct.unpack(FMT, bytes(s.target.read_memory_block8(addr, size))))
             if v[0] == 0x5E2F0F01 and v[1] == 5:
@@ -59,6 +62,8 @@ def main():
     pairs = lambda n: [take(2) for _ in range(n)]
     parts, fns, loops = pairs(NP), pairs(NF), pairs(NL)
     volt, ok = take(2)
+    if any(m[0] == 0 or m[0] > 1000000 for m in parts + fns + loops):
+        sys.exit("cycle counter stopped during the run: values not valid")
     dmax, dsum, dn = take(NL), take(NL), take(1)[0]
     row = lambda name, m: print(f"  {name:32s} {m[0]:6d} / {m[1]:6d} cycles  {m[0] / mhz:7.2f} us")
     print(f"{mhz:.0f} MHz, mean / max per call\nparts of dev")
