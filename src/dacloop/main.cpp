@@ -20,6 +20,13 @@
 #include "encoders/smoothing/SmoothingSensor.h"
 #include "encoders/MXLEMMING_observer/MXLEMMINGObserverSensor.h"
 #endif
+// DACLOOP_CORDIC: sine and cosine by the CORDIC of the STM32G4. 1 = SimpleFOCDrivers' functions, 2 = the ones of cordic.cpp,
+// with the arc tangent, safe when an interrupt uses them too
+#if DACLOOP_CORDIC == 1
+#include "utilities/stm32math/STM32G4CORDICTrigFunctions.h"
+#elif DACLOOP_CORDIC == 2
+void cordicInit();
+#endif
 
 #define GATE(ch, inv) STM_PIN_DATA_EXT(STM_MODE_OUTPUT_PP, GPIO_NOPULL, 0, ch, inv)
 extern const PinMap PinMap_TIM[];
@@ -230,6 +237,21 @@ class ModelSensor : public Sensor {
 static void afterModel();
 #endif
 
+#ifdef DACLOOP_TIMES
+// Sine table of the library, copied: the model must not use the CORDIC in the middle of a calculation of loopFOC()
+static float modelSin(float a) {
+  static float table[257];
+  if (table[64] == 0) for (int i = 0; i <= 256; i++) table[i] = sinf(i * _2PI / 256);
+  float x = a * (256 / _2PI); int i = (int)x;
+  return table[i & 255] + (x - i) * (table[(i & 255) + 1] - table[i & 255]);
+}
+static void modelSincos(float a, float* s, float* c) { *s = modelSin(a); *c = modelSin(a + _PI_2); }
+static volatile bool mixTest = false;  // the interrupt calls the library's _sincos, whatever loop() is doing
+static volatile float mixSink;
+#else
+static void modelSincos(float a, float* s, float* c) { _sincos(a, s, c); }
+#endif
+
 extern "C" void DMA1_Channel5_IRQHandler(void) {  // once per PWM cycle, just after the library's sample
   uint32_t t0 = DWT->CYCCNT;
   DMA1->IFCR = DMA_IFCR_CGIF5;
@@ -238,7 +260,7 @@ extern "C" void DMA1_Channel5_IRQHandler(void) {  // once per PWM cycle, just af
     adc2[0] = nextB; adc2[1] = nextC;  // same instant as the sample of phase A that has just been taken
     float a = TIM1->CCR1, b = TIM1->CCR2, c = TIM1->CCR3, k = VSUPPLY / arr;
     float ua = k * (2 * a - b - c) / 3, ub = k * (b - c) * _1_SQRT3;
-    float s, co; _sincos(_normalizeAngle(mTheta * M_PP), &s, &co);
+    float s, co; modelSincos(_normalizeAngle(mTheta * M_PP), &s, &co);
     float we = mOmega * M_PP;
     mAlpha += dt / M_L * (ua - M_R * mAlpha + we * M_FLUX * s);
     mBeta += dt / M_L * (ub - M_R * mBeta - we * M_FLUX * co);
@@ -256,6 +278,9 @@ extern "C" void DMA1_Channel5_IRQHandler(void) {  // once per PWM cycle, just af
     afterModel();
 #endif
   }
+#ifdef DACLOOP_TIMES
+  if (mixTest) { float s, c; _sincos(2.5f, &s, &c); mixSink = s + c; }
+#endif
   uint32_t n = DWT->CYCCNT - t0;
   isrCycles += n; isrCount++; if (n > isrMax) isrMax = n;
 }
@@ -501,6 +526,51 @@ template <class F> static void bench(const char* name, F f) {
   Serial.print("PART "); out(name, t.mean(), 2); out("max", t.max_(), 2); Serial.println();
 }
 
+// Errors of _sincos and _atan2 against the double precision functions, by range of angles
+static void precision() {
+  static const struct { const char* name; float from, to; } R[] = {{"0..2pi", 0, _2PI}, {"-2pi..0", -_2PI, 0}, {"-pi..pi", -_PI, _PI},
+    {"+-10_turns", -10 * _2PI, 10 * _2PI}, {"+-1000_turns", -1000 * _2PI, 1000 * _2PI}};
+  for (auto& q : R) {
+    double worst = 0, sum = 0; float at = 0; const int N = 4000;
+    for (int i = 0; i <= N; i++) {
+      float a = q.from + (q.to - q.from) * i / N, s, c;
+      _sincos(a, &s, &c);
+      double e = max(fabs(s - sin((double)a)), fabs(c - cos((double)a)));
+      e = max(e, max(fabs(_sin(a) - sin((double)a)), fabs(_cos(a) - cos((double)a))));
+      sum += e * e; if (!(e <= worst)) { worst = e; at = a; }
+    }
+    Serial.print("SINCOS range="); Serial.print(q.name); Serial.print(' ');
+    out("max_error", worst, 7); out("rms", sqrt(sum / (N + 1)), 7); out("at", at, 5); Serial.println();
+  }
+  for (float r : {0.0005f, 0.0217f, 1.0f, 50.0f}) {
+    double worst = 0, sum = 0; float at = 0; const int N = 4000;
+    for (int i = 0; i <= N; i++) {
+      float a = -_PI + _2PI * i / N, y = r * sinf(a), x = r * cosf(a);
+      double e = fabs(remainder(_atan2(y, x) - atan2((double)y, (double)x), 2 * M_PI));
+      sum += e * e; if (!(e <= worst)) { worst = e; at = a; }
+    }
+    Serial.print("ATAN2 "); out("radius", r, 4); out("max_error_deg", worst * 57.29578, 5); out("rms_deg", sqrt(sum / (N + 1)) * 57.29578, 5);
+    out("at", at, 5); Serial.println();
+  }
+  Serial.print("ATAN2 "); out("of_0_0", _atan2(0, 0)); Serial.println();
+}
+
+// loop() and the interrupt calculate at the same time: number of wrong results in loop()
+static void mix() {
+  for (int on = 0; on < 2; on++) {
+    mixTest = on; uint32_t n = 0, bad = 0; float worst = 0;
+    const float a = 1.0f, s0 = sinf(a), c0 = cosf(a);
+    for (uint32_t t0 = millis(); millis() - t0 < 2000; n++) {
+      float s, c; _sincos(a, &s, &c);
+      float e = max(fabsf(s - s0), fabsf(c - c0));
+      if (e > 0.01f) bad++;
+      worst = max(worst, e);
+    }
+    mixTest = false;
+    Serial.print("MIX "); out("interrupt_uses_it_too", on, 0); out("calls", n, 0); out("wrong", bad, 0); out("worst_error", worst, 4); Serial.println();
+  }
+}
+
 static void step4() {
   checkSafe();
   motor.KV_rating = M_KV; motor.phase_resistance = M_R; motor.phase_inductance = M_L; motor.axis_inductance = {M_L, M_L};
@@ -525,6 +595,8 @@ static void step4() {
   bench("nothing", [](float) {});
   bench("micros", [](float) { sink = _micros(); });
   bench("sincos", [](float a) { float s, c; _sincos(a, &s, &c); sink = s + c; });
+  bench("atan2", [](float a) { sink = _atan2(a - 3, 1.5f); });
+  bench("normalizeAngle", [](float a) { sink = _normalizeAngle(a - 3); });
   bench("getPhaseCurrents", [](float) { sink = cs.getPhaseCurrents().a; });
   bench("getFOCCurrents", [](float a) { sink = cs.getFOCCurrents(a).q; });
   bench("one_current_PID_and_filter", [](float a) { sink = motor.PID_current_q(motor.LPF_current_q(a)); });
@@ -539,6 +611,9 @@ static void step4() {
   bench("setPhaseVoltage_sine", [](float a) { motor.setPhaseVoltage(1, 0.1f, a); });
   bench("driver_setPwm", [](float) { driver.setPwm(3, 4, 5); });
   motor.disable();
+  checkSafe();
+  precision();
+  mix();
   checkSafe();
   Serial.println("STEP4 ok");
 }
@@ -574,6 +649,11 @@ void setup() {
   for (int pin : GATES) { digitalWrite(pin, LOW); pinMode(pin, OUTPUT); }
   Serial.begin(115200);
   analogReadResolution(12);
+#if DACLOOP_CORDIC == 1
+  SimpleFOC_CORDIC_Config();
+#elif DACLOOP_CORDIC == 2
+  cordicInit();
+#endif
   while (Serial.read() != 'R') { Serial.println("DACLOOP ready " DACLOOP_LIB ", send R"); delay(1000); }
   float vbus = vbusOf(analogRead(A_VBUS) * LSB);
   Serial.print("BEGIN " DACLOOP_LIB " "); out("vbus", vbus, 2); Serial.println();
