@@ -4,6 +4,8 @@
 //  1 zero, gain, first read of the start-up offset calibration, for a known DAC voltage
 //  2 instant of the sample in the PWM cycle: the DAC steps at a programmed instant, moved over the whole cycle
 //  3 closed loop: the motor model runs in an interrupt once per PWM cycle, reads the timer's duty cycles
+//  4 (DACLOOP_TIMES, instead of step 2) time of loopFOC() and move() apart, per torque mode and angle source, called from
+//    loop() then from an interrupt (simplefoc-work #54)
 //
 // The motor cannot be driven: PinMap_TIM below replaces the core's table, so the six gate pins are never connected to
 // TIM1. They stay plain outputs at 0 (both MOSFETs of each leg off). Checked before each step, with the bus voltage.
@@ -14,6 +16,10 @@
 #include <SimpleFOC.h>
 #include "PeripheralPins.h"
 #include "current_sense/hardware_api.h"
+#ifdef DACLOOP_TIMES
+#include "encoders/smoothing/SmoothingSensor.h"
+#include "encoders/MXLEMMING_observer/MXLEMMINGObserverSensor.h"
+#endif
 
 #define GATE(ch, inv) STM_PIN_DATA_EXT(STM_MODE_OUTPUT_PP, GPIO_NOPULL, 0, ch, inv)
 extern const PinMap PinMap_TIM[];
@@ -220,6 +226,10 @@ class ModelSensor : public Sensor {
   float getSensorAngle() override { return mTheta; }
 } sensor;
 
+#ifdef DACLOOP_TIMES
+static void afterModel();
+#endif
+
 extern "C" void DMA1_Channel5_IRQHandler(void) {  // once per PWM cycle, just after the library's sample
   uint32_t t0 = DWT->CYCCNT;
   DMA1->IFCR = DMA_IFCR_CGIF5;
@@ -242,6 +252,9 @@ extern "C" void DMA1_Channel5_IRQHandler(void) {  // once per PWM cycle, just af
     dac(constrain(n, 0, 4095));
     nextB = constrain((cs.offset_ib + ib / cs.gain_b) / LSB + 0.5f, 0.0f, 4095.0f);
     nextC = constrain((cs.offset_ic + ic / cs.gain_c) / LSB + 0.5f, 0.0f, 4095.0f);
+#ifdef DACLOOP_TIMES
+    afterModel();
+#endif
   }
   uint32_t n = DWT->CYCCNT - t0;
   isrCycles += n; isrCount++; if (n > isrMax) isrMax = n;
@@ -328,6 +341,206 @@ static void step3() {
   Serial.println("STEP3 ok");
 }
 
+#ifdef DACLOOP_TIMES
+// ---- step 4 ----
+static float wrapPi(float a) { a = fmodf(a, _2PI); return a > _PI ? a - _2PI : a < -_PI ? a + _2PI : a; }
+
+// Library hall sensor, its state is written by the model's interrupt instead of the edges of three pins
+class ModelHall : public HallSensor {
+ public:
+  ModelHall() : HallSensor(A_HALL1, A_HALL2, A_HALL3, M_PP) { use_interrupt = 1; }
+  volatile unsigned long ts = 0;
+  volatile long diff = 0;
+  void init() override {}
+  void update() override { HallSensor::update(); angle_prev_ts = ts; }  // the library's time stamp is private
+  float getVelocity() override {
+    noInterrupts(); unsigned long t = ts; long d = diff; interrupts();
+    if (d == 0 || (long)(_micros() - t) > d * 2) return 0;
+    return direction * (_2PI / (float)cpr) / (d / 1000000.0f);
+  }
+  void set(int sector) {
+    if (sector == electric_sector) return;
+    int d = sector - electric_sector;
+    if (d > 3) electric_rotations--;
+    if (d < -3) electric_rotations++;
+    unsigned long now = _micros();
+    direction = Direction::CW; electric_sector = sector; diff = now - ts; ts = now;
+  }
+} hall;
+SmoothingSensor smooth(hall, motor);
+MXLEMMINGObserverSensor observer(motor);
+
+// Same sensors as in the simulation (Arduino-FOC-sim sketches/angle_delay): observer alone, halls mixed with the observer
+struct ElectricalSensor : Sensor {
+  float el = 0;
+  virtual float compute() = 0;
+  void update() override {
+    const float next = compute();
+    float mech = angle_prev + wrapPi(next - el) / motor.pole_pairs;
+    el = next;
+    if (mech >= _2PI) { mech -= _2PI; full_rotations++; }
+    if (mech < 0) { mech += _2PI; full_rotations--; }
+    angle_prev = mech;
+    angle_prev_ts = _micros();
+  }
+  float getSensorAngle() override { return angle_prev; }
+  void restart() { el = angle_prev = vel_angle_prev = 0; full_rotations = vel_full_rotations = 0; angle_prev_ts = vel_angle_prev_ts = _micros(); }
+};
+static const float OBSERVER_SHIFT = 50e-6f;
+static float observerAngle() {
+  observer.update();
+  return observer.electrical_angle - motor.shaft_velocity * motor.pole_pairs * OBSERVER_SHIFT;
+}
+struct ObserverSensor : ElectricalSensor {
+  float compute() override { return observerAngle(); }
+} observerOnly;
+struct HallObserver : ElectricalSensor {
+  float lo = 5, hi = 8;  // below the speed of the test: the check of the halls runs too (longest path)
+  bool hallBad = false;
+  float gap = 0;
+  unsigned long gapTs = 0;
+  float compute() override {
+    const float o = observerAngle();
+    smooth.update();
+    const float h = smooth.getMechanicalAngle() * motor.pole_pairs + _PI_6;
+    float w = _constrain((fabsf(motor.shaft_velocity) - lo) / (hi - lo), 0.0f, 1.0f);
+    const float diff = wrapPi(o - h);
+    const unsigned long now = _micros();
+    if (w >= 1) {
+      gap += (_constrain(fabsf(diff), 0.0f, _PI_3) - gap) * _constrain((now - gapTs) / 20e3f, 0.0f, 1.0f);
+      if (gap > 0.35f) hallBad = true;
+      if (gap < 0.17f) hallBad = false;
+    }
+    gapTs = now;
+    if (hallBad) w = 1;
+    return h + w * diff;
+  }
+} both;
+
+// Time of a piece of code without the model's interrupt
+struct Timer {
+  uint32_t n = 0, most = 0; uint64_t sum = 0;
+  template <class F> __attribute__((always_inline)) void run(F f) {
+    noInterrupts(); uint32_t i0 = isrCycles, c0 = DWT->CYCCNT; interrupts();
+    f();
+    noInterrupts(); uint32_t c1 = DWT->CYCCNT, i1 = isrCycles; interrupts();
+    uint32_t own = (c1 - c0) - (i1 - i0);
+    sum += own; n++; if (own > most) most = own;
+  }
+  float mean() const { return n ? (float)((double)sum / n / (SystemCoreClock / 1e6)) : 0; }
+  float max_() const { return most / (SystemCoreClock / 1e6f); }
+};
+static Timer tFoc, tMove;
+static const int FOC_EVERY = 3, MOVE_EVERY = 5;  // interrupt mode: loopFOC every 3 PWM cycles (the model leaves 36 us of each)
+static volatile bool focIrq = false, counting = false;
+static volatile uint32_t asked, served;
+static const float TARGET = 10;
+
+static void afterModel() {
+  static int k = 0;
+  hall.set(min(5, (int)(_normalizeAngle(mTheta * M_PP) / _PI_3)));
+  if (focIrq && ++k >= FOC_EVERY) { k = 0; asked++; NVIC_SetPendingIRQ(DMA1_Channel6_IRQn); }
+}
+static void focStep(bool withMove) {
+  if (counting) { tFoc.run([] { motor.loopFOC(); }); if (withMove) tMove.run([] { motor.move(TARGET); }); }
+  else { motor.loopFOC(); if (withMove) motor.move(TARGET); }
+}
+extern "C" void DMA1_Channel6_IRQHandler(void) {  // software request only, below the model and SysTick
+  static int k = 0;
+  served++;
+  bool m = ++k >= MOVE_EVERY;
+  if (m) k = 0;
+  focStep(m);
+}
+
+struct Result { float foc, focMax, move, moveMax, speed, angleErr; uint32_t asked, served; };
+static const char* const MODES[] = {"voltage", "estimated_current", "foc_current"};
+static const char* const SOURCES[] = {"ideal", "smoothed_halls", "observer", "halls+observer"};
+static Result results[2][3][4];
+
+static Result timeCase(bool irq, int mode, int source) {
+  Sensor* const s[] = {&sensor, &smooth, &observerOnly, &both};
+  motor.enable();
+  noInterrupts();
+  float th = _normalizeAngle(mTheta * M_PP);
+  observer.flux_alpha = M_FLUX * _cos(th); observer.flux_beta = M_FLUX * _sin(th);
+  observer.i_alpha_prev = mAlpha; observer.i_beta_prev = mBeta; observer.electrical_angle_prev = observer.electrical_angle = th;
+  observer.angle_track = 0; observer.angle_prev_ts = _micros();
+  hall.electric_rotations = 0;
+  observerOnly.restart(); both.restart(); both.hallBad = false; both.gap = 0;
+  interrupts();
+  motor.sensor_direction = Direction::CW;
+  motor.zero_electric_angle = source == 1 ? _2PI - _PI_6 : 0;  // the library puts the smoothed halls 30 deg behind
+  motor.torque_controller = mode == 0 ? TorqueControlType::voltage : mode == 1 ? TorqueControlType::estimated_current : TorqueControlType::foc_current;
+  motor.voltage_delay = mode == 2 ? 0 : 75e-6f;  // the advance is of no use with the current loop
+  motor.PID_velocity.reset(); motor.PID_current_q.reset(); motor.PID_current_d.reset();
+  motor.linkSensor(s[source]);
+  tFoc = Timer(); tMove = Timer();
+  counting = false; asked = served = 0; focIrq = irq;
+  float sw = 0, se = 0; uint32_t m = 0, start = millis();
+  while (millis() - start < 2500) {
+    if (!irq) focStep(true); else delayMicroseconds(100);
+    if (!counting && millis() - start > 1500) counting = true;
+    if (counting) {
+      noInterrupts(); float th = mTheta, w = mOmega; interrupts();
+      m++; sw += w; se += fabsf(wrapPi(th * M_PP - motor.electrical_angle));  // includes the age of the angle
+    }
+  }
+  focIrq = false; delay(2); counting = false;
+  motor.disable();
+  return {tFoc.mean(), tFoc.max_(), tMove.mean(), tMove.max_(), sw / m, se / m * 57.29578f, asked, served};
+}
+
+static volatile float sink;
+template <class F> static void bench(const char* name, F f) {
+  Timer t;
+  for (int i = 0; i < 1000; i++) t.run([&] { f(i * 0.006f); });
+  Serial.print("PART "); out(name, t.mean(), 2); out("max", t.max_(), 2); Serial.println();
+}
+
+static void step4() {
+  checkSafe();
+  motor.KV_rating = M_KV; motor.phase_resistance = M_R; motor.phase_inductance = M_L; motor.axis_inductance = {M_L, M_L};
+  motor.foc_modulation = FOCModulationType::SpaceVectorPWM;
+  NVIC_SetPriority(DMA1_Channel6_IRQn, 2); NVIC_EnableIRQ(DMA1_Channel6_IRQn);
+  for (int irq = 0; irq < 2; irq++) for (int m = 0; m < 3; m++) for (int s = 0; s < 4; s++) {
+    results[irq][m][s] = timeCase(irq, m, s);
+    checkSafe();
+  }
+  for (int irq = 0; irq < 2; irq++) for (int m = 0; m < 3; m++) for (int s = 0; s < 4; s++) {
+    const Result& r = results[irq][m][s];
+    Serial.print("TIME from="); Serial.print(irq ? "interrupt" : "loop"); Serial.print(" mode="); Serial.print(MODES[m]);
+    Serial.print(" angle="); Serial.print(SOURCES[s]); Serial.print(' ');
+    out("loopFOC_us", r.foc, 1); out("max", r.focMax, 1); out("move_us", r.move, 1); out("max", r.moveMax, 1);
+    out("speed", r.speed, 2); out("angle_error_deg", r.angleErr, 1);
+    if (irq) { out("asked", r.asked, 0); out("served", r.served, 0); }
+    Serial.println();
+  }
+  // parts, one by one, model stopped
+  modelOn = false; delay(1);
+  motor.enable();
+  bench("nothing", [](float) {});
+  bench("micros", [](float) { sink = _micros(); });
+  bench("sincos", [](float a) { float s, c; _sincos(a, &s, &c); sink = s + c; });
+  bench("getPhaseCurrents", [](float) { sink = cs.getPhaseCurrents().a; });
+  bench("getFOCCurrents", [](float a) { sink = cs.getFOCCurrents(a).q; });
+  bench("one_current_PID_and_filter", [](float a) { sink = motor.PID_current_q(motor.LPF_current_q(a)); });
+  bench("update_ideal", [](float) { sensor.update(); });
+  bench("update_halls", [](float) { hall.update(); });
+  bench("update_smoothed_halls", [](float) { smooth.update(); });
+  bench("update_observer_library", [](float) { observer.update(); });
+  bench("update_observer", [](float) { observerOnly.update(); });
+  bench("update_halls_and_observer", [](float) { both.update(); });
+  bench("setPhaseVoltage_SVPWM", [](float a) { motor.setPhaseVoltage(1, 0.1f, a); });
+  motor.foc_modulation = FOCModulationType::SinePWM;
+  bench("setPhaseVoltage_sine", [](float a) { motor.setPhaseVoltage(1, 0.1f, a); });
+  bench("driver_setPwm", [](float) { driver.setPwm(3, 4, 5); });
+  motor.disable();
+  checkSafe();
+  Serial.println("STEP4 ok");
+}
+#endif
+
 // pull-up of the pin (about 40 kOhm) against what the board connects to it: could DAC1 drive OPAMP2 through PA5 ?
 static void probePA5() {
   int r = analogRead(A_CURR2_L);
@@ -376,8 +589,13 @@ void setup() {
   if (!clockInit()) stopForever("TIM1 has a prescaler");
   measurePhase();
   step1();
+#ifdef DACLOOP_TIMES
+  step3();
+  step4();
+#else
   step2();
   step3();
+#endif
 }
 
 void loop() {
