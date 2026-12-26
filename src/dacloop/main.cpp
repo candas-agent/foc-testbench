@@ -296,6 +296,9 @@ static void step3() {
     float ea = 0, eb = 0;
     uint32_t all0 = DWT->CYCCNT; double all = 0;
     while (millis() - start < 3000) {
+#ifdef DACLOOP_PAD_CYCLES  // longer loop, not counted in foc_us: does a result come from the duration of the loop?
+      for (uint32_t p0 = DWT->CYCCNT; DWT->CYCCNT - p0 < DACLOOP_PAD_CYCLES;) {}
+#endif
       noInterrupts(); uint32_t i0 = isrCycles, c0 = DWT->CYCCNT; interrupts();
       motor.loopFOC(); motor.move(target);
       noInterrupts(); uint32_t c1 = DWT->CYCCNT, i1 = isrCycles; interrupts();
