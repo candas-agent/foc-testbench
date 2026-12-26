@@ -9,6 +9,9 @@
 #include <string>
 #include <vector>
 #include "plant.h"
+#ifdef WITH_SIMPLEFOC
+#include "sfoc_ref.h"
+#endif
 #include "float_ref.h"
 using namespace ifoc;
 
@@ -76,14 +79,21 @@ struct Scenario {
 
 static uint8_t faultOf(const Controller& c) { return c.fault; }
 static uint8_t faultOf(const FloatFoc&) { return 0; }
+static void attach(Controller&, Plant&) {}
+static void attach(FloatFoc&, Plant&) {}
+#ifdef WITH_SIMPLEFOC
+static uint8_t faultOf(const SimpleFocCtl&) { return 0; }
+static void attach(SimpleFocCtl& c, Plant& p) { c.attach(p); }
+#endif
 
-template <class C> static Run run(const Scenario& sc, C& ctl, bool is_int) {
+template <class C> static Run run(const Scenario& sc, C& ctl) {
   Run r;
   PlantParams pp = boardF103(sc.noise);
   if (sc.w0 != 0) pp.J = 1e4;
   pp.locked = sc.locked;
   Plant plant(pp);
   plant.setEnabled(true);
+  attach(ctl, plant);
   plant.setDuty(.5, .5, .5);
   if (!ctl.configure(sc.set)) { r.ok = false; return r; }
   const Settings& s = sc.set;
@@ -130,7 +140,6 @@ template <class C> static Run run(const Scenario& sc, C& ctl, bool is_int) {
   }
   r.fault = faultOf(ctl);
   if (r.fault && !sc.locked && !sc.hall) std::printf("%-22s fault %d\n", sc.name.c_str(), r.fault);
-  (void)is_int;
   return r;
 }
 
@@ -155,40 +164,48 @@ static double crossing(const Run& r, double t0, double Sample::*f, double from, 
   return -1;
 }
 
-struct Measure { std::string name; double v_int, v_float, tol_abs, tol_rel; };
-static std::vector<Measure> g_measures;
+// the controllers compared: the integer firmware and its floating point twin first (they must agree), then SimpleFOC
+struct Ctl { std::string name; std::function<Run(const Scenario&)> run; };
+static std::vector<Ctl> g_ctls;
 static int g_fail = 0;
-static void measure(const std::string& sc, const std::string& what, double vi, double vf, double tol_abs, double tol_rel) {
-  const double d = std::fabs(vi - vf), tol = tol_abs + tol_rel * std::fabs(vf);
-  const bool ok = d <= tol;
+static std::string g_csv;
+
+struct Runs { std::string name; std::vector<Run> r; };
+static Runs all(const Scenario& sc) {
+  Runs out{sc.name, {}};
+  for (const Ctl& c : g_ctls) {
+    out.r.push_back(c.run(sc));
+    if (!out.r.back().ok) { std::printf("%-20s settings refused by %s\n", sc.name.c_str(), c.name.c_str()); g_fail++; }
+  }
+  if (!g_csv.empty()) {
+    FILE* f = std::fopen((g_csv + "/" + sc.name + ".csv").c_str(), "w");
+    if (f) {
+      std::fprintf(f, "t");
+      for (const Ctl& c : g_ctls) std::fprintf(f, ",w %s,iq %s,id %s", c.name.c_str(), c.name.c_str(), c.name.c_str());
+      std::fprintf(f, "\n");
+      for (size_t i = 0; i < out.r[0].tr.size(); i += 4) {
+        std::fprintf(f, "%.6f", out.r[0].tr[i].t);
+        for (const Run& r : out.r) if (i < r.tr.size()) std::fprintf(f, ",%.5f,%.5f,%.5f", r.tr[i].w, r.tr[i].iq, r.tr[i].id);
+        std::fprintf(f, "\n");
+      }
+      std::fclose(f);
+    }
+  }
+  return out;
+}
+// one line: the measure for each controller; the two first must agree within tol_abs + tol_rel x value
+static void measure(const Runs& rs, const std::string& what, const std::function<double(const Run&)>& m, double tol_abs, double tol_rel) {
+  std::vector<double> v;
+  for (const Run& r : rs.r) v.push_back(m(r));
+  const bool ok = std::fabs(v[0] - v[1]) <= tol_abs + tol_rel * std::fabs(v[1]);
   if (!ok) g_fail++;
-  std::printf("%-22s %-26s %10.4f %10.4f %9.4f  %s\n", sc.c_str(), what.c_str(), vi, vf, vi - vf, ok ? "ok" : "DIFFERENT");
-  g_measures.push_back({sc + " " + what, vi, vf, tol_abs, tol_rel});
+  std::printf("%-20s %-26s", rs.name.c_str(), what.c_str());
+  for (double x : v) std::printf(" %10.4f", x);
+  std::printf("  %s\n", ok ? "ok" : "DIFFERENT");
 }
 static void check(const std::string& sc, const std::string& what, bool ok, double value) {
   if (!ok) g_fail++;
-  std::printf("%-22s %-26s %10.4f %10s %9s  %s\n", sc.c_str(), what.c_str(), value, "", "", ok ? "ok" : "FAILED");
-}
-
-static std::string g_csv;
-static void writeCsv(const std::string& name, const Run& a, const Run& b) {
-  if (g_csv.empty()) return;
-  FILE* f = std::fopen((g_csv + "/" + name + ".csv").c_str(), "w");
-  if (!f) return;
-  std::fprintf(f, "t,w_int,iq_int,id_int,w_float,iq_float,id_float\n");
-  for (size_t i = 0; i < a.tr.size() && i < b.tr.size(); i += 4)
-    std::fprintf(f, "%.6f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f\n", a.tr[i].t, a.tr[i].w, a.tr[i].iq, a.tr[i].id, b.tr[i].w, b.tr[i].iq, b.tr[i].id);
-  std::fclose(f);
-}
-
-struct Pair { Run i, f; };
-static Pair both(const Scenario& sc) {
-  Controller ci;
-  FloatFoc cf;
-  Pair p{run(sc, ci, true), run(sc, cf, false)};
-  if (!p.i.ok || !p.f.ok) { std::printf("%-22s settings refused\n", sc.name.c_str()); g_fail++; }
-  writeCsv(sc.name, p.i, p.f);
-  return p;
+  std::printf("%-20s %-26s %10.4f  %s\n", sc.c_str(), what.c_str(), value, ok ? "ok" : "FAILED");
 }
 
 // ---------------------------------------------------------------- scenarios
@@ -199,31 +216,23 @@ static void currentStep(double w0, bool noise) {
   char nm[40]; std::snprintf(nm, sizeof nm, "current_w%g%s", w0, noise ? "" : "_clean");
   sc.name = nm; sc.tend = 0.75; sc.set = boardSettings(); sc.noise = noise; sc.w0 = w0;
   sc.at = [](double t, Actions& a) { a.mode(MODE_CURRENT); a.current_mA(t < 0.3 ? 500 : 3000, 0); };
-  Pair p = both(sc);
+  const Runs rs = all(sc);
   const double i0 = 0.5;
-  auto m = [&](const Run& r, int what) {
-    const Stat q = stat(r, 0.45, 0.6, &Sample::iq), d = stat(r, 0.45, 0.6, &Sample::id);
-    switch (what) {
-      case 0: return q.mean;
-      case 1: return d.mean;
-      case 2: return q.sd;
-      case 3: return 1e3 * crossing(r, 0.3, &Sample::iq, i0, i0 + 0.9 * (q.mean - i0));
-      default: {
-        double mx = 0;
-        for (const Sample& x : r.tr) if (x.t >= 0.3 && x.t < 0.45) mx = std::fmax(mx, x.iq);
-        return 100 * (mx - q.mean) / (q.mean - i0);
-      }
-    }
-  };
-  measure(nm, "iq mean [A]", m(p.i, 0), m(p.f, 0), 0.02, 0.01);
-  measure(nm, "id mean [A]", m(p.i, 1), m(p.f, 1), 0.03, 0.05);
-  measure(nm, "iq ripple sd [A]", m(p.i, 2), m(p.f, 2), 0.01, 0.10);
-  measure(nm, "rise to 90 % [ms]", m(p.i, 3), m(p.f, 3), 0.3, 0.10);
-  measure(nm, "overshoot [%]", m(p.i, 4), m(p.f, 4), 3, 0.10);
+  auto q = [](const Run& r) { return stat(r, 0.45, 0.6, &Sample::iq); };
+  measure(rs, "iq mean [A]", [&](const Run& r) { return q(r).mean; }, 0.02, 0.01);
+  measure(rs, "id mean [A]", [&](const Run& r) { return stat(r, 0.45, 0.6, &Sample::id).mean; }, 0.03, 0.05);
+  measure(rs, "iq ripple sd [A]", [&](const Run& r) { return q(r).sd; }, 0.01, 0.10);
+  measure(rs, "rise to 90 % [ms]", [&](const Run& r) { return 1e3 * crossing(r, 0.3, &Sample::iq, i0, i0 + 0.9 * (q(r).mean - i0)); }, 0.3, 0.10);
+  measure(rs, "overshoot [%]", [&](const Run& r) {
+    double mx = 0;
+    for (const Sample& x : r.tr) if (x.t >= 0.3 && x.t < 0.45) mx = std::fmax(mx, x.iq);
+    return 100 * (mx - q(r).mean) / (q(r).mean - i0);
+  }, 3, 0.10);
   if (!noise) {  // same inputs at first: the compare values must stay within a tick or two
     int worst = 0;
-    for (size_t k = 0; k < p.i.tr.size() && p.i.tr[k].t < 0.02; k++)
-      for (int j = 0; j < 3; j++) worst = std::max(worst, std::abs(p.i.tr[k].cmp[j] - p.f.tr[k].cmp[j]));
+    const Run &a = rs.r[0], &b = rs.r[1];
+    for (size_t k = 0; k < a.tr.size() && a.tr[k].t < 0.02; k++)
+      for (int j = 0; j < 3; j++) worst = std::max(worst, std::abs(a.tr[k].cmp[j] - b.tr[k].cmp[j]));
     check(nm, "compare gap, 20 ms [ticks]", worst <= 3, worst);
   }
 }
@@ -235,35 +244,35 @@ static void speedHold(double w, bool noise) {
   sc.name = nm; sc.tend = 4; sc.set = boardSettings(); sc.noise = noise;
   const int target = (int)(w * 1000);
   sc.at = [target](double, Actions& a) { a.mode(MODE_SPEED); a.speed_mrad_s(target); };
-  Pair p = both(sc);
-  auto sw = [](const Run& r) { return stat(r, 2.5, 4, &Sample::w); };
-  measure(nm, "speed mean [rad/s]", sw(p.i).mean, sw(p.f).mean, 0.01, 0.005);
-  measure(nm, "speed ripple sd [rad/s]", sw(p.i).sd, sw(p.f).sd, 0.01, 0.15);
-  measure(nm, "iq mean [A]", stat(p.i, 2.5, 4, &Sample::iq).mean, stat(p.f, 2.5, 4, &Sample::iq).mean, 0.02, 0.03);
-  measure(nm, "time to 90 % [s]", crossing(p.i, 0, &Sample::w, 0, 0.9 * w), crossing(p.f, 0, &Sample::w, 0, 0.9 * w), 0.02, 0.10);
+  const Runs rs = all(sc);
+  measure(rs, "speed mean [rad/s]", [](const Run& r) { return stat(r, 2.5, 4, &Sample::w).mean; }, 0.01, 0.005);
+  measure(rs, "speed ripple sd [rad/s]", [](const Run& r) { return stat(r, 2.5, 4, &Sample::w).sd; }, 0.01, 0.15);
+  measure(rs, "iq mean [A]", [](const Run& r) { return stat(r, 2.5, 4, &Sample::iq).mean; }, 0.02, 0.03);
+  measure(rs, "id mean [A]", [](const Run& r) { return stat(r, 2.5, 4, &Sample::id).mean; }, 0.03, 0.05);
+  measure(rs, "time to 90 % [s]", [w](const Run& r) { return crossing(r, 0, &Sample::w, 0, 0.9 * w); }, 0.02, 0.10);
 }
 
 // +5 -> -5 rad/s
 static void reversal() {
   Scenario sc;
-  sc.name = "reversal_5"; sc.tend = 4; sc.set = boardSettings(); sc.noise = true;
+  sc.name = "reversal_5"; sc.tend = 5; sc.set = boardSettings(); sc.noise = true;
   sc.at = [](double t, Actions& a) { a.mode(MODE_SPEED); a.speed_mrad_s(t < 2 ? 5000 : -5000); };
-  Pair p = both(sc);
-  measure(sc.name, "time to -4.5 rad/s [s]", crossing(p.i, 2, &Sample::w, 5, -4.5), crossing(p.f, 2, &Sample::w, 5, -4.5), 0.02, 0.10);
-  measure(sc.name, "largest phase current [A]", maxOf(p.i, 2, 4, &Sample::imax), maxOf(p.f, 2, 4, &Sample::imax), 0.3, 0.05);
-  measure(sc.name, "final speed [rad/s]", stat(p.i, 3.5, 4, &Sample::w).mean, stat(p.f, 3.5, 4, &Sample::w).mean, 0.02, 0.01);
+  const Runs rs = all(sc);
+  measure(rs, "time to -4.5 rad/s [s]", [](const Run& r) { return crossing(r, 2, &Sample::w, 5, -4.5); }, 0.02, 0.10);
+  measure(rs, "largest phase current [A]", [](const Run& r) { return maxOf(r, 2, 5, &Sample::imax); }, 0.3, 0.05);
+  measure(rs, "final speed [rad/s]", [](const Run& r) { return stat(r, 4.5, 5, &Sample::w).mean; }, 0.02, 0.01);
 }
 
-// current mode from rest, with and without the speed limit
+// current mode from rest, with and without the speed limit (SimpleFOC has no speed limit in torque mode)
 static void torqueStart(int limit_mrad_s) {
   Scenario sc;
   sc.name = limit_mrad_s ? "torque_speed_limit" : "torque_start"; sc.tend = limit_mrad_s ? 3 : 0.6; sc.set = boardSettings(); sc.noise = true;
   sc.set.speed_limit_mrad_s = limit_mrad_s;
   sc.at = [](double, Actions& a) { a.mode(MODE_CURRENT); a.current_mA(2000, 0); };
-  Pair p = both(sc);
+  const Runs rs = all(sc);
   const double t1 = sc.tend;
-  measure(sc.name, "speed at the end [rad/s]", stat(p.i, t1 - 0.1, t1, &Sample::w).mean, stat(p.f, t1 - 0.1, t1, &Sample::w).mean, 0.1, 0.03);
-  measure(sc.name, "iq at the end [A]", stat(p.i, t1 - 0.1, t1, &Sample::iq).mean, stat(p.f, t1 - 0.1, t1, &Sample::iq).mean, 0.05, 0.05);
+  measure(rs, "speed at the end [rad/s]", [t1](const Run& r) { return stat(r, t1 - 0.1, t1, &Sample::w).mean; }, 0.1, 0.03);
+  measure(rs, "iq at the end [A]", [t1](const Run& r) { return stat(r, t1 - 0.1, t1, &Sample::iq).mean; }, 0.05, 0.05);
 }
 
 // protections of the integer firmware (no reference)
@@ -272,7 +281,7 @@ static void protections() {
     Scenario sc;
     sc.name = "locked_rotor"; sc.tend = 5; sc.set = boardSettings(); sc.noise = true; sc.locked = true;
     sc.at = [](double, Actions& a) { a.mode(MODE_SPEED); a.speed_mrad_s(5000); };
-    Controller c; Run r = run(sc, c, true);
+    Controller c; Run r = run(sc, c);
     const double i = maxOf(r, 4, 5, &Sample::imax);
     check(sc.name, "phase current max [A]", r.fault == 0 && i < 4.0 * 1.15 && i > 3.0, i);
   }
@@ -280,7 +289,7 @@ static void protections() {
     Scenario sc;
     sc.name = "overcurrent"; sc.tend = 0.2; sc.set = boardSettings(); sc.noise = true; sc.locked = true;
     sc.at = [](double t, Actions& a) { a.mode(MODE_VOLTAGE); a.voltage_mV(t < 0.05 ? 0 : 8000, 0); };
-    Controller c; Run r = run(sc, c, true);
+    Controller c; Run r = run(sc, c);
     const double i = maxOf(r, 0, 0.2, &Sample::imax);
     check(sc.name, "cut, phase current max [A]", r.fault == FAULT_OVERCURRENT && i < 16, i);
   }
@@ -289,7 +298,7 @@ static void protections() {
     sc.name = "hall_unplugged"; sc.tend = 3; sc.set = boardSettings(); sc.noise = true;
     sc.at = [](double, Actions& a) { a.mode(MODE_SPEED); a.speed_mrad_s(5000); };
     sc.hall = [](double t, int code) { return t > 2 ? 7 : code; };
-    Controller c; Run r = run(sc, c, true);
+    Controller c; Run r = run(sc, c);
     const double i = maxOf(r, 2, 3, &Sample::imax);
     check(sc.name, "cut, phase current max [A]", r.fault == FAULT_HALL && i < 6, i);
   }
@@ -303,7 +312,18 @@ static void protections() {
 
 int main(int argc, char** argv) {
   for (int i = 1; i < argc; i++) if (!std::strncmp(argv[i], "csv=", 4)) g_csv = argv[i] + 4;
-  std::printf("%-22s %-26s %10s %10s %9s\n", "scenario", "measure", "integers", "float", "gap");
+  g_ctls.push_back({"integers", [](const Scenario& sc) { Controller c; return run(sc, c); }});
+  g_ctls.push_back({"float", [](const Scenario& sc) { FloatFoc c; return run(sc, c); }});
+#ifdef WITH_SIMPLEFOC
+  // SimpleFOC dev: at the rate of the integer firmware and at the 500 us of the F103 bench firmware, hall angle
+  // interpolated by the SmoothingSensor; then with the plain HallSensor (angle of the last edge)
+  g_ctls.push_back({"sfoc_62us", [](const Scenario& sc) { SimpleFocCtl c(1, true); return run(sc, c); }});
+  g_ctls.push_back({"sfoc_500us", [](const Scenario& sc) { SimpleFocCtl c(8, true); return run(sc, c); }});
+  g_ctls.push_back({"sfoc_plain", [](const Scenario& sc) { SimpleFocCtl c(8, false); return run(sc, c); }});
+#endif
+  std::printf("%-20s %-26s", "scenario", "measure");
+  for (const Ctl& c : g_ctls) std::printf(" %10s", c.name.c_str());
+  std::printf("\n");
   for (double w : {1.0, 10.0, 40.0}) currentStep(w, true);
   currentStep(10, false);
   for (double w : {2.0, 5.0, 20.0}) speedHold(w, true);
@@ -312,6 +332,6 @@ int main(int argc, char** argv) {
   torqueStart(0);
   torqueStart(10000);
   protections();
-  std::printf("%s\n", g_fail ? "FAILED" : "all within the tolerances");
+  std::printf("%s\n", g_fail ? "FAILED" : "integers and float within the tolerances");
   return g_fail ? 1 : 0;
 }

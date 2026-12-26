@@ -4564,3 +4564,36 @@ Not the same content: EFeru also has field weakening, more diagnostics and its o
 simulator moments), this firmware an angle lead and over-current / hall cuts. Code size: intfoc.cpp 3056 bytes
 (fastStep 988, slowStep 408, configure 832) + 514 bytes of sine table; whole image 13.5 kB with the Arduino core.
 Board left on intfoc_cost_f103 (no motor console): reflash before any motor test.
+
+## 2026-12-26: #134 all-integer FOC firmware against SimpleFOC itself on the simulated F103 board
+
+Same scenarios and model as the entry above (`test_native/intfoc/build.sh <Arduino-FOC> <Arduino-FOC-drivers>`, then
+`./bench_sfoc`), with SimpleFOC dev ae7b3ad compiled unmodified (BLDCMotor foc_current, space vector PWM, same gains,
+no current filter, zero 2 pi / 3 CCW) behind the same hardware: currents from the same ADC codes, compare values in
+whole ticks, hall interrupts at the exact edge times, clock from the model. Three ways: its loop every PWM period with
+the SmoothingSensor of the drivers library ed05aa1 (hall angle interpolated), every 8 periods (500 us, the loop time
+of the F103 bench firmware) with it, and every 8 periods with the plain HallSensor (angle of the last edge).
+
+| scenario, measure | integers | float twin | SimpleFOC 62.5 us | SimpleFOC 500 us | SimpleFOC 500 us, plain halls |
+|---|---|---|---|---|---|
+| current 3 A at 10 rad/s: iq mean [A] | 2.989 | 2.989 | 2.995 | 2.996 | 2.720 |
+| iq ripple sd [A] | 0.051 | 0.051 | 0.047 | 0.055 | 0.432 |
+| rise to 90 % [ms], overshoot [%] | 4.6, 5.3 | 4.6, 5.4 | 5.3, 4.7 | 5.4, 5.9 | 6.8, 26.7 |
+| current 3 A at 40 rad/s: iq ripple sd [A] | 0.176 | 0.176 | 0.103 | 0.128 | 1.157 |
+| overshoot [%] | 22.9 | 22.8 | 11.8 | 16.8 | 70.0 |
+| speed 2 rad/s: mean, ripple sd [rad/s] | 1.994, 0.025 | 1.993, 0.026 | 1.992, 0.025 | 1.992, 0.035 | 1.983, 0.036 |
+| speed 5 rad/s | 4.992, 0.031 | 4.989, 0.035 | 4.984, 0.035 | 4.993, 0.041 | 4.968, 0.051 |
+| speed 20 rad/s | 19.990, 0.036 | 19.999, 0.033 | 19.974, 0.033 | 19.962, 0.054 | 19.981, 0.077 |
+| speed 5 rad/s: iq mean [A] | 0.396 | 0.396 | 0.395 | 0.396 | 0.395 |
+| +5 -> -5 rad/s: time to -4.5 rad/s [s] | 1.25 | 1.20 | 1.18 | 1.24 | 1.59 |
+| 2 A from rest, 0.6 s: speed [rad/s] | 45.3 | 45.3 | 45.2 | 46.3 | 43.6 |
+
+- At the same rate the integer firmware behaves as SimpleFOC with the SmoothingSensor, within the scatter between
+  runs, up to 20 rad/s. Against SimpleFOC at its real 500 us loop it has less speed ripple (0.031 / 0.041 at 5 rad/s,
+  0.036 / 0.054 at 20).
+- At 40 rad/s (28 PWM periods per hall sector) its current ripple is 70 % larger than SimpleFOC's at the same rate
+  (0.176 / 0.103 A) and the overshoot twice: the float twin shows the same, so it is not the integer arithmetic but
+  the hall estimator, which counts whole PWM periods (speed of a sector known within 1 / 28) where SimpleFOC time
+  stamps the edges in microseconds. Lead: time stamp the edge inside the period (timer count in the hall interrupt)
+  or average the speed over the six sectors of an electrical turn at high speed. Not done.
+- SimpleFOC has no speed limit in torque mode: that scenario is not comparable (45 rad/s against 11.9).
