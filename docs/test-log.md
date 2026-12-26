@@ -4507,3 +4507,93 @@ The library is not modified; DAC3 replaces the shunt of phase A at the input of 
 - No profile table: no esc1 env has `-D BENCH_PROFILE`, `XP` prints the `X` text. Not measured: motor running, 12 V on.
 - Board left on NEW `esc1_vbus` (cloud 51961204404), motor disabled.
 - `esc1_zigzag` does not build, on main either (cloud 51961419948: `pinmap.h:38` error from bench.cpp): not looked at.
+
+## 2026-12-26: #134 experimental all-integer FOC firmware (src/intfoc): PC tests and calculation time on the GD32F103
+
+Candas1/simplefoc-work#134 (follow-up: fixed point). New firmware core `src/intfoc` (d7345d8): no float and no SimpleFOC
+from the ADC codes to the timer compare values. Hall angle interpolated between edges and speed (counted in control
+periods, fixed 16 kHz step, no clock), currents in 1/8 ADC code, Clarke, Park, two PI, space vector PWM in 1/8 timer
+tick, speed filter and PI, current and speed limits, over-current / hall / offset cuts. Settings in mA, mV, mrad/s
+converted once. No register access yet: it has not run a motor.
+
+**PC** (`test_native/intfoc`, built with range checks in every integer function):
+- `./unit`: sine table 0.60 % of 1 at worst (1024 points per turn, no interpolation), gains 0.012 %, space vector PWM
+  0.63 tick from the float formula, hall angle 3.4 deg el. at worst at 28 periods per sector (2.0 at 16, 0.2 at 100),
+  1.49 million random steps with settings at the ends of their ranges: no value out of its 32 bit range.
+- `./bench`: the firmware against the same controller written in double (`float_ref.h`), on the simulated F103 board
+  and 6427 hub motor (model of Arduino-FOC-sim 8a18943, values of benchfw's F103 profile, real amps, noise 0.063 A,
+  hall jitter 1 deg, ideal bus), sample at the start of a PWM period, compare values applied at the next. Current PI
+  250 mV/A, 120 V/(A s); speed PI 0.2 A/(rad/s), 0.3 A/rad, filter 20 ms. integers / float:
+
+| scenario | measure | integers | float |
+|---|---|---|---|
+| q current 0.5 -> 3 A, wheel held at 10 rad/s | mean, ripple sd [A] | 2.989, 0.0513 | 2.989, 0.0511 |
+| | rise to 90 %, overshoot | 4.56 ms, 5.3 % | 4.56 ms, 5.4 % |
+| same at 40 rad/s | mean, ripple sd [A] | 2.980, 0.176 | 2.980, 0.176 |
+| same at 10 rad/s, no noise | compare values, first 20 ms | 2 ticks of 2000 at most | |
+| speed 2 rad/s | mean, ripple sd [rad/s], iq [A] | 1.994, 0.025, 0.374 | 1.993, 0.026, 0.374 |
+| speed 5 rad/s | | 4.992, 0.031, 0.396 | 4.989, 0.035, 0.396 |
+| speed 20 rad/s | | 19.990, 0.036, 0.486 | 19.999, 0.033, 0.486 |
+| +5 -> -5 rad/s | time to -4.5 rad/s, largest phase current | 1.25 s, 1.31 A | 1.20 s, 1.44 A |
+| 2 A from rest, 0.6 s | speed at the end | 45.3 rad/s | 45.3 |
+| 2 A, speed limit 10 rad/s | speed, iq at the end | 11.94 rad/s, 0.440 A | 11.95, 0.439 |
+
+  Integer firmware alone: rotor held with 5 rad/s asked, phase current 3.5 A for a 4 A limit, no fault; 8 V in voltage
+  mode on a held rotor, cut at 13.7 A (trip 12 A, 3 periods); three hall wires off at 5 rad/s, cut after 10 ms;
+  a gain out of range is refused by `configure()`.
+- First version of the speed loop truncated its integral: speed 0.024 rad/s low at every setpoint. Rounded since.
+- Not compared with SimpleFOC itself (other loop rate, other hall handling), only with its floating point twin.
+
+**Board** GD32F103 3946, 64 MHz, USB only, no peripheral configured (env `intfoc_cost_f103`, cloud build 51983715259,
+`tools/intfoc_cost_read.py`), interrupts off, 4096 steps of a replayed steady rotation (a hall edge every 16 periods,
+2 A, +-3 codes of noise). Three reads identical to the cycle; check sums of the compare values equal to the PC build.
+
+| run | mean | max |
+|---|---|---|
+| fast step, current mode (hall angle, currents, 2 PI, PWM, over-current) | 476 cycles, 7.44 us | 7.94 us |
+| + slow step every 16 periods (speed, limits) | 7.64 us | 9.09 us |
+| + slow step every period | 9.12 us | 9.62 us |
+| fast step with the filter on the d and q currents | 7.66 us | 8.16 us |
+| fast step, voltage mode | 6.30 us | 6.80 us |
+| fast step, speed mode, slow step every 16 periods | 7.73 us | 10.45 us |
+| slow step alone (speed filter, speed PI) | 2.94 us | 3.12 us |
+
+Same board and conditions, same day (branch claude/project-thread-2optoh): EFeru's generated controller in FOC 12.44 us
+per motor (max 13.8-15.7), the earlier integer loop of src/fastmath with the hall estimator and a fixed step 11.05 us.
+Not the same content: EFeru also has field weakening, more diagnostics and its own input conditions (replayed
+simulator moments), this firmware an angle lead and over-current / hall cuts. Code size: intfoc.cpp 3056 bytes
+(fastStep 988, slowStep 408, configure 832) + 514 bytes of sine table; whole image 13.5 kB with the Arduino core.
+Board left on intfoc_cost_f103 (no motor console): reflash before any motor test.
+
+## 2026-12-26: #134 all-integer FOC firmware against SimpleFOC itself on the simulated F103 board
+
+Same scenarios and model as the entry above (`test_native/intfoc/build.sh <Arduino-FOC> <Arduino-FOC-drivers>`, then
+`./bench_sfoc`), with SimpleFOC dev ae7b3ad compiled unmodified (BLDCMotor foc_current, space vector PWM, same gains,
+no current filter, zero 2 pi / 3 CCW) behind the same hardware: currents from the same ADC codes, compare values in
+whole ticks, hall interrupts at the exact edge times, clock from the model. Three ways: its loop every PWM period with
+the SmoothingSensor of the drivers library ed05aa1 (hall angle interpolated), every 8 periods (500 us, the loop time
+of the F103 bench firmware) with it, and every 8 periods with the plain HallSensor (angle of the last edge).
+
+| scenario, measure | integers | float twin | SimpleFOC 62.5 us | SimpleFOC 500 us | SimpleFOC 500 us, plain halls |
+|---|---|---|---|---|---|
+| current 3 A at 10 rad/s: iq mean [A] | 2.989 | 2.989 | 2.995 | 2.996 | 2.720 |
+| iq ripple sd [A] | 0.051 | 0.051 | 0.047 | 0.055 | 0.432 |
+| rise to 90 % [ms], overshoot [%] | 4.6, 5.3 | 4.6, 5.4 | 5.3, 4.7 | 5.4, 5.9 | 6.8, 26.7 |
+| current 3 A at 40 rad/s: iq ripple sd [A] | 0.176 | 0.176 | 0.103 | 0.128 | 1.157 |
+| overshoot [%] | 22.9 | 22.8 | 11.8 | 16.8 | 70.0 |
+| speed 2 rad/s: mean, ripple sd [rad/s] | 1.994, 0.025 | 1.993, 0.026 | 1.992, 0.025 | 1.992, 0.035 | 1.983, 0.036 |
+| speed 5 rad/s | 4.992, 0.031 | 4.989, 0.035 | 4.984, 0.035 | 4.993, 0.041 | 4.968, 0.051 |
+| speed 20 rad/s | 19.990, 0.036 | 19.999, 0.033 | 19.974, 0.033 | 19.962, 0.054 | 19.981, 0.077 |
+| speed 5 rad/s: iq mean [A] | 0.396 | 0.396 | 0.395 | 0.396 | 0.395 |
+| +5 -> -5 rad/s: time to -4.5 rad/s [s] | 1.25 | 1.20 | 1.18 | 1.24 | 1.59 |
+| 2 A from rest, 0.6 s: speed [rad/s] | 45.3 | 45.3 | 45.2 | 46.3 | 43.6 |
+
+- At the same rate the integer firmware behaves as SimpleFOC with the SmoothingSensor, within the scatter between
+  runs, up to 20 rad/s. Against SimpleFOC at its real 500 us loop it has less speed ripple (0.031 / 0.041 at 5 rad/s,
+  0.036 / 0.054 at 20).
+- At 40 rad/s (28 PWM periods per hall sector) its current ripple is 70 % larger than SimpleFOC's at the same rate
+  (0.176 / 0.103 A) and the overshoot twice: the float twin shows the same, so it is not the integer arithmetic but
+  the hall estimator, which counts whole PWM periods (speed of a sector known within 1 / 28) where SimpleFOC time
+  stamps the edges in microseconds. Lead: time stamp the edge inside the period (timer count in the hall interrupt)
+  or average the speed over the six sectors of an electrical turn at high speed. Not done.
+- SimpleFOC has no speed limit in torque mode: that scenario is not comparable (45 rad/s against 11.9).
