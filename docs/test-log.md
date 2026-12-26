@@ -4596,3 +4596,34 @@ The clock stands still during a loop there. setPwm not covered (fake driver): at
 - with a cost of 0 the traces are equal until the change from foc_current to dc_current, then differ by 0.13 mA at most: the filters and
   controllers now get the time of the start of loopFOC instead of the time of their own call, so the first step after a mode change (and
   monitor()) sees a slightly different dt. Not seen by loopfoc_equiv nor equiv_foc, whose clocks stand still during a loop.
+
+## 2026-12-26: #134 EFeru hoverboard controller, calculation time on the GD32F103 3946 (USB only, no peripheral)
+Envs `eferucost_f103` (-Os, as the firmware's PlatformIO build), `_og` (its Makefile), `_o2`; commit 77cab2e, cloud 51977738645; EFeru
+4f141cb (`BLDC_controller_step`, generated, integers; downloaded at build, not in this repository). Same board, core and options as
+`fastmath_f103`, 64 MHz, cycle counter. No PWM, ADC or pin: the motor cannot move. The controller replays 10 moments of 512 steps
+(32 ms) of simulated runs of the whole firmware on two 6427 motors (39 V, 1 Nm; `tools/eferu_traces.py`, Arduino-FOC-sim branch
+claude/project-thread-2optoh): state and parameters, then the inputs of each step. Duty cycles identical to the simulation in all
+30 runs. Second read of -Os: same cycles. Mean / max [us]; "both" = currents from ADC codes, level 2 limit, two steps, limits and
+compare values (own code in RAM; not counted: registers, buzzer, battery filter, interrupt entry).
+
+| moment (-Os) | one motor | both |
+|---|---|---|
+| motors disabled | 10.00 / 12.62 | 24.53 / 28.16 |
+| FOC voltage, start against the load | 11.91 / 14.36 | 28.67 / 32.16 |
+| FOC voltage (default), 323 rpm | 12.44 / 13.81 | 29.55 / 31.31 |
+| FOC speed, 300 rpm | 12.17 / 15.25 | 29.03 / 33.94 |
+| FOC torque, accelerating | 12.50 / 15.66 | 29.80 / 36.02 |
+| FOC voltage, field weakening allowed, 145 rpm | 12.52 / 14.72 | 29.70 / 33.44 |
+| FOC voltage, field weakening active, 640 rpm | 12.67 / 15.16 | 30.06 / 33.36 |
+| sinusoidal, 349 rpm | 6.67 / 10.03 | 18.11 / 24.84 |
+| sinusoidal, phase advance, 1108 rpm | 7.41 / 10.50 | 19.58 / 26.73 |
+| commutation, 335 rpm | 6.62 / 10.02 | 18.02 / 24.78 |
+
+- FOC voltage mode, one motor, mean: -Og 14.41, -Os 12.44, -O2 11.50; both: 35.34 / 29.55 / 28.17. Right motor alone: within 0.5 us.
+- Same day, `fastmath_f103` (same build run): dev 169.08, regrouped 90.14, bits 53.30, integers 17.25, integers with integer hall
+  angle 11.47 us (as on 2026-12-26 morning).
+- Not the same content: the EFeru step also computes the wheel speed, the speed / current limits, the mode manager and the
+  diagnostics, with a 6-step hall angle interpolated; our integer loopFOC has no speed calculation (move() is apart) but space
+  vector modulation and a low-pass filter per axis.
+- Both motors at 16 kHz: 29.6 us mean, 36 us max of the 62.5 us period (47 % / 58 %), at -Os, without the register accesses.
+- Board found on `nettime_f103_shd` (cloud 51958658076), left on `eferucost_f103`: no motor console, reflash before any motor test.
