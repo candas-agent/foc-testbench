@@ -4627,3 +4627,23 @@ compare values (own code in RAM; not counted: registers, buzzer, battery filter,
   vector modulation and a low-pass filter per axis.
 - Both motors at 16 kHz: 29.6 us mean, 36 us max of the 62.5 us period (47 % / 58 %), at -Os, without the register accesses.
 - Board found on `nettime_f103_shd` (cloud 51958658076), left on `eferucost_f103`: no motor console, reflash before any motor test.
+
+## 2026-12-26: #134 integer loopFOC with the content of the EFeru FOC step (GD32F103 3946, USB only, no peripheral)
+Env `fastmath_f103`, commit 56ad9b7, cloud 51982112050, 64 MHz, -Os. What the integer loops of the morning counted: currents from
+the ADC codes and compare values in timer ticks, both in integers (as EFeru); the position was the float HallSensor (17.25 us) or
+the bare hall sector, 60 degree steps (11.47 us); no speed; one clock read (1.3 us) and a division for the measured time step; one
+float multiplication for the target. Added: `fast::HallEstimator` (position interpolated between edges and speed, integers,
+counted in control periods; an edge every 16 calls), with the clock and with a fixed time step. Mean / max [us], two reads equal:
+
+| loop | time |
+|---|---|
+| integers, float HallSensor | 17.47 / 18.77 |
+| integers, hall sector | 11.70 / 12.94 |
+| integers, hall estimator, clock | 12.28 / 13.53 |
+| integers, hall estimator, fixed time step, no clock | 11.05 / 12.47 |
+| EFeru, FOC voltage mode, one motor (`eferucost_f103`, same run) | 12.44 / 13.81 |
+
+- The first two moved by 0.2 us against the morning (17.25, 11.47): same source, other placement of the code.
+- Still only in EFeru: mode manager, current and speed limits, diagnostics, field weakening, input ramp. Still only in ours: the
+  float multiplication of the target. The estimator is a first draft (5.8 degrees worst at constant speed on the PC, no filter).
+- Board left on `eferucost_f103` (cloud 51982112050): no motor console, reflash before any motor test.
