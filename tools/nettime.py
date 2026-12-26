@@ -20,13 +20,14 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 MAGIC = 0x4E455431
-N_ENTRIES = 140
-HEAD = "<6I8s"
+N_ENTRIES = 240
+HEAD = "<7I8s"
 KINDS = {0: "C 16 bits -Os", 1: "C 8 bits -Os", 2: "C 16 bits -O2", 3: "C 8 bits -O2", 4: "asm 16 bits", 5: "asm 8 bits",
          6: "C shifts, 1 power", 7: "C shifts, 2 powers", 8: "asm 16 bits by pointer, flash", 9: "asm 16 bits, code in RAM",
          10: "asm 16 bits, code in CCM RAM", 11: "C float -O2", 12: "asm shifts, 1 power", 13: "asm shifts, 2 powers",
          14: "FastGRNN C 16 bits -O2", 15: "FastGRNN asm 16 bits", 16: "FastGRNN asm 8 bits",
          20: "loopFOC dev", 21: "integer loop", 22: "integer loop, hall in integers", 30: "empty call"}
+PASSES = ["", ", flash prefetch on", ", flash prefetch on and 4 wait states"]
 SETS = {"": "none", "_sha1": "a1", "_sha2": "a2", "_sha3": "a3", "_shb": "b", "_shc": "c", "_shd": "d"}
 OCD = os.path.expanduser("~/.platformio/packages/tool-openocd")
 
@@ -35,7 +36,7 @@ def entries(head, raw):
     out = []
     for i in range(head["count"]):
         n, ni, no, kind, mean, lo, hi = struct.unpack_from("<4B3I", raw, 16 * i)
-        out.append({"n": n, "ni": ni, "no": no, "kind": kind, "mean": mean, "min": lo, "max": hi})
+        out.append({"n": n, "ni": ni, "no": no & 63, "pass": no >> 6, "kind": kind, "mean": mean, "min": lo, "max": hi})
     return out
 
 
@@ -68,8 +69,8 @@ def read_f103(elf, probe):
         else:
             sys.exit(f"STOP {elf}: not done, magic {head[0]:#x} state {head[1]}")
         raw = bytes(s.target.read_memory_block8(addr, size))
-    magic, state, hz, count, ccm, heap, name = struct.unpack_from(HEAD, raw)
-    head = {"cpu_hz": hz, "count": count, "ccm_ok": ccm, "heap_end": heap, "set": name.split(b"\0")[0].decode()}
+    magic, state, hz, count, ccm, heap, acr, name = struct.unpack_from(HEAD, raw)
+    head = {"cpu_hz": hz, "count": count, "ccm_ok": ccm, "heap_end": heap, "flash_acr": acr, "set": name.split(b"\0")[0].decode()}
     head["entries"] = entries(head, raw[struct.calcsize(HEAD):])
     return head
 
@@ -98,13 +99,13 @@ def read_esc1(elf, probe, port):
         else:
             sys.exit(f"STOP {elf}: no complete answer on {port}")
     b = lines[0].split()
-    head = {"set": b[2], "cpu_hz": int(b[3]), "ccm_ok": int(b[4]), "heap_end": int(b[5], 16), "entries": []}
+    head = {"set": b[2], "cpu_hz": int(b[3]), "ccm_ok": int(b[4]), "heap_end": int(b[5], 16), "flash_acr": int(b[6], 16), "entries": []}
     for line in lines[1:-1]:
         f = line.split()
         if f[0] != "NT" or len(f) != 8:
             sys.exit(f"STOP {elf}: bad line {line!r}")
         n, ni, no, kind, mean, lo, hi = map(int, f[1:])
-        head["entries"].append({"n": n, "ni": ni, "no": no, "kind": kind, "mean": mean, "min": lo, "max": hi})
+        head["entries"].append({"n": n, "ni": ni, "no": no & 63, "pass": no >> 6, "kind": kind, "mean": mean, "min": lo, "max": hi})
     return head
 
 
@@ -114,22 +115,22 @@ def table(paths):
     for b in boards:
         for env in b["envs"].values():
             for e in env["entries"]:
-                k = (e["ni"], e["no"], e["kind"], e["n"])
+                k = (e["ni"], e["no"], e["kind"], e["n"], e["pass"])
                 if k not in keys:
                     keys.append(k)
     print("| inputs -> outputs | variant | cells | " + " | ".join(f"{b['board']} cycles | {b['board']} us" for b in boards) + " |")
     print("|---|---|---|" + "---|---|" * len(boards))
-    for k in sorted(keys, key=lambda k: (k[2] >= 20, k[0] != 12, k[2], k[3])):
+    for k in sorted(keys, key=lambda k: (k[2] >= 20, k[0] != 12, k[2], k[4], k[3])):
         cells = []
         for b in boards:
-            found = [(e, env["cpu_hz"]) for env in b["envs"].values() for e in env["entries"] if (e["ni"], e["no"], e["kind"], e["n"]) == k]
+            found = [(e, env["cpu_hz"]) for env in b["envs"].values() for e in env["entries"] if (e["ni"], e["no"], e["kind"], e["n"], e["pass"]) == k]
             if found:
                 e, hz = found[0]
                 cells += [f"{e['mean']} ({e['min']}-{e['max']})", f"{e['mean'] / hz * 1e6:.1f}"]
             else:
                 cells += ["", ""]
         io = f"{k[0]} -> {k[1]}" if k[3] else ""
-        print(f"| {io} | {KINDS.get(k[2], k[2])} | {k[3] or ''} | " + " | ".join(cells) + " |")
+        print(f"| {io} | {KINDS.get(k[2], k[2])}{PASSES[k[4]]} | {k[3] or ''} | " + " | ".join(cells) + " |")
 
 
 def main():
@@ -152,9 +153,9 @@ def main():
         res["envs"][env] = r
         with open(a.json, "w") as f:
             json.dump(res, f, indent=1)
-        print(f"=== {env}: {r['cpu_hz'] / 1e6:.0f} MHz, {len(r['entries'])} results, ccm {r['ccm_ok']}, heap end {r['heap_end']:#x}", flush=True)
+        print(f"=== {env}: {r['cpu_hz'] / 1e6:.0f} MHz, {len(r['entries'])} results, ccm {r['ccm_ok']}, heap end {r['heap_end']:#x}, FLASH_ACR {r['flash_acr']:#x}", flush=True)
         for e in r["entries"]:
-            print(f"  {e['n']:2d} cells {e['ni']:2d}->{e['no']} {KINDS.get(e['kind'], e['kind']):32s} {e['mean']:7d} / {e['min']:7d} / {e['max']:7d} cycles {e['mean'] / r['cpu_hz'] * 1e6:8.2f} us")
+            print(f"  {e['n']:2d} cells {e['ni']:2d}->{e['no']} pass {e['pass']} {KINDS.get(e['kind'], e['kind']):32s} {e['mean']:7d} / {e['min']:7d} / {e['max']:7d} cycles {e['mean'] / r['cpu_hz'] * 1e6:8.2f} us")
     print("SEQUENCE COMPLETE")
 
 

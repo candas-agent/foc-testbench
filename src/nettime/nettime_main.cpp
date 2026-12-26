@@ -28,11 +28,11 @@ enum Kind {
   K_FOC_DEV = 20, K_FOC_FIXED, K_FOC_FIXED_INT,  // loopFOC of SimpleFOC dev; integer loop; + hall position in integers
   K_EMPTY = 30                      // the call of an empty function, as a check of the method
 };
-struct Entry { uint8_t n, ni, no, kind; uint32_t mean, min, max; };
+struct Entry { uint8_t n, ni, no, kind; uint32_t mean, min, max; };   // no: outputs + 64 x pass (see flashPass)
 struct Results {
-  uint32_t magic, state, cpu_hz, count, ccm_ok, heap_end;
+  uint32_t magic, state, cpu_hz, count, ccm_ok, heap_end, flash_acr;
   char set[8];                      // set of shift networks in this firmware (tools/nettime_gen.py)
-  Entry e[140];
+  Entry e[240];
 } nt;
 
 #ifdef __ARM_FEATURE_DSP
@@ -136,7 +136,7 @@ static const Row rows[] = {
 };
 
 static inline uint32_t cycles() { return *(volatile uint32_t*)0xE0001004; }
-static uint32_t empty_cost, rnd = 7;
+static uint32_t empty_cost, rnd = 7, pass = 0;
 static inline uint32_t next() { rnd = rnd * 1664525u + 1013904223u; return rnd; }
 __attribute__((noinline)) static void emptyStep() { asm volatile("nop"); }
 
@@ -146,7 +146,7 @@ struct Stat {
 };
 static void store(int n, int ni, int no, int kind, const Stat& s) {
   if (nt.count >= sizeof(nt.e) / sizeof(nt.e[0])) return;
-  nt.e[nt.count++] = {(uint8_t)n, (uint8_t)ni, (uint8_t)no, (uint8_t)kind, s.sum / s.n, s.lo, s.hi};
+  nt.e[nt.count++] = {(uint8_t)n, (uint8_t)ni, (uint8_t)(no | pass << 6), (uint8_t)kind, s.sum / s.n, s.lo, s.hi};
 }
 static void newInputs() {
   raw[0] = next() >> 29; raw[1] = next() >> 17; raw[2] = 1900 + (next() >> 24); raw[3] = 1900 + (next() >> 24);
@@ -270,9 +270,25 @@ static void measureRam() {
   }
 }
 
+// everything once. Passes 1 and 2 (other settings of the flash, see setup): a few kinds only
+static bool inLaterPasses(int kind) {
+  return kind == K_C16_O2 || kind == K_A16 || kind == K_A8 || kind == K_FG_A16 || kind == K_SH1 || kind == K_SHA1 || kind == K_SHA2;
+}
+static void runAll() {
+  { Stat st; for (int i = 0; i < 64; i++) { const uint32_t t0 = cycles(); emptyStep(); st.add(cycles() - t0 - empty_cost); } store(0, 0, 0, K_EMPTY, st); }
+  for (const Row& r : rows) if (r.step && r.kind != K_A16_PTR && (pass == 0 || inLaterPasses(r.kind))) measure(r, r.kind);
+  if (pass == 0) measureRam();
+
+#ifndef NT_SHIFT_ONLY
+  measureLoop(dev, K_FOC_DEV);
+  measureLoop(fixed, K_FOC_FIXED);
+  measureLoop(fixed_int, K_FOC_FIXED_INT);
+#endif
+}
+
 static void report() {
 #ifdef NT_SERIAL
-  Serial.print("BEGIN nettime "); Serial.print(nt.set); Serial.print(' '); Serial.print(nt.cpu_hz); Serial.print(' '); Serial.print(nt.ccm_ok); Serial.print(' '); Serial.println(nt.heap_end, HEX);
+  Serial.print("BEGIN nettime "); Serial.print(nt.set); Serial.print(' '); Serial.print(nt.cpu_hz); Serial.print(' '); Serial.print(nt.ccm_ok); Serial.print(' '); Serial.print(nt.heap_end, HEX); Serial.print(' '); Serial.println(nt.flash_acr, HEX);
   for (uint32_t i = 0; i < nt.count; i++) {
     const Entry& e = nt.e[i];
     Serial.print("NT "); Serial.print(e.n); Serial.print(' '); Serial.print(e.ni); Serial.print(' '); Serial.print(e.no); Serial.print(' ');
@@ -289,19 +305,12 @@ void setup() {
   *(volatile uint32_t*)0xE000EDFC |= (1u << 24);  // DEMCR.TRCENA
   *(volatile uint32_t*)0xE0001004 = 0;
   *(volatile uint32_t*)0xE0001000 |= 1u;          // DWT_CYCCNT on
-  nt.magic = NT_MAGIC; nt.cpu_hz = SystemCoreClock;
+  nt.magic = NT_MAGIC; nt.cpu_hz = SystemCoreClock; nt.flash_acr = *(volatile uint32_t*)0x40022000;
   strncpy(nt.set, NT_SET_NAME, sizeof(nt.set) - 1);
   empty_cost = 0xFFFFFFFFu;
   for (int i = 0; i < 32; i++) { const uint32_t t0 = cycles(), t = cycles() - t0; if (t < empty_cost) empty_cost = t; }
 
-  nt.state = 1;
-  { Stat st; for (int i = 0; i < 64; i++) { const uint32_t t0 = cycles(); emptyStep(); st.add(cycles() - t0 - empty_cost); } store(0, 0, 0, K_EMPTY, st); }
-  for (const Row& r : rows) if (r.step && r.kind != K_A16_PTR) measure(r, r.kind);
-  nt.state = 2;
-  measureRam();
-
 #ifndef NT_SHIFT_ONLY
-  nt.state = 3;
   uint32_t g = 1;
   for (int i = 0; i < N_IN; i++) {          // 0.8 A on q at the angle of the input, with a few codes of noise
     const float el = -(float)(i % 6) * _PI_3 - 2.09f;
@@ -326,9 +335,22 @@ void setup() {
   fixed_int.int_angle = true;
   fixed.config(); fixed_int.config();
   fixed.restart(); fixed_int.restart();
-  measureLoop(dev, K_FOC_DEV);
-  measureLoop(fixed, K_FOC_FIXED);
-  measureLoop(fixed_int, K_FOC_FIXED_INT);
+#endif
+  nt.state = 1;
+  runAll();
+#ifdef STM32G4xx
+  // The Arduino core runs the flash of the G431 with 8 wait states, caches on, prefetch off (FLASH_ACR 0x40608 read on the
+  // board). Pass 1: + prefetch. Pass 2: + 4 wait states, the value of ST's LL template for 170 MHz in boost mode
+  // (STM32CubeG4 Projects/NUCLEO-G431KB/Templates_LL; the table of RM0440 was not read: not verified).
+  const uint32_t acr = FLASH->ACR;
+  nt.state = 2; pass = 1;
+  FLASH->ACR = acr | FLASH_ACR_PRFTEN;
+  runAll();
+  nt.state = 3; pass = 2;
+  FLASH->ACR = (acr & ~FLASH_ACR_LATENCY) | FLASH_ACR_PRFTEN | FLASH_ACR_LATENCY_4WS;
+  runAll();
+  FLASH->ACR = acr;
+  pass = 0;
 #endif
   nt.state = 5;
   report();
