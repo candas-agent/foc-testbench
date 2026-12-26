@@ -4488,3 +4488,29 @@ The library is not modified; DAC3 replaces the shunt of phase A at the input of 
 - Limits: only phase A goes through the ADC (on the STM32G431 the DAC reaches OPAMP1 only, RM0440 table 204; PA5 is at ground
   on this board). In closed loop phases B and C are written in the DMA buffer, and OPAMP1 has gain 2 instead of 16. Duty cycles are read
   in the timer's registers, not on the pins. No fault was injected on purpose besides the PR 604 comparison.
+
+## 2026-12-26 - #54: time of loopFOC() and move() apart on the G431, with and without the observer (ESC1, USB only)
+Envs `dacloop_esc1_times` (-Os) and `dacloop_esc1_times_o2` (-O2), commit 58f382b, build 51905113013, 2 runs each. Library dev
+ae7b3ad + voltage_delay (6c3fb52), drivers 0bec017. Bus 3.89 V, gate pins never connected to TIM1, simulated motor (10 rad/s).
+loopFOC() called from an interrupt every 3 PWM cycles, SVPWM, time of the model's interrupt taken off. -Os, µs, mean / highest:
+
+| Angle | voltage | estimated_current | foc_current |
+|---|---|---|---|
+| ideal sensor (no reading time) | 19.5 / 20.7 | 24.6 / 26.8 | 34.5 / 35.8 |
+| smoothed halls | 24.2 / 26.7 | 29.3 / 31.9 | 39.8 / 43.7 |
+| MXLEMMING observer | 34.1 / 36.9 | 39.8 / 42.5 | 49.5 / 53.8 |
+| halls + observer (blend of the simulation) | 47.4 / 51.5 | 52.4 / 56.7 | 62.1 / 65.8 |
+
+- voltage and estimated_current include the advance of the voltage angle. move() in velocity mode: 11 to 13 µs more (14.5 at most).
+- Same means from loop() within 1 µs. -O2 gains 0 to 4 % on loopFOC().
+- Parts, called alone (mean): observer update() 12 µs, smoothed halls 6.5, both mixed 30, setPhaseVoltage 10.6 (sine 9.6),
+  getFOCCurrents 4.1, PID + filter of one current 2.8, driver.setPwm 3.1, _sincos 0.95, _micros 0.5.
+- At 20 kHz (50 µs) foc_current fits with smoothed halls (6 µs left at worst), not with the observer.
+- Every asked interrupt was served, at 6.7 kHz; one call per PWM cycle was not tried (the model takes 18 µs of each).
+- Not covered: the interrupts of real hall edges, other speeds, a real sensor's reading time. Hall states are written by the model.
+- Start-up offset of dev seen again: -0.93 to -1.45 ADC steps (27 to 43 mA, #94).
+- Simulation with these times (Arduino-FOC-sim c87cc68, experiments/angle_delay_measured.py, 5065, 20 A), torque per ampere at
+  3000 / 5000 / 6000 / 6450 rpm: foc_current + smoothed halls 99/99/99/99 % every 50 µs, 99/99/98/98 % every 100 µs;
+  foc_current + halls + observer every 100 µs 99/96/91/68 %; estimated_current + smoothed halls every 100 µs 99/98/98/98 %.
+  Dead stop in 2 ms, every 100 µs: 58 A peak with foc_current, 305 A with estimated_current.
+- The ESC1 keeps dacloop_esc1_times_o2: flash an esc1* env before a motor test.
