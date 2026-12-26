@@ -4488,3 +4488,22 @@ The library is not modified; DAC3 replaces the shunt of phase A at the input of 
 - Limits: only phase A goes through the ADC (on the STM32G431 the DAC reaches OPAMP1 only, RM0440 table 204; PA5 is at ground
   on this board). In closed loop phases B and C are written in the DMA buffer, and OPAMP1 has gain 2 instead of 16. Duty cycles are read
   in the timer's registers, not on the pins. No fault was injected on purpose besides the PR 604 comparison.
+
+## 2026-12-26: #134 ESC1 bench firmware with 4 flash wait states instead of 8 (USB only, motor disabled)
+`lib/testbench/src/clock_g431_esc1.c` (b1183f1): copy of the core variant clock with `FLASH_LATENCY_4` (RM0440: 4 wait states up to
+170 MHz in range 1 boost mode; the variant has 8). Env `esc1_vbus`, REF = main 1322555 (cloud 51961445797), NEW = b1183f1 (cloud
+51961204404). 12 V off, no motor command. Probe 0669FF485671664867233960, commands on COM8.
+
+| | REF, 8 wait states | NEW, 4 wait states |
+|---|---|---|
+| FLASH_ACR (0x40022000, OpenOCD and pyOCD) | 0x00040608: latency 8, prefetch off, caches on | 0x00040604: latency 4, prefetch off, caches on |
+| SystemCoreClock | 170000000 | 170000000 |
+| `dbg.loop_us` (`motor.loopfoc_time_us`), 300 reads, motor disabled, 1 us steps | 30 us (300 x 30) | 18 us (300 x 18) |
+| Vbus at start-up (USB only) | 3.93 V | 3.92 V |
+
+- Start-up text identical (TIM1 resolution 3400, PI 300 Hz Pq 0.69 Iq 313.66, "Ready, motor DISABLED"); dbg.magic 0xF0CDB007, enabled 0,
+  fault 0 on both.
+- NEW left 125 s: nothing received on COM8 (no reset), then FLASH_ACR, magic and loop_us unchanged.
+- No profile table: no esc1 env has `-D BENCH_PROFILE`, `XP` prints the `X` text. Not measured: motor running, 12 V on.
+- Board left on NEW `esc1_vbus` (cloud 51961204404), motor disabled.
+- `esc1_zigzag` does not build, on main either (cloud 51961419948: `pinmap.h:38` error from bench.cpp): not looked at.
