@@ -16,6 +16,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `dacloop.py`: ESC1 on USB with a simulated motor, no real one (envs dacloop_*): zero, gain and instant of the current sample, then closed loop.
 - `fastmath_read.py`: F103, env fastmath_f103, no peripheral: cost of each part of loopFOC, of lighter variants (table, polynomial, float bits, integers) and of whole lighter loops, difference with dev in timer ticks.
 - `loopcost.py`: F103, envs loopcost_*, no peripheral: time of loopFOC / move of several versions of SimpleFOC (real library classes, registers replaced by RAM), and their compare values against the first version.
+- `nettime.py`: F103 and ESC1, envs nettime_*, no peripheral: time of one period of small networks with memory (GRU, random weights; C, assembler kernels, weights as shifts from `nettime_gen.py`, code in RAM / CCM, floats) next to loopFOC of dev and the integer loop; `table` prints the markdown table.
 - `git_prune.py`: removes the bench computer's worktrees and local branches whose work is all on origin/main (clean, unchanged for 12 h; never main, bench/*, backup/*). `--dry-run` to only list. Run at the start of each session (CLAUDE.md).
 
 ## Equivalence ("same behaviour" checks)
