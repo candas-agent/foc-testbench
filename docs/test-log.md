@@ -4528,3 +4528,43 @@ firmware. Two runs identical. The GD32F103 has no flash wait state: an STM32F103
 - Integers: the scales limit the gains. The measured firmware refused the 800 Hz tuning in the model; time step limited to 1 ms
   instead of 4 since (constants only, not measured again).
 - The board keeps fastmath_f103 (no motor console): reflash before any motor test.
+
+## 2026-12-26 - loopFOC regrouped in the library itself: GD32F103 and ESC1, USB only (simplefoc-work #134)
+Library candas-agent/Arduino-FOC `claude/project-thread-htsb29`, dev ae7b3ad + one commit per step. Motor impossible.
+
+**GD32F103 3946**, envs `loopcost_*` (foc-testbench 88a5f16, build 51941529833), 64 MHz, -Os, `tools/loopcost.py`. Real library classes, the
+three register functions replaced by RAM. Mean time [us]; dev run twice, same values within 1 cycle.
+
+| step (cumulated) | foc_current | d and q different, D, ramp | dc_current | estimated_current | voltage | move velocity | flash |
+|---|---|---|---|---|---|---|---|
+| dev | 167.5 | 185.6 | 140.7 | 95.0 | 70.8 | 54.8 | |
+| s1 sine and cosine once | 162.7 | 180.9 | 142.3 | 96.6 | 72.4 | 54.8 | +56 B |
+| s2 one clock read (v2 of simplefoc#596) | 158.1 | 176.3 | 142.9 | 96.9 | 72.4 | 55.4 | +112 |
+| s3 derivative skipped when D is 0 | 155.6 | 178.2 | 141.6 | 96.9 | 72.4 | 54.8 | +128 |
+| s4 one division in setPwm | 149.8 | 172.4 | 135.8 | 91.0 | 66.4 | 54.8 | +88 |
+| **s5 loop time average in integers** | **146.5 (-12.5 %)** | 169.1 (-8.9 %) | 132.5 (-5.8 %) | 87.8 (-7.6 %) | 63.2 (-10.7 %) | 51.6 (-5.9 %) | **+16** |
+| s6 filter coefficient and dt shared by d and q | 143.3 (-14.4 %) | 171.7 | 134.7 | 89.3 | 63.2 | 53.8 | +336 |
+
+- Compare values: 0 of 6144 differ from dev, in every step (fixed inputs and Ts).
+- s6 reverted (733d86c = same code as s5): slower than s5 outside foc_current, move angle slower than dev, flash, ESC1.
+- Far from the 90 us of the separate motor class (previous entry): that one also skipped the current conversion per pin, the loop time
+  average, the duty in float between the motor and the timer, d / q settings, D, ramp and Ts.
+
+**Bit for bit on the PC** (`test_native/loopfoc_equiv`): 16000 random scenarios (BLDC, stepper, hybrid; all torque and motion modes and
+modulations; different d / q settings, D, ramp, Ts, pauses, mode changes, clock wrap, dt = 0, setPhaseVoltage at another angle, monitor()),
+8000 of them in ARM soft float (qemu): voltages, currents and angles identical to dev with s4 and s6; loopfoc_time_us at most 1 us apart.
+The clock stands still during a loop there. setPwm not covered (fake driver): at most 1 timer tick, entry of 2026-11.
+
+**ESC1**, simulated motor `dacloop_*`, foc_current, ideal sensor [us]:
+
+| | loopFOC | whole loop | rms speed error at 10 / 3 / -10 rad/s |
+|---|---|---|---|
+| dev (2 runs) | 46.6 | 73.0 | 0.015 / 0.009 / 0.020 |
+| s5 (2 runs) | 42.1 (-10 %) | 66.9 | 0.047 / 0.015 / 0.039 |
+| s5, loop lengthened (`_s5_slow`, build 51942947213) | 42.2 | 72.5 | 0.014 / 0.011 / 0.019 |
+| s6 | 44.4 | 70.1 | 0.019 / 0.010 / 0.020 |
+
+- The larger speed error of s5 comes from the duration of the loop, not from its calculations: gone when the loop lasts as long as with
+  dev. Likely the beat with the 50 us steps of the simulated motor (a small model gives the same order: speed read 0.55 % low at 66.8 us,
+  0.10 % at 72.9 us).
+- Boards left with loopcost_dev (3946) and dacloop_esc1 (ESC1), no motor console: reflash before any motor test.
