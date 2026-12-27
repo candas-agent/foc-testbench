@@ -40,6 +40,7 @@ class Print {
   template <class T> size_t println(T x) { print(x); return println(); }
   size_t println(double x, int d) { print(x, d); return println(); }
   size_t write(uint8_t c) { return print((char)c); }
+  void flush() {}
 };
 class Stream : public Print {
  public:

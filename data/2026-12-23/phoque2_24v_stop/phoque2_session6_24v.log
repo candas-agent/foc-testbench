@@ -1,0 +1,15 @@
+10:10:01 session ['flash:phoque2_enc_24v', 'status', 'vbus', 'zero', 'hold', 'deadtime', 'rotate', 'kv', 'inertia', 'cogging', 'tune', 'verify', 'adcnoise', 'phasecal', 'deadtime_div'], port COM7
+10:10:01 plan: align 0.38 V, foc 1.15 V, vec 0.40 V, maximum 1.30 V | go: 24 V ; montée surveillée de 0.40 V à 0.72 V au plus, jusqu'à 2 A, arrêt 2.5 A ; blocage du temps mort à la tension mesurée pour 1.3 A ; boucle fermée 1.15 V, au plus 1.30 V, 30 rad/s ; courant max 3 A, coupure 4 A
+10:10:08 [flash:phoque2_enc_24v]
+10:10:43   10:10:43   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3 | 10:10:43   temp raw 909 (0.733 V): NTC high side 30.5 C, NTC low side 96.8 C | 10:10:43 DONE
+10:10:50 [status]
+10:10:50   DRV8323 OK, board 30.6 C
+10:10:58 [vbus]
+10:10:58   firmware supply value 24.0 V, session ceiling 1.50 V, bus read at start-up 24.06 V
+10:11:03 [zero]
+10:11:03   MOT:Align sensor. | MOT:Skip dir calib. | MOT:Skip offset calib. | MOT:Align current sense. | MOT:Success: 1 | MOT:Ready. | Stored alignment used | zero el. angle: 3.7368 | direction: -1
+10:11:10 [hold]
+10:11:22 STOP: 0.8 A not reached at 0.72 V (0.02 A)
+10:11:23 after ME0: I -0.0123 0.0157 -0.0034 0.239 5442 0
+10:11:23 results: kt 0.02814, dir -1
+10:11:23 voltages used: align 0.38 V, foc 1.15 V, vec 0.40 V (plan: align 0.38, foc 1.15, vec 0.40)
