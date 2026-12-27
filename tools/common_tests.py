@@ -7,10 +7,12 @@ common_tests.yaml: speed step, current limit, stop. On the board THE MOTOR MOVES
                  BENCH_SIM=127.0.0.1:5555 python tools/common_tests.py --out sim.json
   board:         python tools/common_tests.py --elf <flashed elf> --go --out board.json
   both:          python tools/common_tests.py --compare sim.json board.json
+  Phoque2:       add --file tools/common_tests_phoque2.yaml --vbus <supply voltage> (USB, encoder, no --elf:
+                 common_tests_usb.py); virtual bench: simfw_phoque2_fast vbus=<supply voltage> tx_us=4 serve=5555
 
-Needs hall sensors read by the bench firmware (F103, GD32F130; not the ESC1 as wired today). The sequence stops at the
+common_tests.yaml needs hall sensors read by the bench firmware (F103, GD32F130; not the ESC1 as wired today). The sequence stops at the
 first test that fails. Every measure uses only what the board can read, so both sides are judged alike.
-Safety: heartbeat, run timeout and the cuts of the firmware stay on, the current limit of each test is at most 1.4 A,
+Safety: heartbeat, run timeout and the cuts of the firmware stay on, the current limit of each test is at most 1.4 A (Phoque2: 2 A),
 the script stops a run above it or above vmax, ME0 at the end and on any error, settings restored.
 Exit code: 0 all passed (or alike), 1 a criterion failed, 2 a run was stopped or could not start.
 """
@@ -138,6 +140,7 @@ def main():
     p.add_argument("--pp", type=int, default=15, help="pole pairs")
     p.add_argument("--hall-sign", type=int, choices=(-1, 1), default=-1,
                    help="direction of the hall counter for a positive speed (SENSOR_DIRECTION CCW: -1)")
+    p.add_argument("--vbus", type=float, help="link usb: supply voltage [V], checked against the board")
     p.add_argument("--go", action="store_true", help="board only: the owner is at the bench and gave the go")
     p.add_argument("--out", default="common_tests.json")
     p.add_argument("--no-voice", action="store_true")
@@ -148,23 +151,22 @@ def main():
     names = a.tests or list(spec["tests"])
     unknown = set(names) - set(spec["tests"])
     if unknown: p.error(f"unknown tests: {sorted(unknown)}")
-    if not SIM and not (a.go and a.elf):
-        p.error("on the board: --elf, and --go once the owner gave the go (BENCH_SIM not set: this is NOT the simulator)")
+    usb = spec.get("link") == "usb"
+    if usb and not a.vbus: p.error("--vbus: the supply voltage")
+    if not SIM and not (a.go and (a.elf or usb)):
+        p.error("on the board: --elf (not with link usb), and --go once the owner gave the go (BENCH_SIM not set: this is NOT the simulator)")
     speak = Speaker(enabled=not a.no_voice and not SIM)
     ok_text, stop_text, end_text = "réussi", "problème, le banc s'arrête", "séance terminée, moteur coupé"
     speak.prepare([*(spec["tests"][n]["say"] for n in names), ok_text, stop_text, end_text])
-    sector = 2 * math.pi / (6 * a.pp)
     report, traces, code = dict(where="virtual bench" if SIM else "board", tests={}), {}, 0
-    with BoardMemory(a.elf) as mem:
-        if mem.read_dbg()["enabled"]: raise SystemExit("the motor is already enabled")
-        b = Bench(mem, MAX_LIMIT, a.port)
-        old = {c: b.value(c, r":\s*(-?[\d.]+)") for c in ("MVP", "MVI", "MVF", "MLC")}
-        b.cmd("XC", 0.1); b.cmd("XH1", 0.1)
+
+    def sequence(play_one, stop):
+        """plays the tests in order, stops at the first failure -> exit code"""
         try:
             for n in names:
                 test = spec["tests"][n]
                 speak(test["say"])
-                res = play(b, test, spec["setup"], spec["vmax"], sector, a.hall_sign, traces.setdefault(n, {}))
+                res = play_one(test, traces.setdefault(n, {}))
                 checks = judge(test, res)
                 passed = all(c["ok"] for c in checks)
                 report["tests"][n] = dict(passed=passed, measures=res, checks=checks)
@@ -172,16 +174,39 @@ def main():
                 for c in checks:
                     print(f"  {'ok  ' if c['ok'] else 'FAIL'} {c['phase']} {c['measure']}: {c['value']:.3g} ({c['low']:g} to {c['high']:g})", flush=True)
                 if not passed:
-                    code = 1; speak(stop_text); print("stopped at the first failure"); break
+                    speak(stop_text); print("stopped at the first failure"); return 1
                 speak(ok_text)
         except (RuntimeError, KeyboardInterrupt) as e:
-            code = 2; report["stopped"] = str(e) or "interrupted"
-            b.stop(); speak(stop_text); print(f"STOPPED: {report['stopped']}")
+            report["stopped"] = str(e) or "interrupted"
+            stop(); speak(stop_text); print(f"STOPPED: {report['stopped']}"); return 2
+        return 0
+
+    if usb:
+        from common_tests_usb import UsbBench
+        b = UsbBench(spec, a.port, a.vbus)
+        report["vbus"] = a.vbus
+        print(f"supply {a.vbus:g} V, session voltage {b.voltage:.2f} V, current limit at most {spec['max_limit']} A", flush=True)
+        try:
+            b.start()
+            code = sequence(b.play, b.stop)
+        except RuntimeError as e:
+            code = 2; report["stopped"] = str(e); print(f"STOPPED: {e}")
         finally:
-            b.cmd("ME0", 0.2); b.cmd("M0", 0.1)
-            for c, v in old.items():
-                if v == v: b.cmd(f"{c}{v:g}", 0.1)
-            b.cmd("XH0", 0.1)
+            b.finish()
+    else:
+        sector = 2 * math.pi / (6 * a.pp)
+        with BoardMemory(a.elf) as mem:
+            if mem.read_dbg()["enabled"]: raise SystemExit("the motor is already enabled")
+            b = Bench(mem, MAX_LIMIT, a.port)
+            old = {c: b.value(c, r":\s*(-?[\d.]+)") for c in ("MVP", "MVI", "MVF", "MLC")}
+            b.cmd("XC", 0.1); b.cmd("XH1", 0.1)
+            try:
+                code = sequence(lambda test, tr: play(b, test, spec["setup"], spec["vmax"], sector, a.hall_sign, tr), b.stop)
+            finally:
+                b.cmd("ME0", 0.2); b.cmd("M0", 0.1)
+                for c, v in old.items():
+                    if v == v: b.cmd(f"{c}{v:g}", 0.1)
+                b.cmd("XH0", 0.1)
     with open(a.out, "w") as f:
         json.dump(report, f, indent=1)
     np.savez_compressed(os.path.splitext(a.out)[0] + "_traces.npz",

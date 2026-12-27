@@ -34,7 +34,7 @@ docs/pitfalls.md. Tools index: tools/README.md (check it before a multi-step pro
 - Calibration (`DC<amps>`) keeps a DC current for seconds: max 2 A unless the user says otherwise. `XM`
   (characteriseMotor) is blocking, the overcurrent cut does not run: ask first.
 - What moves the motor: `ME1`, `DC`, `SA`, `V<rad/s>`, `pio test -f test_motor`, and the tools campaign.py,
-  ol_run.py, zero_torque.py, hall_calib.py, lowspeed_campaign.py, perf_run.py, reenable_test.py, trace_run.py,
+  ol_run.py, zero_torque.py, hall_calib.py, lowspeed_campaign.py, perf_run.py, common_tests.py, reenable_test.py, trace_run.py,
   bug_repro.py, ff_test.py, trap_test.py, xa_learn.py, adc_noise.py, static_vector.py, coast_down.py, bemf_coast.py, recal_test.py, sensorless_steps.py, r3_steps.py, xu_steps.py, adc_sync.py with --cmds (bench_cmd.py with those commands). `test_static` flashes the board.
 
 ## Measuring instruments
