@@ -129,6 +129,117 @@ static void onDuty(char* a) {
   Serial.print(F(" V vbus ")); Serial.println(driver.voltage_power_supply, 2);
 }
 
+// G: ADC1 set-up seen by the temperature channel (#124). G<n>: sampling time code n (0..7 = 2.5..640.5 cycles) for that
+// channel only
+static void onTempDiag(char* c) {
+  if (c[0] >= '0' && c[0] <= '7') {
+    uint32_t n = c[0] - '0';
+    ADC1->CR |= ADC_CR_ADSTP;
+    uint32_t t0 = millis();
+    while ((ADC1->CR & ADC_CR_ADSTART) && millis() - t0 < 10) {}
+    MODIFY_REG(ADC1->SMPR2, 7UL << 3, n << 3);  // channel 11
+    ADC1->CR |= ADC_CR_ADSTART;
+    delay(20);
+  }
+  Serial.print(F("SQR1 ")); Serial.print(ADC1->SQR1, HEX);
+  Serial.print(F(" SMPR1 ")); Serial.print(ADC1->SMPR1, HEX); Serial.print(F(" SMPR2 ")); Serial.print(ADC1->SMPR2, HEX);
+  Serial.print(F(" DIFSEL ")); Serial.print(ADC1->DIFSEL, HEX); Serial.print(F(" CFGR ")); Serial.print(ADC1->CFGR, HEX);
+  Serial.print(F(" CFGR2 ")); Serial.print(ADC1->CFGR2, HEX); Serial.print(F(" CCR ")); Serial.print(ADC12_COMMON->CCR, HEX);
+  Serial.print(F(" PB12 mode ")); Serial.print((GPIOB->MODER >> 24) & 3); Serial.print(F(" pull ")); Serial.println((GPIOB->PUPDR >> 24) & 3);
+  onRaw(nullptr);
+}
+
+// H: pin states, then PB12 converted alone (software start, 640.5 cycles), the PWM-triggered sequence stopped; the sequence
+// is not restarted: flash or restart after it
+static uint16_t single(uint32_t ch) {
+  ADC1->SQR1 = ch << 6;
+  ADC1->ISR = ADC_ISR_EOC | ADC_ISR_EOS | ADC_ISR_OVR;
+  ADC1->CR |= ADC_CR_ADSTART;
+  uint32_t t0 = millis();
+  while (!(ADC1->ISR & ADC_ISR_EOC) && millis() - t0 < 10) {}
+  return ADC1->DR;
+}
+
+static void onAlone(char*) {
+  { static GPIO_TypeDef* const g[3] = {GPIOA, GPIOB, GPIOC};
+    for (int k = 0; k < 3; k++) {
+      Serial.print(F("GPIO")); Serial.print((char)('A' + k)); Serial.print(F(" mode ")); Serial.print(g[k]->MODER, HEX);
+      Serial.print(F(" pull ")); Serial.print(g[k]->PUPDR, HEX); Serial.print(F(" in ")); Serial.print(g[k]->IDR, HEX);
+      Serial.print(F(" out ")); Serial.println(g[k]->ODR, HEX);
+    }
+    Serial.print(F("OPAMP1-3 ")); Serial.print(OPAMP1->CSR, HEX); Serial.print(' '); Serial.print(OPAMP2->CSR, HEX); Serial.print(' ');
+    Serial.print(OPAMP3->CSR, HEX); Serial.print(F(" COMP1-4 ")); Serial.print(COMP1->CSR, HEX); Serial.print(' ');
+    Serial.print(COMP2->CSR, HEX); Serial.print(' '); Serial.print(COMP3->CSR, HEX); Serial.print(' '); Serial.println(COMP4->CSR, HEX); }
+  ADC1->CR |= ADC_CR_ADSTP;
+  uint32_t t0 = millis();
+  while ((ADC1->CR & ADC_CR_ADSTART) && millis() - t0 < 10) {}
+  CLEAR_BIT(ADC1->CFGR, ADC_CFGR_EXTEN | ADC_CFGR_DMAEN | ADC_CFGR_DMACFG);
+  SET_BIT(ADC1->SMPR2, 7UL << 3);
+  // same readings on PB12 (channel 11) and, as a control, on PB0 (channel 15, bus voltage divider)
+  const struct { const char* name; uint32_t ch, pos; } pins[] = {{"PB12", 11, 12}, {"PB0", 15, 0}};
+  SET_BIT(ADC1->SMPR2, 7UL << 15);
+  for (auto& q : pins) {
+    Serial.print(q.name); Serial.print(F(" after a pause [ms]"));
+    for (int w : {1, 20, 200}) { delay(w); Serial.print(' '); Serial.print(w); Serial.print(':'); Serial.print(single(q.ch)); }
+    uint16_t v = 0;
+    for (int k = 0; k < 1000; k++) v = single(q.ch);
+    Serial.print(F(", x1000 ")); Serial.print(v);
+    single(3); Serial.print(F(", after U ")); Serial.print(single(q.ch));
+    for (uint32_t pull = 1; pull <= 2; pull++) {   // 1 = up, 2 = down, input mode; then analog again
+      MODIFY_REG(GPIOB->MODER, 3UL << (2 * q.pos), 0);
+      MODIFY_REG(GPIOB->PUPDR, 3UL << (2 * q.pos), pull << (2 * q.pos));
+      delay(5);
+      MODIFY_REG(GPIOB->PUPDR, 3UL << (2 * q.pos), 0);
+      SET_BIT(GPIOB->MODER, 3UL << (2 * q.pos));
+      delay(1);
+      Serial.print(pull == 1 ? F(", 1 ms after pull-up ") : F(", after pull-down ")); Serial.print(single(q.ch));
+    }
+    Serial.println();
+  }
+}
+
+// X: look for the NTC divider (2.68 V on the board, 23/12) on every analog pin that is not a driver, brake, SPI or current
+// sense pin: each one converted alone, after a conversion of a low then of a high pin (a driven pin gives twice the same value)
+static uint16_t convert(ADC_TypeDef* adc, uint32_t ch) {
+  adc->SQR1 = ch << 6;
+  adc->ISR = ADC_ISR_EOC | ADC_ISR_EOS | ADC_ISR_OVR;
+  adc->CR |= ADC_CR_ADSTART;
+  uint32_t t0 = millis();
+  while (!(adc->ISR & ADC_ISR_EOC) && millis() - t0 < 10) {}
+  return adc->DR;
+}
+
+static void onScan(char*) {
+  for (ADC_TypeDef* adc : {ADC1, ADC2}) {
+    adc->CR |= ADC_CR_ADSTP;
+    uint32_t t0 = millis();
+    while ((adc->CR & ADC_CR_ADSTART) && millis() - t0 < 10) {}
+    CLEAR_BIT(adc->CFGR, ADC_CFGR_EXTEN | ADC_CFGR_DMAEN | ADC_CFGR_DMACFG);
+  }
+  const struct { const char* name; ADC_TypeDef* adc; uint32_t ch; GPIO_TypeDef* port; uint32_t pos; } pins[] = {
+    {"PB12", ADC1, 11, GPIOB, 12}, {"PB11", ADC1, 14, GPIOB, 11}, {"PA0", ADC1, 1, GPIOA, 0}, {"PA1", ADC1, 2, GPIOA, 1},
+    {"PA3", ADC1, 4, GPIOA, 3}, {"PB0", ADC1, 15, GPIOB, 0}, {"PA4", ADC2, 17, GPIOA, 4}, {"PA6", ADC2, 3, GPIOA, 6},
+    {"PB2", ADC2, 12, GPIOB, 2}};
+  for (auto& q : pins) {
+    MODIFY_REG(q.port->PUPDR, 3UL << (2 * q.pos), 0);
+    SET_BIT(q.port->MODER, 3UL << (2 * q.pos));
+    __IO uint32_t* smpr = q.ch < 10 ? &q.adc->SMPR1 : &q.adc->SMPR2;
+    SET_BIT(*smpr, 7UL << (3 * (q.ch % 10)));
+    uint16_t v[2];
+    for (uint32_t k = 0; k < 2; k++) {   // 640.5 cycles; the pin is charged low, then high by the internal pull
+      MODIFY_REG(q.port->MODER, 3UL << (2 * q.pos), 0);
+      MODIFY_REG(q.port->PUPDR, 3UL << (2 * q.pos), (k ? 1UL : 2UL) << (2 * q.pos));
+      delay(5);
+      MODIFY_REG(q.port->PUPDR, 3UL << (2 * q.pos), 0);
+      SET_BIT(q.port->MODER, 3UL << (2 * q.pos));
+      delay(1);
+      v[k] = convert(q.adc, q.ch);
+    }
+    Serial.print(q.name); Serial.print(' '); Serial.print(v[0]); Serial.print('/'); Serial.print(v[1]); Serial.print(F("  "));
+  }
+  Serial.println();
+}
+
 static void onOffsets(char*) {
   if (vec_on) { Serial.println(F("O refused: vector running")); return; }
   cs.recalibrate();
@@ -277,6 +388,9 @@ void setup() {
   Serial.println(ok);
   command.add('S', onStatus, "status");
   command.add('R', onRaw, "raw ADC");
+  command.add('G', onTempDiag, "temperature channel set-up, G<n> sampling time");
+  command.add('H', onAlone, "pin states, PB12 converted alone (restart after)");
+  command.add('X', onScan, "look for the NTC on the other analog pins (restart after)");
   command.add('P', onDuty, "equal duty P<f>, P = off");
   command.add('O', onOffsets, "recalibrate offsets");
   command.add('N', onNoise, "noise N<n>");

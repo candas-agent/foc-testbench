@@ -4826,6 +4826,68 @@ Build 51322793765, motor 2, wires straight to the board. Data: data/2026-12-23/f
 - Encoder zero (3.7368 stored) probably off: rotor held on phase U reads +10 to +22 deg el. (vstep, qstep, both voltages), same sign and size
   as the Ud slope. Kt and the KV from Uq alone have to be computed again with it. Not explained: dividers against DC2, higher at 24 V, lower at 12 V.
 
+## 2026-12-23 - Phoque2, filmed demo with the oscilloscope (Candas1/simplefoc-work#124)
+
+12 V (12.13 V read), AMC1301 module in series, axis free, `tools/phoque/demo.py --go`, closed loop, 2 A target. Motor on
+from about 15:05:16 to 15:05:39 UTC (23.4 s), normal end, no driver fault. Peak current: 1.77 A at 5 rad/s, 1.86 A at 10,
+1.68 A at 20, 1.82 A during the ramp to -20 rad/s (full firmware model: 1.9 A at most).
+
+Procedure deviation: the go used (15:04:25 UTC) said "at the bench" but not "axis free", which was taken from the
+owner's message two minutes earlier. The go line must hold all the conditions itself: ask again when one is missing.
+
+CH3 (phase U) showed about 0.4 A rms of fast noise with the motor off; the high resolution mode of the scope removes it.
+
+English version of the same demo (`--en`), new complete go line: motor on from about 15:09:08 to 15:09:31 UTC (23.0 s), normal
+end, no driver fault, peak 1.80 / 1.84 / 1.74 / 1.69 A at 5 / 10 / 20 / ramp to -20 rad/s.
+
+## 2026-12-23 - Phoque2 board temperature: the "30.5 C" is not proven (Candas1/simplefoc-work#124)
+
+The designer says the NTC is on the low side, with 22 k as the other resistor. Then PB12 should read about 2.70 V (raw ~3360) at 25 C.
+Read: 0.73 V with the bench firmware (raw 901 to 917 over all the logs of 22-23/12, i.e. ~0.5 C in two days), raw 539 to 1173
+with his code on the same board. So neither formula is checked, and a value this constant may not be the NTC at all.
+Until a finger or heat test, or a multimeter on PB12, do not rely on either temperature for protection.
+
+Same evening, USB only (motor supply off, uvlo set), builds 51322793765 and 51005374761: PB12 raw 900-916 with the bench firmware (95 s),
+19-22 with the designer's code, drivers dev d559eb3 (50 s); this morning at 12 V his code gave 539-541 and once 1173. His table uses the 22 k
+correctly (540 = 118 C). The reading follows the firmware and what is converted before it (U: 0 V on USB, 1.65 V at 12 V), not a divider:
+PB12 probably not driven by the NTC (joint, missing part, routing). Not proven: multimeter on the NTC / 22 k node, USB only
+(2.7 V expected at 25 C). It is not known whether a finger was on the board during the two watches.
+
+Correction, 17:33 (build of 0e21e19, USB only): PB12 **is driven**. `E` biases the pin with the internal pull, then reads at once and 20 ms later:
+after pull-down 830 then 896, after pull-up 1038 then 908 (four times, +-5), rest value 907 (0.73 V). An open pin would keep the bias, so the
+"probably not driven" above is wrong. 0.73 V = 30.5 C with the NTC to 3.3 V, 97 C with the NTC to ground (designer's statement).
+Open: why his code reads ~20 (USB) / ~540 (12 V) on the same pin (his Vbus, next in the same sequence, is right); why the
+value moves so little (~0.5 C in two days). The flat readings during the two watches prove nothing: the shield covers the
+MOSFETs, a finger could not be placed. Multimeter on the NTC / 22 k node after the holidays (shield off).
+
+**Conclusion, 17:50 (12 V, 0.1 A limit, motor off, builds 51384921908 and of the control version of `H`): PB12 floats at the MCU.** The 17:33
+"is driven" is wrong. In the designer's firmware, ADC1 set-up right (channel 11 in SQR1, analog mode, no pull), result unchanged from 2.5
+to 640.5 cycles (533-549). Single conversions with the sequence stopped, PB0 (bus divider) as a control:
+
+| | PB12 (NTC) | PB0 (Vbus) |
+|---|---|---|
+| after a pause of 1 / 20 / 200 ms | 347-725 / 232-338 / 576-578 | 645 / 645 / 644-646 |
+| 1000 conversions back to back | 65-67 | 646 |
+| right after U (~1.6 V) | 1048-1052 | 646 |
+| 1 ms after pull-up / pull-down | 1033 / 832-834 | 645-646 / 644-645 |
+
+The pull test on PB12 gives the same 1033 / 833 as the bench firmware: charge shared with the ADC sampling capacitor, not a divider. So neither
+30.5 C nor 119 C is a temperature: **no over-temperature protection on this board**. One missing part alone would leave the pin
+driven by the other: broken joint or track, both parts missing, or another pin on this board version. To look at with the shield off.
+Lesson: test a pin against a known driven pin before concluding.
+
+**Thermistor located and checked, 18:01-18:07 (board dismounted, USB only).** TH1 is on the back, behind the MOSFETs. Owner's multimeter: 18.5 kohm
+across TH1 unpowered (100 k // 22 k = 18.0), 2.68 V on USB (2.7 V at 25 C): **the NTC and the 22 k are good, low side as the designer says**.
+The chip still reads PB12 at 0.73 V (floating). `X` (designer env, internal pull low then high, one conversion 1 ms later) on the free analog pins:
+
+| PB12 | PB11 | PA4 | PA6 | PA0 / PA1 / PA3 | PB2 | PB0 |
+|---|---|---|---|---|---|---|
+| 649/1015 | 1050/2040 | 806/1736 | 824/2183 | 2019 / 2013 / 2016 | 2102 | 178 |
+
+2.68 V would be 3326: on none of them. PB12 keeps less charge than the other open pins, which have a track and a connector: it looks like a pin
+with no track, so an open joint at the MCU (UFQFPN48 pin 25, first pin after the corner next to the motor wires, USB side) is
+suspected, not proven. 95 s watch for a press on that corner: no contact (not known whether it was pressed).
+
 ## 2026-12-22 23:38: cost of CurrentSense::getABCurrents before / after the measured phases type (GD32F103 3946, no issue yet)
 - Env zerocount_f103 (16b7fd1, build 51186399907), src/zerocount + tools/zero_count.py. Before = simplefoc dev ae7b3ad,
   after = candas-agent/Arduino-FOC 14ee0db (PR 13 of the fork: CurrentPhases). Board on the ST-Link 3.3 V, outputs off.
@@ -4953,7 +5015,7 @@ Faults made on purpose (library changed, F103 build):
 ## 2026-12-27: #135 the three common tests for the Phoque2 (simulation only, nothing run on the board)
 `common_tests.py --file tools/common_tests_phoque2.yaml --vbus 12|24`: same tests and measures through the USB serial port
 (`common_tests_usb.py`: board log EL / ED read motor off, EI currents). Firmware: `phoque2_enc_fast` built for the PC from
-PR 44 (99f6e96, not merged: needed for the virtual bench and the board), libraries 479ff25 / b64e0c6, sim model 7ac831e.
+PR 44 (99f6e96), libraries 479ff25 / b64e0c6, sim model 7ac831e.
 Limits: 2 A at most (the 23/12 speed steps), session voltage 0.75 V at 12 V, 1.00 V at 24 V, tool stop 3 A, firmware cut 4 A.
 - 12 V and 24 V: all pass. Also with friction +30 % and with a 13.5 V supply (12 given would be refused above 6 %).
 - With a 1.2 A limit the cogging held the bell in the reversal of one run in four (2 of 8), so that test uses 1.8 A.

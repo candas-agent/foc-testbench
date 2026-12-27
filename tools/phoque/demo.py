@@ -12,7 +12,7 @@ import argparse, os, re, subprocess, sys, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.dirname(HERE)]
 from speech import Speaker
 p = argparse.ArgumentParser(); p.add_argument("--check", action="store_true"); p.add_argument("--go", metavar="OUTDIR"); p.add_argument("--mock", action="store_true"); p.add_argument("--sim", action="store_true", help="board = sim_board.py (real firmware on the PC), real time; no scope, no voice")
-p.add_argument("--ip"); p.add_argument("--zeros", default=None, help="V, CH1,CH2,CH3 (else measured, motor off)")
+p.add_argument("--en", action="store_true", help="spoken in English"); p.add_argument("--ip"); p.add_argument("--zeros", default=None, help="V, CH1,CH2,CH3 (else measured, motor off)")
 a = p.parse_args(); FAST = a.mock and not a.sim; a.mock = a.mock or a.sim; PP, GAIN, VDIV, ISTOP, WMAX = 7, 0.41, 0.205, 3.5, 20.0
 class Stop(Exception): pass
 def log(*x): print(time.strftime("%H:%M:%S"), *x, flush=True)
@@ -43,11 +43,15 @@ def scope_setup(sc):
     """3 channels on the same centre line, 0.5 A per division; returns the zero of each channel (motor off)"""
     from amc_scope import setup_channel, capture
     import numpy as np
-    sc.set(":CHAN4:DISP OFF"); sc.set(":ACQ:TYPE NORM"); sc.set(":ACQ:MDEP AUTO"); sc.set(":TIM:MODE MAIN"); sc.set(":TIM:SCAL 0.01"); sc.write(":RUN"); z = []
+    sc.set(":CHAN4:DISP OFF"); sc.set(":ACQ:TYPE HRES"); sc.set(":ACQ:MDEP AUTO"); sc.set(":TIM:MODE MAIN"); sc.set(":TIM:OFFS 0"); sc.set(":TIM:SCAL 0.01"); sc.write(":RUN"); z = []
     for ch in (1, 2, 3): setup_channel(sc, ch, VDIV, -1.644)
     time.sleep(0 if a.mock else 1.0)
     for ch in (1, 2, 3):
-        v = 1.644 if a.mock else float(np.mean(capture(sc, ch, 2)[0]))
+        for k in range(5):   # the first screen read after a setting can still hold the old one (1.07 V read once, 23/12)
+            d = np.full(9, 1.644) if a.mock else capture(sc, ch, 1)[0]; v = float(np.mean(d))
+            if 1.5 < v < 1.8: break
+            time.sleep(0.5)
+        if np.std(d) / GAIN > 0.2: raise Stop(f"CH{ch}: {np.std(d) / GAIN:.2f} A of noise at rest, cable or ground contact")
         if not 1.5 < v < 1.8: raise Stop(f"CH{ch}: {v:.3f} V at rest, 1.64 expected: module supply, cable or probe switch (x1)")
         z.append(v); sc.set(f":CHAN{ch}:OFFS {-v:g}")
     sc.set(":TRIG:MODE EDGE"); sc.set(":TRIG:EDG:SOUR CHAN3"); sc.set(":TRIG:EDG:SLOP POS"); sc.set(f":TRIG:EDG:LEV {z[2]:g}"); sc.set(":TRIG:SWE AUTO")
@@ -98,36 +102,45 @@ def board_check(b):
 
 # one run, ~22 s with the motor on (run timeout 30 s): (sentence, speed at the end [rad/s], ramp [s], plateau [s], scope actions: (s after the
 # start of the step, commands)). The actions run in the scope thread: they never wait for the motor loop, nor it for them
-VBIG = [f":CHAN{c}:SCAL {VDIV:g}" for c in (3, 2, 1)]
+Z = [1.644] * 3   # zero of CH1..CH3 [V], measured by scope_setup
+def vdiv(v):   # the Rigol moves the offset (and the trigger level) with V/div: both set again each time
+    return [x for c in (3, 2, 1) for x in (f":CHAN{c}:SCAL {v:g}", f":CHAN{c}:OFFS {-Z[c - 1]:g}")] + [f":TRIG:EDG:LEV {Z[2]:g}"]
 RUN = [("Voici une phase. J'ajoute les deux autres.", 5, 0.4, 5.1, ((2.6, [":CHAN2:DISP ON"]), (3.6, [":CHAN1:DISP ON"]))),
        ("Dix radians par seconde. Je zoome.", 10, 0.4, 5.1, ((3.0, [":TIM:SCAL 0.02"]),)),
-       ("Vingt. J'agrandis les courbes.", 20, 0.6, 5.4, ((2.2, VBIG), (4.2, [":MEAS:ITEM FREQ,CHAN3"]))),
+       ("Vingt. J'agrandis les courbes.", 20, 0.6, 5.4, ((2.0, lambda: vdiv(VDIV)), (4.2, [":MEAS:ITEM FREQ,CHAN3"]))),
        ("J'inverse le sens.", -20, 2.0, 3.5, ((3.6, [":TIM:SCAL 0.01"]),))]
+EN = {"Voici une phase. J'ajoute les deux autres.": "Here is one phase. I add the other two.",
+      "Dix radians par seconde. Je zoome.": "Ten radians per second. I zoom in.",
+      "Vingt. J'agrandis les courbes.": "Twenty. I make the curves bigger.",
+      "J'inverse le sens.": "Now I reverse the direction.",
+      "Bonjour, je suis Claude. Je démarre le moteur.": "Hello, I'm Claude. I'm testing Simple F O C on this motor. Let's start.",
+      "Arrêt. Merci !": "Stop. Thank you!"}   # the other sentences are for the person at the bench: always in French
 def main():
-    say = Speaker(enabled=not a.mock)
+    fr = Speaker(enabled=not a.mock); en = Speaker(enabled=not a.mock, culture="en-US")
+    def say(text, wait=False):
+        if a.en and text in EN: en(EN[text], wait=wait)
+        else: fr(text, wait=wait)
     log("scope"); sc = find_scope(); z = [float(x) for x in a.zeros.split(",")] if a.zeros else None
     log("board"); b = Board()
     try:
         board_check(b)
         if a.check: scope_setup(sc); log("CHECK OK, motor off"); return
         os.makedirs(a.go, exist_ok=True); assert max(abs(x[1]) for x in RUN) <= WMAX and sum(x[2] + x[3] for x in RUN) < 24
-        scope_setup(sc)
+        Z[:] = scope_setup(sc)
         sc.set(":MEAS:CLE ALL"); sc.set(":TIM:SCAL 0.05"); sc.set(":CHAN1:DISP OFF"); sc.set(":CHAN2:DISP OFF")
-        for c in (1, 2, 3): sc.set(f":CHAN{c}:SCAL {GAIN:g}")   # 1 A per division at first
+        for c in vdiv(GAIN): sc.set(c)   # 1 A per division at first
         b.current(False); say("C'est bon, tu peux filmer.", wait=True); time.sleep(0 if FAST else 5)   # time to start the camera (owner)
         t00 = time.time(); say("Bonjour, je suis Claude. Je démarre le moteur.", wait=True)
         plan, t = [], 0.0
         for _, _, ramp, hold, acts in RUN: plan += [(t + d, c) for d, c in acts]; t += ramp + hold
-        b.cmd("ME0", "M0", "MC1", "MVP1", "MVI20", "XH1", "ME1"); v0, res, t_on = 0.0, {}, time.time(); done = threading.Event()
+        b.cmd("ME0", "M0", "MC1", "MVP1", "MVI20", "XH1", "ME1"); v0, t_on = 0.0, time.time(); done = threading.Event()
         def scope_job():
             for d, cs in plan:
                 if done.wait(max(0.0, d - (time.time() - t_on))): return
+                cs = cs() if callable(cs) else cs
                 for c in cs:
-                    try: sc.set(c)
-                    except Exception as e: log(f"  scope {c}: {str(e)[:80]}")
-                if "MEAS" in cs[0]:
-                    try: res["f"] = float(sc.query(":MEAS:ITEM? FREQ,CHAN3"))
-                    except Exception as e: log(f"  scope frequency: {str(e)[:80]}")
+                    try: sc.write(c); time.sleep(0 if FAST else 0.05)   # no read-back while filming: after a :MEAS:ITEM the next
+                    except Exception as e: log(f"  scope {c}: {str(e)[:80]}")   # :SYST:ERR? timed out twice (23/12)
         th = threading.Thread(target=scope_job, daemon=True); th.start()
         try:
             for text, v, ramp, hold, _ in RUN:
@@ -137,7 +150,7 @@ def main():
                     peak = max(peak, b.current(True))
                 log(f"  {v:+d} rad/s: peak {peak:.2f} A"); v0 = v
         finally: b.off(); b.cmd("M0", "XH0"); done.set()
-        log(f"  motor on {time.time() - t_on:.1f} s, scope {res.get('f', 0):.4g} Hz at 20 rad/s (22.28 expected)"); th.join(5)
+        log(f"  motor on {time.time() - t_on:.1f} s"); th.join(5)
         say("Arrêt. Merci !", wait=True); log(f"DEMO OK, {time.time() - t00:.0f} s"); 
         try: shot(sc, "end")
         except Exception as e: log("  screenshot:", e)
