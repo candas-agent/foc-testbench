@@ -46,6 +46,8 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `ol_refit.py`: offline refit of a saved openloop run (`<out>_ol.npz`), L and / or the read delay fixed (#93). No board.
 - `ol_run.py` ⚡: short open loop run with live current monitoring and software cut.
 - `static_vector.py` ⚡: static voltage vector on phase A (angle open loop), plateaus at given firmware ia, to check the current sense gain against a meter in series.
+- `common_tests.py` ⚡: the same tests on the board and on the virtual bench with the same criteria (`common_tests.yaml`: speed step,
+  current limit, stop), `--compare` for two result files. Hall boards; on the board only with `--go` after the owner's go (#135).
 - `campaign.py` ⚡: open loop campaign over modes / speeds / compensation values.
 - `lowspeed_campaign.py` ⚡: low speed comparison (velocity estimates, position ramp, dead-time A/B).
 - `sensorless_steps.py` ⚡: sensorless floor, descending speed steps spoken by the PC, observer velocity logged over SWD (#110).
