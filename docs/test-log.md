@@ -4507,3 +4507,21 @@ The library is not modified; DAC3 replaces the shunt of phase A at the input of 
 - No profile table: no esc1 env has `-D BENCH_PROFILE`, `XP` prints the `X` text. Not measured: motor running, 12 V on.
 - Board left on NEW `esc1_vbus` (cloud 51961204404), motor disabled.
 - `esc1_zigzag` does not build, on main either (cloud 51961419948: `pinmap.h:38` error from bench.cpp): not looked at.
+
+## 2026-12-27: #135 same tests on the bench and on the virtual bench, first three (simulation only)
+
+`tools/common_tests.py` + `common_tests.yaml`: speed step +-5 rad/s, current limit 0.8 A, stop (target 0, then ME0). The
+tool drives the bench firmware through the same commands on both sides. Not run on a board yet. Library bench/deadtime-compensation-dev
+5cfdabf, drivers 624b912, model of the Arduino-FOC-sim submodule.
+
+| virtual bench | speed step | current limit | stop |
+|---|---|---|---|
+| `simfw_f103`, two noise seeds | pass | pass (peak 0.80-0.84 A for 0.8 A) | pass (coast after ME0 0.10-0.12 s) |
+| `simfw` (GD32F130) | pass (overshoot up to 2.6 rad/s) | pass (0.76-0.80 A) | pass (0.77-0.82 s) |
+
+Faults made on purpose (library changed, F103 build):
+- current limit command without effect: run stopped by the tool during the speed step (phase current over the limit);
+- velocity read 10 % high: speed step fails (4.54 for 5 rad/s);
+- `disable()` that leaves the PWM on: passed at first (the wheel stops, held by ~10 A); found since the `off_diff` criterion.
+
+`--compare` of two seeds: alike. Against a model with 0.05 Nm of dry friction instead of 0.177: different (iq, coast).
