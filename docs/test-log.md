@@ -5024,3 +5024,13 @@ Limits: 2 A at most (the 23/12 speed steps), session voltage 0.75 V at 12 V, 1.0
 - `--compare`: 12 V against 24 V alike; friction +30 % seen (iq +0.17 A).
 - Refused: no `--go` on a board, supply other than the one given.
 - F103 and GD32F130 models replayed after the change: same verdicts as before.
+
+## 2026-12-27: #124 #135 Phoque2 firmware (PR 44) and claude/phoque2-evening-124 merged with main, checked on the virtual bench (no board)
+Firmware 1dad601, libraries as pinned by the envs, sim model 7ac831e (main's 8a18943 + cogging lines and mean phase voltage; it is only
+on branch claude/project-thread-s8ga1m of Arduino-FOC-sim: do not delete that branch).
+- Common tests (`common_tests_phoque2.yaml`): pass at 12 and 24 V, alike with the results before the merge (`--compare`). The three
+  library faults are still detected.
+- Other boards, main against merged, same script (smoke.txt, then +-5 rad/s closed loop, then -3 rad/s open loop, ~27 s):
+  F103, GD32F130, sim-encoder traces identical. ESC1 identical until its open-loop angle becomes negative, then no current:
+  expected, the PC build now converts a negative angle as the Cortex-M does (#9).
+- `E`: the PB12 / register diagnosis (80 ms, blocks the loop) is now skipped while the motor is on, and not in the PC build.
