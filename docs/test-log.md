@@ -4525,3 +4525,16 @@ Faults made on purpose (library changed, F103 build):
 - `disable()` that leaves the PWM on: passed at first (the wheel stops, held by ~10 A); found since the `off_diff` criterion.
 
 `--compare` of two seeds: alike. Against a model with 0.05 Nm of dry friction instead of 0.177: different (iq, coast).
+
+## 2026-12-27: #135 the three common tests for the Phoque2 (simulation only, nothing run on the board)
+`common_tests.py --file tools/common_tests_phoque2.yaml --vbus 12|24`: same tests and measures through the USB serial port
+(`common_tests_usb.py`: board log EL / ED read motor off, EI currents). Firmware: `phoque2_enc_fast` built for the PC from
+PR 44 (99f6e96, not merged: needed for the virtual bench and the board), libraries 479ff25 / b64e0c6, sim model 7ac831e.
+Limits: 2 A at most (the 23/12 speed steps), session voltage 0.75 V at 12 V, 1.00 V at 24 V, tool stop 3 A, firmware cut 4 A.
+- 12 V and 24 V: all pass. Also with friction +30 % and with a 13.5 V supply (12 given would be refused above 6 %).
+- With a 1.2 A limit the cogging held the bell in the reversal of one run in four (2 of 8), so that test uses 1.8 A.
+- Library faults, all detected: current limit ignored (iq 2.8 A), speed read 10 % high (9.09 for 10 rad/s), `disable()`
+  that leaves the PWM on (12 V: next test fails; 24 V: run stopped, 5.6 A after ME0).
+- `--compare`: 12 V against 24 V alike; friction +30 % seen (iq +0.17 A).
+- Refused: no `--go` on a board, supply other than the one given.
+- F103 and GD32F130 models replayed after the change: same verdicts as before.
