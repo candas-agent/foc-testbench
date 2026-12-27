@@ -1,0 +1,13 @@
+13:51:23 final_24v STOP board log not read: MOTOR DISABLED: overcurrent
+13:51:24 
+== final_24v.log: 14 etapes commencees sur 21 ; ARRET : board log not read: MOTOR DISABLED: overcurrent
+  kv_board      296.4      reference 294 a l'oscilloscope
+  rotate        0.4008     reference 0.40
+  zero_err_deg  19.72      reference 0   <- a verifier
+  lq_uH         15.4       reference 12.7 a 13.2 lus par la meme etape sur le modele (LCR 16.5)
+  temps mort [V] : calibration 0.459, montee lente 0.470 ; ecart 2 %
+  MANQUE : arret pendant [kvrun] ; kvrun : 0 fichier(s) kvrun_+ sur 3 ; kvrun : 0 fichier(s) kvrun_- sur 3 ; kvrun : 0 fichier(s) kvrun sur 1 ; kvrun : resultat kv_applied absent ; kvrun : resultat inv_err_V absent ; kvrun : resultat inv_err_per_rad_s absent ; wstep : pas faite ; inertia : pas faite ; cogging : pas faite ; tune : pas faite ; verify : pas faite ; adcnoise : pas faite ; deadtime_div : pas faite
+  A verifier : zero_err_deg
+
+13:51:24 VOIX: La séance s'est arrêtée. Le moteur est coupé. Coupe l'alimentation et regarde le message.
+13:51:32 SUITE ARRETEE
