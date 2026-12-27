@@ -81,6 +81,8 @@ static void printTemperature() {
   bench_io.print(F(" (")); bench_io.print(v, 3);
   bench_io.print(F(" V): NTC high side ")); bench_io.print(degc(r_top), 1);
   bench_io.print(F(" C, NTC low side ")); bench_io.print(degc(r_bot), 1); bench_io.println(F(" C"));
+#ifndef BENCH_SIMULATOR  // MCU registers
+  if (motor.enabled) return;  // the check below blocks the loop for 80 ms: motor off only
   // Is the pin driven by the divider (#124)? Bias it with the internal pull (~40k), then read at once and 20 ms later: a
   // divider (~18k) brings the same value back, an open pin keeps the bias.
   analogReadResolution(12);
@@ -104,6 +106,7 @@ static void printTemperature() {
     bench_io.print(F("OPAMP1-3 ")); bench_io.print(OPAMP1->CSR, HEX); bench_io.print(' '); bench_io.print(OPAMP2->CSR, HEX); bench_io.print(' ');
     bench_io.print(OPAMP3->CSR, HEX); bench_io.print(F(" COMP1-4 ")); bench_io.print(COMP1->CSR, HEX); bench_io.print(' ');
     bench_io.print(COMP2->CSR, HEX); bench_io.print(' '); bench_io.print(COMP3->CSR, HEX); bench_io.print(' '); bench_io.println(COMP4->CSR, HEX); }
+#endif
 }
 
 static void printDrvStatus() {
