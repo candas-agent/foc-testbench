@@ -5671,7 +5671,7 @@ Motor model of the simulator (`plant.cpp`), F103 6427 board and wheel, 3 A. Erro
   | error, sets 0 / 1 / 2 | before | now |
   |---|---|---|
   | R | +15.5 / +18.1 / +9.7 % | +6.4 / +8.4 / +1.3 % |
-  | L | -15.3 % (set 0, 0.57 s of free wheel) | +1.8 / +4.0 / +1.4 % |
+  | L | -15.3 % (set 0, 0.57 s of free wheel) | +1.6 / +3.7 / +1.4 % |
 
   R stays too high there: the loss of a leg still grows from 1.5 to 3 A (0.97 -> 1.03 us, set 0), which a resistance also does. The
   +0.2 % of the entry above comes from a model with the same 1 / i shape as the fit. Sense amplifiers: 0 to +3 % of the R error.
