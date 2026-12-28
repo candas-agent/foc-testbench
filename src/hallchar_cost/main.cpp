@@ -41,6 +41,7 @@ struct Results {
 static uint32_t io;
 static float ia, ib;                                           // stationary axes
 
+static const float CONV = 3.3f / 4096.0f, AMPS_PER_VOLT = 37.0f;  // 1 ADC step = 0.030 A
 #if HALL_COST_WAY == 0
 struct MemoryDriver : public BLDCDriver {
   int init() override { return 1; }
@@ -59,7 +60,6 @@ struct MemoryDriver : public BLDCDriver {
   volatile uint32_t compare[3];
 } driver;
 
-static const float CONV = 3.3f / 4096.0f, AMPS_PER_VOLT = 37.0f;  // 1 ADC step = 0.030 A
 struct MemorySense : public CurrentSense {
   int init() override { return 1; }
   PhaseCurrent_s getPhaseCurrents() override {
@@ -128,8 +128,8 @@ struct RawCharacteriser : public HallMotorCharacteriser {
   }
   void writeDuty(const int32_t d[3]) override {
     const uint32_t t = cycles();
-    const int32_t n = driver.periodTicks();
-    driver.setTicks(d[0] * n >> 15, d[1] * n >> 15, d[2] * n >> 15);
+    const int32_t n = ::driver.periodTicks();
+    ::driver.setTicks(d[0] * n >> 15, d[1] * n >> 15, d[2] * n >> 15);
     io += cycles() - t;
   }
   int32_t scale[2] = {0, 0};
