@@ -5761,3 +5761,15 @@ with CS_SHUNT 0.011005 / 0.011183 instead of 0.0108 / 0.0114 (takes out the 3.8 
 - **Correction of "night, 3"**: the measured iq was averaged per hall sector, which hides part of its 2x ripple and lowers the share by about 1 %. With iq placed every 10 deg the model
   gives back what was put in (3.0 for 2.95, 0.2 for 0). Board, redone: share 3.9 % @ -6 +-0.3 (was 2.9 @ -12), swapped wires 3.1 % @ -1 +-0.5, fixed torque 4.9 mNm +-1.2 (was 6.5),
   hall placement unchanged. The A / B gain error is then about 5.7 % from the edges against 3.7 % static: say 4 to 6 %.
+
+## 2026-12-28 (night, 5): #99 A / B current difference: gain or dead time? (simulation and recorded data) and two corrections of "night, 3" and "night, 4"
+- A dead time gap between legs changes the real current, and the board reads that change. Only a reading error separates the torque from the measured current, which is what the edge fit sees.
+- Model, no reading error, 6 seeds per direction at +-2 rad/s, share of the torque proportional to iq at 2x (+-0.23 %): no gap 0.2 %; A +0.2 us and B -0.2 us 0.3 %; opposite sign 0.3 %;
+  the 3.8 % gain error (with the cross term) 3.0 %. Board 3.9 % +-0.3. **A dead time gap does not give the board's signature**, even at 0.4 us (19/12 rough bound: about 0.2 us).
+- Board against the AMC1301 module (same current in both), fit gain + sign(current): static vectors 17/12, sign terms -21 and -19 mA +-4 on A and B: no A / B difference.
+  5 rad/s: -13 +-12 / +8 +-9 mA, 10.9 rad/s: 0 +-13 / -3 +-9 mA: not significant.
+- 5 % at 5 rad/s against 0 % at 10.9: +5.2 +-1.8 and -0.3 +-1.8 %, 2.2 sigma apart, peak currents close (0.48 and 0.60 A). Tells nothing about gain or dead time.
+- **Correction 1: the "~3.7 % static" of "night, 3" does not hold.** A reads above B by 0.6 % with the module gains as they are (k 1.035 / 1.041, entry of 17/12) and by 2.4 % +-0.9 when the
+  module channels are balanced with ia + ib + ic = 0. The direct measurements therefore give 1 to 3 %, the edges 4 to 6 %: the size is not settled.
+- **Correction 2: the standstill check of "night, 4" needs phase C unplugged.** With C connected, part of the current goes through it and a dead time gap changes the ratio: gap of 0.2 us, no gain
+  error: read 0.983 or 1.014 (true currents 0.985 / 1.016); 0.4 us: 0.968. With C unplugged A and B carry the same current.
