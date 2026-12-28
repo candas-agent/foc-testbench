@@ -5740,3 +5740,24 @@ leg's current (6 conditions: +-2 rad/s, id 0 / +-0.5 A; board: 4 more runs at id
   leg's current does both. A difference between rising and falling current appears (57 mV at 0.1 A, model 36), about 2 sigma: a lead, not a result.
 - Control: 2 % of 5th harmonic added to the back-EMF is found at 2.1 %; not selected on the board.
 - Trap: the commanded voltage must not be a candidate, it already contains the loss and "explains" everything.
+
+## 2026-12-28 (night, 4): #99 rehearsal of the A / B gain correction at +-2 rad/s (simulation only), and a correction of the entry "night, 3"
+Model with the three causes of "night, 3" (T), and the same without any reading error (N, only the fixed torque), 6 seeds of 22 s per direction. Firmware as now, or
+with CS_SHUNT 0.011005 / 0.011183 instead of 0.0108 / 0.0114 (takes out the 3.8 %), or the error doubled (0.010595 / 0.011617).
+
+| | 2x line +2 / -2 [rad/s] | torque share proportional to iq at 2x (edges, 12 runs) |
+|---|---|---|
+| T, firmware now | 0.035 / 0.034 | 3.0 % @ -14, +-0.24 |
+| T, corrected | 0.032 / 0.036 | 2.0 % @ -52 (the unconfirmed cross term stays) |
+| T without the cross term: now -> corrected | 0.037 / 0.030 -> 0.033 / 0.033 | 2.1 % @ 26 -> 0.1 % |
+| T, error doubled | 0.041 / 0.033 | 4.7 % @ 5 |
+| N, now -> corrected | 0.033 / 0.032 -> 0.029 / 0.036 | 0.2 % -> 1.9 % @ -144 |
+
+- Expected change of the line: -0.003 at +2, +0.002 at -2. Scatter of the line between two 20 s runs: 0.002 (model), 0.0003-0.0019 (board, 3 runs). **Not readable on one run**; the edge analysis sees
+  it (board error of the share: +-0.4 % on 8 runs, +-0.5 % on 4).
+- **The change of the line proves nothing on the cause**: it is about the same with N. Only the share left after the correction tells, and a fault with the same signature would pass too.
+- Direct check, rehearsed on the model: open loop vector with the current in by A and out by B (wheel still, 1.26 A, both signs, target 0.2793 and 0.0698 rad): |A| / |B| read 1.0377 (put in: 1.0389),
+  0.999 without the error. One sign alone is not enough: the zero error of the reading does not cancel.
+- **Correction of "night, 3"**: the measured iq was averaged per hall sector, which hides part of its 2x ripple and lowers the share by about 1 %. With iq placed every 10 deg the model
+  gives back what was put in (3.0 for 2.95, 0.2 for 0). Board, redone: share 3.9 % @ -6 +-0.3 (was 2.9 @ -12), swapped wires 3.1 % @ -1 +-0.5, fixed torque 4.9 mNm +-1.2 (was 6.5),
+  hall placement unchanged. The A / B gain error is then about 5.7 % from the edges against 3.7 % static: say 4 to 6 %.
