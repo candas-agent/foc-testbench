@@ -6009,3 +6009,39 @@ Same runs as "night, 7" (2 rad/s, 3 seeds), the curve replaced by a formula fitt
 
 - The 2-value formula keeps most of the gain with the two settings the library already has (a voltage and a current), but not the same numbers. The 4-value one is as good as the curve with current reading.
 - Calculation time not measured (one division per phase). Formulas fitted on the known curve; not tried on a board.
+
+## 2026-12-28 (night, 8): #139 the board compares its own legs: current gains, resistance and loss of each phase (simulation only, asked by Candas)
+`src/motorid/leg_id` (new), `test_native/motorid/legs.cpp`. One phase open (both MOSFETs off), 3 A through the two others: both sensors see the same current. Six directions of 60 degrees, 3.6 s, wheel aligned by
+the current; per direction 3 A, 3 A with one switching period out of two, 1.5 A. Two sensors are enough. Integer code in the PWM interrupt: 2.3 KB flash, 0.8 KB RAM (Cortex-M3, -Os).
+- Gains: ratio of the two readings, both directions (the zero errors go out). Resistance and loss: a pair gives the sum of two legs, three pairs give each leg. The common part of the shifts and the common scale of the sensors
+  cannot be seen.
+- Motor model, 100 boards at random (gains +-15 %, dead times +-0.3 us, shifts +-0.15 us, zeros +-40 mA, half with two sensors): gain error 90 % below 0.1 % (max 0.12), loss below 0.04 us, shift below 0.03 us,
+  resistance of a phase below 1.9 % (max 2.7).
+- ngspice, whole F103 board, rotor held, no added noise, waits shortened; truth = currents and node voltages of the circuit:
+
+| board | gains found (true) | rest |
+|---|---|---|
+| equal legs | 0.9999 1.0001 1.0000 (1 1 1) | loss 1.04 us on each leg |
+| other MOSFETs on leg B (13 instead of 8 mOhm, other gate) | 0.785 1.215 (0.784 1.216) | loss of B +0.05 us, true about +0.06 |
+| amplifier of A +5 % on a resistor (3.45 % on the gain), 20 mOhm more in phase C | 1.0156 0.9844 (1.0169 0.9831) | 21 mOhm more found in C |
+| all legs different, three sensors | 0.768 0.921 1.311 (0.768 0.921 1.312) | |
+
+- The F103 board reads its currents on the low side MOSFET: a replaced MOSFET changes the gain of its phase (B reads 1.55 times A here), much more than its dead time.
+- Trap seen on the circuit only: the node of the open leg floats and its sensor reads full scale (55 A): its reading must be left out of the overcurrent test, and 4 periods more after the leg is closed again.
+- Limits: a wheel with almost no friction (0.02 Nm) is still swinging after 0.4 s: resistance and loss wrong, gains right; `scatter` tells (10 us instead of 0.1). A MOSFET gains about 0.4 % of resistance per degree:
+  the ratio holds only if A and B heat alike. The hardware must open one leg with the high side output held off and the low side output held at its off level (compare value 0, CCxE on, CCxNE off, OSSR on: `PHASE_HI`
+  with duty 0 in SimpleFOC). `PHASE_OFF` releases both pins, and the low side input of this board is active low: not checked on a board.
+- Independent way, wheel turning (free wheel test of motor_id, regression with one more term, R i + L di/dt of the current error, R and L given): 22 runs, half gap A / B 0, +-2, 5 %: right within +-1 % (one sigma), that is
+  +-2 % between A and B; dead time per phase +-0.13 us. Agrees with the still test, 20 to 40 times less exact.
+- What a correction brings (true angle, 0.46 Nm load, 2 rad/s, 16 kHz loop, torque ripple rms, speed ripple):
+
+| board | nothing | gains corrected | gains and loss per leg |
+|---|---|---|---|
+| good | 1.0 %, 4 mrad/s | same | 0.8 %, 2 |
+| A / B 4 % apart | 1.6 %, 24 | 1.0 %, 4 | 0.8 %, 2 |
+| A / B 15 % apart | 4.9 %, 90 | 1.0 %, 4 | 0.8 %, 2 |
+| leg B +0.3 us | 1.1 %, 6 | 1.1 %, 6 | 0.8 %, 2 |
+| B 1.6 times A, +0.2 us (MOSFET replaced) | 14.6 %, 274 | 1.0 %, 5 | 0.8 %, 2 |
+
+  With a 2 kHz loop: same order, floor 2.1 % / 12 mrad/s, 1.3 % / 6 with the loss of each leg. Hall errors left out: they stay whatever the correction.
+- `motor_id`: a wheel starting just opposite to phase A could stay there and jump during the still test (seen once: R -14 %, margin announced 14 %). It now goes through another angle first: 0.2 s more, 3.6 s in all.
