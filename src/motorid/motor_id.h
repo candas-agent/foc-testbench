@@ -1,5 +1,5 @@
 // The board measures its own motor: resistance, inductance, flux, dead time. Three phase currents, three Halls, no SimpleFOC.
-// Candas1/simplefoc-work#139. Two tests, 3.4 s in all: the wheel held still (resistance, dead time, both inductances), then free (flux, Halls).
+// Candas1/simplefoc-work#139. Two tests, 3.6 s in all: the wheel held still (resistance, dead time, both inductances), then free (flux, Halls).
 #pragma once
 #include <stdint.h>
 #ifdef __cplusplus

@@ -2,3 +2,4 @@ bench
 *.o
 motors
 cost_host
+legs

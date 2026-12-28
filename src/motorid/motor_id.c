@@ -2,7 +2,8 @@
 #define RING 512            // samples kept until the next Hall edge
 #define SLOW 400            // a longer time between two edges is not used
 #define BLOCK 8             // periods per line of the regression
-#define SETTLE 12800        // still test: the wheel stops swinging, 0.8 s
+#define FIRST 3200          // still test: first another angle, 0.2 s, else a wheel just opposite to phase A can stay there and jump later
+#define SETTLE 16000        // the wheel stops swinging, 1 s with the line above
 #define STILL 10240         // still test: current goes down and up by steps, 0.64 s
 #define LEVELS 5            // its currents: 1, 2/3, 1/2, 1/3 and 1/4 of the level asked
 #define PULSE 4000          // small pulses, wheel still held: 0.25 s across (lq), then as long along the current (ld)
@@ -48,7 +49,7 @@ int mid_period(const i32 i[3], uint32_t halls, i32 duty[3]) {
   uint32_t th; i32 t = k - SETTLE; int still = t < STILL + 2 * PULSE, sign = 0, along = 0, across = 0, half = 0;
   if (still) {                                                       // current along phase A, the wheel aligns itself
     static const uint8_t order[8] = {0, 1, 2, 3, 4, 3, 2, 1}, part[LEVELS + 1] = {12, 8, 6, 4, 3, 12};
-    int l = t < 0 || t >= STILL ? 0 : t < STILL / 2 ? order[t / 160 & 7] : (t / 160 & 7) < 5 ? LEVELS : 0, at = t < 0 ? 0 : t % 160; th = 0xC000; half = l == LEVELS; target = cfg.level * part[l] / 12;
+    int l = t < 0 || t >= STILL ? 0 : t < STILL / 2 ? order[t / 160 & 7] : (t / 160 & 7) < 5 ? LEVELS : 0, at = t < 0 ? 0 : t % 160; th = t < FIRST - SETTLE ? 0x9555 : 0xC000; half = l == LEVELS; target = cfg.level * part[l] / 12;
     if (t >= STILL) {                                                // small pulses to one side then the other
       i32 u = t - STILL, n, up, now; along = u >= PULSE; u -= along * PULSE; n = u / HALF; up = n & 1 ? 1 : -1; now = along ? a : b;
       if (along) target = (3 * cfg.level + up * cfg.level) >> 2; else { target = cfg.level; across = -(up * cfg.level) >> 2; }   // along: half to full current; across: +- 1/4 of it
