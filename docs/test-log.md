@@ -5034,3 +5034,32 @@ on branch claude/project-thread-s8ga1m of Arduino-FOC-sim: do not delete that br
   F103, GD32F130, sim-encoder traces identical. ESC1 identical until its open-loop angle becomes negative, then no current:
   expected, the PC build now converts a negative angle as the Cortex-M does (#9).
 - `E`: the PB12 / register diagnosis (80 ms, blocks the loop) is now skipped while the motor is on, and not in the PC build.
+
+## 2026-12-28: time of each step of loopFOC on the ESC1 (STM32G431, 170 MHz), USB only, no motor (no issue)
+Env `focparts_esc1` (src/focparts, branch claude/g4-focparts, build 52243819368), SimpleFOC dev ae7b3ad unmodified, -Os, core 2.12.
+foc_current + SVPWM, 3 shunts through the real ADC / DMA, computed angle (no real sensor), 7 pole pairs, PWM 20 kHz. Gate pins never
+connected to TIM1, MOE cleared, `enable()` never called. Interrupts masked during each call, 2000 calls. 2 runs, same cycle counts.
+Steps = copy of loopFOC calling the same library functions, cycle counter read between them; % of the library's own loopFOC.
+
+| step | us, 4 wait states | % | us, 8 (core default) | % |
+|---|---|---|---|---|
+| setPwm: limits, duty 1.21 / 1.82, timer registers 2.65 / 3.59 | 3.86 | 17 | 5.41 | 16 |
+| two PIDs | 3.37 | 15 | 4.40 | 13 |
+| _sincos, twice (Park, inverse Park) | 2.82 | 12 | 4.26 | 13 |
+| two low-pass filters | 2.59 | 11 | 3.54 | 11 |
+| electricalAngle (fmodf) | 2.38 | 11 | 3.74 | 11 |
+| read of the 3 currents (DMA buffer to amps) | 1.97 | 9 | 2.96 | 9 |
+| loop time measurement | 1.19 | 5 | 1.89 | 6 |
+| Sensor::update, computed angle | 1.16 | 5 | 1.58 | 5 |
+| Clarke 0.89 / 1.51, Park 0.18 / 0.30 | 1.08 | 5 | 1.81 | 5 |
+| inverse Park and Clarke 0.35 / 0.58, midpoint 0.58 / 0.95 | 0.92 | 4 | 1.53 | 5 |
+| setpoint limit, feed forward | 0.42 | 2 | 0.70 | 2 |
+| not in the copy (library loopFOC - sum) | 0.82 | 4 | 1.32 | 4 |
+| **loopFOC** | **22.59** | 100 | **33.13** | 100 |
+
+- `_micros()` 0.49 us alone, called 6 times (loop time, sensor, 2 filters, 2 PIDs): about 2.9 us, 13 %, already inside these lines.
+- Same function, 4 / 8 wait states: interrupts on 25.0 / 36.0 us (ADC DMA interrupts included), SinePWM 22.2 / 32.5, voltage mode 12.0 / 18.0;
+  `move()` in velocity 6.5 / 9.8.
+- Parts called in a loop on their own are up to 1.7 x faster (flash cache): use the steps, not the PART lines, for shares.
+- Not measured: a real sensor (an SPI one adds its transfer), motor running.
+- Raw text: bench computer, notes/focparts-fw. Board put back on `esc1_vbus` (cloud 51961204404), motor disabled, Vbus 3.9 V.
