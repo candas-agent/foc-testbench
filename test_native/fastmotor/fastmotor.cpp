@@ -296,6 +296,35 @@ int main() {
     const long before = r.steps; r.run(0.01);
     check("disabled: outputs off", !r.motor->enabled && !r.driver.on && r.driver.t[0] == 0 && r.driver.t[1] == 0, r.driver.t[0]);
   }
+  // ---------- how often move() must work: speed step, load step, steady speed; loop() calls move() at each PWM period
+  std::printf("\nintegers + smoothing in the interrupt, move() at different rates (setMoveRate, fixed sampling time)\n");
+  std::printf("%-28s %6s %12s %12s %12s %12s %12s %8s\n", "speed PI", "per s", "rise 90% ms", "overshoot %", "load dip", "ripple 2", "ripple 20", "peak A");
+  struct { const char* name; float p, i; } pis[] = {{"bench, P 0.2 I 0.3", 0.2f, 0.3f}, {"stiffer, P 0.4 I 4", 0.4f, 4}, {"much stiffer, P 1 I 20", 1, 20}};
+  for (auto& pi : pis) for (float rate : {1000.0f, 2000.0f, 5333.0f}) {
+    double ripple[2], rise = 0, top = 0, dip = 0, peak = 0;
+    for (int k = 0; k < 2; k++) {
+      Rig r(FAST_SMOOTH, 1, true);
+      r.motor->PID_velocity.P = pi.p; r.motor->PID_velocity.I = pi.i; r.motor->LPF_velocity.Tf = pi.p > 0.3f ? 0.005f : 0.02f;
+      if (!r.fast->setMoveRate(rate)) check("setMoveRate", false, rate);
+      const double w = k ? 20 : 2;
+      r.motor->target = -2; for (int i = 0; i < 16000; i++) r.step(1);
+      r.motor->target = -w;
+      if (k) {
+        long n = 0; bool reached = false;
+        for (; n < 32000; n++) { r.step(1); if (!reached && -r.model.w > 0.9 * 18 + 2) { reached = true; rise = n * TS * 1e3; } top = std::fmax(top, -r.model.w); }
+      } else for (int i = 0; i < 32000; i++) r.step(1);
+      double s = 0, s2 = 0; const int n = 32000;
+      for (int i = 0; i < n; i++) { r.step(1); s += r.model.w; s2 += r.model.w * r.model.w; }
+      ripple[k] = std::sqrt(std::fmax(0, s2 / n - s * s / n / n));
+      if (k) {
+        const double before = -s / n; double low = before;
+        r.model.P.tc += 0.5;                               // 0.5 N.m of friction more, at once
+        for (int i = 0; i < 16000; i++) { r.step(1); low = std::fmin(low, -r.model.w); }
+        dip = before - low; peak = r.peak;
+      }
+    }
+    std::printf("%-28s %6.0f %12.1f %12.1f %12.3f %12.4f %12.4f %8.2f\n", pi.name, rate, rise, 100 * (top - 20) / 20, dip, ripple[0], ripple[1], peak);
+  }
   // ---------- closed loop
   std::printf("\nspeed loop on the simulated hub motor, noise and hall errors of the F103 board; torque per ampere: 1 = all the current is useful\n");
   std::printf("%-46s %6s %9s %9s %9s %8s %7s\n", "", "rad/s", "mean", "ripple", "iq ripple", "torque/A", "peak A");

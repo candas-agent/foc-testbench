@@ -8,8 +8,11 @@
 // PWM or SVPWM, if the sampling time Ts of the current PIs and filters is set (SIMPLEFOC_FOC_INTERRUPT sets it). In any other
 // case it is the library's loopFOC(). integers() tells which one runs.
 // The settings stay the library's variables, in float, that Commander writes directly: move() compares them with a copy, converts
-// them if one has changed, and gives the whole new set to loopFOC() at once. The targets are converted at each move(), which also
-// updates current, voltage and electrical_angle for the display: they are not fresh between two move().
+// them if one has changed, and gives the whole new set to loopFOC() at once. The targets are converted at each move().
+// current, voltage and electrical_angle are only for the display: move() updates them once every display_every calls.
+//
+// setMoveRate(1000), after initFOC(): move() can be called as often as wanted, it works 1000 times per second, counted by the
+// interrupt, and its PIDs and filters get this fixed sampling time.
 #pragma once
 #include "fast_units.h"
 
@@ -23,9 +26,29 @@ class FastBLDCMotor : public BLDCMotor {
   bool integers() const { return active != nullptr; }
   const fastfoc::FastUnits& units() const { return scale; }
 
+  int display_every = 10;                           // [move()]
+  // false: loopFOC() does not run in the interrupt, each move() works, as in the library
+  bool setMoveRate(float hertz) {
+#ifdef SIMPLEFOC_FOC_INTERRUPT
+    if (!foc_interrupt_attached || !(hertz > 0) || driver->pwm_frequency <= 0) return false;
+    const float period = (float)foc_interrupt_every / driver->pwm_frequency;
+    const int32_t every = fastfoc::FastUnits::rounded(1 / (hertz * period));
+    move_every = every < 1 ? 1 : every;
+    move_due = fast_loops;
+    motion_downsample = 0;
+    PID_velocity.Ts = LPF_velocity.Ts = P_angle.Ts = LPF_angle.Ts = move_every * period;
+    return true;
+#else
+    return false;
+#endif
+  }
+
   void enable() override { clearLoops(); BLDCMotor::enable(); }
 
   void loopFOC() override {
+#ifdef SIMPLEFOC_FOC_INTERRUPT
+    if (foc_interrupt_running) fast_loops++;
+#endif
     const Set* s = active;
     if (!s) { BLDCMotor::loopFOC(); return; }
 #ifdef SIMPLEFOC_FOC_INTERRUPT
@@ -38,8 +61,16 @@ class FastBLDCMotor : public BLDCMotor {
   }
 
   void move(float new_target = NOT_SET) override {
+    if (move_every) {
+      const int32_t late = (int32_t)(fast_loops - move_due);
+      if (late < 0) { if (_isset(new_target)) target = new_target; return; }
+      move_due += late < move_every ? move_every : late + move_every;  // the mean rate is exact, unless loop() was blocked
+    }
     if (motion_cnt < motion_downsample) { BLDCMotor::move(new_target); return; }
-    if (active) { sensor->update(); display(); }  // loopFOC() did not
+    if (active) {                                   // loopFOC() did not
+      sensor->update();
+      if (++shown >= display_every) { shown = 0; display(); }
+    }
     BLDCMotor::move(new_target);
     if (out) takeSettings();
   }
@@ -103,19 +134,20 @@ class FastBLDCMotor : public BLDCMotor {
   }
 
   // ---------- in the main loop
+  static uint32_t bits(float f) { uint32_t u; memcpy(&u, &f, sizeof(u)); return u; }
   enum { WATCHED = 25 };
   void takeSettings() {
     const bool new_calibration = in && in->refreshCalibration();
-    const float now[WATCHED] = {
-      PID_current_q.P, PID_current_q.I, PID_current_q.D, PID_current_q.output_ramp, PID_current_q.limit, PID_current_q.Ts,
-      PID_current_d.P, PID_current_d.I, PID_current_d.D, PID_current_d.output_ramp, PID_current_d.limit, PID_current_d.Ts,
-      LPF_current_q.Tf, LPF_current_q.Ts, LPF_current_d.Tf, LPF_current_d.Ts, zero_electric_angle,
-      driver->voltage_limit, driver->voltage_power_supply,
-      // small integers, exact in a float
-      (float)(int)torque_controller, (float)(int)controller, (float)(int)foc_modulation, (float)modulation_centered,
-      (float)(int)sensor_direction,
-      (float)((int)motor_status * 4 + (out->ticksReady() ? 2 : 0) + (in && in->rawReady() ? 1 : 0))};
-    if (new_calibration || memcmp(now, seen, sizeof(now)) != 0) {
+    const uint32_t now[WATCHED] = {                 // bits: comparing floats is slow without FPU
+      bits(PID_current_q.P), bits(PID_current_q.I), bits(PID_current_q.D), bits(PID_current_q.output_ramp), bits(PID_current_q.limit), bits(PID_current_q.Ts),
+      bits(PID_current_d.P), bits(PID_current_d.I), bits(PID_current_d.D), bits(PID_current_d.output_ramp), bits(PID_current_d.limit), bits(PID_current_d.Ts),
+      bits(LPF_current_q.Tf), bits(LPF_current_q.Ts), bits(LPF_current_d.Tf), bits(LPF_current_d.Ts), bits(zero_electric_angle),
+      bits(driver->voltage_limit), bits(driver->voltage_power_supply),
+      (uint32_t)torque_controller, (uint32_t)controller, (uint32_t)foc_modulation, (uint32_t)modulation_centered, (uint32_t)sensor_direction,
+      (uint32_t)motor_status * 4 + (out->ticksReady() ? 2 : 0) + (in && in->rawReady() ? 1 : 0)};
+    bool changed = new_calibration;
+    for (int i = 0; i < WATCHED; i++) if (now[i] != seen[i]) changed = true;
+    if (changed) {
       memcpy(seen, now, sizeof(now));
       Set* next = active == &sets[0] ? &sets[1] : &sets[0];
       fastfoc::FastUnits next_scale;
@@ -125,7 +157,7 @@ class FastBLDCMotor : public BLDCMotor {
       if (!same_scale) {
         if (active) toLibrary();
         scale = next_scale;
-        if (ok) { fromLibrary(); convertTargets(); }
+        if (ok) { fromLibrary(); convertTargets(true); }
       }
       active = ok ? next : nullptr;
       interrupts();
@@ -134,12 +166,17 @@ class FastBLDCMotor : public BLDCMotor {
 #endif
       if (ok) loopfoc_time_us = (uint32_t)(PID_current_q.Ts * 1e6f + 0.5f);
     }
-    if (active) convertTargets();
+    if (active) convertTargets(changed);
   }
-  void convertTargets() {                           // what loopFOC() of the library does with them
-    target_iq = scale.fromAmps(_constrain(current_sp, -current_limit, current_limit) + feed_forward_current.q);
+  void convertTargets(bool all) {                   // what loopFOC() of the library does with them
+    if (torque_controller == TorqueControlType::voltage)
+      target_uq = scale.fromVolts(_constrain(current_sp, -voltage_limit, voltage_limit));
+    else
+      target_iq = scale.fromAmps(_constrain(current_sp, -current_limit, current_limit) + feed_forward_current.q);
+    const uint32_t now[3] = {bits(feed_forward_current.d), bits(feed_forward_voltage.q), bits(feed_forward_voltage.d)};
+    if (!all && now[0] == forward[0] && now[1] == forward[1] && now[2] == forward[2]) return;
+    memcpy(forward, now, sizeof(now));
     target_id = scale.fromAmps(feed_forward_current.d);
-    target_uq = scale.fromVolts(_constrain(current_sp, -voltage_limit, voltage_limit));
     forward_q = scale.fromVolts(feed_forward_voltage.q);
     forward_d = scale.fromVolts(feed_forward_voltage.d);
   }
@@ -208,7 +245,11 @@ class FastBLDCMotor : public BLDCMotor {
   fastfoc::FastUnits scale;
   Set sets[2];
   const Set* volatile active = nullptr;             // nullptr: the library's loopFOC()
-  float seen[WATCHED] = {};
+  uint32_t seen[WATCHED] = {}, forward[3] = {};
+  volatile uint32_t fast_loops = 0;                 // counted by the interrupt
+  uint32_t move_due = 0;
+  int32_t move_every = 0;                           // [fast loops], 0: each call of move()
+  int shown = 0;
   volatile int32_t target_iq = 0, target_id = 0, target_uq = 0, forward_q = 0, forward_d = 0;
   // state of the fast loop
   int32_t filtered_q = 0, filtered_d = 0;           // [current x 16384]

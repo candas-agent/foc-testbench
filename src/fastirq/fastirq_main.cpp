@@ -40,6 +40,9 @@ struct Results {
     uint32_t down;                         // calls that started while the timer was counting down: all or none, unless the readings
     uint32_t earliest, latest;             // moved to the other half of the PWM period; [ticks] of the counter at the start
   } c[CASES];
+  uint32_t move_alone[4];                  // [cycles] of move() without interrupts, mean: velocity; fixed sampling time; same, angle;
+                                           // integers only: fixed sampling time, velocity, display at each move()
+  uint32_t rate_calls, rate_moves, rate_turns;  // integers only: setMoveRate(1000), in 1 s: loopFOC, move() that worked, turns of loop()
   // update event of the timer blocked (as _writeDutyCycle6PWM does while it writes) at the moment of the ADC trigger, once:
   uint32_t blocked[LOG][3];                // for each ADC interrupt: [cycles], counting down, counter
 } fq;
@@ -61,7 +64,8 @@ template <class Motor> struct Timed : public Motor {
 };
 struct Hall : public FastHallSensor {
   using FastHallSensor::FastHallSensor;
-  uint32_t last = 0;
+  uint32_t last = 0, updates = 0;
+  void update() override { updates++; FastHallSensor::update(); }
   void edges() {                           // 20 rad/s x 15 pole pairs: 286 edges per second
     if (micros() - last < 3490) return;
     last += 3490;
@@ -111,6 +115,46 @@ static void blockOneUpdate() {             // from loop(), interrupts still serv
 }
 static bool outputsOn() {
   return (TIM1->CCER & (TIM_CCER_CC1E | TIM_CCER_CC1NE | TIM_CCER_CC2E | TIM_CCER_CC2NE | TIM_CCER_CC3E | TIM_CCER_CC3NE)) != 0;
+}
+static uint32_t moveAlone() {              // the interrupt is held
+  uint32_t total = 0;
+  for (int i = -20; i < 400; i++) {
+    hall.edges();
+    const uint32_t t0 = cycles();
+    motor.move();
+    if (i >= 0) total += cycles() - t0;
+  }
+  return total / 400;
+}
+static void timeMove() {
+  _holdLowSideCallback(sense.params, true);
+  motor.foc_interrupt_attached = false;    // move() of the library would release the interrupt
+  hall.last = micros();
+  fq.move_alone[0] = moveAlone();
+  motor.PID_velocity.Ts = motor.LPF_velocity.Ts = motor.P_angle.Ts = motor.LPF_angle.Ts = 1e-3f;
+  fq.move_alone[1] = moveAlone();
+  motor.controller = MotionControlType::angle;
+  fq.move_alone[2] = moveAlone();
+  motor.controller = MotionControlType::velocity;
+#ifdef FASTIRQ_INTEGERS
+  motor.display_every = 1;
+  fq.move_alone[3] = moveAlone();
+  motor.display_every = 10;
+#endif
+  motor.foc_interrupt_attached = true;
+#ifdef FASTIRQ_INTEGERS
+  motor.foc_interrupt_every = 1;
+  motor.PID_current_q.Ts = motor.PID_current_d.Ts = motor.LPF_current_q.Ts = motor.LPF_current_d.Ts = 1.0f / BENCH_PWM_FREQUENCY;
+  motor.move();
+  motor.setMoveRate(1000);
+  calls = hall.updates = 0;
+  _holdLowSideCallback(sense.params, false);
+  const uint32_t t0 = cycles();
+  while (cycles() - t0 < SystemCoreClock) { hall.edges(); motor.loopFOC(); motor.move(); fq.rate_turns++; }
+  fq.rate_calls = calls; fq.rate_moves = hall.updates;
+  if (outputsOn()) fq.enabled_outputs++;
+#endif
+  _holdLowSideCallback(sense.params, false);
 }
 
 void setup() {
@@ -186,6 +230,7 @@ void setup() {
     if (motor.integers()) fq.integers++;
 #endif
   }
+  timeMove();
   motor.disable();
   blockOneUpdate();
   fq.state = 5;

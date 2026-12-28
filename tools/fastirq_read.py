@@ -18,7 +18,7 @@ from board_mem import elf_symbols  # noqa: E402
 PYOCD = os.path.join(os.path.dirname(sys.executable), "pyocd.exe")
 CASES = 8
 LOG = 24
-FMT = f"<{7 + 12 * CASES + 3 * LOG}I"
+FMT = f"<{7 + 12 * CASES + 7 + 3 * LOG}I"
 
 
 def main():
@@ -51,8 +51,13 @@ def main():
         every, smooth, calls, mean, longest, over, free, moves, move, down, first, last = v[7 + 12 * k:19 + 12 * k]
         print(f"{every:5d} {'yes' if smooth else 'no':>6s} | {calls:13d} | {mean / mhz:7.2f} {longest / mhz:10.2f} | {over:8d} {pwm - every * calls:8d} | {free / 10:11.1f} | {move / mhz:9.1f} {2 * moves:8d} | {down:6d} of {calls}, {first} to {last}")
 
+    m = v[7 + 12 * CASES:14 + 12 * CASES]
+    names = ("velocity", "velocity, fixed sampling time", "angle, fixed sampling time", "velocity, fixed, display each time")
+    print("move() alone, no interrupt: " + "; ".join(f"{n} {c / mhz:.1f} us" for n, c in zip(names, m) if c))
+    if m[4]:
+        print(f"move() asked 1000 times per s: {m[5]} worked, {m[4]} loopFOC, {m[6]} turns of loop()")
     print("update event blocked once, between interrupts 7 and 8: time since the previous one [us], direction, counter")
-    e = [v[7 + 12 * CASES + 3 * i:10 + 12 * CASES + 3 * i] for i in range(LOG)]
+    e = [v[14 + 12 * CASES + 3 * i:17 + 12 * CASES + 3 * i] for i in range(LOG)]
     print("  " + "  ".join(f"{((e[i][0] - e[i - 1][0]) & 0xFFFFFFFF) / mhz:.1f}{'v' if e[i][1] else '^'}{e[i][2]}" for i in range(1, LOG)))
 
 
