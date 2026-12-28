@@ -5184,3 +5184,20 @@ free wheel test. Four start angles per line; bus sensor with 60 mA noise, 20 mA 
 - The still test alone is not enough (bus current too small, phase B carries half the current of A).
 - Phase sensors 35-43 % high (F103 board before its calibration): the 3 A test is then really 2.2 A, refused (too little).
 - To check on the board: what the F103 bus current input really reads (mean or a sample inside the period), its filter.
+
+## 2026-12-28: #139 calculation time of the motor measurement on the F103
+
+GD32F103 board 3946, USB only, no motor, 64 MHz, env `motorid_cost_f103` (371ae6a, cloud build 52283989713), tool
+`tools/motorid_cost_read.py`. The board replays computed readings; two runs identical, same check sum as the PC build
+(0x7651d4c3: every result bit for bit equal). One PWM period = 62.5 us.
+
+| part | mean | longest |
+|---|---|---|
+| `mid_period`, still test (interrupt) | 6.20 us | 6.97 us |
+| `mid_period`, free wheel (interrupt) | 7.09 us | 8.89 us |
+| `mid_poll` (main loop), per period | 7.23 us | 2.87 ms in one call, for 387 periods (24.2 ms) |
+| `mid_finish` (once, at the end) | 1.35 ms | |
+
+- Free wheel: 14.3 us per period in all, 23 % of the period. Calculation only: ADC, PWM registers and interrupt entry not
+  counted. STM32F103 not measured (slower flash, about 1.5 times longer in the 26/12 tests).
+- Board left on this firmware, no motor console: reflash before any motor test.
