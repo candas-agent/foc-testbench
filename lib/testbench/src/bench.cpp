@@ -16,7 +16,11 @@ Stream& bench_io = Serial;
 // Ld must be given: with 4 arguments only Lq is set, Ld stays NOT_SET (-12345) and tuneCurrentController()
 // then computes PID_current_d.P = -12345 * 2*pi*BW (positive feedback, instant overcurrent in foc_current)
 BLDCMotor motor = BLDCMotor(POLE_PAIRS, PHASE_RESISTANCE, KV_RATING, PHASE_INDUCTANCE, PHASE_INDUCTANCE);
+#ifdef BENCH_FAST_PWM
+FastDriver6PWM driver = FastDriver6PWM(DRIVER_PINS);
+#else
 BLDCDriver6PWM driver = BLDCDriver6PWM(DRIVER_PINS);
+#endif
 LowsideCurrentSense currentSense = LowsideCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);
 Commander command = Commander(bench_io);
 MXLEMMINGObserverSensor observer = MXLEMMINGObserverSensor(motor);  // after motor: reads its KV and pole pairs
