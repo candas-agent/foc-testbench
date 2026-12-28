@@ -5808,3 +5808,47 @@ The reference model has 0.035 Ohm added to fit the board, so R was also run with
 - Not independent for R: the values of circuit=1 were chosen on the board's static vectors, the same kind of measurement. Open loop KV was not used for that choice, nor was the motor's own R. The fit of circuit=1 itself asked for R 0.180,
   not 0.166.
 - Check for the bench: `XXC2,2` gives the true R on both power stages (0.178-0.180 / 0.197-0.200 this afternoon). On the board: about 0.17-0.18 if circuit=1 is right, about 0.197 if the resistance is real.
+
+## 2026-12-28 (night, 7): #7 dead-time compensation with the leg's own loss curve instead of the current sign (simulation only)
+Trial on a copy of Arduino-FOC 5cfdabf (one voltage per leg read in a curve against the phase current setpoint, instead of the ramp +-D over DT; not published). Two power stages, both F103 gen 1: `circuit=1`, and
+the ngspice leg table put straight in the plant (best fit of the leg circuit, ideal switches). Curve = the loss of the stage, with its constant part removed (a voltage common to the three legs does nothing).
+Wheel 6427, calibrated currents, PI 0.2 / 0.3, 3 seeds. Classic = D 0.367, DT 0.277 (what charac_run gives for the board). Files: project folder f103-carte-circuit/compensation-courbe.
+
+True current ripple, harmonics 2-8 of the electrical turn [mA rms], `foc_current`:
+
+| | circuit=1, 1 / 2 / 5 rad/s | ngspice leg, 1 / 2 / 5 rad/s |
+|---|---|---|
+| none | 29 / 32 / 39 | 32 / 37 / 43 |
+| classic | 32 / 41 / 49 | 37 / 46 / 52 |
+| curve | 19 / 14 / 30 | 20 / 9 / 21 |
+
+- 2 rad/s, classic with D 0.33-0.41 and DT 0.1-0.7: 31 at best on circuit=1, 34 on the ngspice leg: never clearly under "none". -2 rad/s: same as +2 for every case.
+- **Wheel speed ripple: no change** in `foc_current` (35-40 mrad/s at 2 rad/s in all cases).
+- Which part of the curve helps, 2 rad/s: symmetrical part only (same loss for both current signs) 16 / 18; whole curve 14 / 9. So most of the gain is the shape against the current; the difference between the two signs
+  adds the rest. One constant value per MOSFET cannot do it: its part common to both signs cancels between legs.
+- Wrong curve (circuit=1, 2 rad/s): +15 % 19, -15 % 11, curve of the reference stage 19, currents read with the 3.8 % A / B error 18; measured current instead of the setpoint 15 (total ripple with the noise 69 instead of 44).
+  Curve of circuit=1 used on the ngspice leg: 11. Curve cut to 11 points 14 / 10, to 7 points 17 / 14.
+
+No current reading (`estimated_current`, R and KV exact, limit 1.5 A), 2 rad/s, true iq 0.380 A:
+
+| | circuit=1: ripple, estimated iq | ngspice leg |
+|---|---|---|
+| none | wheel does not start | wheel does not start |
+| classic D 0.367, DT 0.277 | 56 mA, -18 % | 66 mA, -13 % |
+| classic DT 0.1 / 0.4 | 53 / 47 mA, -62 / +10 % | 54 / 59 mA, -58 / +14 % |
+| curve | 18 mA, +10 % | 17 mA, 0 % |
+| curve of the other stage | | 41 mA, +19 % |
+
+Speed ripple harmonics there: 22 mrad/s classic, 9 curve.
+
+Characterisation with the compensation on (charac_run fit, 2 seeds for R, one for KV):
+
+| | circuit=1 (true R 0.180) | ngspice leg (true R 0.163) | KV open loop (true 17.17) |
+|---|---|---|---|
+| none, tool's own loss model | 0.202 / 0.199 | 0.201 / 0.201 | 16.89 / 17.00 |
+| classic | 0.221 / 0.221 | 0.212 / 0.212 | 17.07 / 17.07 |
+| curve | 0.177 / 0.178 | 0.162 / 0.162 | 16.86 / 17.06 |
+
+- **R becomes right within 2 % with the curve.** Open loop KV: no clear gain.
+- Limits: the curve is known exactly here, taken from the model itself. A curve measured by the board will be less exact (the +-15 % and "other stage" lines give the order of the loss). The ngspice leg is a different calculation but was fitted
+  on the same board data. Same curve on the three legs. The curve depends on the bus voltage and slightly on the duty cycle: not tried. Calculation time on the F103: not measured. Nothing tried on a board.
