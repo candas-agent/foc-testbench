@@ -5504,3 +5504,57 @@ the PC (0x5b014f41). One PWM period = 62.5 us.
   library take 30 us. One step per PWM period does not fit at 16 kHz (longest steps above 62.5 us); one step per 2 periods does
   (45 % of the time). In simulation 2 periods give R -0.1 %, L -7 %, KV +0.3 %. STM32F103 not measured.
 - Board left on this firmware, no motor console: reflash before any motor test.
+
+## 2026-12-28: #138 second F103 power stage in the virtual bench (`circuit=1`): running and characterisation tests
+
+Simulation only, nothing run on a board. simfw key `circuit=1` (off by default, F103 only), model Arduino-FOC-sim 9acd037.
+Two unequal dead times per leg, 0.66 us before the high side and 1.27 us before the low side (reference: 0.825 us both),
+and the bootstrap diode charge (0.09 uC). Motor side R 0.180 Ohm (reference 0.198). Without the key the traces are
+identical to the byte (2 rad/s at id 0 and 0.5, 5 rad/s) and 400 random motors are bit identical.
+
+**Caveat**: the values were chosen on the static vectors and on the +2 rad/s records (id 0 and -0.5). Only -2 rad/s,
+id +0.5 and 5 rad/s are independent checks. The dead times come from a circuit simulation, not from the scope.
+
+Running, compared with the board records of 16 and 17/12 (3 seeds):
+
+| | board | reference | circuit=1 |
+|---|---|---|---|
+| gap to the board, current ripple h2-h8, +2 rad/s | (own scatter 13-15 mA) | 25-26 mA rms | 17-18 |
+| same, -2 rad/s (not used for the choice) | | 26 | 18-19 |
+| same, id +0.5 A (not used for the choice) | | 19-20 | 15-16 |
+| 3rd harmonic across, +2 / -2 rad/s | 0.026 / 0.025 A | 0.006 / 0.005 | 0.027 / 0.028 |
+| 6th harmonic across, +2 rad/s | 0.044 A | 0.024 | 0.033 |
+| 6th harmonic at 5 rad/s, across / along (1.4 turn) | 0.051 / 0.043 A | 0.039 / 0.029 | 0.038 / 0.019 |
+| 2x speed line, +2 rad/s | 0.039 rad/s | 0.026 | 0.027 |
+| stalls per pass at +0.5 / -0.5 rad/s | 4-9 | 6.0 / 6.3 | 4.7 / 4.3 |
+
+- Better: 3rd harmonic, about a third of the ripple gap at 2 rad/s. Not better: 6th harmonic at 5 rad/s (worse along),
+  2x speed line, mean voltage (0.586 V board, 0.600 / 0.601). No stall at +-1 rad/s on both.
+- Dead-time compensation 0 / 0.25 / 0.409 / 0.55 V, true current ripple in mA rms. 2 rad/s: reference
+  26.1 / 20.4 / 20.6 / 23.8, circuit=1 30.9 / 31.0 / 32.4 / 34.5 (no gain: the 3rd harmonic stays). 5 rad/s: 42.4 / 33.7 / 34.2 / 41.7
+  and 40.3 / 34.4 / 38.7 / 44.2. True speed ripple unchanged.
+
+Characterisation (two seeds where two values are given):
+
+| method | true ref / circuit=1 | reference | circuit=1 | board |
+|---|---|---|---|---|
+| charac_run R seen by the inverter | 0.198 / 0.180 Ohm | 0.196 / 0.197 | 0.202 / 0.201 (+12 %) | 0.197 |
+| charac_run KV, wheel coasting | 17.17 | 17.20 / 17.29 | 17.20 / 17.23 | 17.14 |
+| charac_run KV, open loop | 17.17 | 17.02 / 17.00 | 16.89 / 16.88 | 16.87 |
+| charac_run L, open loop | 0.358-0.430 mH | 0.259 / 0.245 | 0.216 / 0.198 | 0.401 |
+| charac_run dry friction | 0.177 Nm | 0.177 / 0.176 | 0.173 / 0.172 | 0.174 |
+| charac_run inertia | 0.0057 kg m2 | 0.0058 | 0.0057 | 0.0056 |
+| 8 current levels + zigzag (`XXC2,2`), R | 0.198 / 0.180 | 0.197-0.200 | 0.178-0.180 | |
+| same, Ld / Lq | 0.358 / 0.430 mH | 0.353-0.369 / 0.408-0.438 | same range | |
+| characteriseMotor(), library as pinned, 0.8 V, R | 0.198 / 0.180 | 0.61-0.65 | 0.66-0.70 | |
+| same with the formula fix, 0.8 / 1.0 V | | 0.46 / 0.37 | 0.50 / 0.38 | |
+| src/motorid 3 A / 4 A, R error | | +4.0 / +2.0 % | +9.7 / +5.1 % | |
+| src/motorid, dead time | 0.825 / 0.965 us (mean) | 0.81-0.83 | 0.85-0.89 | |
+
+- KV, friction and inertia hold on both. `XXC2,2` is the only one that gives R right on both. charac_run and motorid
+  read R too high with circuit=1; for motorid it is the diode charge (without it +3.9 %).
+- characteriseMotor() is wrong on both: the dead time dominates at these voltages.
+- Unequal dead times shared by the three legs are not visible from the motor side (motorid: same result with equal ones).
+  Only the scope can show them.
+- Possible reason for the board reading R higher than motor + MOSFET, and KV lower in open loop: hypothesis only, the
+  static vectors were used to choose the values. Open-loop L gets further from the board.
