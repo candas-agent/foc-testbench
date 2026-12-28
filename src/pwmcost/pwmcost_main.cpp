@@ -135,7 +135,7 @@ WAY allIntegers(float a, float b, float) {
 typedef void (*Way)(float, float, float);
 static const Way WAY_LIST[WAYS] = {dev, oneDivision, pointers, keptPeriod, stateOnChange, oneProduct, integerLimits, devCentred, floatCentred, allIntegers};
 
-WAY nothing(float, float, float) {}
+WAY emptyWay(float, float, float) {}
 static uint32_t once(Way f, const float* u, float third) {
   noInterrupts();
   const uint32_t t0 = cycles();
@@ -173,7 +173,7 @@ void setup() {
   }
   pc.magic = PC_MAGIC; pc.cpu_hz = SystemCoreClock; pc.ways = WAYS; pc.n = N; pc.state = 1;
   uint32_t empty = 0xFFFFFFFFu;
-  for (int i = 0; i < 32; i++) { const uint32_t t = once(nothing, abc[0], 0); if (t < empty) empty = t; }
+  for (int i = 0; i < 32; i++) { const uint32_t t = once(emptyWay, abc[0], 0); if (t < empty) empty = t; }
   for (int w = 0; w < WAYS; w++) {
     const bool from_ab = w >= 7;
     uint32_t sum = 0, lo = 0xFFFFFFFFu, hi = 0;
