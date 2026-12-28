@@ -4975,6 +4975,61 @@ The library is not modified; DAC3 replaces the shunt of phase A at the input of 
   on this board). In closed loop phases B and C are written in the DMA buffer, and OPAMP1 has gain 2 instead of 16. Duty cycles are read
   in the timer's registers, not on the pins. No fault was injected on purpose besides the PR 604 comparison.
 
+## 2026-12-26 - #54: time of loopFOC() and move() apart on the G431, with and without the observer (ESC1, USB only)
+Envs `dacloop_esc1_times` (-Os) and `dacloop_esc1_times_o2` (-O2), commit 58f382b, build 51905113013, 2 runs each. Library dev
+ae7b3ad + voltage_delay (6c3fb52), drivers 0bec017. Bus 3.89 V, gate pins never connected to TIM1, simulated motor (10 rad/s).
+loopFOC() called from an interrupt every 3 PWM cycles, SVPWM, time of the model's interrupt taken off. -Os, µs, mean / highest:
+
+| Angle | voltage | estimated_current | foc_current |
+|---|---|---|---|
+| ideal sensor (no reading time) | 19.5 / 20.7 | 24.6 / 26.8 | 34.5 / 35.8 |
+| smoothed halls | 24.2 / 26.7 | 29.3 / 31.9 | 39.8 / 43.7 |
+| MXLEMMING observer | 34.1 / 36.9 | 39.8 / 42.5 | 49.5 / 53.8 |
+| halls + observer (blend of the simulation) | 47.4 / 51.5 | 52.4 / 56.7 | 62.1 / 65.8 |
+
+- voltage and estimated_current include the advance of the voltage angle. move() in velocity mode: 11 to 13 µs more (14.5 at most).
+- Same means from loop() within 1 µs. -O2 gains 0 to 4 % on loopFOC().
+- Parts, called alone (mean): observer update() 12 µs, smoothed halls 6.5, both mixed 30, setPhaseVoltage 10.6 (sine 9.6),
+  getFOCCurrents 4.1, PID + filter of one current 2.8, driver.setPwm 3.1, _sincos 0.95, _micros 0.5.
+- At 20 kHz (50 µs) foc_current fits with smoothed halls (6 µs left at worst), not with the observer.
+- Every asked interrupt was served, at 6.7 kHz; one call per PWM cycle was not tried (the model takes 18 µs of each).
+- Not covered: the interrupts of real hall edges, other speeds, a real sensor's reading time. Hall states are written by the model.
+- Start-up offset of dev seen again: -0.93 to -1.45 ADC steps (27 to 43 mA, #94).
+- Simulation with these times (Arduino-FOC-sim c87cc68, experiments/angle_delay_measured.py, 5065, 20 A), torque per ampere at
+  3000 / 5000 / 6000 / 6450 rpm: foc_current + smoothed halls 99/99/99/99 % every 50 µs, 99/99/98/98 % every 100 µs;
+  foc_current + halls + observer every 100 µs 99/96/91/68 %; estimated_current + smoothed halls every 100 µs 99/98/98/98 %.
+  Dead stop in 2 ms, every 100 µs: 58 A peak with foc_current, 305 A with estimated_current.
+- The ESC1 keeps dacloop_esc1_times_o2: flash an esc1* env before a motor test.
+
+## 2026-12-26 - #54: sine and cosine by the CORDIC of the G431 in loopFOC() (ESC1, USB only)
+Envs `dacloop_esc1_times`, `dacloop_esc1_times_cordic` (functions of SimpleFOCDrivers, utilities/stm32math), `dacloop_esc1_times_cordic2`
+(src/dacloop/cordic.cpp: no fmod, interrupts masked, arc tangent too), commit e6f1c91, build 51937825708, 2 runs each, -Os.
+Bus 3.90 to 3.92 V, gate pins never connected to TIM1, simulated motor. loopFOC() called from an interrupt, mean, µs:
+
+| Mode, angle | library | drivers' CORDIC | cordic2 |
+|---|---|---|---|
+| foc_current, smoothed halls | 40.0 | 39.2 | 37.1 |
+| foc_current, observer | 49.2 | 49.2 | 48.0 |
+| foc_current, halls + observer | 61.9 | 61.0 | 61.1 |
+| estimated_current, smoothed halls | 29.1 | 28.4 | 28.0 |
+| _sincos alone | 0.93 | 1.07 | 0.49 |
+| _atan2 alone | 0.47 | 0.47 | 0.93 |
+| _sincos, highest error, 0..2pi | 1.4e-4 | 1.6e-6 | 1.6e-6 |
+| _sincos, highest error, negative angles or several turns | 1 (wrong, #9) | 3e-6 at 10 turns | 5e-6 at 10 turns |
+| _atan2, highest error | 0.012 deg | same function | 0.0001 deg |
+| _atan2(0, 0) | NaN (#56) | NaN | 0 |
+| _sincos in loop() while an interrupt calls it | 0 wrong | 1669 wrong of 1.57 million, error up to 1.34 | 0 wrong of 3.0 million |
+
+- loopFOC() gains 0 to 1.3 µs with the drivers' functions, 0.4 µs lost to 2.9 µs gained with cordic2. Runs repeat within 0.2 µs, but two
+  builds of the same code do not: getFOCCurrents alone reads 4.1 µs in the morning build and 5.8 here with the same library, probably the place
+  of the code in flash. Gains of 1 to 2 µs are therefore not proven to come from the CORDIC. loopFOC() has 2 sine/cosine pairs: under 2 µs of 40.
+- The arc tangent by the CORDIC is slower than the library's: the vector has to be scaled first (division).
+- The drivers' functions must not be used in an interrupt and in loop() at the same time.
+- Not tried: cordic2's sine with the library's arc tangent, DMA or reading the result later.
+- The ESC1 keeps dacloop_esc1_times_cordic2: flash an esc1* env before a motor test.
+- Added 2026-12-28: these two entries were measured with the 8 flash wait states of the core. With 4 (entries of #134 and focparts below)
+  loopFOC() takes about 0.68 of the time: expect about 27 / 34 / 42 µs instead of 40 / 50 / 62 (estimate, not measured with the observer).
+
 ## 2026-12-26: #134 ESC1 bench firmware with 4 flash wait states instead of 8 (USB only, motor disabled)
 `lib/testbench/src/clock_g431_esc1.c` (b1183f1): copy of the core variant clock with `FLASH_LATENCY_4` (RM0440: 4 wait states up to
 170 MHz in range 1 boost mode; the variant has 8). Env `esc1_vbus`, REF = main 1322555 (cloud 51961445797), NEW = b1183f1 (cloud
@@ -5321,3 +5376,43 @@ all in limits
 
 0.3 us on one phase shows, 0.1 us does not. A difference between the two dead times of the SAME leg (high side / low side)
 cannot be seen if the three legs have it: it moves the three phases together.
+
+## 2026-12-28: #139 does the bus current help? Scale of the current sensors found with it, virtual bench only
+
+Same test and board model as above (3 A, two phase sensors), plus the mean bus current of each PWM period. PC study
+(not in motor_id.c; scripts: project files, arbres-sindy/courant-bus). Bus current = sum of duty x phase current: fitting
+it on the free wheel test gives the scale of each phase sensor against the bus sensor. Bus current up to 0.6-0.9 A in the
+free wheel test. Four start angles per line; bus sensor with 60 mA noise, 20 mA step, 50 mA zero error, 0.5 ms filter.
+
+| real scale A / B | found A | found B | R without (gap) | R corrected by the scale of A |
+|---|---|---|---|---|
+| 1.00 / 1.00 | 1.006-1.012 | 1.008-1.011 | +4 % | +5 % |
+| 1.10 / 1.10 | 1.105-1.119 | 1.100-1.117 | -4 to -5 % | +5 to +7 % |
+| 0.90 / 0.90 | 0.902-0.907 | 0.899-0.906 | +14 to +15 % | +3 to +4 % |
+| 1.05 / 0.95 | 1.055-1.061 | 0.957-0.963 | -0 to -1 % | +5 to +6 % |
+
+- The gap left (+4-5 %) is the one of the rounded dead time, the same with right sensors.
+- The filter of the bus sensor must be known: ignored, the scales are 4 to 6 % high; assumed 0.3 ms instead of 0.5, 2 %.
+  Without knowing it: means over 32 ms, same precision for the common scale, +-3 % for one phase.
+- An error of the bus sensor goes straight into the result (+2 % on it: scales 2 % low). It replaces two (or three) sensor
+  scales by one, it does not remove the need of one right reference.
+- The still test alone is not enough (bus current too small, phase B carries half the current of A).
+- Phase sensors 35-43 % high (F103 board before its calibration): the 3 A test is then really 2.2 A, refused (too little).
+- To check on the board: what the F103 bus current input really reads (mean or a sample inside the period), its filter.
+
+## 2026-12-28: #139 calculation time of the motor measurement on the F103
+
+GD32F103 board 3946, USB only, no motor, 64 MHz, env `motorid_cost_f103` (371ae6a, cloud build 52283989713), tool
+`tools/motorid_cost_read.py`. The board replays computed readings; two runs identical, same check sum as the PC build
+(0x7651d4c3: every result bit for bit equal). One PWM period = 62.5 us.
+
+| part | mean | longest |
+|---|---|---|
+| `mid_period`, still test (interrupt) | 6.20 us | 6.97 us |
+| `mid_period`, free wheel (interrupt) | 7.09 us | 8.89 us |
+| `mid_poll` (main loop), per period | 7.23 us | 2.87 ms in one call, for 387 periods (24.2 ms) |
+| `mid_finish` (once, at the end) | 1.35 ms | |
+
+- Free wheel: 14.3 us per period in all, 23 % of the period. Calculation only: ADC, PWM registers and interrupt entry not
+  counted. STM32F103 not measured (slower flash, about 1.5 times longer in the 26/12 tests).
+- Board left on this firmware, no motor console: reflash before any motor test.

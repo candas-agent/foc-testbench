@@ -15,6 +15,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `example_swd.py`: GD32 split example (env gd32_example_split) over SWD: init results.
 - `zero_count.py`: F103 mainboard, current reads that are exactly 0 per calibration, and cycles of getABCurrents before / after; --on-code moves the offsets onto an ADC code, outputs off (env zerocount_f103).
 - `dacloop.py`: ESC1 on USB with a simulated motor, no real one (envs dacloop_*): zero, gain and instant of the current sample, then closed loop. Also runs `focparts_esc1` (time of each step of loopFOC).
+  Envs dacloop_esc1_times* (_cordic*: sine by the CORDIC): time of loopFOC and move apart, with and without the observer (`--timeout 240`).
 - `fastmath_read.py`: F103, env fastmath_f103, no peripheral: cost of each part of loopFOC, of lighter variants (table, polynomial, float bits, integers) and of whole lighter loops, difference with dev in timer ticks.
 - `eferucost_read.py`: F103, envs eferucost_*, no peripheral: time of the EFeru hoverboard firmware's motor controller (one motor, both), replaying moments of simulated runs written by `eferu_traces.py` (PC, needs the Arduino-FOC-sim harness).
 - `loopcost.py`: F103, envs loopcost_*, no peripheral: time of loopFOC / move of several versions of SimpleFOC (real library classes, registers replaced by RAM), and their compare values against the first version.
@@ -29,6 +30,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 ## Simulation (no board)
 - `test_native/benchsim`: virtual bench, the real SimpleFOC sources against a model of the GD32 board fitted to the
   bench log, halls included (`./build.sh <lib> <drivers>`, `./benchsim compare`). See its README.
+- `motorid_cost_read.py`: env motorid_cost_f103, time of src/motorid on the F103, calculation only (no motor, no peripheral).
 - `test_native/motorid`: src/motorid (the board measures R, L, flux and dead time by itself, Candas1/simplefoc-work#139) on the motor model: `sh build.sh && ./bench`; `./bench <dir>` then `terms.py <dir>/*.txt` looks for one dead time per phase.
 - `test_native/nan56`: #56 reproduction, `_atan2(0,0)` NaN through LinearHall / MXLEMMING in the motor loop, with the proposed fixes.
 - `test_native/benchfw`: the bench firmware itself (src/main.cpp + lib/testbench + SimpleFOC, all boards on Serial) built for the PC on the
