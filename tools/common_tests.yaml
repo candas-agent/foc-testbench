@@ -1,0 +1,75 @@
+# Tests played the same way on the bench and on the virtual bench, judged with the same criteria (tools/common_tests.py,
+# Candas1/simplefoc-work#135). Free wheel, hall sensors, velocity mode with foc_current.
+#
+# setup: commands sent before each test (motor disabled). A test = phases played one after the other, the motor enabled
+# just before the first one: send (commands), s (duration), target [rad/s] (what the speed is judged against),
+# motor_off: true (the phase starts with ME0). limit: current limit of the test [A].
+# Measures of each phase (common_tests.py, measure()):
+#   speed      mean speed over the second half, from the hall counter (not from the velocity estimate) [rad/s]
+#   speed_sd   standard deviation of the velocity estimate over the second half [rad/s]
+#   overshoot  how far the estimate goes past the target, seen from the previous one [rad/s]
+#   settle     time after which the estimate (20 ms mean) stays within 15 % of the target step [s]
+#   i_peak     highest current amplitude, 20 ms mean of the filtered d/q currents [A]
+#   iq         mean q current over the second half [A]
+#   edges_end  hall edges seen during the second half
+#   coast      motor_off phases: time until the last hall edge [s]
+#   off_diff   motor_off phases: |ia - ib| over the second half [A]. Without current the two readings are alike: about 0
+#              on a shunt board, about -10 A each where the MOSFETs are the shunt (F103, GD32F130)
+# criteria: [phase, measure, lowest, highest]. compare: [phase, measure, largest difference between two result files].
+# The board only knows its own sensors: no criterion may use the true state of the model.
+setup: [MT2, MC1, MVP0.4, MVI1, MVF0.01, M0]
+vmax: 12          # [rad/s] the run is stopped above
+tests:
+  speed_step:
+    say: échelon de vitesse
+    limit: 1.4
+    phases:
+      - {name: forward, send: [M5], target: 5, s: 4}
+      - {name: reverse, send: [M-5], target: -5, s: 4}
+    criteria:
+      - [forward, speed, 4.8, 5.2]
+      - [forward, speed_sd, 0, 0.5]
+      - [forward, overshoot, 0, 3]
+      - [forward, settle, 0, 1.5]
+      - [reverse, speed, -5.2, -4.8]
+      - [reverse, speed_sd, 0, 0.5]
+      - [reverse, overshoot, 0, 3]
+      - [reverse, settle, 0, 1.5]
+    compare:
+      - [forward, speed, 0.1]
+      - [forward, speed_sd, 0.15]
+      - [forward, overshoot, 1]
+      - [forward, iq, 0.15]
+      - [reverse, speed, 0.1]
+      - [reverse, iq, 0.15]
+  current_limit:
+    say: limite de courant
+    limit: 0.8
+    phases:
+      - {name: speed_up, send: [M7], target: 7, s: 4}
+      - {name: reverse, send: [M-7], target: -7, s: 4}
+    criteria:       # the limit is reached (lowest) and holds (highest)
+      - [speed_up, i_peak, 0.65, 1.0]
+      - [speed_up, speed, 6.7, 7.3]
+      - [reverse, i_peak, 0.65, 1.0]
+      - [reverse, speed, -7.3, -6.7]
+    compare:
+      - [speed_up, i_peak, 0.15]
+      - [reverse, i_peak, 0.15]
+  stop:
+    say: arrêt
+    limit: 1.4
+    phases:
+      - {name: turning, send: [M5], target: 5, s: 3}
+      - {name: to_zero, send: [M0], target: 0, s: 3}
+      - {name: again, send: [M5], target: 5, s: 3}
+      - {name: motor_off, motor_off: true, s: 3}
+    criteria:
+      - [turning, speed, 4.8, 5.2]
+      - [to_zero, edges_end, 0, 1]
+      - [again, speed, 4.8, 5.2]
+      - [motor_off, edges_end, 0, 0]
+      - [motor_off, coast, 0, 1.5]
+      - [motor_off, off_diff, 0, 1.5]   # a current that ME0 left on splits the two readings
+    compare:
+      - [motor_off, coast, 0.1]

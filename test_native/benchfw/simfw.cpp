@@ -23,6 +23,29 @@
 #include "vscope.h"
 #include "bench.h"
 #include "drivers/hardware_api.h"
+
+#ifndef BENCH_FAST_MATH
+// #124 (23/12): the library _sin/_cos convert the scaled angle with (unsigned int)(float). On the Cortex-M boards that
+// conversion saturates (negative -> 0, VCVT.U32), on x86 it wraps: a negative open-loop angle (sensor direction CCW,
+// Phoque2 hold) gave sin = cos = 0 on the board, equal phase voltages and no current, while the PC model passed.
+// Same code as foc_utils.cpp, with the board's conversion. BENCH_FAST_MATH builds use fastmath.cpp (wraps through int32).
+#include "common/foc_utils.h"
+static inline unsigned int arm_f2u(float x) { return x <= 0.0f ? 0u : x >= 4294967295.0f ? 4294967295u : (unsigned int)x; }
+float _sin(float a) {
+  static const uint16_t sine_array[65] = {0,804,1608,2411,3212,4011,4808,5602,6393,7180,7962,8740,9512,10279,11039,11793,12540,13279,14010,14733,15447,16151,16846,17531,18205,18868,19520,20160,20788,21403,22006,22595,23170,23732,24279,24812,25330,25833,26320,26791,27246,27684,28106,28511,28899,29269,29622,29957,30274,30572,30853,31114,31357,31581,31786,31972,32138,32286,32413,32522,32610,32679,32729,32758,32768};
+  int32_t t1, t2;
+  unsigned int i = arm_f2u(a * (64*4*256.0f/_2PI));
+  int frac = i & 0xff;
+  i = (i >> 8) & 0xff;
+  if (i < 64) { t1 = (int32_t)sine_array[i]; t2 = (int32_t)sine_array[i+1]; }
+  else if (i < 128) { t1 = (int32_t)sine_array[128 - i]; t2 = (int32_t)sine_array[127 - i]; }
+  else if (i < 192) { t1 = -(int32_t)sine_array[-128 + i]; t2 = -(int32_t)sine_array[-127 + i]; }
+  else { t1 = -(int32_t)sine_array[256 - i]; t2 = -(int32_t)sine_array[255 - i]; }
+  return (1.0f/32768.0f) * (t1 + (((t2 - t1) * frac) >> 8));
+}
+float _cos(float a) { float a_sin = a + _PI_2; a_sin = a_sin > _2PI ? a_sin - _2PI : a_sin; return _sin(a_sin); }
+void _sincos(float a, float* s, float* c) { *s = _sin(a); *c = _cos(a); }
+#endif
 #include "current_sense/hardware_api.h"
 void bench_sim_add_turns(long n);  // bench.cpp (BENCH_SIMULATOR, hall builds)
 #include <deque>
@@ -145,6 +168,54 @@ void loop();
 // (BENCH_6427_CS_CAL: CS_SHUNT 0.0108 / 0.0114 cancels gaina / gainb)
 #define SIM_CS_SHUNT_ADC 0.008
 #define SIM_CBUS 1000e-6
+#elif defined(BOARD_PHOQUE2)
+// Phoque2 (STM32G431CB + DRV8323RS, 25 kHz, 3 mOhm shunts x 40, V and W measured) with the 5065 outrunner motor 2
+// on the printed mount, motor wired straight on the board (Candas1/simplefoc-work#124, bench values of 21-23/12):
+// R 0.031 Ohm per phase as the board sees it (slow ramp 23/12, LCR 0.030), L from the DE-5000 at 1 kHz (line-line
+// 22.4-33 uH: Ld 11, Lq 16.5 uH), KV 294 (scope, drill), 7 pole pairs, J 8.3e-5 kg m2 and dry friction 0.0164 Nm
+// (inertia runs to 25 rad/s), cogging 14 per turn ~0.49 A pk-pk (x Kt 0.0281), current noise 15-21 mA sd (2-3 ADC
+// steps), bus capacitors 3 x 470 uF. Power stage (tsw, coss): fitted on the dead-time steps through the phase dividers
+// of session4 (23/12 09:44, 12 V, line axis 0.20-0.37 V: 0.09 0.17 0.56 0.96 1.43 1.77 2.04 A; model 0.15 0.16 0.41
+// 0.97 1.49 1.76 2.02, rms 0.07 A; before: tsw -0.07 us, coss 0: 0.01 A up to 0.25 V, rms 0.30 A).
+// SC60228 encoder: from the model's angle (sim_sc60228_raw), mounted so that the stored zero 3.7368 CCW is right.
+#define SIM_BOARD "phoque2"
+#define SIM_LOOP_US 60
+#define SIM_LOOP_OBS_US 80
+#define SIM_TSW -0.03e-6
+#define SIM_COSS 2e-9
+#define SIM_VBUS 12.0
+#define SIM_NOISE 0.018
+#define SIM_ADC_OFF_SHIFT 0
+#define SIM_RDS_SENSE 0
+#ifdef PHOQUE_MOTOR_6427
+// env phoque2_wheel: the 6427 wheel as in the F103 profile above (reference motor values, halls, friction, once per turn
+// bump), without that board's extra 35 mOhm; MOSFET + shunt 5 mOhm (estimate). Never run on the board.
+#define SIM_RDS 0.005
+#define SIM_R 0.155
+#define SIM_KV 17.17
+#define SIM_LD 0.358e-3
+#define SIM_LQ 0.430e-3
+#define SIM_HALL_ERR -1.1, 0.5, -0.4, -0.4, 0.3, 0.25, 0.05
+#define SIM_MECH 0.0057, 0.177, 0.00289
+#define SIM_COG 0.004, 1
+#define SIM_HJIT 1.0
+#else
+#define SIM_RDS 0.001
+#define SIM_R 0.030
+#define SIM_LD 11e-6
+#define SIM_LQ 16.5e-6
+#define SIM_KV 294
+#define SIM_PP 7
+#define SIM_MECH 8.3e-5, 0.0164, 0
+// cogging: the board's iq profile at 1 rad/s (session4 23/12, 12 V, both ways; 08:46 run with the module gives the same
+// within 3 %) has lines 14/turn 0.490 A, 28/turn 0.337 A, 12/turn 0.117 A (1.88 A pp); x Kt 0.0281 -> Nm, phases from
+// the profile (encoder angle = - model angle; its origin is the start-up position, so only relative phases are known)
+#define SIM_COG 0.01377, 14
+#define SIM_COGPH -0.173
+#define SIM_COG2 0.00947, 28, -0.280
+#define SIM_COG3 0.00329, 12, 1.093
+#endif
+#define SIM_CBUS 1.41e-3
 #else
 // B-G431B-ESC1 (12 V lab supply, 25 kHz, dead_zone 2 % = 0.8 us): 3 shunts + op-amps, quiet, 0 A with the
 // MOSFETs off, motor 6427 (reference values: DE-5000 R 0.155, Ld 0.358 / Lq 0.430 mH at 100 Hz, KV 17.17 coast).
@@ -188,6 +259,9 @@ void loop();
 #ifndef SIM_KV
 #define SIM_KV 17
 #endif
+#ifndef SIM_PP
+#define SIM_PP 15
+#endif
 #ifndef SIM_LD
 #define SIM_LD 0.36858e-3
 #endif
@@ -206,6 +280,15 @@ static const double sim_hall_err[7] = {SIM_HALL_ERR};
 #endif
 #ifndef SIM_COG
 #define SIM_COG 0, 270  // cogging amplitude [Nm] and periods per turn (27 slots / 30 poles), none by default
+#endif
+#ifndef SIM_COGPH
+#define SIM_COGPH 0
+#endif
+#ifndef SIM_COG2
+#define SIM_COG2 0, 0, 0  // second and third cogging lines: amplitude [Nm], periods per turn, phase
+#endif
+#ifndef SIM_COG3
+#define SIM_COG3 0, 0, 0
 #endif
 #ifndef SIM_EDDY
 #define SIM_EDDY 0, 0, 3000, 0  // eddy currents: ed, eq, fe, feq (none)
@@ -226,7 +309,7 @@ static const double sim_hall_err[7] = {SIM_HALL_ERR};
 #define SIM_ADC_EMPTY 1
 #endif
 #endif
-static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS}, sim_cog[2] = {SIM_COG}, sim_gains[2] = {SIM_GAINS}, sim_vbus_read[2] = {SIM_VBUS_READ}, sim_eddy[4] = {SIM_EDDY};
+static const double sim_mech[3] = {SIM_MECH}, sim_offs[2] = {SIM_OFFS}, sim_cog[2] = {SIM_COG}, sim_cog2[3] = {SIM_COG2}, sim_cog3[3] = {SIM_COG3}, sim_gains[2] = {SIM_GAINS}, sim_vbus_read[2] = {SIM_VBUS_READ}, sim_eddy[4] = {SIM_EDDY};
 #ifndef SIM_LOOP_COMP_US
 #if defined(BOARD_STM32F103_SPLIT)
 #define SIM_LOOP_COMP_US 31  // extra loop time while the dead-time compensation is active (soft float)
@@ -245,7 +328,7 @@ static Cfg cfg = {
     // the firmware, one value (board files: rds = CS_SHUNT; simulated board: the firmware is given rds); 0 = a shunt
     {"rds_sense", SIM_RDS_SENSE},
     // plant (same keys as benchsim)
-    {"R", SIM_R}, {"Ld", SIM_LD}, {"Lq", SIM_LQ}, {"kv", SIM_KV}, {"pp", 15}, {"rds", SIM_RDS}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
+    {"R", SIM_R}, {"Ld", SIM_LD}, {"Lq", SIM_LQ}, {"kv", SIM_KV}, {"pp", SIM_PP}, {"rds", SIM_RDS}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
     // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
@@ -258,7 +341,8 @@ static Cfg cfg = {
     {"adc_sp", 1}, {"adc_tsamp", 0}, {"adc_tconv", 0}, {"adc_tau", 0}, {"adc_ring", 0}, {"adc_ring_t", 1e-6},
     // amplifier rail read by a window past the compare edge [A]: 0 = from adc_mid, CS_SHUNT, CS_GAIN; < 0 flips the sign
     {"adc_rail", 0},
-    {"J", sim_mech[0]}, {"B", sim_mech[2]}, {"tc", sim_mech[1]}, {"ts", 0}, {"vs", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", sim_cog[0]}, {"ncog", sim_cog[1]}, {"cogph", 0},
+    {"J", sim_mech[0]}, {"B", sim_mech[2]}, {"tc", sim_mech[1]}, {"ts", 0}, {"vs", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", sim_cog[0]}, {"ncog", sim_cog[1]}, {"cogph", SIM_COGPH},
+    {"cog2", sim_cog2[0]}, {"ncog2", sim_cog2[1]}, {"cogph2", sim_cog2[2]}, {"cog3", sim_cog3[0]}, {"ncog3", sim_cog3[1]}, {"cogph3", sim_cog3[2]},
     {"hoff", sim_hall_err[0]}, {"hea", sim_hall_err[1]}, {"heb", sim_hall_err[2]}, {"hec", sim_hall_err[3]},
     {"hda", sim_hall_err[4]}, {"hdb", sim_hall_err[5]}, {"hdc", sim_hall_err[6]}, {"hhyst", 0}, {"hjit", SIM_HJIT}, {"th0", 20},
     // current sense: offset / gain errors appearing after the start-up offset calibration [A], [-]
@@ -287,7 +371,7 @@ static Cfg cfg = {
     {"fw_csdrv", 1},
 #endif
     // ADC: mid-scale voltage, low side off shift (R_ds_on sense reads ~0.2 V high with the MOSFETs off), 12 bit
-    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_empty", SIM_ADC_EMPTY}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12}, {"adc_read_us", 0},
+    {"adc_mid", 1.65}, {"adc_off_shift", SIM_ADC_OFF_SHIFT}, {"adc_empty", SIM_ADC_EMPTY}, {"cs_sgna", 0}, {"cs_sgnb", 0}, {"adc_bits", 12}, {"adc_read_us", 0}, {"tx_us", 0},
     // console: time stamps on the firmware output, echo of the script commands
     {"stamp", 1}, {"echo", 1},
     // serve=<TCP port>: real time server for the Python tools (BENCH_SIM=127.0.0.1:<port>), speed = sim / wall time
@@ -319,8 +403,12 @@ class SimSerial : public Stream {
   static inline std::deque<char> in;   // commands typed / read from the script
   static inline std::string out_log;   // everything the firmware printed
   static inline bool show = true, stamp = true, line_start = true;
+  // tx_us [us per byte] > 0: printing blocks the firmware that long, the model runs on with the last PWM (MCU USB CDC:
+  // Phoque2 ED of ~24 kB took ~0.1 s, 23/12 -> ~4 us/byte; the 13:51 overcurrent cut of kvrun at 24 V came from it)
+  static inline double tx_us = 0;
   void out(const char* x) override {
     out_log += x;
+    if (tx_us > 0 && g_plant) g_plant->advance(strlen(x) * tx_us * 1e-6);
     if (!show) return;
     for (const char* c = x; *c; c++) {
       if (line_start && stamp) printf("[%9.4f] ", simNow());
@@ -381,6 +469,9 @@ static int hallPinLevel(int pin_k) {  // pin_k 0..2 = board pin A, B, C
 }
 #endif
 int digitalRead(int pin) {
+#ifdef BOARD_PHOQUE2
+  if (pin == PHOQUE_DRV_NFAULT) return 1;  // DRV8323 nFAULT: no fault
+#endif
 #ifdef HALL_A_PIN
   if (!g_plant) return 0;
   if (pin == SIM_HALL_PIN_A) return hallPinLevel(0);  // the motor's hall A / B / C wires (board pins)
@@ -396,7 +487,50 @@ int digitalRead(int pin) {
   return 0;
 }
 static std::mt19937 adc_rng(1);
+static int g_adc_res = 10;  // analogReadResolution (Phoque2 board code: 12 bit for the NTC and the phase dividers)
+void analogReadResolution(int bits) { g_adc_res = bits; }
+#ifdef BOARD_PHOQUE2
+// SC60228: 12 bit mechanical angle, direction opposite to the model's (CCW) and offset so that the stored zero of
+// board_phoque2.h (PHOQUE_ENC_ZERO 3.7368, PHOQUE_ENC_DIRECTION CCW) gives the model's electrical angle
+int sim_sc60228_raw() {
+  if (!g_plant) return 0;
+#ifndef PHOQUE_ENC_ZERO
+  return 0;  // no magnet in front of the encoder (hoverboard wheel)
+#else
+  double m = -(g_plant->th + PHOQUE_ENC_ZERO) / SIM_PP;
+  m = std::fmod(m, 2 * M_PI); if (m < 0) m += 2 * M_PI;
+  return (int)(m / (2 * M_PI) * 4096) & 4095;
+#endif
+}
+// phase voltage to ground, averaged over the PWM period, as the divider + ADC sample sees it (manual 5.3: Vpin =
+// (V + 33) / 21): driven: duty x bus minus the dead-time loss on the current's side; floating: back-EMF around the
+// star point (pulled to ground by the dividers)
+static double simPhaseVolt(int x) {
+  double ia, ib, ic; g_plant->phaseCurrents(ia, ib, ic);
+  const double i[3] = {ia, ib, ic};
+  if (g_plant->phaseEnabled(x)) return g_plant->vper[x];  // node voltage over the last PWM period (dead time and knee of the plant itself)
+  (void)i;
+  double psi = 60 / (std::sqrt(3.0) * M_PI * g_plant->P.kv * g_plant->P.pp * 2) * std::sqrt(3.0);  // line-line peak / speed
+  auto emf = [&](int k) { return g_plant->w * g_plant->P.pp * psi / std::sqrt(3.0) * -std::sin(g_plant->th - k * 2 * M_PI / 3); };
+  // a floating node sits at the star point + its own back-EMF; with other phases driven (EC<duty>,<phase>, #124) the
+  // star point follows them through the windings (no current: only the dividers load the nodes)
+  double star = 0; int n = 0;
+  for (int k = 0; k < 3; k++) if (g_plant->phaseEnabled(k)) { star += g_plant->vper[k] - emf(k); n++; }
+  return (n ? star / n : 0.0) + emf(x);
+}
+#endif
 int analogRead(int pin) {  // 10 bit as the Arduino default
+#ifdef BOARD_PHOQUE2
+  if (g_plant) {
+    const double full = (1 << g_adc_res) - 1;
+    if (pin == PHOQUE_TEMP_PIN) return (int)std::lround(0.733 / 3.3 * full);  // 30.5 C (NTC to 3.3 V, 22k)
+    int x = pin == PA0 ? 0 : pin == PA1 ? 1 : pin == PA3 ? 2 : -1;
+    if (x >= 0) {
+      double v = (simPhaseVolt(x) + 33) / 21 / 3.3 * full + std::normal_distribution<double>(0, 1.0)(adc_rng);
+      return std::max(0, std::min((int)full, (int)std::lround(v)));
+    }
+  }
+#endif
 #ifdef VBUS_PIN
   if (pin == VBUS_PIN && g_plant) {
     double v = g_plant->vb / VBUS_GAIN / 3.3 * 1023 + std::normal_distribution<double>(0, 0.5)(adc_rng);
@@ -581,6 +715,7 @@ static double* plantParam(const std::string& k) {
   std::map<std::string, double*> m = {{"R", &P.R}, {"Ld", &P.Ld}, {"Lq", &P.Lq}, {"kv", &P.kv}, {"rds", &P.rds},
       {"tsw", &P.tsw}, {"coss", &P.coss}, {"vf", &P.vf}, {"vbus", &P.vbus}, {"noise", &P.noise}, {"J", &P.J},
       {"B", &P.B}, {"tc", &P.tc}, {"ts", &P.ts}, {"vs", &P.vs}, {"tl", &P.tl}, {"cog", &P.cog}, {"ncog", &P.ncog}, {"cogph", &P.cogph},
+      {"cog2", &P.cog2}, {"ncog2", &P.ncog2}, {"cogph2", &P.cogph2}, {"cog3", &P.cog3}, {"ncog3", &P.ncog3}, {"cogph3", &P.cogph3},
       {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
       {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hda", &P.hda}, {"hdb", &P.hdb}, {"hdc", &P.hdc}, {"hhyst", &P.hhyst}, {"hjit", &P.hjit}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
       {"isink", &P.isink}, {"isrc", &P.isrc}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"ed", &P.ed}, {"eq", &P.eq}, {"fe", &P.fe}, {"feq", &P.feq}, {"h5", &P.h5}, {"h7", &P.h7},
@@ -640,6 +775,7 @@ static void startFirmware() {
   pp.adc_ring = cfg["adc_ring"]; pp.adc_ring_t = cfg["adc_ring_t"];
   pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"]; pp.ts = cfg["ts"]; pp.vs = cfg["vs"];
   pp.tl = cfg["tl"]; pp.tload = cfg["tload"]; pp.cog = cfg["cog"]; pp.ncog = cfg["ncog"]; pp.cogph = cfg["cogph"];
+  pp.cog2 = cfg["cog2"]; pp.ncog2 = cfg["ncog2"]; pp.cogph2 = cfg["cogph2"]; pp.cog3 = cfg["cog3"]; pp.ncog3 = cfg["ncog3"]; pp.cogph3 = cfg["cogph3"];
   pp.hoff = cfg["hoff"]; pp.hea = cfg["hea"]; pp.heb = cfg["heb"]; pp.hec = cfg["hec"]; pp.hhyst = cfg["hhyst"]; pp.hjit = cfg["hjit"];
   pp.hda = cfg["hda"]; pp.hdb = cfg["hdb"]; pp.hdc = cfg["hdc"];
   {
@@ -678,6 +814,7 @@ static void startFirmware() {
   g_plant->onHall = hallEdge;
   g_plant->onEnc = encEdge;
   SimSerial::stamp = cfg["stamp"] != 0;
+  SimSerial::tx_us = cfg["tx_us"];
   setup();
   // offset / gain errors that appear after the start-up calibration (e.g. drift of the R_ds_on sensing)
   Plant& plant = *g_plant;
@@ -749,6 +886,10 @@ static std::string handle(const std::string& l, size_t& out_pos) {
     }
     return "error";
   }
+  if (c == 'X') {   // X <key>=<value>: as "set" in a script, a fault in the middle of a tool's run
+    auto e = l.find('=');
+    return l.size() > 2 && e != std::string::npos && setPlant(l.substr(2, e - 2), atof(l.c_str() + e + 1)) ? "ok" : "error";
+  }
   if (c == 'W') {
     for (size_t i = 2; i + 1 < l.size(); i += 2) SimSerial::in.push_back((char)strtol(l.substr(i, 2).c_str(), nullptr, 16));
     return "ok";
@@ -787,10 +928,15 @@ static int serve(int port) {
   const double speed = cfg["speed"];
   auto w0 = std::chrono::steady_clock::now();
   const double s0 = g_plant->time();
+  double s0r = s0;  // model time at the last clock base
   for (;;) {
     // real time: the sim waits for the wall clock (tools measure durations with time.time())
     double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - w0).count() * speed;
-    if (g_plant->time() - s0 > wall) std::this_thread::sleep_for(std::chrono::microseconds(200));
+    // a blocking firmware routine (DC calibration, alignment: delay() advances the model at once) leaves the model
+    // ahead of the wall clock; on the MCU the routine itself took that time, so the clock is re-based instead of
+    // pausing the firmware (which then answered nothing for seconds)
+    if (g_plant->time() - s0r > wall + 0.05) { w0 = std::chrono::steady_clock::now(); s0r = g_plant->time(); wall = 0; }
+    if (g_plant->time() - s0r > wall) std::this_thread::sleep_for(std::chrono::microseconds(200));
     else step();
     if (sls >= 0) {
       if (scl < 0) { scl = accept(sls, nullptr, nullptr); if (scl >= 0) { fcntl(scl, F_SETFL, O_NONBLOCK); srx.clear(); } }

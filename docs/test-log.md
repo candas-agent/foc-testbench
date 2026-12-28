@@ -4123,6 +4123,18 @@ P error ±20 % → R ∓12..18 % at 0.2 V, ∓6..9 % at 0.4 V; R estimate error 
   still low on Ld (-8..-11 %). 1030 us high (+7..+10 %, sim +4..+5 %): the current starts to settle (tau ~2.5 ms).
 - Plateau 1 A vs 2 A: same result at 530 us, so the plateau choice matters little here, as in the sim. No trip.
 
+## 2026-12-21 21:00-21:35: #124 Phoque2 first power-up (12 V, no motor command)
+- Flash: USB DFU (dfu-util, WinUSB via Zadig) needs the 12 V (BOOT button). Old shipped firmware not kept.
+- env phoque2 (step-1 fw): SC60228 0 errors, zero read noise at rest; 2 hand turns each way = 2.07 encoder turns, back
+  to 0.07 turn. Vbus read 11.45 V vs multimeter 12.05 V on the board (H2-H1) → VBUS_GAIN 23 → 24.2 (680abca).
+- env phoque2_enc (b6038d9 parent): froze at start-up. Cause: generic G4 low-side current sense needs all pins on one
+  ADC; U PA2 is on ADC1, V PA7 / W PC4 on ADC2 (the ESC1 has its own 2-ADC b_g431 code). Fix (owner's choice): 2 shunts
+  V, W (CS_PINS _NC, PA7, PC4), bench refuses the loop / motor commands if currentSense.init() fails (b6038d9).
+- env phoque2_enc, build 50891283935 (e14e3e6): Vbus 12.15 V (meter 12.05, +0.8 %), DRV8323 no fault (gain 40 V/V),
+  current sense init OK, FOC init "Ready", E: encoder 0 errors. EB (jump to the system DFU bootloader) works: DFU
+  device in ~1 s, reflashed without buttons, back on COM7 (dfu-util exit code 74 on :leave, write OK). Script on the
+  Vaio C:\Dev\notes\phoque2-fw\dfu_cycle.py. Not done: phase currents at rest, current gain / sign, temperature
+  (old fw showed ~100 °C on a cold board).
 ## 2026-12-21 05:00: #110 zigzag XU, board vs sim graph; read spacing in the sim
 - XU 4th argument (optional): delay between reads [us] (default 10), to replay the board's read spacing in the sim.
   Sim (ESC1 fitted, 6427, noise 0.04 A, limit 2 A), reads 25 us apart (board: 3 / 9 / 23 / 48 reads per half):
@@ -4402,6 +4414,480 @@ project files issue-77/scripts-h6 (evall.py: static vectors + charac-like fit + 
 - Ld ~0.39 on A, C and -B = +14 % over the LCR 0.342 (phase axis, 1 kHz): NOT a single phase's sense chain. Lq +4..+7 %.
   Raw: Vaio C:/Dev/notes/issue-110/xxf_axes_esc1_2026-12-21.txt.
 
+## 2026-12-21 22:15: #124 Phoque2 first motor current, static vector on U vs AMC1301 module (12 V, owner at the bench)
+- Motor 5065 DE-5000: DCR 0.06 Ω line-line all pairs (R 0.030 Ω/phase, 2-digit display), L 1 kHz line-line min 22.4 /
+  max ~33 µH (Ld ~11, Lq ~16.5 µH per phase), 1 kHz ESR varies with rotor position (eddy losses).
+- env phoque2_enc build 50896460743 (74553dc, EI<ms> serial current window), flashed by EB (no buttons). Rest currents
+  EI1000 x3: ia -0.010, ib +0.006..+0.009, ic +0.002..+0.004 A; instantaneous max 0.19-0.20 A (noise). Vbus 12.12 V.
+  AMC1301 zeros 1.642/1.646/1.643 V.
+- static_vector.py --serial (--scope, d480993) --pole-pairs 7 --umax 0.4 (owner OK) --targets 0.5 1 --phase a:
+  0.38 V: board ia/ib/ic +0.515/-0.271/-0.244, module CH1/2/3 -0.257/-0.268/+0.537 A; 0.40 V (1 A not reached):
+  +0.697/-0.361/-0.336 vs -0.359/-0.363/+0.722. Board U = module CH3 (channel or wire order to check); signs agree;
+  ia (= -ib-ic) / module 0.96-0.97 (module gain nominal). Dead-time knee: ~0.35 V before current flows (DEAD_ZONE
+  0.02 x 12 V = 0.24 V + DRV8323 dead time). No fault, no cut.
+- 22:19 same setup, --phase b --targets 0.5 (new go): 0.37 V: board U(-V-W)/V/W -0.520/+0.464/+0.056, module
+  U(CH3)/V(CH2)/W(CH1) -0.236/+0.460/-0.224 A. Channel map U=CH3, V=CH2, W=CH1. V right within 1 %, W wrong (sign):
+  W_read ≈ W + 0.41 (V - W), also consistent with the 1st run (V ≈ W there, so its 4 % did not validate the gain).
+  Likely cause: ADC2 injected sequence V then W at 2.5 cycles sampling (lib default) does not settle. Next: env with
+  SIMPLEFOC_STM32G4_INJ_SAMPLETIME 24.5 cycles (lib bench/g4-sampletime 479ff25), same two vectors. No closed loop or
+  rotation until then (the overcurrent cut reads these values).
+- 22:25 env phoque2_enc build 50901978575 (24.5-cycle injected sampling, lib 479ff25), new go, vectors U then V at
+  0.38 V, board / module [A]: vector U: U +0.534/+0.538, V -0.270/-0.269, W -0.264/-0.258; vector V: U -0.285/-0.270,
+  V +0.562/+0.540, W -0.277/-0.258. W now right: cause confirmed = 2.5-cycle sampling (59 ns at 42.5 MHz ADC clock;
+  ESC1 ~235 ns, F103 >=107 ns). Signs OK on 3 phases; max gap 0.022 A (~scope step); gain within ~7 %, 0.5 A too low
+  to conclude (needs > 0.4 V for 1-2 A).
+- 22:30 gain at 1/1.5 A (vector U, 0.43/0.48 V), board/module [A]: U +1.033/+1.020, +1.569/+1.540; V -0.520/-0.514,
+  -0.785/-0.769; W -0.514/-0.504, -0.783/-0.763 → board reads 1-3 % above the (uncalibrated) module.
+- 22:36-22:43 build 50905153817 (232eb8a: encoder read on demand during blocking initFOC, NTC on PB12): temperature
+  30.5 °C with NTC high side / 22k low side (other topology 96.9 °C = the shipped firmware's ~100 °C). EA (SimpleFOC
+  alignment, ALIGN_VOLTAGE 0.45 V, ~1.5 A) failed twice "Failed to notice movement" (first run: encoder not read
+  during initFOC; second: encoder read, only 3.6° seen). Hand turn: encoder followed 103°, 0 errors.
+- 22:48 bell-follow test (tools/phoque_follow.py, 5ca4a4c; vectors U→V→U, 0.65 V max, owner OK): motion for 17.1°
+  expected: 1.5 A -0.8/+0.9°, 2 A -0.1/0.0°, 2.5 A +16.4/-5.6°, 3 A (0.61 V) +8.7/-8.6°. Holding torque (cogging +
+  friction of the mount) ~1.5 A worth (~0.045 N·m with Kt 0.030): alignment at 1.5 A is at the limit. At 3 A the bell
+  stops ~4° short each way. Encoder turns with the field. Board reads 2-4 % above the module up to 3 A.
+
+## 2026-12-21 23:10 - 2026-12-22 00:15: #124 Phoque2 2nd motor, first rotation, dead time, velocity PI, KV (12 V, owner at the bench, one go per test)
+Scripts as run: `tools/phoque/` (serial COM7 at 115200, voice). Raw logs and angle CSV: `data/2026-12-21/phoque2/`.
+Builds: 50916659442 (b5dc94b, POLE_PAIRS 14, wrong), then 50917734132 (778b211: 7 pole pairs, CURRENT_LIMIT 3 A, cut 4 A,
+ALIGN_VOLTAGE = FOC_VOLTAGE_LIMIT = 0.6 V), not reflashed or restarted from 23:47 on. 30.4-30.7 °C, 0 encoder error, no
+driver fault, no cut in all the runs below.
+- **2nd motor** (same label, turns more easily; 0.06 Ω line-line on all pairs, L 22.5-34.5 µH): bell-follow test, vector U -> V /
+  back: 0.5 A -0.2/0; 1 A -0.4/+0.2; 1.5 A -0.3/+0.2; 2 A -7.8/+7.8; 2.5 A -8.3/+8.3; 3 A -8.4/+8.4° (17.1 expected with
+  7 pole pairs). Breaks away between 1.5 and 2 A. Two phases swapped against the 1st motor (encoder direction reversed).
+- **Alignment** (`align.py`: `EA`, blocking, no protection runs): 23:43 with 14 pole pairs, done, 2.95 A max, zero 1.1904
+  (not valid). 23:50 with 7: done, direction CCW, zero 3.7368, current sense align 1, 2.91 / 2.92 / 2.95 A max. Both
+  times "PP check: fail - est. pp 7.98" (45.1° mechanical per electrical turn instead of 51.4: the bell lags).
+- **Open loop turn** 23:54 (`openloop_turn.py`: `MC3 MT0 D0 M0 DB0.35`, `ME1`, `DB` ramp to 0.6, `M0.8` / `M-0.8`): commanded
+  +361.0 / -362.6°, encoder -348.5 / +356.7° (~316 if 8): **7 pole pairs**. Peak 3.15 A.
+- **First closed loop** 23:57 (`rotate.py`: `MC1` (foc_current), `XH1`, `ME1`, `M0`, `M2` 10 s, `M0`, `M-2` 10 s, `ME0`; PI P 0.5 I 10
+  Tf 5 ms, D0): turns both ways, irregular. Its mean speeds (2.43 / -2.45) come from ~2 readings/s: not valid, see 00:05.
+- **Dead time** 00:02 (`deadtime.py`: `DC2` = calibrateDeadtimeCompensation, blocking, rotor held at 0.6 V first, then `D0`):
+  compensation **0.2492 V** (1.04 x Vbus x dead_zone 0.240; knee 0.332), min. threshold (measured) 2.62 A, so **R 0.095 Ω** per phase seen by the
+  board (DE-5000: 0.030). Module max 2.81 A.
+- **Without / with compensation** 00:05 (`rotate_cmp.py`: per run `D0` or `D0.249`, `XH1 M0 ME1 M2|M-2`, 8 s, `ME0`; angle polled
+  with `MMG6`, ~580-1190/s, first 1.5 s dropped, speed over 20 ms):
+
+  | 2 rad/s, P 0.5 I 10 | mean | sd [rad/s] | min / max | below 0.2 rad/s | peak [A] |
+  |---|---|---|---|---|---|
+  | D0 fwd / rev | +1.99 / -2.00 | 1.06 / 1.04 | -0.75..4.58 / -4.76..0.67 | 2 / 3 % | 1.78 / 1.63 |
+  | D0.249 fwd / rev | +2.00 / -2.00 | 0.84 / 0.82 | 0.50..3.67 / -3.84..-0.55 | 0 / 0 % | 1.50 / 1.44 |
+
+  Largest ripple 14 per mechanical turn (2 per electrical turn), ~1.0 -> 0.95 rad/s: not the dead time. 42 per turn 0.52-0.56 -> 0.38-0.43.
+  Nothing at 1 per turn among the 8 largest. Cause of the 14 not proven: cogging with unequal stator teeth is the
+  suspect; a gain error between phases would also give it (1-4 % measured, seems too small).
+- **Velocity PI** 00:08 (`rotate_pi.py`: same with `D0.249` and `MVP` / `MVI`; then `D0 MVP0.5 MVI10`): sd fwd / rev P 0.5 I 10
+  0.84 / 0.82, P 1 I 20 0.41 / 0.41, **P 2 I 40 0.20 / 0.20 rad/s**; peak 1.51 / 1.54 / 1.76 A; 14 per turn 0.95 -> 0.44 -> 0.20.
+  Owner: P 2 I 40 smoother but noisier. P 1 I 20 kept for the KV run.
+- **KV without the scope** 00:14 (`kv_run.py`: `MC1 D0.249 MVP1 MVI20 XH1 M0 ME1`, `M3 M5 M7 M9`, 5 s each, `ME0`, then negative;
+  mean `MMG1` (Vq) and `MMG3` (Iq) over whole turns; fit Vq = U0 sign(w) + R Iq + psi we):
+
+  | w [rad/s] | +3.00 | +5.01 | +7.01 | +9.02 | -3.01 | -5.01 | -7.01 | -9.01 |
+  |---|---|---|---|---|---|---|---|---|
+  | Vq [V] | .1225 | .1628 | .2070 | .2498 | -.1185 | -.1592 | -.2037 | -.2502 |
+  | Iq [A] | .582 | .565 | .570 | .566 | -.567 | -.555 | -.572 | -.559 |
+
+  psi 3.10 mWb ± 0.04 (fit only), **KV 254 rpm/V** (peak line-line; +: 257, -: 251; 255 with R 0.03), label 320: gap not
+  explained, back-EMF on the scope still to do. U0 0.000 V with R 0.095: agrees with the dead-time run. **Friction Iq ~0.57 A**, flat
+  from 3 to 9 rad/s. Peak 2.57 A.
+- Left on the board: defaults (D0, P 0.5 I 10); compensation, gains and alignment are lost at each restart.
+
+## 2026-12-22 08:00: #124 #110 R/L methods on a Phoque2-like motor (sim only) and the one-go session
+- simfw `sim-sensorless` (bench.cpp of this commit, lib candas-agent/Arduino-FOC 479ff25, drivers b64e0c6) with the
+  Phoque2 + motor 2 values: R 0.030 (LCR), Ld 11 / Lq 16.5 µH, KV 254, pp 7, 12 V, 25 kHz, dz 0.02, shunt 3 mΩ x 40,
+  3 phases, tsw +0.25 µs (gives the board's static vector line: 0.546 V -> 2 A here, 0.61 V -> 3 A on the board),
+  noise 7 mA, adc_read_us 7.
+- `XXC2,0.6`: R 0.0352 (+17 %: duty steps 3.5 mV ~ R x 0.12 A, 8 points over 2-4 counts), drop 0.475 V; L not
+  measured (inf: motor too fast, half 80 µs). `XXF<f>,<A>,<Ib>`: 1 kHz 0.05 V 1.5 A Ld 11.2 / Lq 15.7 µH (+2 / -5 %),
+  same at 500 Hz seed 1; Ib 1 A Ld +25 % / Lq -13 %; 500 Hz seed 2, 2 kHz, Ib 2 A: STOPPED (trip). -> On this motor the
+  #110 routines are not reliable enough to set limits: the session uses the LCR R (0.030) and the measured flux
+  (3.10 mWb) to compute its voltages; the library dead-time routine's 0.095 Ω is not a motor value.
+- Session tool (`tools/phoque/session.py --steps full`): designer firmwares then bench firmware, 3 flashes, one go;
+  plan from `tools/phoque/motor2.json`: alignment 0.60 V (~2.5 A on the measured vector line, ceiling 0.60 V = 3 A),
+  closed loop 0.55 V (9 rad/s at 3 A), designer vectors 0.45 V (~1 A), safety net +0.05 V up to 0.70 V (closed loop
+  only). Bench firmware `EM<foc>,<align>` (ceiling PHOQUE_SESSION_MAX_V 1.0), designer firmware `L<v>` (ceiling 1.0).
+  Rehearsal on `mock_board.py`: full sequence parses end to end; MOCK_LACK=foc -> 0.60 V and the step passes,
+  MOCK_LACK=align -> stops (ceiling). Nothing run on the board.
+- 22/12 10h45 (owner: short session before 10 days away, collect data for the simulator): `cogging` step added (1 rad/s,
+  one turn each way, iq vs mechanical angle in 360 bins: cogging = mean, friction = half difference, 14/turn line;
+  `<log>.cogging_profile.csv`); `--steps full` reordered (bench measurements first, designer firmwares after, back to
+  phoque2_enc, `bemf` with `--drill`); `--prepare-voice`. Mock rehearsal with a 0.1 A 14/turn ripple: found 0.100 A at
+  14/turn. Encoder calibration: no independent angle reference on this bench (bell inertia too small for a coast
+  reference: ~0.06 s from 8 rad/s); the raw logs are kept for offline checks. Firmware unchanged (build 51005374761).
+- 22/12 15h10 (owner asked: was the session code simulated?): until now only the tool against `mock_board.py`. Now the
+  bench firmware on the motor model (`test_native/benchfw/phoque2_session_sim.py`, simfw sim-encoder, lib 479ff25,
+  Phoque2 + motor 2: R 0.030, Ld 11 / Lq 16.5 µH, KV 254, pp 7, 12 V, 25 kHz, 3 shunts 3 mΩ x 40, encoder 4096,
+  cogging 0.005 N.m 14/turn, J 1.5e-4, tc 0.019; MLU 0.55, MLC 3, DC2): rotation ±2, KV ±3..9, 2 A step + coast, ±1 rad/s,
+  tuned PI. 5 variants (base, KV 320, J 5e-5, J 5e-4, tc 0.04 + cog 0.01): **no cut**, true phase peak ≤ 2.97 A,
+  |uq| ≤ 0.29 V in closed loop (limit 0.55), speed overshoot ≤ 11.5 rad/s at the 9 rad/s step (overspeed cut 15).
+  Torque step: 30 ms fixed in the sim (the board's EJ stops at 8 rad/s) reached 21 rad/s with J 5e-5.
+  Tuned PI (P 0.29, I 4.6 from J 1.5e-4, bandwidth capped by the velocity filter 1/(3 Tf)) gives MORE speed ripple than
+  P1/I20 (sd 0.42 vs 0.11 rad/s with cogging): `verify` will likely show it; not a safety issue.
+  First run had false overcurrent cuts: simulated-board default adc_off_shift 0.2 V (R_ds_on boards) read +1.67 A on all
+  three shunt phases at enable; Phoque2 has shunts -> adc_off_shift=0. DC2 in the sim 0.357 V vs board 0.249 (dead time
+  model not fitted to this board).
+
+## 2026-12-23 08:21-08:24: #124 Phoque2 motor 2, KV on the scope (motor unplugged, turned by the owner's drill)
+- Scope 169.254.58.172 (DS1104Z), CH1 only, x10 probe (the one from CH4), 2 V/div, 10 ms/div, 250 kSa/s, 30000 points (4 channels
+  shown). `tools/phoque/kv_scope.py 1 <name> 10` = 3 x `bemf_capture.py --auto`, then `bemf_coast.py --wiring line --pp 7
+  --cal-vdiv 2`. CH1 calibration made with another probe: about +-1 %. Rest level 0.000 V.
+- Probe ground on BLACK, KV in rpm/V (peak line-line), ~1600 rpm (184-189 Hz el.), 22 windows per capture:
+
+  | tip | capture 1 | 2 | 3 | mean | h5 | h7 |
+  |---|---|---|---|---|---|---|
+  | red | 294.95 | 295.14 | 294.99 | 295.0 | 2.1 % | 0.3 % |
+  | yellow | 293.88 | 293.91 | 293.67 | 293.8 | 2.1 % | 0.4 % |
+
+- **KV 294 rpm/V, psi 2.67 mWb** (label 320). Pairs within 0.4 %. The firmware method of 22/12 (254, psi 3.10 mWb, same KV
+  definition) is 14 % low on the KV: cause not known, its Vq was only 0.12-0.25 V. To do: repeat it at higher speed (go needed).
+- First attempt: 0 points read, single shot reported STOP (probably before the scope was armed); redone with `--auto`, then
+  fixed in `bemf_capture.py` (6b93cb0, not tried on the scope yet). Captures: `data/2026-12-23/phoque2_kv/`.
+
+## 2026-12-23 08:28-08:33: #124 Phoque2 motor 2, USB-only flash, first run of session.py (12 V, owner at the bench, typed go)
+- USB only (12 V off, Vbus read 3.1 V): `EB` + dfu_cycle.py flash of `phoque2_enc` (build 51005374761, 4db1d68) OK without buttons, encoder
+  followed 128.8 deg by hand with 0 error, 30.5 C, DRV8323 fault 1 (no 12 V: expected).
+- Session (go 08:31): flash, status, align OK (0.60 V, zero 3.838, CCW, est. pp 8.19). `rotate +` turned, then the tool stopped, `ME0`:
+  the board log arrived cut at row ~421 of 800 (no `EL_END` in 30 s). Same log read again: complete in 0.07 s, 10 more reads with
+  the tool's timing complete too: cause not reproduced. No protection tripped.
+- The log read afterwards: 2 rad/s P1/I20 at 0.55 V limit, mean speed 1.93-2.03 rad/s per second, iq mean ~0.6 A (-1.4..+2.4).
+- Second fault found in session.py: raw encoder positions, reversed against the motor (direction -1) -> the next step `kv` would
+  have given a negative KV and stopped. Fixed: direction from EA / EZ, dump asked again (up to 4 times), wrong-way check in `ripple`.
+  Mock board: reversed encoder + one dump in three cut; full sequence passes, the old tool stops at `kv` on it.
+
+## 2026-12-23 08:43-08:51: #124 Phoque2 motor 2, full session.py sequence (12 V, owner at the bench, typed go), all steps passed
+- Build 51005374761 (4db1d68), session.py 9966256, `--steps full` with `align` instead of `zero`; align 0.60, foc 0.55, vectors 0.45 V, no voltage
+  raise, no protection. One board log cut again (`rotate +`), read at the second try. Files: `data/2026-12-23/phoque2_session2/`. One run of each.
+- align: CCW, zero 3.755 (3.838 at 08:32, 3.737 on 21/12), est. pp 8.11 (7 proved on 21/12). Peaks <= 2.4 A in closed loop.
+- 2 rad/s, P1/I20, compensation 0: speed sd 0.59 / 0.60 rad/s. Tuned P 0.364 / I 5.72: sd 1.36 / 1.30, **worse; keep P1/I20**.
+- **KV from the board, compensation 0: not valid.** Tool fit KV 220 with R -0.34 Ohm (R and U0 not separable: Iq hardly changes). With R fixed 0.095:
+  KV 226. With the scope psi 2.675 mWb and R 0.095, Uq - psi we - R Iq = 0.20..0.26 V on the 8 plateaus, i.e. about the 0.248 V
+  dead time (compensation off): compatible with the scope value, which is kept (294). To do: `kv` after `deadtime`, faster.
+- **Inertia not valid** (J 2.18e-4, relative residual 0.81, Kt from the wrong KV): the drive covers 19 deg, less than one cogging period (25.7 deg), and
+  the coast ends trapped and swinging in the cogging (6-7 deg). Needs several turns.
+- Cogging at 1 rad/s: 14/turn 0.47 A, 28/turn 0.32 A, 12/turn 0.12 A, 2.3 A pp, friction 0.52 A (the mN.m printed by the tool use the wrong Kt).
+- Dead time `DC2` 0.2478 V (0.2492 on 21/12). From the dividers 0.286 V, but their calibration residual is 40-46 mV rms: not a contradiction.
+- Current noise, our firmware (24.5 cycles), sd: V 14.8, W 20.5 mA transistors off; 14.5 / 18.8 mA at 50 % PWM. Start-up offsets V -15.9, W -3.0 mV.
+- **Designer's current sense, unchanged class (no motor object):**
+
+  | | 6.5 cycles (his) | 24.5 cycles |
+  |---|---|---|
+  | offsets U V W [mV from 1.65 V] | -50.0 -13.5 -19.4 | +1.2 -15.8 -2.7 |
+  | sd U V W, transistors off [mA] | 16.0 21.0 19.5 | 16.5 14.5 19.9 |
+  | sd U V W, 50 % PWM [mA] | 18.7 20.8 20.2 | 17.5 14.4 19.6 |
+  | vector V 0.45 V: I U V W [A] | -0.631 +1.277 -0.478 | -0.649 +1.292 -0.668 |
+  | same: W / (-IV/2), sum | **0.749**, +168 mA | 1.033, -24 mA |
+  | vectors U and W: worst ratio error | 2.8 % | 2.1 % |
+  | temperature, his table | 119 C | 104 C |
+
+  W, sampled right after V on ADC2, keeps part of V at 6.5 cycles; 24.5 cycles fix it. His temperature reads 104-119 C on a board our firmware
+  gives at 30.5 C (NTC to 3.3 V): his 100 C cut would trip cold. The same formula gives 17-26 C on his raw values: his ADC reading of
+  the NTC differs too (sampling time suspected). Vbus 11.99 V (factor 23) against 12.62 V (24.2): no multimeter reading, not decided.
+- Left on the board: `phoque2_enc`, motor disabled, rest currents < 10 mA; alignment, compensation and gains lost by the last flash.
+
+## 2026-12-23 08:54: #124 Phoque2 bus voltage against the multimeter
+- Multimeter (owner) 12.05 V. Designer's firmware with his factor 23: 11.99 V (-0.5 %), **right**. Bench firmware with its factor 24.2: 12.12 V at
+  start-up (+0.6 %), right too. The 12.62 V printed by `dstatus` applies the bench factor to his ADC reading: not a valid number, to remove.
+- So the two firmwares read the same pin ~4 % apart (0.521 against 0.501 V): real supply of the ADC taken into account by one only, or sampling
+  time; not checked. If it is the ADC supply, our current gain is concerned too.
+
+## 2026-12-23 09:02-09:06: #124 Phoque2 motor 2, KV to 30 rad/s and inertia (12 V, owner at the bench, typed go), all steps passed
+- Build 51281574733 (174a391), `phoque2_enc_fast` (VELOCITY_LIMIT 30, overspeed 40), `session.py --vlim 30 --speeds 10,20,30 --hold 5 --ej-amps 1.5
+  --ej-vmax 25 --ej-period 800 --ej-ms 1000 --steps flash:phoque2_enc_fast,status,zero,deadtime,kv,inertia,flash:phoque2_enc`. foc limit 0.95 V, not
+  raised. One board log cut twice in a row, read at the third try. Data: `data/2026-12-23/phoque2_session3/`.
+- `DC2`: 0.2515 V (0.2492, 0.2478 before), on for the KV.
+- KV from the board: tool fit 335 (psi 2.352 mWb, U0 +0.089 V), **not valid**: the voltage error is not constant with the speed. "Error" = Uq - psi we -
+  R Iq with the scope psi 2.675 mWb and R 0.030; KV from each single point:
+
+  | w [rad/s] | +10 | +20 | +30 | -10 | -20 | -30 |
+  |---|---|---|---|---|---|---|
+  | Uq [V] | .2674 | .4372 | .5888 | -.2669 | -.4440 | -.6063 |
+  | Iq mean [A] | .563 | .591 | .603 | -.547 | -.566 | -.579 |
+  | Iq sd [A] | .57 | .46 | .15 | .56 | .45 | .20 |
+  | error [mV] | +63 | +45 | +9 | -63 | -52 | -27 |
+  | KV, R 0.030 | 220 | 263 | **290** | 220 | 258 | **281** |
+
+  At 30 rad/s the board gives 281-290 (300-311 with R 0.095): around the scope value 294, which stays the reference. The error falls with the Iq
+  ripple: dead-time compensation imperfect while the current swings (hypothesis, not tested).
+- **Inertia**: 12 runs of 1.5 A to 25-28 rad/s then coast (~100 deg each part, ~4 cogging periods). Tool fit J 8.76e-5 kg.m2, Tc 0.0161 N.m, residual 0.35.
+  Separate momentum balance (`check_kv_inertia.py`): **J 8.2e-5 +- 0.3e-5 (sd of the 12 runs), Tc 0.0162 +- 0.0009 N.m = 0.58 A**, same as the
+  steady Iq. J good to ~10 %; both use Kt 0.0281 from the scope KV. Replaces 2.18e-4 of 08:46.
+- Board back on `phoque2_enc`, motor disabled, 30.5 C, no fault.
+
+## 2026-12-23 09:20-09:21: #124 Phoque2 currents against the AMC1301 module, 3 phases, 1 and 2 A (12 V, owner at the bench, typed go)
+- `phoque2_enc` (build 51281574733), 24.5-cycle sampling. `static_vector.py --serial --port COM7 --pole-pairs 7 --umax 0.55 --u-start 0.30 --imax 2.6
+  --targets 1 2 --hold 4 --off 1.5 --phase a|b|c --scope 169.254.58.172`. Module U = CH3, V = CH2, W = CH1 (scope CH1 back to x1), gain nominal 0.41 V/A.
+  0.43 V for 1 A, 0.52-0.53 V for 2 A. No fault, no cut. Log: `data/2026-12-23/phoque2_module/`.
+
+  | vector | target | board U / V / W [A] | module U / V / W [A] |
+  |---|---|---|---|
+  | U | 1 | +1.014 / -0.512 / -0.502 | +0.966 / -0.505 / -0.493 |
+  | U | 2 | +2.084 / -1.053 / -1.031 | +1.978 / -1.021 / -1.006 |
+  | V | 1 | -0.523 / +1.051 / -0.528 | -0.496 / +1.011 / -0.502 |
+  | V | 2 | -1.007 / +2.028 / -1.021 | -0.956 / +1.968 / -0.980 |
+  | W | 1 | -0.516 / -0.519 / +1.035 | -0.476 / -0.503 / +1.003 |
+  | W | 2 | -0.999 / -1.010 / +2.009 | -0.930 / -0.991 / +1.962 |
+
+- Fit board / module: V 1.030, W 1.028, U 1.057 (se 0.002-0.004), offsets <= 6 mA, residuals <= 10 mA. Signs right, no V left in W.
+- U is computed on the board (-V-W); the module currents do not add up to 0 (-49..+41 mA, sign of U): module CH3 reads ~3 % low against CH1 / CH2. CH3 is also
+  the noisy channel (20 mV sd against 5, motor off).
+- Remaining ~3 % between board and module: module not calibrated, scope up to ~1 % low; the ~4 % Vbus gap (ADC supply?) has the same sign, not proved.
+  To decide: multimeter in series with one phase.
+
+## 2026-12-23 09:27: #124 Phoque2 phase resistance from the dividers, stopped by the overcurrent cut (12 V, owner at the bench, typed go)
+- Motor rewired just before, straight to the board (AMC1301 module removed). `session.py --steps status,phasecal,rdiv`: phasecal OK (fit rms 30-43 mV), then at the
+  direct jump to 0.45 V the board cut: `MOTOR DISABLED: overcurrent` (> 4 A on 11 loops running), DRV8323 no fault, 0 A after. Bell moved 0.2 deg only.
+- 0.45 V gave ~1.25-1.45 A before (designer vectors 08:49, `deadtime_div` 08:48). First suspect: the new wiring
+  (two motor wires touching), to be checked by the owner. No current value recorded at the cut.
+- Owner, 09:29: the 08:43 session went THROUGH the module. So the vector line U = 0.33 + 0.091 I and those currents include it: without it less resistance, more
+  current at the same voltage, enough to explain the cut without a short (to be confirmed by `rdiv`). **Alignment and `DC2` (0.60 V hold, no cut) must not be run
+  without the module** until the line is measured again: `session.py` refuses them (`--wiring direct`, default).
+- `rdiv` now ramps from 0.20 V by 0.01 V, reads the current at each step, points at 1 / 1.5 / 2 A, tool stop 2.5 A, ceiling 0.58 V, and stops if the current
+  is far too high for the voltage. Mock only so far.
+
+## 2026-12-23 09:33: #124 Phoque2 + motor 2 phase resistance without the AMC1301 module (12 V, owner at the bench, typed go)
+- Owner checked the wires (no contact). `session.py --wiring direct --steps status,phasecal,rdiv`, ramp from 0.20 V. No cut, no fault. Vector between V and W (U ~0 A):
+
+  | amplitude [V] | I U / V / W [A] | V - mean U / V / W [mV] |
+  |---|---|---|
+  | 0.34 | +0.04 / +1.29 / -1.32 | -9 / +54 / -45 |
+  | 0.35 | +0.04 / +1.51 / -1.55 | -18 / +62 / -45 |
+  | 0.37 | +0.05 / +2.11 / -2.16 | +20 / +53 / -73 |
+
+- **Commanded voltage against current** (phase voltage 0.866 x amplitude): **R 0.031 Ohm per phase**, dead time 0.253 V per phase. 3 points only; LCR 0.030, `DC2` 0.248-0.252: agree.
+- From the phase dividers: 0.017 +- 0.013 Ohm, too noisy (13-15 mV per point for ~65 mV of signal).
+- So the 0.091-0.095 Ohm of all runs since 21/12 = motor + ~0.06 Ohm of AMC1301 module and its wires. The cut of 09:27 is explained: 0.45 V on this axis
+  = 0.39 V per phase, minus 0.253, over 0.031 -> ~4.4 A. No short.
+- `motor2.json` has the line without the module (`direct`: u0 0.337 V on a phase axis, 0.031 Ohm): alignment voltage 0.40 V (~2.0 A) instead of 0.60.
+
+## 2026-12-23 09:39: #124 Phoque2 + motor 2 full session without the AMC1301 module (12 V, owner at the bench, typed go)
+- `session.py --wiring direct`, fast bench firmware then the designer's code (6.5 and 24.5 cycles), voltages 0.38 / 0.95 / 0.38 V, no `align` (stored zero
+  3.7368 used). All steps passed, no cut, no fault, 30.5 C, motor disabled at the end. Data: `data/2026-12-23/phoque2_session4/`.
+
+  | | with the module (08:43, 09:02) | without (09:39) |
+  |---|---|---|
+  | dead time `DC2` [V] | 0.2478, 0.2515 | 0.2487 |
+  | speed sd at 2 rad/s, P1/I20 [rad/s] | 0.60 (normal firmware) | 0.40 (fast firmware) |
+  | speed sd, computed PI [rad/s] | 1.33 | 1.71 |
+  | cogging 14 / 28 per turn [A] | 0.469 / 0.315 | 0.490 / 0.337 |
+  | J, momentum balance on the `EJ` logs [kg.m2] | 8.2e-5 | 8.26e-5 (sd 0.08e-5, 12 runs) |
+  | friction [A] | 0.58 | 0.59 |
+  | noise V / W, transistors off [mA sd] | 14.8 / 20.5 | 18.0 / 21.5 |
+
+- The rotate comparison mixes two changes (module and firmware): not a gain of the wiring alone.
+- Board KV, one plateau at a time: 266 / 295 / 309 (+), 265 / 289 / 300 (-) at 10 / 20 / 30 rad/s; scope 294. Still drifts with speed without the module:
+  the series resistance was not the cause. The scope value stays the reference. The tool's inertia fit (1.015e-4) is not used (residual 0.50).
+- Dividers: gains moved 1.0 to 1.6 % between 09:33 and 09:44 with nothing changed: this calibration does not repeat well enough for a resistance of 30 mOhm.
+- **Designer's code at 0.38 V gave 1.93 to 2.21 A (peak 2.39), not the ~1.3 A computed before the go**: below the 3 A limit and the 4 A cut. The line from `rdiv`
+  (vector between two phases, our firmware) underestimates on a phase axis with his code. The hold of `DC2` uses the same 0.38 V and its current is not recorded: may also
+  have been ~2 A. Without the module, do not go above 0.38 V on a fixed vector.
+- Designer's code, vector V, 6.5 cycles: sum of the three currents +168 mA again (+168 with the module at 1.28 A, now at 2.16 A), W 12 % low; 24.5 cycles: 0 mA, W +4 %.
+  Repeatable, but **the error did not grow with the current**: "W keeps part of the V sample" (a proportional error) does not explain it. Cause open.
+- His temperature: 119 / 118 C for 30.5 C with our firmware.
+
+## 2026-12-23 10:10: #124 Phoque2 + motor 2 at 24 V, stopped before any motor current (owner at the bench, typed go)
+- Env `phoque2_enc_24v` (build 51291703213), `session.py --vbus 24 --steps full`, supply 24 V limited to 1 A, motor straight on the board. Bus read 24.06 V at start-up.
+- A first start (10:07) was stopped by hand when the ramp began: the owner said the supply had still been at 12 V at the time of the go.
+- Second start (10:10): status, vbus, zero OK; `hold` (new step, 0.01 V ramp on phase U): **0.02 A at 0.72 V, its maximum; > 2 A expected**. Tool stop, motor disabled.
+  No overcurrent, no driver fault, 30.5 C, encoder still at 0. Nothing measured at 24 V.
+- Cause open: phase U not connected (this vector gives 0 A everywhere if U is open), or a fault of the new step (never run on the board before). Next: bell turned by hand,
+  motor disabled, back-EMF of the three phases. The step now logs the commanded phase voltages.
+- 10:15, bell turned by hand (3.3 to 4.0 rad/s, motor disabled, dividers): flux x sqrt3 UV 4.76, VW 4.66, WU 4.62 mWb: **the three wires are connected** and the KV from
+  the board's own dividers is ~291 (scope 294). So phase U is not open. The coordinator's virtual bench replays the step at 24 V with 2.7 A at 0.72 V.
+  Left: a half bridge that does not put out the commanded voltage at 24 V, or a dead-time threshold well above twice the 12 V one. `hold` now also logs the measured phase voltages.
+- 10:17, new go (ramp up to 0.80 V): stopped at `phasecal`, before any motor current. **The three outputs work at 24 V**: duty 0.1 to 0.9 read 2.4 to 21.6 V on the 3 phases,
+  fit rms 120 / 37 / 144 mV. The 100 mV limit of the tool was set at 12 V; the log samples a square wave twice as high at 24 V. Limit now scaled with the bus, 5 logs averaged.
+  Left: a dead-time threshold more than twice the 12 V one (above 0.72 V on phase U). To be tested: ramp ceiling 0.90 V.
+- **Correction (coordinator's remark)**: "the three outputs work at 24 V" is not proven. With the motor connected, 0.03 Ohm links the phases: at equal duty a dead output follows the
+  two others. At most two outputs could be told good. An output that does not drive at 24 V stays possible, next to a dead-time threshold above 0.72 V. `hold` tries the 4 axes to
+  tell them apart (one run per axis, so that the 30 s run timeout does not end the test).
+
+## 2026-12-23 11:45: #124 one Phoque2 firmware for every supply voltage, full session replayed on the PC model at 12 and 24 V (no hardware)
+- Owner's request (10:25): no 12 / 24 V written in the firmware or the tool. Firmware `phoque2_enc_fast` (5a6946d, cloud build 51300501668 OK):
+  the bus read at start-up is the supply value (`BENCH_SUPPLY_FROM_VBUS`, 9-30 V, outside = motor refused until restart), session ceiling 1.0 V up to
+  18 V, 1.5 V above. `phoque2_enc_24v` removed. `session.py --vbus <V>`: ramp, dead-time and fixed-vector voltages computed from motor2.json and that value.
+- The **real board firmware** (board_phoque2.cpp: EM/EJ/EL/EW/EC/EZ, DRV8323 and SC60228 stubs) now builds on the PC against the motor model
+  (`build.sh ... phoque2`, `session.py --sim phoque2_enc_fast --sim-vbus V`). `--steps final` passes all 18 steps at 12 and 24 V, no cut:
+
+  | | 12 V | 24 V |
+  |---|---|---|
+  | hold (1.5 A on phase U) [V] | 0.38 | 0.67 |
+  | dead time DC2 [V] | 0.247 | 0.465 |
+  | L from voltage steps [uH] | 11.8 / 12.8 | 11.7 / 12.6 |
+  | current loop 0-1.5 A [us] | 830 | 830 |
+  | rotate 2 rad/s sd | 0.30 | 0.29 |
+  | J [kg.m2] / friction [A] | 7.8e-5 / 0.59 | 8.1e-5 / 0.58 |
+  | cogging 14/turn [A] | 0.50 | 0.50 |
+  | dead time from dividers [V] | 0.217 | 0.437 |
+  | peak current [A] | 1.42 | 1.74 |
+
+- Model vs board session4 (12 V, 09:40): Uq per rad/s 11 % lower on the board and offset higher (0.060 vs 0.026 V); speed ripple at 2 rad/s 0.40 vs 0.30;
+  board has a 28/turn cogging line (0.34 A) the model lacks; board passes 0.09 A at 0.20 V below the dead-time knee, the model ~0. Model cogging set to
+  the board's 0.49 A line. The 24 V session measures these again (hold, vstep, cstep and deadtime_div are new on the board).
+- Not checkable on the PC: why the board gave 0.02 A at 0.72 V on 23/12 10:10 (model gives 1.5 A at 0.67 V). The session now tries the 4 axes and says
+  whether it is the dead-time threshold (no axis) or one output (some axes).
+
+## 2026-12-23 12:15: #124 Phoque2 PC model refitted on session4 (12 V), checked on measurements left out of the fit
+- Fitted: dead-time shape on `deadtime_div` (tsw -0.07 us / coss 0 -> -0.03 us / 2 nF: currents at 0.20-0.37 V rms error 0.30 -> 0.07 A,
+  the board's current below the knee now there) and the cogging profile (14/turn 0.49 A, 28/turn 0.34 A, 12/turn 0.12 A, relative phases;
+  plant: two more cogging lines, Arduino-FOC-sim 006c6b2, default 0).
+- Left out of the fit, `--steps final` at 12 V on the real firmware:
+
+  | | board session4 | model before | model after |
+  |---|---|---|---|
+  | rotate 2 rad/s, speed sd | 0.40 | 0.30 | **0.39** |
+  | cogging pp / 14 / 28 per turn [A] | 1.88 / 0.49 / 0.34 | 1.15 / 0.50 / - | 1.86 / 0.51 / 0.35 |
+  | DC2 dead time [V] | 0.249 | 0.247 | 0.249 |
+  | verify (tuned PI) sd | 1.71 (P .227 I 3.56) | 1.72 (P .175) | 1.93 (P .197 I 3.10) |
+  | Uq at 10 / 20 / 30 rad/s [V] | 0.2245 / 0.3916 / 0.5536 | 0.211 / 0.397 / 0.582 | 0.212 / 0.409 / 0.590 |
+  | J [kg.m2] | 8.3e-5 (09:05 runs) | 7.8e-5 | 8.8e-5 |
+
+- Uq versus speed is NOT explained by the dead-time shape (board: slope 13 % lower, +0.035 V at zero speed). A zero-angle error of 0.3 rad el.
+  in the model (MSE) gives 0.204 / 0.389 / 0.561 V: half of the slope gap, not the offset. Next session: log Ud on the kv plateaus (an angle
+  error shows as Ud proportional to speed) and compare the stored zero with an alignment.
+
+## 2026-12-23 10:47: #124 Phoque2 on the single firmware (USB only, supply off, motor disabled)
+- Flashed `phoque2_enc_fast`, build 51300501668 (5a6946d). Start-up as expected without the supply: Vbus 3.36 V, "out of the supply range, the motor is refused until a restart
+  with the supply on", supply value 12.00 (default), DRV8323 undervoltage. 0 A, encoder still. `dbg.magic` not checked: no SWD on this board.
+- Before a session: set the supply first, then let `session.py` reflash (restart, bus read again). Changing the supply after the start-up would scale every voltage wrongly.
+- Cogging profile, repeatability: session 2 (08:46, module) against session 4 (09:43, direct): same shape, correlation 0.97, once shifted by 181 deg: `enc_pos` starts at 0 at each
+  restart. 14 / 28 / 12 per turn: 0.469 / 0.315 / 0.117 against 0.490 / 0.337 / 0.117 A. `cogging` now also records the absolute shaft angle, to tie the profile to the electrical angle.
+
+## 2026-12-23 12:40: #124 Ud on the KV plateaus (EK), full session on the refitted model
+- Firmware EK<period>: board log with Ud in place of the target; the kv step prints the Ud slope and the zero-angle error. Model with the
+  zero moved by MSE 0 / +0.3 / -0.3 rad el.: +0.2 / +17.0 / -17.8 deg read. Build 51304584595 (phoque2_enc_fast, phoque2_enc), 483e7aa.
+- `--steps final` on the refitted model passes at 12 and 24 V (rotate sd 0.39 / 0.40, cogging 1.86 / 1.85 A pp, Ud error +0.2 / -0.7 deg).
+- With the soft dead-time knee the voltage-step L is biased on the rising step (12 V: up 7.9 uH / 53 mOhm, down 12.9 uH / 35 mOhm; 24 V: 9.5 / 10.8):
+  read L on the falling step. Current-loop step 0-1.5 A: 971 us at 12 V, 1434 us at 24 V (model before the refit: 830).
+- Lq from `cstep` (iq / uq / speed at ~94 us, calculation only, synthetic data, 5 draws each): not usable. True 16.5 uH reads 8.6 / 1.8 / 32.7 uH with 0 / 20 / 50 mV of residual dead
+  time. The model keeps the LCR values of 21/12 (Ld ~11, Lq ~16.5 uH); `vstep` checks Ld only (rotor held on the vector).
+- Correction: the firmware build of 483e7aa is run **51304584595**; 51304586645 is the PC simulation run and holds no board firmware (the rehearsal on the mock did not see it).
+  `session.py` now refuses to start, rehearsals included, when a firmware of its list is missing.
+
+## 2026-12-23 12:20: #124 two more measurement methods for the last session (PC model, no hardware)
+- `kvrun`: applied phase voltage while turning (dividers, fitted at the electrical angle) against the commanded |Udq|, at
+  10 / 20 / 30 rad/s each way: KV from the applied voltage and the inverter error in rotation. Model: 292 (12 V), 293 (24 V)
+  at 30 rad/s for 294; the 10 rad/s plateaus scatter (+-10 %, divider steps of 17 mV on 0.2 V).
+- `qstep`: Lq from a 2.9 deg el. angle jump of the held voltage vector (EN50 log). Model (Lq 16.5): 12.7 / 13.2 uH, 20 % low:
+  board and model are compared through the same step. vstep Ld (falling step) 13.2 / 12.0 for 11.
+- PC model dividers now read the plant node voltage averaged per PWM period (Arduino-FOC-sim 7ac831e): deadtime_div 12 V
+  0.261 V (board session4 0.267; before 0.217).
+- `--steps final` (now with qstep and kvrun) passes at 12 and 24 V on the model, peak 1.64 / 1.80 A, ~3.5 min each; mock passes.
+  Firmware unchanged since build 51304584595 (483e7aa).
+
+## 2026-12-23 12:20: #124 final session rehearsed on the simulated board (no hardware)
+- 20 steps (qstep and kvrun included, b824140), build 51304584595: pass at 12 and 24 V. Six faults (one output dead, all outputs dead, current x6 at 12 and 24 V, wrong supply both ways)
+  stop at `hold` or `vbus`, motor disabled.
+- Fixed before the bench: a log read cut short over USB (seen 6 times on 23/12) was waited for 4 s; with the motor on (`kvrun`, `deadtime_div`) that is longer than the 2 s heartbeat, so the
+  board switched the motor off and the session stopped. Reproduced (the simulated board now has the heartbeat), now asked again after 1.2 s: passes with one read in three cut.
+- `session_check.py` knows qstep and kvrun.
+
+## 2026-12-23 13:00: #124 24 V session revised (owner: understand 24 V, no fallback to 12 V), rehearsed on the simulated board (no hardware)
+- Version aae6566 + this commit, build 51322793765 (7f8d9e0): `outputs` (each half bridge alone, no motor current) and a second hold ramp up to 1.21 V. 24 V then 12 V in one go,
+  12 V only when 24 V went to its end. Pass; six faults stop with the motor disabled; threshold at 1.05 V: second ramp, session to its end.
+- `deadtime_div` is skipped after a second ramp: the PC model reached the 4 A cut there; a step known to trip is not run. `MOCK_U0` sets the simulated threshold.
+- The `hold` step never ran on the board at 12 V: a fault of the step itself is not excluded for the 24 V stop of 10:10. 0.72 V at 24 V is the duty of 0.36 V at 12 V (~1.4 A).
+
+### 2026-12-23 13:12 - Phoque2, final sequence at 24 V, stopped at `hold`: negative open-loop angle (#124)
+- env phoque2_enc_fast, build 51322793765 (7f8d9e0), tool 2d2a5ff, bus 24.05 V. Raw data: data/2026-12-23/final_1412.
+- `phasecal` and `outputs` OK: each half bridge alone follows its duty (slopes 0.99-1.00), no driver fault.
+- `hold`: no current on the 4 axes up to 1.21 V. The commanded phase voltages were 12.0244 V on U, V and W at every step.
+- Shaft angle at the start: -4.332 rad (MMG6, open loop); voltage limit, torque and motion modes read back correct, Vq 1.210 V.
+- Cause from the code: in open loop `_electricalAngle()` is not normalized (Arduino-FOC 479ff25, FOCMotor.cpp:610) and `_sin()`
+  converts the angle to unsigned int. On the Cortex-M4 a negative float gives 0, so sin = cos = 0 and no phase voltage; on a PC
+  it wraps, so the PC model passed. Same symptom at 10:11. The 12 V `deadtime_div` that worked was probably at a positive angle (not logged).
+  Known bug: Candas1/simplefoc-work#9, docs/pitfalls.md; fix simplefoc/Arduino-FOC#524. Confirmed by the 13:48 run below.
+- Tool fix: open-loop angle brought to a positive equivalent at 0 V before any voltage (hold, vstep, qstep, deadtime_div, rdiv), and
+  a stop when the 3 commanded voltages are equal. Simulated board with this fault: the old tool stops as on the bench, the new one completes.
+
+### 2026-12-23 13:46 to 14:46 - Phoque2, final session at 24 V and 12 V (#124)
+Build 51322793765, motor 2, wires straight to the board. Data: data/2026-12-23/final_1346, final_1428 (24 V), final_1438 (12 V);
+`*.serial.txt.gz` = every exchange with the board. Tool commits 7f6e360, 4c4b763, d0aef6a.
+
+| | 24 V 13:46 | 24 V 14:28 | 12 V 14:38 |
+|---|---|---|---|
+| hold, phase U | 0.68 V, 1.42 A | 0.68 V, 1.44 A | 0.39 V, 1.33 A |
+| dead time DC2 [V] | 0.4590 | 0.4594 | 0.2493 |
+| dead time, dividers [V] | - | ~0.56 (0.51-0.64) | 0.219 |
+| vstep L up / down [uH] | 12.5 (scattered) / 10.2 | 9.5 / 8.9 | 9.2 / 9.6 |
+| qstep Lq [uH] | 15.4 | 16.2 | 15.0 |
+| cstep time constant [us] | 1181 | 1135 | 1050 |
+| KV at 30 rad/s | 296 | 297 | 300 |
+| Ud slope -> zero error [deg el.] | 19.7 | 20.0 | 18.0 |
+| J (raw) [kg.m2] / friction [A] | - | 9.57e-5 / 0.57 | 9.14e-5 / 0.57 |
+| cogging 14 / 28 / 12 per turn [A] | - | 0.491 / 0.339 / 0.134 | 0.483 / 0.338 / 0.130 |
+| speed sd at 2 rad/s, P1/I20 | 0.40 | 0.40 | 0.40 |
+
+- 24 V hold agrees with the PC model (0.68 V): the earlier 24 V stop was the negative open-loop angle, not the board.
+- 13:51 overcurrent cut in `kvrun`: ED was asked while turning; elDump() blocks the loop ~0.1 s, the vector stays still while the rotor
+  turns ~6 rad el. Step removed from the sequence: a divider sample is 0 or 24 V, +-0.4 V on the fitted line amplitude (0.43 V expected).
+- 14:34 overcurrent cut at the last level of `deadtime_div` (0.70 V, 3.57 A read at 0.68 V): between two phases the hold voltage gives
+  more current. The step now stops at 2 A. The 24 V csv was rebuilt from the raw exchanges.
+- 12 V: 20 steps, no cut, session_check complete.
+- Encoder zero (3.7368 stored) probably off: rotor held on phase U reads +10 to +22 deg el. (vstep, qstep, both voltages), same sign and size
+  as the Ud slope. Kt and the KV from Uq alone have to be computed again with it. Not explained: dividers against DC2, higher at 24 V, lower at 12 V.
+
+## 2026-12-23 - Phoque2, filmed demo with the oscilloscope (Candas1/simplefoc-work#124)
+
+12 V (12.13 V read), AMC1301 module in series, axis free, `tools/phoque/demo.py --go`, closed loop, 2 A target. Motor on
+from about 15:05:16 to 15:05:39 UTC (23.4 s), normal end, no driver fault. Peak current: 1.77 A at 5 rad/s, 1.86 A at 10,
+1.68 A at 20, 1.82 A during the ramp to -20 rad/s (full firmware model: 1.9 A at most).
+
+Procedure deviation: the go used (15:04:25 UTC) said "at the bench" but not "axis free", which was taken from the
+owner's message two minutes earlier. The go line must hold all the conditions itself: ask again when one is missing.
+
+CH3 (phase U) showed about 0.4 A rms of fast noise with the motor off; the high resolution mode of the scope removes it.
+
+English version of the same demo (`--en`), new complete go line: motor on from about 15:09:08 to 15:09:31 UTC (23.0 s), normal
+end, no driver fault, peak 1.80 / 1.84 / 1.74 / 1.69 A at 5 / 10 / 20 / ramp to -20 rad/s.
+
+## 2026-12-23 - Phoque2 board temperature: the "30.5 C" is not proven (Candas1/simplefoc-work#124)
+
+The designer says the NTC is on the low side, with 22 k as the other resistor. Then PB12 should read about 2.70 V (raw ~3360) at 25 C.
+Read: 0.73 V with the bench firmware (raw 901 to 917 over all the logs of 22-23/12, i.e. ~0.5 C in two days), raw 539 to 1173
+with his code on the same board. So neither formula is checked, and a value this constant may not be the NTC at all.
+Until a finger or heat test, or a multimeter on PB12, do not rely on either temperature for protection.
+
+Same evening, USB only (motor supply off, uvlo set), builds 51322793765 and 51005374761: PB12 raw 900-916 with the bench firmware (95 s),
+19-22 with the designer's code, drivers dev d559eb3 (50 s); this morning at 12 V his code gave 539-541 and once 1173. His table uses the 22 k
+correctly (540 = 118 C). The reading follows the firmware and what is converted before it (U: 0 V on USB, 1.65 V at 12 V), not a divider:
+PB12 probably not driven by the NTC (joint, missing part, routing). Not proven: multimeter on the NTC / 22 k node, USB only
+(2.7 V expected at 25 C). It is not known whether a finger was on the board during the two watches.
+
+Correction, 17:33 (build of 0e21e19, USB only): PB12 **is driven**. `E` biases the pin with the internal pull, then reads at once and 20 ms later:
+after pull-down 830 then 896, after pull-up 1038 then 908 (four times, +-5), rest value 907 (0.73 V). An open pin would keep the bias, so the
+"probably not driven" above is wrong. 0.73 V = 30.5 C with the NTC to 3.3 V, 97 C with the NTC to ground (designer's statement).
+Open: why his code reads ~20 (USB) / ~540 (12 V) on the same pin (his Vbus, next in the same sequence, is right); why the
+value moves so little (~0.5 C in two days). The flat readings during the two watches prove nothing: the shield covers the
+MOSFETs, a finger could not be placed. Multimeter on the NTC / 22 k node after the holidays (shield off).
+
+**Conclusion, 17:50 (12 V, 0.1 A limit, motor off, builds 51384921908 and of the control version of `H`): PB12 floats at the MCU.** The 17:33
+"is driven" is wrong. In the designer's firmware, ADC1 set-up right (channel 11 in SQR1, analog mode, no pull), result unchanged from 2.5
+to 640.5 cycles (533-549). Single conversions with the sequence stopped, PB0 (bus divider) as a control:
+
+| | PB12 (NTC) | PB0 (Vbus) |
+|---|---|---|
+| after a pause of 1 / 20 / 200 ms | 347-725 / 232-338 / 576-578 | 645 / 645 / 644-646 |
+| 1000 conversions back to back | 65-67 | 646 |
+| right after U (~1.6 V) | 1048-1052 | 646 |
+| 1 ms after pull-up / pull-down | 1033 / 832-834 | 645-646 / 644-645 |
+
+The pull test on PB12 gives the same 1033 / 833 as the bench firmware: charge shared with the ADC sampling capacitor, not a divider. So neither
+30.5 C nor 119 C is a temperature: **no over-temperature protection on this board**. One missing part alone would leave the pin
+driven by the other: broken joint or track, both parts missing, or another pin on this board version. To look at with the shield off.
+Lesson: test a pin against a known driven pin before concluding.
+
+**Thermistor located and checked, 18:01-18:07 (board dismounted, USB only).** TH1 is on the back, behind the MOSFETs. Owner's multimeter: 18.5 kohm
+across TH1 unpowered (100 k // 22 k = 18.0), 2.68 V on USB (2.7 V at 25 C): **the NTC and the 22 k are good, low side as the designer says**.
+The chip still reads PB12 at 0.73 V (floating). `X` (designer env, internal pull low then high, one conversion 1 ms later) on the free analog pins:
+
+| PB12 | PB11 | PA4 | PA6 | PA0 / PA1 / PA3 | PB2 | PB0 |
+|---|---|---|---|---|---|---|
+| 649/1015 | 1050/2040 | 806/1736 | 824/2183 | 2019 / 2013 / 2016 | 2102 | 178 |
+
+2.68 V would be 3326: on none of them. PB12 keeps less charge than the other open pins, which have a track and a connector: it looks like a pin
+with no track, so an open joint at the MCU (UFQFPN48 pin 25, first pin after the corner next to the motor wires, USB side) is
+suspected, not proven. 95 s watch for a press on that corner: no contact (not known whether it was pressed).
+
 ## 2026-12-22 23:38: cost of CurrentSense::getABCurrents before / after the measured phases type (GD32F103 3946, no issue yet)
 - Env zerocount_f103 (16b7fd1, build 51186399907), src/zerocount + tools/zero_count.py. Before = simplefoc dev ae7b3ad,
   after = candas-agent/Arduino-FOC 14ee0db (PR 13 of the fork: CurrentPhases). Board on the ST-Link 3.3 V, outputs off.
@@ -4647,3 +5133,191 @@ counted in control periods; an edge every 16 calls), with the clock and with a f
 - Still only in EFeru: mode manager, current and speed limits, diagnostics, field weakening, input ramp. Still only in ours: the
   float multiplication of the target. The estimator is a first draft (5.8 degrees worst at constant speed on the PC, no filter).
 - Board left on `eferucost_f103` (cloud 51982112050): no motor console, reflash before any motor test.
+
+## 2026-12-27: #135 same tests on the bench and on the virtual bench, first three (simulation only)
+
+`tools/common_tests.py` + `common_tests.yaml`: speed step +-5 rad/s, current limit 0.8 A, stop (target 0, then ME0). The
+tool drives the bench firmware through the same commands on both sides. Not run on a board yet. Library bench/deadtime-compensation-dev
+5cfdabf, drivers 624b912, model of the Arduino-FOC-sim submodule.
+
+| virtual bench | speed step | current limit | stop |
+|---|---|---|---|
+| `simfw_f103`, two noise seeds | pass | pass (peak 0.80-0.84 A for 0.8 A) | pass (coast after ME0 0.10-0.12 s) |
+| `simfw` (GD32F130) | pass (overshoot up to 2.6 rad/s) | pass (0.76-0.80 A) | pass (0.77-0.82 s) |
+
+Faults made on purpose (library changed, F103 build):
+- current limit command without effect: run stopped by the tool during the speed step (phase current over the limit);
+- velocity read 10 % high: speed step fails (4.54 for 5 rad/s);
+- `disable()` that leaves the PWM on: passed at first (the wheel stops, held by ~10 A); found since the `off_diff` criterion.
+
+`--compare` of two seeds: alike. Against a model with 0.05 Nm of dry friction instead of 0.177: different (iq, coast).
+
+## 2026-12-27: #135 the three common tests for the Phoque2 (simulation only, nothing run on the board)
+`common_tests.py --file tools/common_tests_phoque2.yaml --vbus 12|24`: same tests and measures through the USB serial port
+(`common_tests_usb.py`: board log EL / ED read motor off, EI currents). Firmware: `phoque2_enc_fast` built for the PC from
+PR 44 (99f6e96), libraries 479ff25 / b64e0c6, sim model 7ac831e.
+Limits: 2 A at most (the 23/12 speed steps), session voltage 0.75 V at 12 V, 1.00 V at 24 V, tool stop 3 A, firmware cut 4 A.
+- 12 V and 24 V: all pass. Also with friction +30 % and with a 13.5 V supply (12 given would be refused above 6 %).
+- With a 1.2 A limit the cogging held the bell in the reversal of one run in four (2 of 8), so that test uses 1.8 A.
+- Library faults, all detected: current limit ignored (iq 2.8 A), speed read 10 % high (9.09 for 10 rad/s), `disable()`
+  that leaves the PWM on (12 V: next test fails; 24 V: run stopped, 5.6 A after ME0).
+- `--compare`: 12 V against 24 V alike; friction +30 % seen (iq +0.17 A).
+- Refused: no `--go` on a board, supply other than the one given.
+- F103 and GD32F130 models replayed after the change: same verdicts as before.
+
+## 2026-12-27: #124 #135 Phoque2 firmware (PR 44) and claude/phoque2-evening-124 merged with main, checked on the virtual bench (no board)
+Firmware 1dad601, libraries as pinned by the envs, sim model 7ac831e (main's 8a18943 + cogging lines and mean phase voltage; it is only
+on branch claude/project-thread-s8ga1m of Arduino-FOC-sim: do not delete that branch).
+- Common tests (`common_tests_phoque2.yaml`): pass at 12 and 24 V, alike with the results before the merge (`--compare`). The three
+  library faults are still detected.
+- Other boards, main against merged, same script (smoke.txt, then +-5 rad/s closed loop, then -3 rad/s open loop, ~27 s):
+  F103, GD32F130, sim-encoder traces identical. ESC1 identical until its open-loop angle becomes negative, then no current:
+  expected, the PC build now converts a negative angle as the Cortex-M does (#9).
+- `E`: the PB12 / register diagnosis (80 ms, blocks the loop) is now skipped while the motor is on, and not in the PC build.
+
+## 2026-12-28: time of each step of loopFOC on the ESC1 (STM32G431, 170 MHz), USB only, no motor (no issue)
+Env `focparts_esc1` (src/focparts, branch claude/g4-focparts, build 52243819368), SimpleFOC dev ae7b3ad unmodified, -Os, core 2.12.
+foc_current + SVPWM, 3 shunts through the real ADC / DMA, computed angle (no real sensor), 7 pole pairs, PWM 20 kHz. Gate pins never
+connected to TIM1, MOE cleared, `enable()` never called. Interrupts masked during each call, 2000 calls. 2 runs, same cycle counts.
+Steps = copy of loopFOC calling the same library functions, cycle counter read between them; % of the library's own loopFOC.
+
+| step | us, 4 wait states | % | us, 8 (core default) | % |
+|---|---|---|---|---|
+| setPwm: limits, duty 1.21 / 1.82, timer registers 2.65 / 3.59 | 3.86 | 17 | 5.41 | 16 |
+| two PIDs | 3.37 | 15 | 4.40 | 13 |
+| _sincos, twice (Park, inverse Park) | 2.82 | 12 | 4.26 | 13 |
+| two low-pass filters | 2.59 | 11 | 3.54 | 11 |
+| electricalAngle (fmodf) | 2.38 | 11 | 3.74 | 11 |
+| read of the 3 currents (DMA buffer to amps) | 1.97 | 9 | 2.96 | 9 |
+| loop time measurement | 1.19 | 5 | 1.89 | 6 |
+| Sensor::update, computed angle | 1.16 | 5 | 1.58 | 5 |
+| Clarke 0.89 / 1.51, Park 0.18 / 0.30 | 1.08 | 5 | 1.81 | 5 |
+| inverse Park and Clarke 0.35 / 0.58, midpoint 0.58 / 0.95 | 0.92 | 4 | 1.53 | 5 |
+| setpoint limit, feed forward | 0.42 | 2 | 0.70 | 2 |
+| not in the copy (library loopFOC - sum) | 0.82 | 4 | 1.32 | 4 |
+| **loopFOC** | **22.59** | 100 | **33.13** | 100 |
+
+- `_micros()` 0.49 us alone, called 6 times (loop time, sensor, 2 filters, 2 PIDs): about 2.9 us, 13 %, already inside these lines.
+- Same function, 4 / 8 wait states: interrupts on 25.0 / 36.0 us (ADC DMA interrupts included), SinePWM 22.2 / 32.5, voltage mode 12.0 / 18.0;
+  `move()` in velocity 6.5 / 9.8.
+- Parts called in a loop on their own are up to 1.7 x faster (flash cache): use the steps, not the PART lines, for shares.
+- Not measured: a real sensor (an SPI one adds its transfer), motor running.
+- Raw text: bench computer, notes/focparts-fw. Board put back on `esc1_vbus` (cloud 51961204404), motor disabled, Vbus 3.9 V.
+
+## 2026-12-28: #77 #99 Phoque2 + hoverboard wheel 6427 and its halls: rehearsal of the sequence (PC firmware, no board)
+
+Env `phoque2_wheel`, `tools/phoque/wheel_halls.py --sim`, libraries of env phoque2_bench (Arduino-FOC 479ff25, drivers b64e0c6), simulator 7ac831e.
+Speed ripple = 2nd harmonic of the mean speed per electrical angle, over the 4 runs at +-2 rad/s.
+
+| model | speed 2x [rad/s] | hall zero found |
+|---|---|---|
+| halls of the F103 model | 0.024 to 0.029 | 120.5 deg, -1 |
+| perfect halls | 0.001 to 0.006 | 119.8 deg, -1 |
+| hall errors x1.5 | 0.041 to 0.045 | 120.4 deg, -1 |
+| 4 other orders of the hall wires | 0.024 to 0.032 | on the 60 deg grid, within 0.6 deg |
+
+F103 board: 0.037 to 0.039. The tool separates the cases; one run scatters by about +-0.003.
+
+Stopped with the motor off: supply 14 V for 12, a hall wire stuck high (hall state 7) or low, before or during a run (2.5 A
+stop, or wrong mean speed), wheel locked in a run. One false hall pulse during a run changes nothing.
+
+Known library defect met in the rehearsal: `PIDController::reset()` keeps its time stamp, so enabling within 0.5 s of a
+disable in current control integrates the whole pause and trips the 4 A cut. The tool waits 1 s.
+
+## 2026-12-28: #139 the board measures its own motor (R, L, flux, dead time), virtual bench only (nothing run on a board)
+
+`src/motorid` (C, integers except the final solve, no SimpleFOC): 1.2 s with the wheel held still by a DC current (R =
+slope between half and full current, dead time = what is left at zero current), then 1.5 s free wheel with random current
+steps (L, flux). 3.5 KB of flash, 4.4 KB of RAM (clang -Os, Cortex-M3, soft float functions not counted). Not timed on a
+board. Bench: `test_native/motorid` on the motor model of Arduino-FOC-sim 7ac831e, board and motor of the F103 6427.
+
+```
+model: R 0.198 (motor 0.190 + transistor 0.008), Ld 0.358, Lq 0.430 mH, KV 17.17, dead time set 0.625 us
+board, 3 A                 R 0.2060 ( +4.0 %)  L 0.374 mH (-13.1 %)  KV 17.18 ( +0.1 %)  dead time 0.813 us  left 141 mV  peak 3.3 A
+board, 2 A (too little)    stopped: 3
+board, 4 A                 R 0.2020 ( +2.0 %)  L 0.387 mH ( -9.9 %)  KV 17.22 ( +0.3 %)  dead time 0.832 us  left 171 mV  peak 4.6 A
+start angle 3 deg          R 0.2065 ( +4.3 %)  L 0.380 mH (-11.7 %)  KV 17.19 ( +0.1 %)  dead time 0.811 us  left 128 mV  peak 3.4 A
+start angle 115 deg        R 0.2056 ( +3.8 %)  L 0.400 mH ( -7.0 %)  KV 17.10 ( -0.4 %)  dead time 0.814 us  left 121 mV  peak 3.3 A
+start angle 178 deg        R 0.2053 ( +3.7 %)  L 0.412 mH ( -4.3 %)  KV 17.08 ( -0.5 %)  dead time 0.814 us  left 138 mV  peak 3.3 A
+start angle 258 deg        R 0.2056 ( +3.8 %)  L 0.391 mH ( -9.0 %)  KV 17.13 ( -0.3 %)  dead time 0.815 us  left 124 mV  peak 3.5 A
+start angle 344 deg        R 0.2065 ( +4.3 %)  L 0.370 mH (-13.9 %)  KV 17.12 ( -0.3 %)  dead time 0.811 us  left 127 mV  peak 3.3 A
+no noise                   R 0.2054 ( +3.8 %)  L 0.400 mH ( -7.0 %)  KV 17.16 ( -0.1 %)  dead time 0.816 us  left 83 mV  peak 3.4 A
+no eddy currents           R 0.2060 ( +4.0 %)  L 0.418 mH ( -2.7 %)  KV 17.10 ( -0.4 %)  dead time 0.813 us  left 112 mV  peak 3.5 A
+dead time 0.2 us longer    R 0.2059 ( +4.0 %)  L 0.407 mH ( -5.4 %)  KV 17.22 ( +0.3 %)  dead time 1.025 us  left 137 mV  peak 3.4 A
+instant switching          R 0.1984 ( +0.2 %)  L 0.390 mH ( -9.4 %)  KV 17.24 ( +0.4 %)  dead time 0.662 us  left 145 mV  peak 3.3 A
+no dead time               R 0.1986 ( +0.3 %)  L 0.380 mH (-11.5 %)  KV 17.24 ( +0.4 %)  dead time -0.001 us  left 128 mV  peak 3.5 A
+phase B +0.3 us dead time  R 0.2060 ( +4.0 %)  L 0.381 mH (-11.3 %)  KV 17.04 ( -0.8 %)  dead time 0.891 us  left 142 mV  peak 3.3 A
+motor R x2, L x0.6         R 0.3960 ( +2.1 %)  L 0.216 mH (-16.3 %)  KV 17.20 ( +0.2 %)  dead time 0.815 us  left 101 mV  peak 4.6 A
+wheel held (must fail)     stopped: 3
+all in limits
+```
+
+- R +4 % comes from the rounded dead time near zero current (slow commutation of the phase node): 0 % with instant switching.
+- Dead time: td + tsw = 0.825 us in the model, 0.81 found.
+- L is low by 3-14 %: part of it is the eddy currents of the model (the fast current steps see less inductance than an LCR
+  meter at 100 Hz), part is the noise of the currents.
+- 2 A is not enough on this wheel (friction): refused, no value given.
+- "left" (rms voltage not explained) is mostly current noise: it does NOT show 0.3 us more dead time on one phase.
+  `terms.py` (PC, one dead time per phase) does:
+
+```
+board, 2 A (too little)      dead time A 0.53  B 0.70  C 0.62 us (+-0.12)  left 69 mV
+board, 3 A                   dead time A 0.80  B 0.87  C 0.87 us (+-0.05)  left 95 mV
+board, 4 A                   dead time A 0.78  B 0.84  C 1.00 us (+-0.04)  left 110 mV
+dead time 0.2 us longer      dead time A 0.95  B 1.02  C 1.05 us (+-0.06)  left 105 mV
+instant switching            dead time A 0.55  B 0.70  C 0.68 us (+-0.04)  left 93 mV
+motor R x2, L x0.6           dead time A 0.68  B 0.80  C 0.76 us (+-0.04)  left 71 mV
+no dead time                 dead time A -0.10  B -0.03  C -0.02 us (+-0.04)  left 105 mV
+no eddy currents             dead time A 0.71  B 0.75  C 0.87 us (+-0.05)  left 104 mV
+no noise                     dead time A 0.72  B 0.78  C 0.84 us (+-0.02)  left 41 mV
+phase B +0.3 us dead time    dead time A 0.82  B 1.16  C 0.89 us (+-0.05)  left 99 mV
+start angle 115 deg          dead time A 0.81  B 0.91  C 0.94 us (+-0.04)  left 84 mV
+start angle 178 deg          dead time A 0.69  B 0.79  C 0.83 us (+-0.05)  left 102 mV
+start angle 258 deg          dead time A 0.83  B 0.87  C 0.95 us (+-0.04)  left 82 mV
+start angle 3 deg            dead time A 0.73  B 0.76  C 0.87 us (+-0.05)  left 109 mV
+start angle 344 deg          dead time A 0.82  B 0.85  C 0.92 us (+-0.05)  left 100 mV
+```
+- Not covered: learning the Hall order (the sector angles are given), current gain errors (go straight into R and L).
+
+## 2026-12-28: #139 dead time of each phase and two current sensors, virtual bench only
+
+`motor_id.c` now solves 9 terms: one dead time per phase and the placement of the Halls (needed: with Halls up to 3 deg
+off, the dead time of a phase was wrong by up to +-0.5 us without it, +-0.12 us with it). 4.2 KB of flash, 4.6 KB of RAM.
+The level of the dead time comes from the still test, the differences between phases from the free wheel test.
+199 random motors (`./motors`), 3 A, ADC step 30 mA, median error (90 %):
+
+| | R | L | flux | dead time | one phase (5..95 %) | Halls (5..95 %) |
+|---|---|---|---|---|---|---|
+| three currents | 1.1 (2.4) % | 4.7 (11.2) % | 0.5 (1.0) % | 0.3 (0.8) % | +-0.12 us | +-0.15 deg |
+| two currents | 1.6 (2.9) % | 6.2 (12.7) % | 0.4 (1.0) % | 0.4 (1.1) % | +-0.13 us | +-0.16 deg |
+| two, phase B +0.3 us | 1.6 (3.0) % | 5.9 (12.4) % | 0.5 (1.0) % | 0.3 (1.0) % | +-0.14 us | +-0.17 deg |
+| two, B +0.3 us, zeros wrong by 0.1 A | 1.6 (3.0) % | 6.0 (12.4) % | 0.5 (1.0) % | 2.4 (6.7) % | -0.21..+0.13 us | +-0.18 deg |
+
+`./bench` (two currents, F103 6427):
+
+```
+model: R 0.198 (motor 0.190 + transistor 0.008), Ld 0.358, Lq 0.430 mH, KV 17.17, dead time set 0.625 us
+board, 3 A                 R 0.2060 ( +4.0 %)  L 0.379 mH (-11.8 %)  KV 17.20 ( +0.2 %)  dead time 0.81 us (A 0.87 B 0.77 C 0.74)  Halls +0.9 -0.6 -0.4 deg  left 128 mV  peak 3.3 A
+board, 2 A (too little)    stopped: 3
+board, 4 A                 R 0.2020 ( +2.0 %)  L 0.388 mH ( -9.7 %)  KV 17.21 ( +0.3 %)  dead time 0.83 us (A 0.80 B 0.79 C 0.92)  Halls +0.7 -0.3 -0.4 deg  left 150 mV  peak 4.6 A
+start angle 3 deg          R 0.2065 ( +4.3 %)  L 0.384 mH (-10.7 %)  KV 17.20 ( +0.2 %)  dead time 0.81 us (A 0.74 B 0.88 C 0.88)  Halls +0.5 -0.5 -0.0 deg  left 117 mV  peak 3.4 A
+start angle 115 deg        R 0.2056 ( +3.8 %)  L 0.401 mH ( -6.6 %)  KV 17.13 ( -0.2 %)  dead time 0.81 us (A 0.76 B 0.91 C 0.83)  Halls +0.6 -0.4 -0.2 deg  left 110 mV  peak 3.3 A
+start angle 178 deg        R 0.2053 ( +3.7 %)  L 0.415 mH ( -3.4 %)  KV 17.10 ( -0.4 %)  dead time 0.81 us (A 0.82 B 0.79 C 0.82)  Halls +0.7 -0.1 -0.6 deg  left 127 mV  peak 3.3 A
+start angle 258 deg        R 0.2056 ( +3.8 %)  L 0.395 mH ( -8.2 %)  KV 17.14 ( -0.2 %)  dead time 0.81 us (A 0.79 B 0.81 C 0.87)  Halls +0.8 -0.6 -0.3 deg  left 102 mV  peak 3.5 A
+start angle 344 deg        R 0.2065 ( +4.3 %)  L 0.372 mH (-13.5 %)  KV 17.14 ( -0.2 %)  dead time 0.81 us (A 0.86 B 0.68 C 0.85)  Halls +0.8 -0.1 -0.8 deg  left 110 mV  peak 3.3 A
+no noise                   R 0.2054 ( +3.8 %)  L 0.399 mH ( -7.3 %)  KV 17.20 ( +0.2 %)  dead time 0.82 us (A 0.83 B 0.78 C 0.83)  Halls +0.6 -0.2 -0.4 deg  left 71 mV  peak 3.4 A
+no eddy currents           R 0.2060 ( +4.0 %)  L 0.422 mH ( -1.9 %)  KV 17.12 ( -0.3 %)  dead time 0.81 us (A 0.84 B 0.70 C 0.87)  Halls +0.6 -0.2 -0.4 deg  left 99 mV  peak 3.5 A
+dead time 0.2 us longer    R 0.2059 ( +4.0 %)  L 0.405 mH ( -5.9 %)  KV 17.23 ( +0.4 %)  dead time 1.03 us (A 1.15 B 0.84 C 0.96)  Halls +1.0 +0.1 -1.1 deg  left 116 mV  peak 3.4 A
+instant switching          R 0.1984 ( +0.2 %)  L 0.391 mH ( -9.0 %)  KV 17.24 ( +0.4 %)  dead time 0.66 us (A 0.58 B 0.84 C 0.65)  Halls +0.5 -0.1 -0.4 deg  left 131 mV  peak 3.3 A
+no dead time               R 0.1986 ( +0.3 %)  L 0.381 mH (-11.4 %)  KV 17.25 ( +0.5 %)  dead time -0.00 us (A 0.00 B 0.03 C -0.05)  Halls +0.7 -0.5 -0.2 deg  left 119 mV  peak 3.5 A
+phase A +0.3 us            R 0.2057 ( +3.9 %)  L 0.382 mH (-11.1 %)  KV 17.19 ( +0.1 %)  dead time 0.98 us (A 1.12 B 0.68 C 0.98)  Halls +0.1 +0.3 -0.5 deg  left 114 mV  peak 3.2 A
+phase B +0.3 us            R 0.2060 ( +4.0 %)  L 0.384 mH (-10.8 %)  KV 17.07 ( -0.6 %)  dead time 0.89 us (A 0.91 B 0.97 C 0.78)  Halls +1.0 -0.3 -0.7 deg  left 118 mV  peak 3.3 A
+phase C +0.3 us            R 0.2059 ( +4.0 %)  L 0.380 mH (-11.6 %)  KV 17.19 ( +0.1 %)  dead time 0.89 us (A 0.85 B 0.72 C 1.14)  Halls +1.0 -0.2 -0.8 deg  left 101 mV  peak 3.3 A
+phase B +0.1 us            R 0.2060 ( +4.0 %)  L 0.380 mH (-11.7 %)  KV 17.17 ( -0.0 %)  dead time 0.84 us (A 0.84 B 0.90 C 0.77)  Halls +0.8 -0.5 -0.3 deg  left 119 mV  peak 3.3 A
+motor R x2, L x0.6         R 0.3960 ( +2.1 %)  L 0.219 mH (-14.9 %)  KV 17.21 ( +0.2 %)  dead time 0.82 us (A 0.80 B 0.91 C 0.75)  Halls +0.5 -0.3 -0.2 deg  left 93 mV  peak 4.6 A
+wheel held (must fail)     stopped: 3
+all in limits
+```
+
+0.3 us on one phase shows, 0.1 us does not. A difference between the two dead times of the SAME leg (high side / low side)
+cannot be seen if the three legs have it: it moves the three phases together.

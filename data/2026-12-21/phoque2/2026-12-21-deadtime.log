@@ -1,0 +1,19 @@
+00:02:45   Dead-time calibration, max current [A]: 2.000
+00:02:45   MOT:Meas deadtime..
+00:02:45   MOT:Est. R: 0.09
+00:02:45   MOT:Est. deadtime comp: 0.25
+00:02:45   MOT:Min. threshold (measured): 2.62
+00:02:45   Measured compensation [V]: 0.2492
+00:02:45   Ratio to Vbus*dead_zone: 1.038
+00:02:45 module max |mean over 12 ms| U V W: 2.81 1.40 1.41 A, 38 readings; ME0, D0 sent
+00:02:46   comp [V]: 0.0000
+00:02:46   threshold: 0.2000
+00:02:46   use measured: 0
+00:02:46   equal ampl.: 0
+00:02:46   observer: 1
+00:02:46   openloop U [V]: 0.0300
+00:02:46   expected Vbus*dead_zone [V]: 0.2400
+00:02:47   I -0.0035 -0.0001 0.0035 0.175 9452 0
+00:02:48   encoder pos -286 (-25.14 deg) reads 18377727 errors 0 on 1
+00:02:48   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+00:02:48   temp raw 908 (0.731 V): NTC high side 30.5 C, NTC low side 96.9 C

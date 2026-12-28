@@ -1,0 +1,39 @@
+scope: 90 ms per reading of the 3 channels
+module zeros [V]: 1.6236 / 1.6400 / 1.6433
+open loop shaft angle 0.0000 rad -> target 0.6732 rad (el. 4.712 rad)
+[voice Windows] palier 1 ampère
+module 1.00 A: U -0.493 V -0.505 W 0.966 A, 10 readings
+  Monitor | target: 0.673 | Monitor | Vq: 0.430 | Monitor | Vd: 0.000 | Limits| volt: 0.430
+plateau 1.00 A: U 0.43 V, ia 1.014 ib -0.512 ic -0.502 A, el. angle nan rad, enabled 1, 46672 reads
+[voice Windows] palier 2 ampère
+module 2.00 A: U -1.006 V -1.021 W 1.978 A, 8 readings
+  Monitor | target: 0.673 | Monitor | Vq: 0.530 | Monitor | Vd: 0.000 | Limits| volt: 0.530
+plateau 2.00 A: U 0.53 V, ia 2.084 ib -1.053 ic -1.031 A, el. angle nan rad, enabled 1, 37306 reads
+  < last fault: 0
+motor disabled (ME0 sent)
+scope: 88 ms per reading of the 3 channels
+module zeros [V]: 1.6261 / 1.6435 / 1.6385
+open loop shaft angle 0.6730 rad -> target 0.9724 rad (el. 6.807 rad)
+[voice Windows] palier 1 ampère
+module 1.00 A: U -0.502 V 1.011 W -0.496 A, 11 readings
+  Monitor | target: 0.972 | Monitor | Vq: 0.430 | Monitor | Vd: 0.000 | Limits| volt: 0.430
+plateau 1.00 A: U 0.43 V, ia -0.523 ib 1.051 ic -0.528 A, el. angle nan rad, enabled 1, 50251 reads
+[voice Windows] palier 2 ampère
+module 2.00 A: U -0.980 V 1.968 W -0.956 A, 10 readings
+  Monitor | target: 0.972 | Monitor | Vq: 0.520 | Monitor | Vd: 0.000 | Limits| volt: 0.520
+plateau 2.00 A: U 0.52 V, ia -1.007 ib 2.028 ic -1.021 A, el. angle nan rad, enabled 1, 45702 reads
+  < last fault: 0
+motor disabled (ME0 sent)
+scope: 70 ms per reading of the 3 channels
+module zeros [V]: 1.6237 / 1.6400 / 1.6429
+open loop shaft angle 0.9720 rad -> target 1.2716 rad (el. 2.618 rad)
+[voice Windows] palier 1 ampère
+module 1.00 A: U 1.003 V -0.503 W -0.476 A, 10 readings
+  Monitor | target: 1.272 | Monitor | Vq: 0.430 | Monitor | Vd: 0.000 | Limits| volt: 0.430
+plateau 1.00 A: U 0.43 V, ia -0.516 ib -0.519 ic 1.035 A, el. angle nan rad, enabled 1, 45338 reads
+[voice Windows] palier 2 ampère
+module 2.00 A: U 1.962 V -0.991 W -0.930 A, 10 readings
+  Monitor | target: 1.272 | Monitor | Vq: 0.520 | Monitor | Vd: 0.000 | Limits| volt: 0.520
+plateau 2.00 A: U 0.52 V, ia -0.999 ib -1.010 ic 2.009 A, el. angle nan rad, enabled 1, 45372 reads
+  < last fault: 0
+motor disabled (ME0 sent)

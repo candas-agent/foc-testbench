@@ -93,7 +93,8 @@ driver still disabled, +`adc_off_shift`, +5 mA on the F103).
     BENCH_SIM=127.0.0.1:5555 python tools/ol_run.py --port rtt --env gd32f130 --voltage 1.8 --speed 0.5 --comp 0.605 --equal
 
 With `BENCH_SIM` set, `--port rtt` reaches the simulator's serial port whatever the board (`--env esc1` with
-`simfw_esc1`).
+`simfw_esc1`). The server request `X <key>=<value>` (`port.link.request`) is `set` of the scripts: a fault in the middle of a
+tool's run, e.g. `X hall_stuck_a=1`, `X locked=1`.
 
 Virtual scope: `scpi=<port>` (with `serve`) adds a Rigol DS1000Z on that port, the SCPI subset of `tools/bemf_capture.py`
 and `tools/bemf_coast.py` (`--ip 127.0.0.1 --scope-port <port>`): CH1, CH2, CH3 = phases A, B, C to the board ground,
