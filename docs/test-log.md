@@ -5774,7 +5774,86 @@ with CS_SHUNT 0.011005 / 0.011183 instead of 0.0108 / 0.0114 (takes out the 3.8 
 - **Correction 2: the standstill check of "night, 4" needs phase C unplugged.** With C connected, part of the current goes through it and a dead time gap changes the ratio: gap of 0.2 us, no gain
   error: read 0.983 or 1.014 (true currents 0.985 / 1.016); 0.4 us: 0.968. With C unplugged A and B carry the same current.
 
-## 2026-12-28 (night, 6): #139 the board compares its own legs: current gains, resistance and loss of each phase (simulation only, asked by Candas)
+## 2026-12-28 (night, 6): #99 do the causes of the ripple explain the F103 motor characterisation? (simulation only)
+`tools/charac_run.py` (real time server, --imax 1.1 --dt-imax 1.5 --coast-id 0.74, open loop --imax 1.5) on `simfw_f103_cal`, one cause at a time. Two seeds for R and KV coasting, one for friction and
+open loop. R = the tool's fit, shunt included (board 0.1966 = 0.1855 + 0.0111). `dt_f103_6427_cal` board values of 14 and 16/12.
+
+| | R fit [Ohm] | KV coasting | KV open loop | dry friction [Nm] |
+|---|---|---|---|---|
+| board | 0.197 | 17.14 | 16.87 | 0.174-0.177 |
+| reference model (true R 0.198, KV 17.17) | 0.196 / 0.194 | 17.10 / 17.13 | 17.00 | 0.176 |
+| + A / B gain error 3.8 % | 0.203 / 0.203 | 17.18 / 17.19 | 17.03 | 0.177 |
+| + gain error and cross term | 0.198 / 0.198 | 17.16 / 17.19 | 17.07 | 0.177 |
+| + fixed torque 6.5 mNm at 2x | 0.197 / 0.195 | 17.14 / 17.15 | 17.01 | 0.177 |
+| halls perfectly placed, no jitter | 0.195 / 0.196 | 17.17 / 17.11 | 17.02 | 0.177 |
+| unequal dead times alone (tasym) | 0.195 / 0.193 | 17.34 / 17.17 | 17.04 | 0.174 |
+| circuit=1 (true R 0.180) | 0.202 / 0.201 | 16.83 / 17.34 | 16.86 | 0.173 |
+| circuit=1 + all | 0.199 / 0.199 | 17.23 / 16.76 | 16.88 | 0.173 |
+| both gains 4 % low | 0.205 / 0.204 | | | |
+
+The reference model has 0.035 Ohm added to fit the board, so R was also run with only motor + shunt (0.155 + 0.011 = 0.166):
+
+| true R 0.166 | R fit |
+|---|---|
+| reference power stage | 0.164 / 0.164 |
+| circuit=1 | 0.188 / 0.187 |
+| circuit=1 + gain error | 0.191 / 0.190 |
+| board | 0.197 |
+
+- **R: of the 0.031 Ohm the board reads above motor + shunt, circuit=1 gives 0.022, the A / B gain error 0.003 (0.008 on the reference stage), 0.006 is left.** Halls and fixed torque: nothing within the seed
+  scatter (0.002). The unequal dead times alone: nothing; the R error comes with the rest of circuit=1 (diode charge, knee, slower edges; not separated here).
+- The 0.006 left is within what the unsettled scale of the currents allows (4 % on both gains = 0.009) or a real resistance (traces, connector): not separated.
+- **Open loop KV 16.87: circuit=1 gives it (16.86-16.89 with the runs of the afternoon), the ripple causes do not.** Coasting KV, friction: unchanged by all of them. Open loop L (0.401 on the board): not explained,
+  0.19-0.31 on the model.
+- Not independent for R: the values of circuit=1 were chosen on the board's static vectors, the same kind of measurement. Open loop KV was not used for that choice, nor was the motor's own R. The fit of circuit=1 itself asked for R 0.180,
+  not 0.166.
+- Check for the bench: `XXC2,2` gives the true R on both power stages (0.178-0.180 / 0.197-0.200 this afternoon). On the board: about 0.17-0.18 if circuit=1 is right, about 0.197 if the resistance is real.
+
+## 2026-12-28 (night, 7): #7 dead-time compensation with the leg's own loss curve instead of the current sign (simulation only)
+Trial on a copy of Arduino-FOC 5cfdabf (one voltage per leg read in a curve against the phase current setpoint, instead of the ramp +-D over DT; not published). Two power stages, both F103 gen 1: `circuit=1`, and
+the ngspice leg table put straight in the plant (best fit of the leg circuit, ideal switches). Curve = the loss of the stage, with its constant part removed (a voltage common to the three legs does nothing).
+Wheel 6427, calibrated currents, PI 0.2 / 0.3, 3 seeds. Classic = D 0.367, DT 0.277 (what charac_run gives for the board). Files: project folder f103-carte-circuit/compensation-courbe.
+
+True current ripple, harmonics 2-8 of the electrical turn [mA rms], `foc_current`:
+
+| | circuit=1, 1 / 2 / 5 rad/s | ngspice leg, 1 / 2 / 5 rad/s |
+|---|---|---|
+| none | 29 / 32 / 39 | 32 / 37 / 43 |
+| classic | 32 / 41 / 49 | 37 / 46 / 52 |
+| curve | 19 / 14 / 30 | 20 / 9 / 21 |
+
+- 2 rad/s, classic with D 0.33-0.41 and DT 0.1-0.7: 31 at best on circuit=1, 34 on the ngspice leg: never clearly under "none". -2 rad/s: same as +2 for every case.
+- **Wheel speed ripple: no change** in `foc_current` (35-40 mrad/s at 2 rad/s in all cases).
+- Which part of the curve helps, 2 rad/s: symmetrical part only (same loss for both current signs) 16 / 18; whole curve 14 / 9. So most of the gain is the shape against the current; the difference between the two signs
+  adds the rest. One constant value per MOSFET cannot do it: its part common to both signs cancels between legs.
+- Wrong curve (circuit=1, 2 rad/s): +15 % 19, -15 % 11, curve of the reference stage 19, currents read with the 3.8 % A / B error 18; measured current instead of the setpoint 15 (total ripple with the noise 69 instead of 44).
+  Curve of circuit=1 used on the ngspice leg: 11. Curve cut to 11 points 14 / 10, to 7 points 17 / 14.
+
+No current reading (`estimated_current`, R and KV exact, limit 1.5 A), 2 rad/s, true iq 0.380 A:
+
+| | circuit=1: ripple, estimated iq | ngspice leg |
+|---|---|---|
+| none | wheel does not start | wheel does not start |
+| classic D 0.367, DT 0.277 | 56 mA, -18 % | 66 mA, -13 % |
+| classic DT 0.1 / 0.4 | 53 / 47 mA, -62 / +10 % | 54 / 59 mA, -58 / +14 % |
+| curve | 18 mA, +10 % | 17 mA, 0 % |
+| curve of the other stage | | 41 mA, +19 % |
+
+Speed ripple harmonics there: 22 mrad/s classic, 9 curve.
+
+Characterisation with the compensation on (charac_run fit, 2 seeds for R, one for KV):
+
+| | circuit=1 (true R 0.180) | ngspice leg (true R 0.163) | KV open loop (true 17.17) |
+|---|---|---|---|
+| none, tool's own loss model | 0.202 / 0.199 | 0.201 / 0.201 | 16.89 / 17.00 |
+| classic | 0.221 / 0.221 | 0.212 / 0.212 | 17.07 / 17.07 |
+| curve | 0.177 / 0.178 | 0.162 / 0.162 | 16.86 / 17.06 |
+
+- **R becomes right within 2 % with the curve.** Open loop KV: no clear gain.
+- Limits: the curve is known exactly here, taken from the model itself. A curve measured by the board will be less exact (the +-15 % and "other stage" lines give the order of the loss). The ngspice leg is a different calculation but was fitted
+  on the same board data. Same curve on the three legs. The curve depends on the bus voltage and slightly on the duty cycle: not tried. Calculation time on the F103: not measured. Nothing tried on a board.
+
+## 2026-12-28 (night, 8): #139 the board compares its own legs: current gains, resistance and loss of each phase (simulation only, asked by Candas)
 `src/motorid/leg_id` (new), `test_native/motorid/legs.cpp`. One phase open (both MOSFETs off), 3 A through the two others: both sensors see the same current. Six directions of 60 degrees, 3.6 s, wheel aligned by
 the current; per direction 3 A, 3 A with one switching period out of two, 1.5 A. Two sensors are enough. Integer code in the PWM interrupt: 2.3 KB flash, 0.8 KB RAM (Cortex-M3, -Os).
 - Gains: ratio of the two readings, both directions (the zero errors go out). Resistance and loss: a pair gives the sum of two legs, three pairs give each leg. The common part of the shifts and the common scale of the sensors
