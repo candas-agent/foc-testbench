@@ -5181,3 +5181,43 @@ all in limits
 
 0.3 us on one phase shows, 0.1 us does not. A difference between the two dead times of the SAME leg (high side / low side)
 cannot be seen if the three legs have it: it moves the three phases together.
+
+## 2026-12-28: #139 does the bus current help? Scale of the current sensors found with it, virtual bench only
+
+Same test and board model as above (3 A, two phase sensors), plus the mean bus current of each PWM period. PC study
+(not in motor_id.c; scripts: project files, arbres-sindy/courant-bus). Bus current = sum of duty x phase current: fitting
+it on the free wheel test gives the scale of each phase sensor against the bus sensor. Bus current up to 0.6-0.9 A in the
+free wheel test. Four start angles per line; bus sensor with 60 mA noise, 20 mA step, 50 mA zero error, 0.5 ms filter.
+
+| real scale A / B | found A | found B | R without (gap) | R corrected by the scale of A |
+|---|---|---|---|---|
+| 1.00 / 1.00 | 1.006-1.012 | 1.008-1.011 | +4 % | +5 % |
+| 1.10 / 1.10 | 1.105-1.119 | 1.100-1.117 | -4 to -5 % | +5 to +7 % |
+| 0.90 / 0.90 | 0.902-0.907 | 0.899-0.906 | +14 to +15 % | +3 to +4 % |
+| 1.05 / 0.95 | 1.055-1.061 | 0.957-0.963 | -0 to -1 % | +5 to +6 % |
+
+- The gap left (+4-5 %) is the one of the rounded dead time, the same with right sensors.
+- The filter of the bus sensor must be known: ignored, the scales are 4 to 6 % high; assumed 0.3 ms instead of 0.5, 2 %.
+  Without knowing it: means over 32 ms, same precision for the common scale, +-3 % for one phase.
+- An error of the bus sensor goes straight into the result (+2 % on it: scales 2 % low). It replaces two (or three) sensor
+  scales by one, it does not remove the need of one right reference.
+- The still test alone is not enough (bus current too small, phase B carries half the current of A).
+- Phase sensors 35-43 % high (F103 board before its calibration): the 3 A test is then really 2.2 A, refused (too little).
+- To check on the board: what the F103 bus current input really reads (mean or a sample inside the period), its filter.
+
+## 2026-12-28: #139 calculation time of the motor measurement on the F103
+
+GD32F103 board 3946, USB only, no motor, 64 MHz, env `motorid_cost_f103` (371ae6a, cloud build 52283989713), tool
+`tools/motorid_cost_read.py`. The board replays computed readings; two runs identical, same check sum as the PC build
+(0x7651d4c3: every result bit for bit equal). One PWM period = 62.5 us.
+
+| part | mean | longest |
+|---|---|---|
+| `mid_period`, still test (interrupt) | 6.20 us | 6.97 us |
+| `mid_period`, free wheel (interrupt) | 7.09 us | 8.89 us |
+| `mid_poll` (main loop), per period | 7.23 us | 2.87 ms in one call, for 387 periods (24.2 ms) |
+| `mid_finish` (once, at the end) | 1.35 ms | |
+
+- Free wheel: 14.3 us per period in all, 23 % of the period. Calculation only: ADC, PWM registers and interrupt entry not
+  counted. STM32F103 not measured (slower flash, about 1.5 times longer in the 26/12 tests).
+- Board left on this firmware, no motor console: reflash before any motor test.
