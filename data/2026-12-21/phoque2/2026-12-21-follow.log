@@ -1,0 +1,57 @@
+22:46:16 encoder -103.27 deg, board 30.2 C
+22:47:35 encoder -103.27 deg, board 30.5 C
+22:47:54   a: module 1.50 A: U -0.761 V -0.771 W 1.540 A, 6 readings
+22:47:54   a: plateau 1.50 A: U 0.48 V, ia 1.580 ib -0.803 ic -0.777 A, el. angle nan rad, enabled 1, 27222 reads
+22:47:54   a: < last fault: 0
+22:47:56   a: encoder -102.22 deg, board 30.7 C
+22:48:14   b: module 1.50 A: U -0.781 V 1.540 W -0.764 A, 6 readings
+22:48:14   b: plateau 1.50 A: U 0.48 V, ia -0.764 ib 1.577 ic -0.813 A, el. angle nan rad, enabled 1, 26605 reads
+22:48:14   b: < last fault: 0
+22:48:15   b: encoder -103.01 deg, board 30.4 C
+22:48:33   a: module 1.50 A: U -0.762 V -0.771 W 1.541 A, 6 readings
+22:48:33   a: plateau 1.50 A: U 0.48 V, ia 1.591 ib -0.809 ic -0.782 A, el. angle nan rad, enabled 1, 27209 reads
+22:48:33   a: < last fault: 0
+22:48:35   a: encoder -102.13 deg, board 30.5 C
+22:48:35 1.5 A: steps -0.79 / +0.88 deg (expected 17.1), follows: False
+22:48:57   a: module 2.00 A: U -0.950 V -0.977 W 1.941 A, 6 readings
+22:48:57   a: plateau 2.00 A: U 0.52 V, ia 2.026 ib -1.030 ic -0.996 A, el. angle nan rad, enabled 1, 27193 reads
+22:48:57   a: < last fault: 0
+22:48:59   a: encoder -93.60 deg, board 30.5 C
+22:49:18   b: module 2.00 A: U -1.005 V 2.000 W -0.991 A, 6 readings
+22:49:18   b: plateau 2.00 A: U 0.52 V, ia -0.991 ib 2.047 ic -1.056 A, el. angle nan rad, enabled 1, 26632 reads
+22:49:18   b: < last fault: 0
+22:49:20   b: encoder -93.69 deg, board 30.5 C
+22:49:39   a: module 2.00 A: U -0.951 V -0.975 W 1.944 A, 6 readings
+22:49:39   a: plateau 2.00 A: U 0.52 V, ia 2.022 ib -1.027 ic -0.995 A, el. angle nan rad, enabled 1, 27199 reads
+22:49:39   a: < last fault: 0
+22:49:40   a: encoder -93.69 deg, board 30.5 C
+22:49:40 2.0 A: steps -0.09 / +0.00 deg (expected 17.1), follows: False
+22:50:04   a: module 2.50 A: U -1.219 V -1.247 W 2.508 A, 6 readings
+22:50:04   a: plateau 2.50 A: U 0.57 V, ia 2.600 ib -1.322 ic -1.279 A, el. angle nan rad, enabled 1, 27201 reads
+22:50:04   a: < last fault: 0
+22:50:06   a: encoder -91.58 deg, board 30.5 C
+22:50:27   b: module 2.50 A: U -1.281 V 2.570 W -1.284 A, 6 readings
+22:50:27   b: plateau 2.50 A: U 0.57 V, ia -1.284 ib 2.638 ic -1.353 A, el. angle nan rad, enabled 1, 26602 reads
+22:50:27   b: < last fault: 0
+22:50:29   b: encoder -75.23 deg, board 30.5 C
+22:50:50   a: module 2.50 A: U -1.217 V -1.250 W 2.509 A, 6 readings
+22:50:50   a: plateau 2.50 A: U 0.57 V, ia 2.596 ib -1.319 ic -1.277 A, el. angle nan rad, enabled 1, 27186 reads
+22:50:50   a: < last fault: 0
+22:50:51   a: encoder -80.86 deg, board 30.5 C
+22:50:51 2.5 A: steps +16.35 / -5.62 deg (expected 17.1), follows: False
+22:51:15   a: module 3.00 A: U -1.418 V -1.456 W 2.911 A, 6 readings
+22:51:15   a: plateau 3.00 A: U 0.61 V, ia 3.009 ib -1.528 ic -1.481 A, el. angle nan rad, enabled 1, 27214 reads
+22:51:15   a: < last fault: 0
+22:51:17   a: encoder -84.38 deg, board 30.5 C
+22:51:39   b: module 3.00 A: U -1.501 V 2.993 W -1.496 A, 6 readings
+22:51:39   b: plateau 3.00 A: U 0.61 V, ia -1.492 ib 3.065 ic -1.573 A, el. angle nan rad, enabled 1, 26627 reads
+22:51:39   b: < last fault: 0
+22:51:41   b: encoder -75.67 deg, board 30.5 C
+22:52:03   a: module 3.00 A: U -1.423 V -1.462 W 2.921 A, 6 readings
+22:52:03   a: plateau 3.00 A: U 0.61 V, ia 3.022 ib -1.536 ic -1.486 A, el. angle nan rad, enabled 1, 27185 reads
+22:52:03   a: < last fault: 0
+22:52:05   a: encoder -84.29 deg, board 30.5 C
+22:52:05 3.0 A: steps +8.70 / -8.61 deg (expected 17.1), follows: False
+22:52:11 I 0.0173 -0.0121 -0.0052 0.177 20526 0
+22:52:12 I 0.0124 -0.0099 -0.0026 0.198 20532 0
+22:52:13 I 0.0130 -0.0104 -0.0027 0.204 20536 0
