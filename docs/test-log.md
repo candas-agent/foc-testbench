@@ -5652,3 +5652,29 @@ Motor model of the simulator (`plant.cpp`), F103 6427 board and wheel, 3 A. Erro
   of 114. Without that limit, up to 43 % off. Part of the gain is two errors that cancel (without eddy currents: +1.4 % / -4.3 %). Not in the board code.
 - Limit: the model has the same 1 / i shape as the fit. On the real 6427 board the same shape gave R 0.186 on 16/12 for 0.155 with
   the LCR meter, so another error remains there. Calculation time on the F103 not measured again.
+
+## 2026-12-28 (night): #139 new inductance test, and the measurement replayed on the ngspice circuit (simulation only)
+- **Inductance**: 0.25 s of small pulses across (+-1/4 of the current, 1.25 ms each) while 3 A hold the wheel; L = (sum of voltage - R i)
+  / change of current, signed by the pulse. Replaces the value of the free wheel fit, which was too low for three reasons: noise correction
+  of a board with two current sensors (1.5, should be 2: about 2 %, fixed), eddy currents of the model (about 6 %), the rest not found (2-3 %).
+
+  | L error | before: median, 90 % below | now: median, 90 % below |
+  |---|---|---|
+  | wheel + F103, 40 noise draws | -9.5 %, 12.5 | +0.6 %, 2.1 |
+  | circuit board (`circuit`), 40 | -9.0 %, 11.6 | +2.7 %, 4.1 |
+  | random motors and boards, 125 / 126 measured of 160 | -11.8 %, 18.0 | +1.5 %, 5.5 |
+  | 199 motors, instant switching, abs. error | 4.7 %, 11.2 | 1.3 %, 2.5 |
+
+- **ngspice** (3 legs, bus, sense amplifiers, motor without eddy currents; 3 sets of parts fitted on 28/12; `src/motorid` computes the duty
+  cycles; shorter still test: 2 series of steps instead of 8, no 0.8 s wait):
+
+  | error, sets 0 / 1 / 2 | before | now |
+  |---|---|---|
+  | R | +15.5 / +18.1 / +9.7 % | +6.4 / +8.4 / +1.3 % |
+  | L | -15.3 % (set 0, 0.57 s of free wheel) | +1.6 / +3.7 / +1.4 % |
+
+  R stays too high there: the loss of a leg still grows from 1.5 to 3 A (0.97 -> 1.03 us, set 0), which a resistance also does. The
+  +0.2 % of the entry above comes from a model with the same 1 / i shape as the fit. Sense amplifiers: 0 to +3 % of the R error.
+- Tried and dropped: only one leg switching (two stay low): R -9 % with a line, -38 % with 1 / i on the circuit; instrumental variable
+  and eddy current term in the free wheel fit: L still 4-9 % low.
+- `bench`: all in limits, L now checked (5 %). Whole measurement 3.2 s. Time on the F103 not measured again.
