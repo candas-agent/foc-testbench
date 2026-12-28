@@ -20,6 +20,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `fastmath_read.py`: F103, env fastmath_f103, no peripheral: cost of each part of loopFOC, of lighter variants (table, polynomial, float bits, integers) and of whole lighter loops, difference with dev in timer ticks.
 - `eferucost_read.py`: F103, envs eferucost_*, no peripheral: time of the EFeru hoverboard firmware's motor controller (one motor, both), replaying moments of simulated runs written by `eferu_traces.py` (PC, needs the Arduino-FOC-sim harness).
 - `loopcost.py`: F103, envs loopcost_*, no peripheral: time of loopFOC / move of several versions of SimpleFOC (real library classes, registers replaced by RAM), and their compare values against the first version.
+- `pwmcost.py`: F103 / ESC1, envs pwmcost_*: time from the phase voltages to the compare registers (register pointers, period kept, integers) against the library. No pin on the timer.
 - `git_prune.py`: removes the bench computer's worktrees and local branches whose work is all on origin/main (clean, unchanged for 12 h; never main, bench/*, backup/*). `--dry-run` to only list. Run at the start of each session (CLAUDE.md).
 
 ## Equivalence ("same behaviour" checks)
