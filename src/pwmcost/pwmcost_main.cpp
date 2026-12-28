@@ -8,30 +8,36 @@
  *   4 outputs of a phase switched only when its state changes               5 volts to ticks in one product, no division
  *   6 same, limits on the integers
  * then with the space vector centring, from the alpha and beta voltages: 7 dev, 8 centring in float + way 5, 9 all in integers.
+ * 10: FastDriver6PWM of the bench firmware, volts to ticks factor calculated in every call; 11 factor calculated once;
+ * 12 as 10 with the centring of the motor in float; 13 as 10, sine PWM in the motor and centring by the driver.
+ * Then random supply voltages, limits, phase voltages and phase states: registers of FastDriver6PWM against the library's.
  * Results in the global `pc`, read by tools/pwmcost.py.
  */
 #include <Arduino.h>
 #include <SimpleFOC.h>
 #include "drivers/hardware_specific/stm32/stm32_mcu.h"
 #include "drivers/hardware_api.h"
+#include "../../lib/testbench/src/fast_driver.h"
 
 #define PC_MAGIC 0x5E2F1342u
 #define TICKS 2000
 #define VBUS 26.0f
 #define N 512
-enum { WAYS = 10 };
+enum { WAYS = 14, CHECKS = 20000 };
 
 struct Results {
   uint32_t magic, state, cpu_hz, ways, n;
   uint32_t cycles[WAYS][3];     // mean, min, max
   uint32_t differ[WAYS], most;  // compare values that differ from dev, largest compare value used
   uint32_t gap[WAYS];           // largest difference in ticks
+  uint32_t checks, check_differ, check_gap, check_outputs;  // compare values, largest difference, output enables
   uint32_t unsafe;              // MOE seen on, or counter running
 } pc;
 
 static TIM_HandleTypeDef ht;
 static STM32DriverParams par;
 static BLDCDriver6PWM driver(1, 2, 3, 4, 5, 6);
+static FastDriver6PWM fast(1, 2, 3, 4, 5, 6);
 static struct Cached {
   volatile uint32_t* ccr[3];
   float ticks;                  // period in timer ticks
@@ -132,8 +138,16 @@ WAY allIntegers(float a, float b, float) {
   write(clampTicks((ta + center) >> 8), clampTicks((tb + center) >> 8), clampTicks((tc + center) >> 8), false);
 }
 
+WAY benchDriver(float a, float b, float c) { fast.setPwm(a, b, c); }
+WAY benchDriverCentred(float a, float b, float) { float u[3]; centred(a, b, u); fast.setPwm(u[0], u[1], u[2]); }
+
+WAY benchSineCentred(float a, float b, float) {  // SinePWM of BLDCMotor::setPhaseVoltage, the driver centres
+  const float center = driver.voltage_limit / 2;
+  fast.setPwm(a + center, -0.5f * a + _SQRT3_2 * b + center, -0.5f * a - _SQRT3_2 * b + center);
+}
+
 typedef void (*Way)(float, float, float);
-static const Way WAY_LIST[WAYS] = {dev, oneDivision, pointers, keptPeriod, stateOnChange, oneProduct, integerLimits, devCentred, floatCentred, allIntegers};
+static const Way WAY_LIST[WAYS] = {dev, oneDivision, pointers, keptPeriod, stateOnChange, oneProduct, integerLimits, devCentred, floatCentred, allIntegers, benchDriver, benchDriver, benchDriverCentred, benchSineCentred};
 
 WAY emptyWay(float, float, float) {}
 static uint32_t once(Way f, const float* u, float third) {
@@ -143,6 +157,13 @@ static uint32_t once(Way f, const float* u, float third) {
   const uint32_t t = cycles() - t0;
   interrupts();
   return t;
+}
+
+static bool useFast() {  // as init(), without the pins
+  fast.voltage_power_supply = VBUS; fast.voltage_limit = VBUS;
+  fast.params = &par; fast.initialized = true;
+  fast.phase_state[0] = fast.phase_state[1] = fast.phase_state[2] = PhaseState::PHASE_ON;
+  return fast.attach();
 }
 
 void setup() {
@@ -164,6 +185,7 @@ void setup() {
   driver.setPhaseState(PhaseState::PHASE_ON, PhaseState::PHASE_ON, PhaseState::PHASE_ON);
   k.ccr[0] = &TIM1->CCR1; k.ccr[1] = &TIM1->CCR2; k.ccr[2] = &TIM1->CCR3;
   k.ticks = TICKS;
+  if (!useFast()) { pc.state = 9; return; }
   for (int i = 0; i < 3; i++) setState(i);
 
   for (int i = 0; i < N; i++) {  // 16 V amplitude at most: a few voltages are over the limits, as in saturation
@@ -175,7 +197,10 @@ void setup() {
   uint32_t empty = 0xFFFFFFFFu;
   for (int i = 0; i < 32; i++) { const uint32_t t = once(emptyWay, abc[0], 0); if (t < empty) empty = t; }
   for (int w = 0; w < WAYS; w++) {
-    const bool from_ab = w >= 7;
+    const bool from_ab = w >= 7 && w != 10 && w != 11;
+    if (w == 11) fast.fixSupply();
+    if (w == 12) { fast = FastDriver6PWM(1, 2, 3, 4, 5, 6); useFast(); }
+    fast.center_phases = w == 13;
     uint32_t sum = 0, lo = 0xFFFFFFFFu, hi = 0;
     for (int i = -16; i < N; i++) {
       const int j = i & (N - 1);
@@ -193,6 +218,37 @@ void setup() {
       if ((TIM1->BDTR & TIM_BDTR_MOE) || (TIM1->CR1 & TIM_CR1_CEN)) pc.unsafe++;
     }
     pc.cycles[w][0] = sum / N; pc.cycles[w][1] = lo; pc.cycles[w][2] = hi;
+  }
+  fast.center_phases = false;
+  uint32_t g = 1;
+  auto rnd = [&](float lo, float hi) { g ^= g << 13; g ^= g >> 17; g ^= g << 5; return lo + (hi - lo) * (g >> 8) / 16777216.0f; };
+  static const PhaseState STATES[4] = {PhaseState::PHASE_ON, PhaseState::PHASE_OFF, PhaseState::PHASE_HI, PhaseState::PHASE_LO};
+  for (int i = 0; i < CHECKS; i++) {
+    const float supply = i % 50 == 7 ? 0.0f : rnd(6, 60);
+    // (a supply of 0 with a limit above it, impossible after init(): the library writes 100 %, FastDriver6PWM 0)
+    const float limit = i % 3 || supply == 0 ? supply : i % 50 == 9 ? 0.0f : rnd(0, 70);
+    const float u[3] = {i % 5 ? rnd(-10, 70) : supply, rnd(-10, 70), i % 7 ? rnd(0, supply) : limit};
+    PhaseState s[3];
+    for (int p = 0; p < 3; p++) s[p] = i % 4 ? PhaseState::PHASE_ON : STATES[(int)rnd(0, 3.99f)];
+    driver.voltage_power_supply = fast.voltage_power_supply = supply;
+    driver.voltage_limit = fast.voltage_limit = limit;
+    uint32_t v[2][4];
+    for (int d = 0; d < 2; d++) {
+      BLDCDriver6PWM& drv = d ? fast : driver;
+      if (d) { TIM1->CCER = 0; *k.ccr[0] = *k.ccr[1] = *k.ccr[2] = 12345; }  // nothing left from the library's call
+      drv.setPhaseState(s[0], s[1], s[2]);
+      drv.setPwm(u[0], u[1], u[2]);
+      for (int p = 0; p < 3; p++) v[d][p] = *k.ccr[p];
+      v[d][3] = TIM1->CCER;
+    }
+    for (int p = 0; p < 3; p++) {
+      const uint32_t e = abs((int32_t)v[0][p] - (int32_t)v[1][p]);
+      if (e) pc.check_differ++;
+      if (e > pc.check_gap) pc.check_gap = e;
+    }
+    if (v[0][3] != v[1][3]) pc.check_outputs++;
+    if ((TIM1->BDTR & TIM_BDTR_MOE) || (TIM1->CR1 & TIM_CR1_CEN)) pc.unsafe++;
+    pc.checks++;
   }
   pc.state = 5;
 }

@@ -54,8 +54,18 @@ int bench_align_sensor(Sensor* s);  // SA for the board sensor: link, initFOC al
 #endif
 
 extern BLDCMotor motor;
+#ifdef BENCH_FAST_PWM  // lighter setPwm(), simplefoc-work #134
+#include "fast_driver.h"
+extern FastDriver6PWM driver;
+#else
 extern BLDCDriver6PWM driver;
+#endif
+#ifdef BENCH_FAST_CS  // lighter getPhaseCurrents(), simplefoc-work #134
+#include "fast_current_sense.h"
+extern FastLowsideCurrentSense currentSense;
+#else
 extern LowsideCurrentSense currentSense;
+#endif
 extern Commander command;
 // commands and messages: Serial (ESC1 virtual COM port) or RTT (GD32 board, through the ST-Link)
 extern Stream& bench_io;

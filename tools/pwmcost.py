@@ -15,9 +15,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from board_mem import elf_symbols  # noqa: E402
 
 WAYS = ("dev|one division|+ register pointers|+ period kept|+ phase state on change|+ volts to ticks in one product|"
-        "+ limits in integers|with centring: dev|with centring: float|with centring: integers").split("|")
+        "+ limits in integers|with centring: dev|with centring: float|with centring: integers|bench driver, factor every call|bench driver, factor once|with centring: bench driver|sine PWM, centring by bench driver").split("|")
 W = len(WAYS)
-FMT = f"<5I{3 * W}I{W}II{W}II"
+FMT = f"<5I{3 * W}I{W}II{W}I5I"
 
 
 def main():
@@ -39,13 +39,16 @@ def main():
             sys.exit(f"not done, magic {head[0]:#x} state {head[1]}")
         v = struct.unpack(FMT, bytes(s.target.read_memory_block8(addr, size)))
     mhz, n, cyc = v[2] / 1e6, v[4], v[5:5 + 3 * W]
-    differ, most, gap, unsafe = v[5 + 3 * W:5 + 4 * W], v[5 + 4 * W], v[6 + 4 * W:6 + 5 * W], v[6 + 5 * W]
+    differ, most, gap = v[5 + 3 * W:5 + 4 * W], v[5 + 4 * W], v[6 + 4 * W:6 + 5 * W]
+    checks, check_differ, check_gap, check_outputs, unsafe = v[6 + 5 * W:]
     if min(cyc) == 0 or max(cyc) > 1000000:
         sys.exit("cycle counter stopped during the run: values not valid")
     print(f"{mhz:.0f} MHz, largest compare value {most} of 2000, unsafe {unsafe}")
     for i, name in enumerate(WAYS):
         m, lo, hi = cyc[3 * i:3 * i + 3]
         print(f"  {name:34s} {m:5d} / {lo:5d} / {hi:5d} cycles (mean/min/max) {m / mhz:6.2f} us, {differ[i]} of {3 * n} differ from dev, max {gap[i]} ticks")
+    print(f"  bench driver, {checks} random supplies, limits, voltages and phase states: {check_differ} of {3 * checks} compare values "
+          f"differ from dev, max {check_gap} ticks; output enables differ {check_outputs} times")
 
 
 if __name__ == "__main__":

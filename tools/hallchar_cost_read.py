@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Flashes and reads env hallchar_cost_f103 (src/hallchar_cost): time of the class HallMotorCharacteriser, calculation only. No
+Flashes and reads envs hallchar_cost_f103, hallchar_lib_f103, hallchar_fast_f103, hallchar_raw_f103 (src/hallchar_cost): time of the class HallMotorCharacteriser, calculation only. No
 peripheral is used: the motor cannot move. The board must be in a state where flashing is allowed (motor disabled, CLAUDE.md).
 
   python tools/hallchar_cost_read.py --elf .pio/cloud/<run>/hallchar_cost_f103/firmware.elf [--probe UID] [--no-flash]
@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from board_mem import elf_symbols  # noqa: E402
 
 PYOCD = os.path.join(os.path.dirname(sys.executable), "pyocd.exe")
-FMT = "<4I27I8I10f"
+FMT = "<4I27I8I10f5If"
 PHASES = ("rest", "voltage ramp", "voltage steps", "(solving)", "halls, one turn", "(solving)", "wheel held", "free wheel", "(solving)")
 
 
@@ -43,6 +43,8 @@ def main():
             v = struct.unpack(FMT, bytes(s.target.read_memory_block8(addr, size)))
             if v[0] == 0x31DC0C1A and v[1] == 5:
                 break
+            if v[0] == 0x31DC0C1A and v[1] == 9:
+                sys.exit("the lighter driver or current sense did not find its registers")
             if time.time() > end:
                 sys.exit(f"not done: magic {v[0]:#x} state {v[1]}")
     mhz, n, mean, top = v[2] / 1e6, v[4:13], v[13:22], v[22:31]
@@ -52,10 +54,14 @@ def main():
     for k, name in enumerate(PHASES):
         if n[k]:
             print(f"step(), {name:16s} {n[k]:6d} steps  mean {mean[k] / mhz:7.2f} us  longest {top[k] / mhz:7.2f} us")
-    print(f"  of which currents in amperes and voltages (library, float): mean {v[31] / mhz:.2f} us")
+    print(f"  of which current readings and voltages to the driver: mean {v[31] / mhz:.2f} us")
     print(f"poll(), free wheel: per step {v[32] / mhz:.2f} us, longest call {v[33] / mhz:.0f} us for {v[34]} steps")
     print("poll(), end of the voltage steps {:.1f} ms, of the halls {:.2f} ms, of the test {:.2f} ms".format(*(x / mhz / 1000 for x in v[35:38])))
-    f = v[39:]
+    if v[49]:
+        names = ("library, memory", "library, registers", "lighter", "lighter, calibration fixed", "raw, no float")
+        print("reading of two phases: " + ", ".join(f"{k} {c / mhz:.2f} us" for k, c in zip(names, v[49:54])))
+        print(f"  largest gap library / lighter over the 4096 ADC steps: {v[54] * 1000:.2f} mA (1 step = 29.8 mA)")
+    f = v[39:49]
     print(f"found R {f[0]:.5f} L {f[1] * 1e3:.4f} mH KV {f[2]:.3f} dead {f[3] * 1e6:.3f} us")
     print(f"check sum 0x{v[38]:08x}", "" if not a.expect else "same as the PC" if v[38] == int(a.expect, 0) else f"DIFFERENT from the PC {a.expect}")
 

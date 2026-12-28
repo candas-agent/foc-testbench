@@ -5580,3 +5580,52 @@ masked. 512 voltage triples, some over the limits. 2 runs per board, same cycles
 - Not counted: change of the supply voltage, of the limit or of a phase state (none during the test). The checks for them are counted.
 - Not a library version: dc_a / dc_b / dc_c are not updated by the last four ways, and only the hardware 6PWM of the STM32 is covered.
 - The 3946 keeps pwmcost_f103 (no motor console): reflash before any motor test. ESC1 back on esc1_vbus (51961204404).
+
+## 2026-12-28: #134 lighter driver and current sense of the bench firmware, and #139 with them (GD32F103 3946 and ESC1, USB only, no motor)
+`lib/testbench/src/fast_driver.h` (FastDriver6PWM) and `fast_current_sense.h` (FastLowsideCurrentSense): derived from the library's
+classes, library not modified. Off by default in the bench firmware (`-D BENCH_FAST_PWM`, `-D BENCH_FAST_CS`; envs `perf_fastpwm_f103`,
+`perf_fastio_f103` compile, not flashed). Every run done twice, same cycles.
+
+Driver, `pwmcost_*` fdee0b3, build 52301284545, phase voltages to registers:
+
+| | F103, us | ESC1, us | compare values against dev |
+|---|---|---|---|
+| library dev | 28.77 | 3.21 | |
+| FastDriver6PWM, ticks per volt recalculated in each call | 10.12 | 1.20 | same |
+| ticks per volt calculated once (`fixSupply()`) | 5.08 | 0.95 | same |
+| with SVPWM centring: library dev | 41.91 | 4.15 | |
+| centring of the motor in float, FastDriver6PWM | 23.16 | 1.44 | same |
+| sine PWM in the motor, centring by the driver (`center_phases`) | 16.84 | 1.42 | 69 of 1536 differ, 1 tick at most |
+
+- 20000 random supplies, limits, voltages, phase states: 708 of 60000 compare values differ, 1 tick at most; output enables always the same.
+- dev on the ESC1 reads 2.81 us in the entry above, 3.21 here: same code, other build (cause not looked for).
+
+Current sense, two phases, F103, `hallchar_fast_f103` 076eae5, build 52304420508:
+
+| | us |
+|---|---|
+| library, ADC registers | 13.81 |
+| library, values kept by the ADC interrupt | 15.41 |
+| FastLowsideCurrentSense | 3.89 |
+| same, `fixCalibration()` (no check of the zeros and gains) | 3.36 |
+| `raw16()`, no float | 0.47 |
+
+- Largest gap with the library over the 4096 ADC steps: 0.15 mA (1 step = 29.8 mA). First version 10.17 us: memcmp() was a real call.
+- STM32F1 only; other families, the ESC1 included, keep the library's function.
+
+HallMotorCharacteriser (#139), `step()` on its simulated wheel, 62.5 us per PWM period, `tools/hallchar_cost_read.py`:
+
+| | mean, free wheel | longest | of which currents and voltages |
+|---|---|---|---|
+| calculations of the library in memory (entry above) | 48.94 | 73.70 | 29.91 |
+| real library classes (`hallchar_lib_f103`, 3046c3c, build 52303334548) | 60.45 | 107.70 | 41.72 |
+| lighter driver and current sense (076eae5) | 31.88 | 59.39 | 13.31 |
+| same without float (`hallchar_raw_f103`, 3046c3c) | 14.75 | 46.64 | 2.00 |
+
+- The library with its real classes is slower than the first measurement said: the search of the pin and the registers were missing there.
+- `poll()` (main loop) adds 7.2 us per step. Longest steps are at the end of a phase (rest: means in float); the others stay under 34 us (lighter)
+  and 17 us (no float) in the phases without such a step.
+- Results: identical with the library and the lighter classes (check sum 0x5b014f41). Without float R 0.19758 / 0.19767, L 0.4088 / 0.4103 mH,
+  KV 17.213 / 17.198. Not counted: interrupt entry, ADC registers.
+- "Without float" needs the two virtual conversions added to the class: Arduino-FOC fork fef1d49 (claude/project-thread-htsb29), pinned by the env.
+- The 3946 keeps hallchar_fast_f103 (52304420508), no motor console: reflash before any motor test. ESC1 on esc1_vbus (51961204404).
