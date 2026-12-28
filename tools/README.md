@@ -34,7 +34,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
   bench log, halls included (`./build.sh <lib> <drivers>`, `./benchsim compare`). See its README.
 - `motorid_cost_read.py`: env motorid_cost_f103, time of src/motorid on the F103, calculation only (no motor, no peripheral).
 - `bus_current_read.py`: env bus_current_f103, zero, noise and drift of the F103 bus current inputs at rest (USB only, reads only).
-- `hallchar_cost_read.py`: env hallchar_cost_f103, time of the experimental library class HallMotorCharacteriser, calculation only (no motor, no peripheral).
+- `hallchar_cost_read.py`: envs hallchar_cost_f103 (calculation only), hallchar_lib_f103, hallchar_fast_f103, hallchar_raw_f103 (real classes, library / lighter / no float): time of the experimental library class HallMotorCharacteriser. No motor, no pin.
 - `test_native/motorid`: src/motorid (the board measures R, L, flux and dead time by itself, Candas1/simplefoc-work#139) on the motor model: `sh build.sh && ./bench`; `./bench <dir>` then `terms.py <dir>/*.txt` looks for one dead time per phase.
 - `test_native/nan56`: #56 reproduction, `_atan2(0,0)` NaN through LinearHall / MXLEMMING in the motor loop, with the proposed fixes.
 - `test_native/benchfw`: the bench firmware itself (src/main.cpp + lib/testbench + SimpleFOC, all boards on Serial) built for the PC on the
