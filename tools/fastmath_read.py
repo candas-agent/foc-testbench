@@ -25,7 +25,8 @@ FNS = ("sincos dev|sincos one index|sincos one index + bits|sincos polynomial|si
        "atan2 dev|atan2 dev + bits|atan2 order 2 + bits|atan2 integers|atan2f|normalize dev|normalize no fmodf|sqrt dev|"
        "sqrt + Newton|sqrtf|constrain dev|constrain bits|fabsf|fabs bits|0.5f * x|half on the exponent|a + b|a * b|a / b|"
        "a < b float|a < b bits").split("|")
-LOOPS = ("dev", "float regrouped", "float + bits + int SVPWM", "integers", "integers, int angle")
+LOOPS = ("dev", "float regrouped", "float + bits + int SVPWM", "integers", "integers, int angle",
+         "integers, hall estimator (interpolated, speed)", "integers, hall estimator, fixed dt, no clock")
 NP, NF, NL = len(PARTS), len(FNS), len(LOOPS)
 FMT = f"<4I{2 * NP}I{2 * NF}I{2 * NL}I2I{NL}i{NL}II"
 
@@ -50,7 +51,7 @@ def main():
         time.sleep(1)
         for _ in range(60):
             v = list(struct.unpack(FMT, bytes(s.target.read_memory_block8(addr, size))))
-            if v[0] == 0x5E2F0F01 and v[1] == 5:
+            if v[0] == 0x5E2F0F02 and v[1] == 5:
                 break
             time.sleep(0.5)
         else:
@@ -75,6 +76,8 @@ def main():
     print("loopFOC, foc_current + SVPWM, 2 currents, halls")
     for k, (n, m) in enumerate(zip(LOOPS, loops)):
         row(n, m)
+        if k >= 5:
+            continue
         if k:
             print(f"{'':35s}compare values against dev: max {dmax[k]} ticks of 2000, mean {dsum[k] / dn:.3f}")
     print(f"  dev, torque mode voltage: {volt} cycles {volt / mhz:.2f} us; integer range ok: {ok}")

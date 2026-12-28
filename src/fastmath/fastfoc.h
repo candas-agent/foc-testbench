@@ -66,6 +66,7 @@ struct Hw {
   virtual void ticks(int32_t a, int32_t b, int32_t c) = 0;       // timer compare values, 0 .. arr
   // electrical position without float, 65536 = one electrical turn, before direction and zero; false: not available
   virtual bool phase(uint32_t*) { return false; }
+  virtual int halls() { return 0; }                              // levels of the three hall sensors, bits A B C
   float offset_a = 0, offset_b = 0;   // [codes]
   float amps_a = 1, amps_b = 1;       // [A / code]
   int32_t arr = 2000;                 // compare value of 100 %
@@ -151,6 +152,33 @@ template <bool BITS> struct FastFloat : FastMotor {
   }
 };
 
+// Hall position and speed in integers, counted in control periods (fixed rate), the position interpolated between two
+// edges with the speed of the last sector. 65536 = one electrical turn.
+struct HallEstimator {
+  static const int32_t SECTOR = 10923, STOPPED = 2000;  // [periods] without an edge: no interpolation
+  int32_t sector = 0, count = 0, dir = 0;
+  int32_t speed = 0;                             // [phase / period x 256], signed
+  uint32_t step(int code) {
+    static const int8_t OF_CODE[8] = {-1, 0, 2, 1, 4, 5, 3, -1};
+    const int32_t s = OF_CODE[code & 7];
+    if (s >= 0 && s != sector) {
+      int32_t d = s - sector;
+      if (d > 3) d -= 6; else if (d < -3) d += 6;
+      dir = d > 0 ? 1 : -1;
+      speed = dir * (SECTOR << 8) / (count + 1);  // the period of the edge counts too
+      sector = s; count = 0;
+    } else if (count < STOPPED) {
+      count++;
+    } else {
+      speed = 0;
+    }
+    if (speed == 0) return (uint32_t)(sector * SECTOR + SECTOR / 2);
+    int32_t f = (count * (speed < 0 ? -speed : speed)) >> 8;
+    if (f > SECTOR) f = SECTOR;
+    return (uint32_t)(sector * SECTOR + (dir > 0 ? f : SECTOR - f));
+  }
+};
+
 struct FastFixed : FastMotor {
   FastFixed(int pp) : FastMotor(pp) {}
   static const int CU = 2;                       // currents: ADC codes of phase A x 4
@@ -160,6 +188,7 @@ struct FastFixed : FastMotor {
   int32_t sp_max, tf16, kp, ki, lim, top;
   int32_t iq = 0, id = 0, eq = 0, ed = 0, sq = 0, sd = 0;
   bool int_angle = false;                        // position from Hw::phase(), no float
+  HallEstimator* est = nullptr;                  // position from Hw::halls(), interpolated, and speed; no float
   bool range_ok = false;                         // the gains fit in the integers
   void restart() override { iq = id = eq = ed = sq = sd = 0; last_us = _micros(); }
   void config() override;

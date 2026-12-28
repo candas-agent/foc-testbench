@@ -4975,6 +4975,79 @@ The library is not modified; DAC3 replaces the shunt of phase A at the input of 
   on this board). In closed loop phases B and C are written in the DMA buffer, and OPAMP1 has gain 2 instead of 16. Duty cycles are read
   in the timer's registers, not on the pins. No fault was injected on purpose besides the PR 604 comparison.
 
+## 2026-12-26 - #54: time of loopFOC() and move() apart on the G431, with and without the observer (ESC1, USB only)
+Envs `dacloop_esc1_times` (-Os) and `dacloop_esc1_times_o2` (-O2), commit 58f382b, build 51905113013, 2 runs each. Library dev
+ae7b3ad + voltage_delay (6c3fb52), drivers 0bec017. Bus 3.89 V, gate pins never connected to TIM1, simulated motor (10 rad/s).
+loopFOC() called from an interrupt every 3 PWM cycles, SVPWM, time of the model's interrupt taken off. -Os, µs, mean / highest:
+
+| Angle | voltage | estimated_current | foc_current |
+|---|---|---|---|
+| ideal sensor (no reading time) | 19.5 / 20.7 | 24.6 / 26.8 | 34.5 / 35.8 |
+| smoothed halls | 24.2 / 26.7 | 29.3 / 31.9 | 39.8 / 43.7 |
+| MXLEMMING observer | 34.1 / 36.9 | 39.8 / 42.5 | 49.5 / 53.8 |
+| halls + observer (blend of the simulation) | 47.4 / 51.5 | 52.4 / 56.7 | 62.1 / 65.8 |
+
+- voltage and estimated_current include the advance of the voltage angle. move() in velocity mode: 11 to 13 µs more (14.5 at most).
+- Same means from loop() within 1 µs. -O2 gains 0 to 4 % on loopFOC().
+- Parts, called alone (mean): observer update() 12 µs, smoothed halls 6.5, both mixed 30, setPhaseVoltage 10.6 (sine 9.6),
+  getFOCCurrents 4.1, PID + filter of one current 2.8, driver.setPwm 3.1, _sincos 0.95, _micros 0.5.
+- At 20 kHz (50 µs) foc_current fits with smoothed halls (6 µs left at worst), not with the observer.
+- Every asked interrupt was served, at 6.7 kHz; one call per PWM cycle was not tried (the model takes 18 µs of each).
+- Not covered: the interrupts of real hall edges, other speeds, a real sensor's reading time. Hall states are written by the model.
+- Start-up offset of dev seen again: -0.93 to -1.45 ADC steps (27 to 43 mA, #94).
+- Simulation with these times (Arduino-FOC-sim c87cc68, experiments/angle_delay_measured.py, 5065, 20 A), torque per ampere at
+  3000 / 5000 / 6000 / 6450 rpm: foc_current + smoothed halls 99/99/99/99 % every 50 µs, 99/99/98/98 % every 100 µs;
+  foc_current + halls + observer every 100 µs 99/96/91/68 %; estimated_current + smoothed halls every 100 µs 99/98/98/98 %.
+  Dead stop in 2 ms, every 100 µs: 58 A peak with foc_current, 305 A with estimated_current.
+- The ESC1 keeps dacloop_esc1_times_o2: flash an esc1* env before a motor test.
+
+## 2026-12-26 - #54: sine and cosine by the CORDIC of the G431 in loopFOC() (ESC1, USB only)
+Envs `dacloop_esc1_times`, `dacloop_esc1_times_cordic` (functions of SimpleFOCDrivers, utilities/stm32math), `dacloop_esc1_times_cordic2`
+(src/dacloop/cordic.cpp: no fmod, interrupts masked, arc tangent too), commit e6f1c91, build 51937825708, 2 runs each, -Os.
+Bus 3.90 to 3.92 V, gate pins never connected to TIM1, simulated motor. loopFOC() called from an interrupt, mean, µs:
+
+| Mode, angle | library | drivers' CORDIC | cordic2 |
+|---|---|---|---|
+| foc_current, smoothed halls | 40.0 | 39.2 | 37.1 |
+| foc_current, observer | 49.2 | 49.2 | 48.0 |
+| foc_current, halls + observer | 61.9 | 61.0 | 61.1 |
+| estimated_current, smoothed halls | 29.1 | 28.4 | 28.0 |
+| _sincos alone | 0.93 | 1.07 | 0.49 |
+| _atan2 alone | 0.47 | 0.47 | 0.93 |
+| _sincos, highest error, 0..2pi | 1.4e-4 | 1.6e-6 | 1.6e-6 |
+| _sincos, highest error, negative angles or several turns | 1 (wrong, #9) | 3e-6 at 10 turns | 5e-6 at 10 turns |
+| _atan2, highest error | 0.012 deg | same function | 0.0001 deg |
+| _atan2(0, 0) | NaN (#56) | NaN | 0 |
+| _sincos in loop() while an interrupt calls it | 0 wrong | 1669 wrong of 1.57 million, error up to 1.34 | 0 wrong of 3.0 million |
+
+- loopFOC() gains 0 to 1.3 µs with the drivers' functions, 0.4 µs lost to 2.9 µs gained with cordic2. Runs repeat within 0.2 µs, but two
+  builds of the same code do not: getFOCCurrents alone reads 4.1 µs in the morning build and 5.8 here with the same library, probably the place
+  of the code in flash. Gains of 1 to 2 µs are therefore not proven to come from the CORDIC. loopFOC() has 2 sine/cosine pairs: under 2 µs of 40.
+- The arc tangent by the CORDIC is slower than the library's: the vector has to be scaled first (division).
+- The drivers' functions must not be used in an interrupt and in loop() at the same time.
+- Not tried: cordic2's sine with the library's arc tangent, DMA or reading the result later.
+- The ESC1 keeps dacloop_esc1_times_cordic2: flash an esc1* env before a motor test.
+- Added 2026-12-28: these two entries were measured with the 8 flash wait states of the core. With 4 (entries of #134 and focparts below)
+  loopFOC() takes about 0.68 of the time: expect about 27 / 34 / 42 µs instead of 40 / 50 / 62 (estimate, not measured with the observer).
+
+## 2026-12-26: #134 ESC1 bench firmware with 4 flash wait states instead of 8 (USB only, motor disabled)
+`lib/testbench/src/clock_g431_esc1.c` (b1183f1): copy of the core variant clock with `FLASH_LATENCY_4` (RM0440: 4 wait states up to
+170 MHz in range 1 boost mode; the variant has 8). Env `esc1_vbus`, REF = main 1322555 (cloud 51961445797), NEW = b1183f1 (cloud
+51961204404). 12 V off, no motor command. Probe 0669FF485671664867233960, commands on COM8.
+
+| | REF, 8 wait states | NEW, 4 wait states |
+|---|---|---|
+| FLASH_ACR (0x40022000, OpenOCD and pyOCD) | 0x00040608: latency 8, prefetch off, caches on | 0x00040604: latency 4, prefetch off, caches on |
+| SystemCoreClock | 170000000 | 170000000 |
+| `dbg.loop_us` (`motor.loopfoc_time_us`), 300 reads, motor disabled, 1 us steps | 30 us (300 x 30) | 18 us (300 x 18) |
+| Vbus at start-up (USB only) | 3.93 V | 3.92 V |
+
+- Start-up text identical (TIM1 resolution 3400, PI 300 Hz Pq 0.69 Iq 313.66, "Ready, motor DISABLED"); dbg.magic 0xF0CDB007, enabled 0,
+  fault 0 on both.
+- NEW left 125 s: nothing received on COM8 (no reset), then FLASH_ACR, magic and loop_us unchanged.
+- No profile table: no esc1 env has `-D BENCH_PROFILE`, `XP` prints the `X` text. Not measured: motor running, 12 V on.
+- Board left on NEW `esc1_vbus` (cloud 51961204404), motor disabled.
+- `esc1_zigzag` does not build, on main either (cloud 51961419948: `pinmap.h:38` error from bench.cpp): not looked at.
 ## 2026-12-26 - Lighter calculations of the current loop without FPU (GD32F103 3946, no issue: exploration)
 Env `fastmath_f103`, commit d75db96, build 51939755426, dev ae7b3ad, -Os, 64 MHz. No peripheral, motor impossible: formulas of the
 library on variables in RAM. Not counted: registers, ADC channel look-up, interrupts, smoothing of the halls. All variants in the same
@@ -5065,79 +5138,56 @@ The clock stands still during a loop there. setPwm not covered (fake driver): at
   controllers now get the time of the start of loopFOC instead of the time of their own call, so the first step after a mode change (and
   monitor()) sees a slightly different dt. Not seen by loopfoc_equiv nor equiv_foc, whose clocks stand still during a loop.
 
-## 2026-12-26 - #54: time of loopFOC() and move() apart on the G431, with and without the observer (ESC1, USB only)
-Envs `dacloop_esc1_times` (-Os) and `dacloop_esc1_times_o2` (-O2), commit 58f382b, build 51905113013, 2 runs each. Library dev
-ae7b3ad + voltage_delay (6c3fb52), drivers 0bec017. Bus 3.89 V, gate pins never connected to TIM1, simulated motor (10 rad/s).
-loopFOC() called from an interrupt every 3 PWM cycles, SVPWM, time of the model's interrupt taken off. -Os, µs, mean / highest:
+## 2026-12-26: #134 EFeru hoverboard controller, calculation time on the GD32F103 3946 (USB only, no peripheral)
+Envs `eferucost_f103` (-Os, as the firmware's PlatformIO build), `_og` (its Makefile), `_o2`; commit 77cab2e, cloud 51977738645; EFeru
+4f141cb (`BLDC_controller_step`, generated, integers; downloaded at build, not in this repository). Same board, core and options as
+`fastmath_f103`, 64 MHz, cycle counter. No PWM, ADC or pin: the motor cannot move. The controller replays 10 moments of 512 steps
+(32 ms) of simulated runs of the whole firmware on two 6427 motors (39 V, 1 Nm; `tools/eferu_traces.py`, Arduino-FOC-sim branch
+claude/project-thread-2optoh): state and parameters, then the inputs of each step. Duty cycles identical to the simulation in all
+30 runs. Second read of -Os: same cycles. Mean / max [us]; "both" = currents from ADC codes, level 2 limit, two steps, limits and
+compare values (own code in RAM; not counted: registers, buzzer, battery filter, interrupt entry).
 
-| Angle | voltage | estimated_current | foc_current |
-|---|---|---|---|
-| ideal sensor (no reading time) | 19.5 / 20.7 | 24.6 / 26.8 | 34.5 / 35.8 |
-| smoothed halls | 24.2 / 26.7 | 29.3 / 31.9 | 39.8 / 43.7 |
-| MXLEMMING observer | 34.1 / 36.9 | 39.8 / 42.5 | 49.5 / 53.8 |
-| halls + observer (blend of the simulation) | 47.4 / 51.5 | 52.4 / 56.7 | 62.1 / 65.8 |
-
-- voltage and estimated_current include the advance of the voltage angle. move() in velocity mode: 11 to 13 µs more (14.5 at most).
-- Same means from loop() within 1 µs. -O2 gains 0 to 4 % on loopFOC().
-- Parts, called alone (mean): observer update() 12 µs, smoothed halls 6.5, both mixed 30, setPhaseVoltage 10.6 (sine 9.6),
-  getFOCCurrents 4.1, PID + filter of one current 2.8, driver.setPwm 3.1, _sincos 0.95, _micros 0.5.
-- At 20 kHz (50 µs) foc_current fits with smoothed halls (6 µs left at worst), not with the observer.
-- Every asked interrupt was served, at 6.7 kHz; one call per PWM cycle was not tried (the model takes 18 µs of each).
-- Not covered: the interrupts of real hall edges, other speeds, a real sensor's reading time. Hall states are written by the model.
-- Start-up offset of dev seen again: -0.93 to -1.45 ADC steps (27 to 43 mA, #94).
-- Simulation with these times (Arduino-FOC-sim c87cc68, experiments/angle_delay_measured.py, 5065, 20 A), torque per ampere at
-  3000 / 5000 / 6000 / 6450 rpm: foc_current + smoothed halls 99/99/99/99 % every 50 µs, 99/99/98/98 % every 100 µs;
-  foc_current + halls + observer every 100 µs 99/96/91/68 %; estimated_current + smoothed halls every 100 µs 99/98/98/98 %.
-  Dead stop in 2 ms, every 100 µs: 58 A peak with foc_current, 305 A with estimated_current.
-- The ESC1 keeps dacloop_esc1_times_o2: flash an esc1* env before a motor test.
-
-## 2026-12-26 - #54: sine and cosine by the CORDIC of the G431 in loopFOC() (ESC1, USB only)
-Envs `dacloop_esc1_times`, `dacloop_esc1_times_cordic` (functions of SimpleFOCDrivers, utilities/stm32math), `dacloop_esc1_times_cordic2`
-(src/dacloop/cordic.cpp: no fmod, interrupts masked, arc tangent too), commit e6f1c91, build 51937825708, 2 runs each, -Os.
-Bus 3.90 to 3.92 V, gate pins never connected to TIM1, simulated motor. loopFOC() called from an interrupt, mean, µs:
-
-| Mode, angle | library | drivers' CORDIC | cordic2 |
-|---|---|---|---|
-| foc_current, smoothed halls | 40.0 | 39.2 | 37.1 |
-| foc_current, observer | 49.2 | 49.2 | 48.0 |
-| foc_current, halls + observer | 61.9 | 61.0 | 61.1 |
-| estimated_current, smoothed halls | 29.1 | 28.4 | 28.0 |
-| _sincos alone | 0.93 | 1.07 | 0.49 |
-| _atan2 alone | 0.47 | 0.47 | 0.93 |
-| _sincos, highest error, 0..2pi | 1.4e-4 | 1.6e-6 | 1.6e-6 |
-| _sincos, highest error, negative angles or several turns | 1 (wrong, #9) | 3e-6 at 10 turns | 5e-6 at 10 turns |
-| _atan2, highest error | 0.012 deg | same function | 0.0001 deg |
-| _atan2(0, 0) | NaN (#56) | NaN | 0 |
-| _sincos in loop() while an interrupt calls it | 0 wrong | 1669 wrong of 1.57 million, error up to 1.34 | 0 wrong of 3.0 million |
-
-- loopFOC() gains 0 to 1.3 µs with the drivers' functions, 0.4 µs lost to 2.9 µs gained with cordic2. Runs repeat within 0.2 µs, but two
-  builds of the same code do not: getFOCCurrents alone reads 4.1 µs in the morning build and 5.8 here with the same library, probably the place
-  of the code in flash. Gains of 1 to 2 µs are therefore not proven to come from the CORDIC. loopFOC() has 2 sine/cosine pairs: under 2 µs of 40.
-- The arc tangent by the CORDIC is slower than the library's: the vector has to be scaled first (division).
-- The drivers' functions must not be used in an interrupt and in loop() at the same time.
-- Not tried: cordic2's sine with the library's arc tangent, DMA or reading the result later.
-- The ESC1 keeps dacloop_esc1_times_cordic2: flash an esc1* env before a motor test.
-- Added 2026-12-28: these two entries were measured with the 8 flash wait states of the core. With 4 (entries of #134 and focparts below)
-  loopFOC() takes about 0.68 of the time: expect about 27 / 34 / 42 µs instead of 40 / 50 / 62 (estimate, not measured with the observer).
-
-## 2026-12-26: #134 ESC1 bench firmware with 4 flash wait states instead of 8 (USB only, motor disabled)
-`lib/testbench/src/clock_g431_esc1.c` (b1183f1): copy of the core variant clock with `FLASH_LATENCY_4` (RM0440: 4 wait states up to
-170 MHz in range 1 boost mode; the variant has 8). Env `esc1_vbus`, REF = main 1322555 (cloud 51961445797), NEW = b1183f1 (cloud
-51961204404). 12 V off, no motor command. Probe 0669FF485671664867233960, commands on COM8.
-
-| | REF, 8 wait states | NEW, 4 wait states |
+| moment (-Os) | one motor | both |
 |---|---|---|
-| FLASH_ACR (0x40022000, OpenOCD and pyOCD) | 0x00040608: latency 8, prefetch off, caches on | 0x00040604: latency 4, prefetch off, caches on |
-| SystemCoreClock | 170000000 | 170000000 |
-| `dbg.loop_us` (`motor.loopfoc_time_us`), 300 reads, motor disabled, 1 us steps | 30 us (300 x 30) | 18 us (300 x 18) |
-| Vbus at start-up (USB only) | 3.93 V | 3.92 V |
+| motors disabled | 10.00 / 12.62 | 24.53 / 28.16 |
+| FOC voltage, start against the load | 11.91 / 14.36 | 28.67 / 32.16 |
+| FOC voltage (default), 323 rpm | 12.44 / 13.81 | 29.55 / 31.31 |
+| FOC speed, 300 rpm | 12.17 / 15.25 | 29.03 / 33.94 |
+| FOC torque, accelerating | 12.50 / 15.66 | 29.80 / 36.02 |
+| FOC voltage, field weakening allowed, 145 rpm | 12.52 / 14.72 | 29.70 / 33.44 |
+| FOC voltage, field weakening active, 640 rpm | 12.67 / 15.16 | 30.06 / 33.36 |
+| sinusoidal, 349 rpm | 6.67 / 10.03 | 18.11 / 24.84 |
+| sinusoidal, phase advance, 1108 rpm | 7.41 / 10.50 | 19.58 / 26.73 |
+| commutation, 335 rpm | 6.62 / 10.02 | 18.02 / 24.78 |
 
-- Start-up text identical (TIM1 resolution 3400, PI 300 Hz Pq 0.69 Iq 313.66, "Ready, motor DISABLED"); dbg.magic 0xF0CDB007, enabled 0,
-  fault 0 on both.
-- NEW left 125 s: nothing received on COM8 (no reset), then FLASH_ACR, magic and loop_us unchanged.
-- No profile table: no esc1 env has `-D BENCH_PROFILE`, `XP` prints the `X` text. Not measured: motor running, 12 V on.
-- Board left on NEW `esc1_vbus` (cloud 51961204404), motor disabled.
-- `esc1_zigzag` does not build, on main either (cloud 51961419948: `pinmap.h:38` error from bench.cpp): not looked at.
+- FOC voltage mode, one motor, mean: -Og 14.41, -Os 12.44, -O2 11.50; both: 35.34 / 29.55 / 28.17. Right motor alone: within 0.5 us.
+- Same day, `fastmath_f103` (same build run): dev 169.08, regrouped 90.14, bits 53.30, integers 17.25, integers with integer hall
+  angle 11.47 us (as on 2026-12-26 morning).
+- Not the same content: the EFeru step also computes the wheel speed, the speed / current limits, the mode manager and the
+  diagnostics, with a 6-step hall angle interpolated; our integer loopFOC has no speed calculation (move() is apart) but space
+  vector modulation and a low-pass filter per axis.
+- Both motors at 16 kHz: 29.6 us mean, 36 us max of the 62.5 us period (47 % / 58 %), at -Os, without the register accesses.
+- Board found on `nettime_f103_shd` (cloud 51958658076), left on `eferucost_f103`: no motor console, reflash before any motor test.
+
+## 2026-12-26: #134 integer loopFOC with the content of the EFeru FOC step (GD32F103 3946, USB only, no peripheral)
+Env `fastmath_f103`, commit 56ad9b7, cloud 51982112050, 64 MHz, -Os. What the integer loops of the morning counted: currents from
+the ADC codes and compare values in timer ticks, both in integers (as EFeru); the position was the float HallSensor (17.25 us) or
+the bare hall sector, 60 degree steps (11.47 us); no speed; one clock read (1.3 us) and a division for the measured time step; one
+float multiplication for the target. Added: `fast::HallEstimator` (position interpolated between edges and speed, integers,
+counted in control periods; an edge every 16 calls), with the clock and with a fixed time step. Mean / max [us], two reads equal:
+
+| loop | time |
+|---|---|
+| integers, float HallSensor | 17.47 / 18.77 |
+| integers, hall sector | 11.70 / 12.94 |
+| integers, hall estimator, clock | 12.28 / 13.53 |
+| integers, hall estimator, fixed time step, no clock | 11.05 / 12.47 |
+| EFeru, FOC voltage mode, one motor (`eferucost_f103`, same run) | 12.44 / 13.81 |
+
+- The first two moved by 0.2 us against the morning (17.25, 11.47): same source, other placement of the code.
+- Still only in EFeru: mode manager, current and speed limits, diagnostics, field weakening, input ramp. Still only in ours: the
+  float multiplication of the target. The estimator is a first draft (5.8 degrees worst at constant speed on the PC, no filter).
+- Board left on `eferucost_f103` (cloud 51982112050): no motor console, reflash before any motor test.
 
 ## 2026-12-27: #135 same tests on the bench and on the virtual bench, first three (simulation only)
 
