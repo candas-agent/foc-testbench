@@ -120,6 +120,12 @@ void loop();
 #define SIM_LQ 0.430e-3
 #define SIM_TSW 0.2e-6
 #define SIM_COSS 3e-9
+// circuit=1: second power stage for the same board, off by default (Candas1/simplefoc-work#138, 2026-12-28). Reduced form
+// of the leg simulated in ngspice from the EFeru schematic 20150722 (gate drive, MOSFETs, bootstrap diode): dead time
+// 0.66 us before the high side turns on and 1.27 us before the low side, charge of the bootstrap diode, sharper knee.
+// Values fitted on the circuit, then on the board's static vectors and its +2 rad/s traces (id 0 and -0.5 A): not measured on the gates yet
+// (scope test planned in #138). Current sense, halls and mechanics are those of the reference board.
+#define SIM_CIRCUIT {"R", 0.172}, {"tsw", 0.34e-6}, {"tasym", 0.305e-6}, {"coss", 2.8e-9}, {"qboot", 0.09e-6}, {"vf", 0.33}
 #define SIM_VBUS 26.0
 // run time Vbus read of board 6427 (multimeter on the bus, 5 points 18-36 V, 2026-12-13): V_true = 1.0706 V_read
 // + 0.76 V with the firmware's BENCH_VBUS_RUNTIME_GAIN 29.3 (26 V reads 23.6 V; diode drop before the divider)
@@ -336,6 +342,9 @@ static Cfg cfg = {
     // per board leg (channel A, B, C of the board, also with SIM_SWAP_PHASE_AB): extra dead time [s] and edge shift
     // [s per period, + = less high side time] (plant.h dta..dsc; Candas1/simplefoc-work#99)
     {"dta", 0}, {"dtb", 0}, {"dtc", 0}, {"dsa", 0}, {"dsb", 0}, {"dsc", 0},
+    // all legs (plant.h): the high side turns on tasym earlier and the low side tasym later [s]; charge of the bootstrap
+    // diode [C]. circuit=1 (F103): second power stage profile, SIM_CIRCUIT below
+    {"tasym", 0}, {"qboot", 0}, {"circuit", 0},
     // ADC sampling (plant.h): sampling point (fraction of the period, 1 = top of the carrier), sampling window [s],
     // delay between conversions [s], sample-and-hold time constant [s], switching transient [A] and its decay [s]
     {"adc_sp", 1}, {"adc_tsamp", 0}, {"adc_tconv", 0}, {"adc_tau", 0}, {"adc_ring", 0}, {"adc_ring_t", 1e-6},
@@ -713,7 +722,7 @@ static double* plantParam(const std::string& k) {
   if (!g_plant) return nullptr;  // before the start-up: the cfg values (board profile)
   PlantParams& P = g_plant->P;
   std::map<std::string, double*> m = {{"R", &P.R}, {"Ld", &P.Ld}, {"Lq", &P.Lq}, {"kv", &P.kv}, {"rds", &P.rds},
-      {"tsw", &P.tsw}, {"coss", &P.coss}, {"vf", &P.vf}, {"vbus", &P.vbus}, {"noise", &P.noise}, {"J", &P.J},
+      {"tsw", &P.tsw}, {"tasym", &P.tasym}, {"qboot", &P.qboot}, {"coss", &P.coss}, {"vf", &P.vf}, {"vbus", &P.vbus}, {"noise", &P.noise}, {"J", &P.J},
       {"B", &P.B}, {"tc", &P.tc}, {"ts", &P.ts}, {"vs", &P.vs}, {"tl", &P.tl}, {"cog", &P.cog}, {"ncog", &P.ncog}, {"cogph", &P.cogph},
       {"cog2", &P.cog2}, {"ncog2", &P.ncog2}, {"cogph2", &P.cogph2}, {"cog3", &P.cog3}, {"ncog3", &P.ncog3}, {"cogph3", &P.cogph3},
       {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
@@ -768,7 +777,7 @@ static bool getParam(const std::string& k, double& v) {
 // model from cfg, then the firmware start-up (setup(): ~4 s of sim time)
 static void startFirmware() {
   PlantParams pp;
-  pp.R = cfg["R"]; pp.Ld = cfg["Ld"]; pp.Lq = cfg["Lq"]; pp.kv = cfg["kv"]; pp.rds = cfg["rds"]; pp.tsw = cfg["tsw"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
+  pp.R = cfg["R"]; pp.Ld = cfg["Ld"]; pp.Lq = cfg["Lq"]; pp.kv = cfg["kv"]; pp.rds = cfg["rds"]; pp.tsw = cfg["tsw"]; pp.tasym = cfg["tasym"]; pp.qboot = cfg["qboot"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
   pp.cbus = cfg["cbus"]; pp.rsup = cfg["rsup"]; pp.isink = cfg["isink"]; pp.isrc = cfg["isrc"];
   pp.lsat = cfg["lsat"]; pp.isat = cfg["isat"]; pp.ed = cfg["ed"]; pp.eq = cfg["eq"]; pp.fe = cfg["fe"]; pp.feq = cfg["feq"]; pp.h5 = cfg["h5"]; pp.h7 = cfg["h7"]; pp.tset = cfg["tset"];
   pp.adc_sp = cfg["adc_sp"]; pp.adc_tsamp = cfg["adc_tsamp"]; pp.adc_tconv = cfg["adc_tconv"]; pp.adc_tau = cfg["adc_tau"];
@@ -993,6 +1002,13 @@ static void usage() {
 
 int main(int argc, char** argv) {
   const char* script = nullptr;
+  for (int i = 1; i < argc; i++) if (!strncmp(argv[i], "circuit=", 8) && atof(argv[i] + 8) != 0) {
+#ifdef SIM_CIRCUIT
+    for (auto& kv : Cfg{SIM_CIRCUIT}) cfg[kv.first] = kv.second;  // before the other arguments: they win
+#else
+    fprintf(stderr, "circuit=1: F103 board only\n"); return 2;
+#endif
+  }
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
     if (a == "-h" || a == "help") { usage(); return 0; }
