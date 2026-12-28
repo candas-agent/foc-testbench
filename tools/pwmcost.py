@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from board_mem import elf_symbols  # noqa: E402
 
 WAYS = ("dev|one division|+ register pointers|+ period kept|+ phase state on change|+ volts to ticks in one product|"
-        "+ limits in integers|with centring: dev|with centring: float|with centring: integers|bench driver, factor every call|with centring: bench driver").split("|")
+        "+ limits in integers|with centring: dev|with centring: float|with centring: integers|bench driver, factor every call|bench driver, factor once|with centring: bench driver|sine PWM, centring by bench driver").split("|")
 W = len(WAYS)
 FMT = f"<5I{3 * W}I{W}II{W}I5I"
 

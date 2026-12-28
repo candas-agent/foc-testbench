@@ -8,7 +8,8 @@
  *   4 outputs of a phase switched only when its state changes               5 volts to ticks in one product, no division
  *   6 same, limits on the integers
  * then with the space vector centring, from the alpha and beta voltages: 7 dev, 8 centring in float + way 5, 9 all in integers.
- * 10 and 11: FastDriver6PWM of the bench firmware, with the volts to ticks factor calculated in every call.
+ * 10: FastDriver6PWM of the bench firmware, volts to ticks factor calculated in every call; 11 factor calculated once;
+ * 12 as 10 with the centring of the motor in float; 13 as 10, sine PWM in the motor and centring by the driver.
  * Then random supply voltages, limits, phase voltages and phase states: registers of FastDriver6PWM against the library's.
  * Results in the global `pc`, read by tools/pwmcost.py.
  */
@@ -22,7 +23,7 @@
 #define TICKS 2000
 #define VBUS 26.0f
 #define N 512
-enum { WAYS = 12, CHECKS = 20000 };
+enum { WAYS = 14, CHECKS = 20000 };
 
 struct Results {
   uint32_t magic, state, cpu_hz, ways, n;
@@ -140,8 +141,13 @@ WAY allIntegers(float a, float b, float) {
 WAY benchDriver(float a, float b, float c) { fast.setPwm(a, b, c); }
 WAY benchDriverCentred(float a, float b, float) { float u[3]; centred(a, b, u); fast.setPwm(u[0], u[1], u[2]); }
 
+WAY benchSineCentred(float a, float b, float) {  // SinePWM of BLDCMotor::setPhaseVoltage, the driver centres
+  const float center = driver.voltage_limit / 2;
+  fast.setPwm(a + center, -0.5f * a + _SQRT3_2 * b + center, -0.5f * a - _SQRT3_2 * b + center);
+}
+
 typedef void (*Way)(float, float, float);
-static const Way WAY_LIST[WAYS] = {dev, oneDivision, pointers, keptPeriod, stateOnChange, oneProduct, integerLimits, devCentred, floatCentred, allIntegers, benchDriver, benchDriverCentred};
+static const Way WAY_LIST[WAYS] = {dev, oneDivision, pointers, keptPeriod, stateOnChange, oneProduct, integerLimits, devCentred, floatCentred, allIntegers, benchDriver, benchDriver, benchDriverCentred, benchSineCentred};
 
 WAY emptyWay(float, float, float) {}
 static uint32_t once(Way f, const float* u, float third) {
@@ -151,6 +157,13 @@ static uint32_t once(Way f, const float* u, float third) {
   const uint32_t t = cycles() - t0;
   interrupts();
   return t;
+}
+
+static bool useFast() {  // as init(), without the pins
+  fast.voltage_power_supply = VBUS; fast.voltage_limit = VBUS;
+  fast.params = &par; fast.initialized = true;
+  fast.phase_state[0] = fast.phase_state[1] = fast.phase_state[2] = PhaseState::PHASE_ON;
+  return fast.attach();
 }
 
 void setup() {
@@ -172,10 +185,7 @@ void setup() {
   driver.setPhaseState(PhaseState::PHASE_ON, PhaseState::PHASE_ON, PhaseState::PHASE_ON);
   k.ccr[0] = &TIM1->CCR1; k.ccr[1] = &TIM1->CCR2; k.ccr[2] = &TIM1->CCR3;
   k.ticks = TICKS;
-  fast.voltage_power_supply = VBUS; fast.voltage_limit = VBUS;
-  fast.params = &par; fast.initialized = true;
-  fast.setPhaseState(PhaseState::PHASE_ON, PhaseState::PHASE_ON, PhaseState::PHASE_ON);
-  if (!fast.attach()) { pc.state = 9; return; }
+  if (!useFast()) { pc.state = 9; return; }
   for (int i = 0; i < 3; i++) setState(i);
 
   for (int i = 0; i < N; i++) {  // 16 V amplitude at most: a few voltages are over the limits, as in saturation
@@ -187,7 +197,10 @@ void setup() {
   uint32_t empty = 0xFFFFFFFFu;
   for (int i = 0; i < 32; i++) { const uint32_t t = once(emptyWay, abc[0], 0); if (t < empty) empty = t; }
   for (int w = 0; w < WAYS; w++) {
-    const bool from_ab = w >= 7 && w != 10;
+    const bool from_ab = w >= 7 && w != 10 && w != 11;
+    if (w == 11) fast.fixSupply();
+    if (w == 12) { fast = FastDriver6PWM(1, 2, 3, 4, 5, 6); useFast(); }
+    fast.center_phases = w == 13;
     uint32_t sum = 0, lo = 0xFFFFFFFFu, hi = 0;
     for (int i = -16; i < N; i++) {
       const int j = i & (N - 1);
@@ -206,6 +219,7 @@ void setup() {
     }
     pc.cycles[w][0] = sum / N; pc.cycles[w][1] = lo; pc.cycles[w][2] = hi;
   }
+  fast.center_phases = false;
   uint32_t g = 1;
   auto rnd = [&](float lo, float hi) { g ^= g << 13; g ^= g >> 17; g ^= g << 5; return lo + (hi - lo) * (g >> 8) / 16777216.0f; };
   static const PhaseState STATES[4] = {PhaseState::PHASE_ON, PhaseState::PHASE_OFF, PhaseState::PHASE_HI, PhaseState::PHASE_LO};

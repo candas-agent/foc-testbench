@@ -31,40 +31,70 @@ class FastDriver6PWM : public BLDCDriver6PWM {
       all_outputs |= high[i] | low[i];
     }
     period = t->ARR + 1;
+    period16 = 16 * period;
     timer = t;
+    setPhaseState(phase_state[0], phase_state[1], phase_state[2]);
     return true;
+  }
+
+  // factor calculated once: call it again after a change of voltage_power_supply or voltage_limit
+  void fixSupply() { fixed_supply = false; updateFactor(); fixed_supply = true; }
+
+  void setPhaseState(PhaseState sa, PhaseState sb, PhaseState sc) override {
+    BLDCDriver6PWM::setPhaseState(sa, sb, sc);
+    outputs = 0;
+    for (int i = 0; i < 3; i++) {
+      const PhaseState s = phase_state[i];
+      if (s != PhaseState::PHASE_OFF) outputs |= s == PhaseState::PHASE_HI ? high[i] : s == PhaseState::PHASE_LO ? low[i] : high[i] | low[i];
+    }
+    all_on = sa == PhaseState::PHASE_ON && sb == PhaseState::PHASE_ON && sc == PhaseState::PHASE_ON;
   }
 
   void setPwm(float Ua, float Ub, float Uc) override {
     if (!timer) return BLDCDriver6PWM::setPwm(Ua, Ub, Uc);
-    int32_t ticks[3] = {0, 0, 0};
-    if (voltage_power_supply > 0) {
-      const float ticks_per_volt = period / voltage_power_supply;
-      const int32_t most = voltage_limit < voltage_power_supply ? (int32_t)(voltage_limit * ticks_per_volt) : (int32_t)period;
-      ticks[0] = limited(Ua * ticks_per_volt, most);
-      ticks[1] = limited(Ub * ticks_per_volt, most);
-      ticks[2] = limited(Uc * ticks_per_volt, most);
+    if (!fixed_supply) updateFactor();
+    int32_t a = Ua * factor, b = Ub * factor, c = Uc * factor;  // 1/16 tick
+    if (center_phases && all_on) {
+      const int32_t lowest = a < b ? (a < c ? a : c) : (b < c ? b : c), highest = a > b ? (a > c ? a : c) : (b > c ? b : c);
+      const int32_t shift = 8 * most - ((lowest + highest) >> 1);
+      a += shift; b += shift; c += shift;
     }
-    uint32_t outputs = 0;
-    for (int i = 0; i < 3; i++) {
-      const PhaseState s = phase_state[i];
-      if (s == PhaseState::PHASE_OFF) ticks[i] = 0;
-      else outputs |= s == PhaseState::PHASE_HI ? high[i] : s == PhaseState::PHASE_LO ? low[i] : high[i] | low[i];
+    a = limited(a >> 4); b = limited(b >> 4); c = limited(c >> 4);
+    if (!all_on) {
+      if (phase_state[0] == PhaseState::PHASE_OFF) a = 0;
+      if (phase_state[1] == PhaseState::PHASE_OFF) b = 0;
+      if (phase_state[2] == PhaseState::PHASE_OFF) c = 0;
     }
     LL_TIM_DisableUpdateEvent(timer);  // the three phases change in the same PWM period
     const uint32_t ccer = timer->CCER, wanted = (ccer & ~all_outputs) | outputs;
     if (ccer != wanted) timer->CCER = wanted;
-    *ccr[0] = ticks[0];
-    *ccr[1] = ticks[1];
-    *ccr[2] = ticks[2];
+    *ccr[0] = a;
+    *ccr[1] = b;
+    *ccr[2] = c;
     LL_TIM_EnableUpdateEvent(timer);
   }
 
+  // true: the driver centres the three phases itself, in ticks (SVPWM). The motor then keeps SinePWM, which saves its search of
+  // the lowest and highest voltages in float. The three phases are at 50 % at rest, also in enable()
+  bool center_phases = false;
+
  private:
-  static int32_t limited(int32_t t, int32_t most) { return t > most ? (most > 0 ? most : 0) : t < 0 ? 0 : t; }
+  void updateFactor() {
+    if (voltage_power_supply > 0) {
+      factor = period16 / voltage_power_supply;
+      most = voltage_limit < voltage_power_supply ? (int32_t)(voltage_limit * factor) >> 4 : period;
+      if (most < 0) most = 0;
+    } else {
+      factor = 0;
+      most = 0;
+    }
+  }
+  int32_t limited(int32_t t) const { return t < 0 ? 0 : t > most ? most : t; }
 
   TIM_TypeDef* timer = nullptr;
   volatile uint32_t* ccr[3];
-  uint32_t high[3], low[3], all_outputs = 0;
-  float period = 0;  // [ticks]
+  uint32_t high[3] = {0, 0, 0}, low[3] = {0, 0, 0}, all_outputs = 0, outputs = 0;
+  int32_t period = 0, most = 0;  // [ticks]
+  float period16 = 0, factor = 0;  // [1/16 tick], [1/16 tick per volt]
+  bool fixed_supply = false, all_on = false;
 };
