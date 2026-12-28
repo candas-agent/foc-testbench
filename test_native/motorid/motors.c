@@ -11,7 +11,7 @@ static double gauss(void) { return sqrt(-2 * log(u01() + 1e-300)) * cos(6.283185
 static int cmp(const void *a, const void *b) { double x = *(double *)a, y = *(double *)b; return (x > y) - (x < y); }
 int main(int c, char **v) {
   double nz = atof(v[2]), lsb = atof(v[3]), amps = atof(v[4]), offs = atof(v[5]), two = atof(v[7]), ext = atof(v[8]), TS = 62.5e-6, PP = 15; FILE *f = fopen(v[1], "rb"); static double q[203][P + 10]; if (fread(q, sizeof q, 1, f) != 1) return 1;
-  static double err[4][203], pe[3][203], he[3][203]; double pk_all[203]; int bad = 0, n = 0;
+  static double err[5][203], pe[3][203], he[3][203]; double pk_all[203]; int bad = 0, n = 0;
   for (int j = 0; j < 203; j++) {
     double *p = q[j], R = p[0], L = p[1], psi = p[2], dead = p[3] / TS, kd = p[4], kq = p[5], vb = p[6], vbm = p[7], J = p[8], fr = p[9], vi = p[10], th = p[11], *g = p + 12, *o = p + 15, *ho = p + 18, i[3] = {0}, w = 0, d0[3] = {0}, pk = 0;
     FILE *tr = j == 0 && c > 6 ? (v[6][0] != '-' ? fopen(v[6], "wb") : 0) : 0; double dd3[3] = {dead, dead + ext * 1e-6 / TS, dead}; double of[3]; for (int a = 0; a < 3; a++) of[a] = o[a] + offs * gauss();
@@ -32,16 +32,16 @@ int main(int c, char **v) {
       w += TS / J * (1.5 * PP * psi * iq - fr * tanh(w / .05) - vi * w);
     }
     if (tr) fclose(tr);
-    mid_result r; int fin = st == MID_DONE ? mid_finish(vb * vbm, TS, &r) : st; double t[4] = {R, L / kq, psi, p[3] + ext * 1e-6 / 4}, x[4] = {r.r, r.l, r.flux, r.dead};
+    mid_result r; int fin = st == MID_DONE ? mid_finish(vb * vbm, TS, &r) : st; double t[5] = {R, L / kq, psi, p[3] + ext * 1e-6 / 4, L / kd}, x[5] = {r.r, r.lq, r.flux, r.dead, r.ld};
     if (j == 0) printf("wheel: st %d R %.4f (%.4f) L %.4f (%.4f) mH flux %.5f (%.5f) dead %.3f (%.3f) us, peak %.2f\n", fin, x[0], t[0], x[1] * 1e3, t[1] * 1e3, x[2], t[2], x[3] * 1e6, t[3] * 1e6, pk);
     if (j < 4) continue;
     if (fin != MID_DONE) { bad++; continue; }
-    for (int a = 0; a < 4; a++) err[a][n] = 100 * fabs(x[a] / t[a] - 1);
+    for (int a = 0; a < 5; a++) err[a][n] = 100 * fabs(x[a] / t[a] - 1);
     for (int a = 0; a < 3; a++) pe[a][n] = (r.phase[a] / TS - dd3[a]) * TS * 1e6;
     { double mh = (ho[0] + ho[1] + ho[2]) / 3; for (int a = 0; a < 3; a++) he[a][n] = r.hall[a] + (ho[a] - mh) * 57.29578; }
     pk_all[n++] = pk;
   }
-  const char *nm[] = {"R", "L", "flux", "dead"}; for (int a = 0; a < 4; a++) { qsort(err[a], n, 8, cmp); printf("%-5s median %.1f %%  90 %% %.1f  max %.1f\n", nm[a], err[a][n / 2], err[a][n * 9 / 10], err[a][n - 1]); }
+  const char *nm[] = {"R", "Lq", "flux", "dead", "Ld"}; for (int a = 0; a < 5; a++) { qsort(err[a], n, 8, cmp); printf("%-5s median %.1f %%  90 %% %.1f  max %.1f\n", nm[a], err[a][n / 2], err[a][n * 9 / 10], err[a][n - 1]); }
   for (int a = 0; a < 3; a++) { qsort(pe[a], n, 8, cmp); printf("phase %c dead time error us: median %+.3f, 5..95 %% %+.2f %+.2f\n", 65 + a, pe[a][n / 2], pe[a][n / 20], pe[a][n * 19 / 20]); }
   for (int a = 0; a < 3; a++) { qsort(he[a], n, 8, cmp); printf("Hall %c error deg: median %+.2f, 5..95 %% %+.2f %+.2f\n", 65 + a, he[a][n / 2], he[a][n / 20], he[a][n * 19 / 20]); }
   qsort(pk_all, n, 8, cmp); printf("measured %d, failed %d, peak median %.1f max %.1f A\n", n, bad, pk_all[n / 2], pk_all[n - 1]); return 0;
