@@ -76,7 +76,9 @@ class FastLowsideCurrentSense : public LowsideCurrentSense {
   bool measured(int phase) const { return attached && source[phase]; }
 
  private:
-  static bool same(const float& a, const float& b) { return memcmp(&a, &b, sizeof(float)) == 0; }  // bits: no float compare
+  // compared as bits: a float compare, or memcmp(), costs more than the reading itself without FPU
+  static uint32_t bits(float f) { uint32_t u; memcpy(&u, &f, sizeof(u)); return u; }
+  static bool same(float a, float b) { return bits(a) == bits(b); }
   bool changed() const {
     return (source[0] && !(same(offset_ia, used_zero[0]) && same(gain_a, used_gain[0]))) ||
            (source[1] && !(same(offset_ib, used_zero[1]) && same(gain_b, used_gain[1]))) ||
