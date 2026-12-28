@@ -5697,3 +5697,46 @@ Motor model of the simulator (`plant.cpp`), F103 6427 board and wheel, 3 A. Erro
   (the loss of one switching is then not the same in both).
 - A current zero wrong by 0.1 A gives about 3 % on R at 3 A: zeros at rest first.
 - Margin of R 0.8 % (was 1.7 %), R inside for 91-92 % of the cases. Time on the F103 not measured again.
+
+## 2026-12-28 (night, 3): #77 #99 SINDy on the ripple of the F103 6427: 2x speed line, 6th harmonic of the current (recorded data and simulation, no board run)
+Sparse regression on a list of candidate terms. Board records: 16/12 (`trace_6427fix`, `cmp_grid`, `cmp_t16`), 17/12 (`xj_*`, `swab_*`), 13/12 for
++-5 rad/s. Scripts and figure: project files `ondulations-sindy/`.
+
+**2x speed line.** Hall edge times against the measured iq integrated through the wheel inertia; candidates at 1x, 2x, 3x: hall placement, torque of the
+angle only, torque proportional to iq / id, edge error that follows the direction. Phases: cos(2 theta - phase).
+
+| term at 2x | board, +-2 and +-5 rad/s | nominal model (2 seeds) | defect added to the model -> found |
+|---|---|---|---|
+| hall placement | 0.69 deg @ 61, +-0.04 | 0.62-0.67 @ 66-73 (in the profile) | hea 2.0, hdb -1.5: edges within 0.1 deg (2 checked) |
+| torque proportional to iq | 2.9 % @ -12, +-0.3 | 0.3-0.6 %, +-0.3 | A reads +5 %: 2.8 % @ 31 (theory 2.8 @ 30) |
+| torque proportional to id | 1.7 % @ 84, +-0.4 | 0.2-0.3 % | same run: 2.4 % @ 124 |
+| torque of the angle only | 6.5 mNm @ 111, +-1.2 | 1.4-1.8 mNm, +-1.2 | 6 mNm @ 50: 5 mNm @ 59 |
+
+- The iq and id terms have the signature of a current read unequally on the phases. **It belongs to the board, not to the motor**: with motor wires A / B
+  swapped it stays at the same place in the board's frame (3.1 % @ -5, +-0.5; a motor cause would move to -108). The hall term moves with the motor (0.77 @ -15,
+  expected -14). Free coasts of 16/12: the 3 line back-EMFs are equal within 0.7 %.
+- Size as an A / B gain difference: 3.8 % (A reads higher) plus a cross term of 1.9 %. Independent: static vectors with the AMC module 17/12 ~3.7 %,
+  same module at 5 rad/s 5 % (+-2), at 10.9 rad/s 0 % (+-2: disagrees), multimeter 16/12 2.7 %. The cross term is NOT confirmed (static ~0).
+- Put back in the model (gain 3.8 %, cross -0.0194, cog2 6.5 mNm ncog2 30 cogph2 -0.367; 3 seeds), velocity 2nd harmonic [rad/s], vector distance to the board in brackets:
+
+| | board | model | + gain | + torque | + gain and torque | + all three |
+|---|---|---|---|---|---|---|
+| +2 | 0.039 | 0.026 (0.014) | 0.033 (0.008) | 0.034 (0.016) | 0.035 (0.012) | 0.035 (0.008) |
+| -2 | 0.036 | 0.026 (0.016) | 0.022 (0.016) | 0.033 (0.009) | 0.033 (0.005) | 0.034 (0.003) |
+| +2 swapped, not used in the fit | 0.038 | 0.026 (0.013) | 0.031 (0.011) | 0.032 (0.008) | 0.037 (0.002) | 0.038 (0.003) |
+| -2 swapped, not used in the fit | 0.027 | 0.029 (0.003) | 0.023 (0.005) | 0.033 (0.010) | 0.029 (0.009) | 0.026 (0.006) |
+
+- No single term does it: each one alone helps one direction only, which is why they were ruled out one by one on 17/12 (#77).
+- Limits: hall placement and fixed torque are separated only by the +-5 rad/s runs of 13/12 (older firmware, larger zero error). iq torque and friction that
+  varies with the angle look the same at constant speed. With 6 edges per electrical turn, 2x and 4x are mixed. The 1x of the swapped runs (0.12-0.13, model 0.04) is not touched
+  by this. On 17/12 runs not used in the fit, the two torque terms lower the unexplained share of the edge scatter only from 0.560 to 0.546: most of it is jitter.
+
+**6th harmonic of the current.** Mean over the electrical angle of command + compensation - motor voltage = loss of the 3 legs, regressed on functions of each
+leg's current (6 conditions: +-2 rad/s, id 0 / +-0.5 A; board: 4 more runs at id 0).
+- The part of the loss that does not change sign with the current: board +36 / +36 / +18 mV at 0.1 / 0.2 / 0.4 A (0 at 0.6), `circuit=1` +31 / +34 / +17, reference
+  model -5 / -3 / -1. Unequal dead times and bootstrap charge, as in the ngspice leg, are needed (its values had been fitted on part of the same records).
+  Distance to the board of the 3rd harmonic of the current: 14 -> 4 mA.
+- 6th harmonic: 13 -> 12 mA only. Sharper knee (`circuit=1 coss=1.2e-9`): 14 -> 7 mA at id 0 but 10 -> 21 at id +-0.5 A. No loss that depends only on the
+  leg's current does both. A difference between rising and falling current appears (57 mV at 0.1 A, model 36), about 2 sigma: a lead, not a result.
+- Control: 2 % of 5th harmonic added to the back-EMF is found at 2.1 %; not selected on the board.
+- Trap: the commanded voltage must not be a candidate, it already contains the loss and "explains" everything.
