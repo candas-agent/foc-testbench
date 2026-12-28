@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from board_mem import elf_symbols  # noqa: E402
 
 PYOCD = os.path.join(os.path.dirname(sys.executable), "pyocd.exe")
-FMT = "<13I11f"
+FMT = "<13I24f"
 
 
 def main():
@@ -56,8 +56,8 @@ def main():
     print(f"mid_poll, longest call        {us(v[9])}  for {v[10]} periods = {v[10] * 62.5:.0f} us")
     print("mid_finish                   ", us(v[11]))
     f = v[13:]
-    print(f"found R {f[0]:.5f} L {f[1] * 1e3:.4f} mH flux {f[2]:.5f} dead {f[3] * 1e6:.3f} us (A {f[4] * 1e6:.3f} B {f[5] * 1e6:.3f} C {f[6] * 1e6:.3f})"
-          f" Halls {f[7]:.2f} {f[8]:.2f} {f[9]:.2f}")
+    print(f"found R {f[0]:.5f} Lq {f[1] * 1e3:.4f} Ld {f[4] * 1e3:.4f} mH flux {f[2]:.5f} dead {f[3] * 1e6:.3f} us (A {f[7] * 1e6:.3f} B {f[8] * 1e6:.3f} C {f[9] * 1e6:.3f})"
+          f" Halls {f[10]:.2f} {f[11]:.2f} {f[12]:.2f}")
     print(f"check sum 0x{v[12]:08x}", "" if not a.expect else "same as the PC build" if v[12] == int(a.expect, 0) else f"DIFFERENT from the PC build {a.expect}")
 
 

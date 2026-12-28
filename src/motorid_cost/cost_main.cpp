@@ -44,7 +44,7 @@ static uint32_t seed = 12345;
 static int32_t noise() { seed = seed * 1664525u + 1013904223u; return (int32_t)((seed >> 24) & 63) - 32; }   // 1/512 A, about +-0.06 A
 
 static void wheel(const int32_t duty[3]) {
-  const float pa = ia, pb = -.5f * ia + .8660254f * ib, pc = -pa - pb, d = DEAD / TS;
+  const float pa = ia, pb = -.5f * ia + .8660254f * ib, pc = -pa - pb, d = duty[0] | duty[1] | duty[2] ? DEAD / TS : 0;   // no switching, no loss
   const float va = VBUS * ((float)duty[0] / 32768.f - (pa > 0 ? d : -d)), vb = VBUS * ((float)duty[1] / 32768.f - (pb > 0 ? d : -d)),
               vc = VBUS * ((float)duty[2] / 32768.f - (pc > 0 ? d : -d));
   const float ua = (2.f * va - vb - vc) / 3.f, ub = (vb - vc) * .57735027f, s = sine(turn), c = sine(turn + .25f), we = w * 15.f;
@@ -97,7 +97,7 @@ void loop() {}
 #ifdef MID_COST_HOST
 int main() {
   setup(); const mid_result& f = mid_cost.found;
-  std::printf("0x%08x end %u R %.5f L %.4f mH flux %.5f dead %.3f us (A %.3f B %.3f C %.3f) Halls %.2f %.2f %.2f\n", (unsigned)mid_cost.sum, (unsigned)mid_cost.end, f.r, f.l * 1e3,
+  std::printf("0x%08x end %u R %.5f Lq %.4f Ld %.4f mH flux %.5f dead %.3f us (A %.3f B %.3f C %.3f) Halls %.2f %.2f %.2f\n", (unsigned)mid_cost.sum, (unsigned)mid_cost.end, f.r, f.lq * 1e3, f.ld * 1e3,
               f.flux, f.dead * 1e6, f.phase[0] * 1e6, f.phase[1] * 1e6, f.phase[2] * 1e6, f.hall[0], f.hall[1], f.hall[2]);
   return mid_cost.end == MID_DONE ? 0 : 1;
 }

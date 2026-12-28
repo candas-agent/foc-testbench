@@ -53,8 +53,8 @@ static int run(const char* name, double amps, std::function<void(PlantParams&)> 
   if (st != MID_DONE) { std::printf("%-26s stopped: %d\n", name, st); return check; }
   const double R = p.R + p.rds, flux = 60 / (2 * M_PI) / std::sqrt(3) / p.kv / p.pp;
   auto gap = [](double x, double t) { return 100 * (x / t - 1); };
-  std::printf("%-26s R %.4f +-%.4f (%+5.1f %%)  L %.3f mH (%+5.1f %%)  KV %.2f (%+5.1f %%)  dead time %.2f us (A %.2f B %.2f C %.2f)  Halls %+.1f %+.1f %+.1f deg  left %.0f mV  peak %.1f A\n", name, r.r, r.r_margin, gap(r.r, R), r.l * 1e3, gap(r.l, p.Lq), p.kv * flux / r.flux, gap(flux, r.flux), r.dead * 1e6, r.phase[0] * 1e6, r.phase[1] * 1e6, r.phase[2] * 1e6, r.hall[0], r.hall[1], r.hall[2], r.left * 1e3, peak);
-  return check && (std::fabs(gap(r.r, R)) > 5 || std::fabs(gap(r.flux, flux)) > 3 || std::fabs(gap(r.l, p.Lq)) > 5 || peak > 6);
+  std::printf("%-26s R %.4f +-%.4f (%+5.1f %%)  Lq %.3f mH (%+5.1f %%)  Ld %.3f (%+5.1f %%)  KV %.2f (%+5.1f %%)  dead time %.2f us (A %.2f B %.2f C %.2f)  Halls %+.1f %+.1f %+.1f deg  left %.0f mV  peak %.1f A\n", name, r.r, r.r_margin, gap(r.r, R), r.lq * 1e3, gap(r.lq, p.Lq), r.ld * 1e3, gap(r.ld, p.Ld), p.kv * flux / r.flux, gap(flux, r.flux), r.dead * 1e6, r.phase[0] * 1e6, r.phase[1] * 1e6, r.phase[2] * 1e6, r.hall[0], r.hall[1], r.hall[2], r.left * 1e3, peak);
+  return check && (std::fabs(gap(r.r, R)) > 5 || std::fabs(gap(r.flux, flux)) > 3 || std::fabs(gap(r.lq, p.Lq)) > 5 || std::fabs(gap(r.ld, p.Ld)) > 5 || peak > 6);
 }
 static void circuit(PlantParams& p) {  // second F103 power stage (simfw circuit=1, Candas1/simplefoc-work#138)
   p.R = 0.172; p.tsw = 0.34e-6; p.tasym = 0.305e-6; p.coss = 2.8e-9; p.qboot = 0.09e-6; p.vf = 0.33;
