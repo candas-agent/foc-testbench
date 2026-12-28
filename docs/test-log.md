@@ -5629,3 +5629,55 @@ HallMotorCharacteriser (#139), `step()` on its simulated wheel, 62.5 us per PWM 
   KV 17.213 / 17.198. Not counted: interrupt entry, ADC registers.
 - "Without float" needs the two virtual conversions added to the class: Arduino-FOC fork fef1d49 (claude/project-thread-htsb29), pinned by the env.
 - The 3946 keeps hallchar_fast_f103 (52304420508), no motor console: reflash before any motor test. ESC1 on esc1_vbus (51961204404).
+
+## 2026-12-28: #134 sampling time given by the user, library not modified (GD32F103 3946, USB only)
+
+The PIDs and filters of the library have a `Ts` variable, never set by the library: with it they read no clock and convert no duration.
+`tools/loopcost.py`, envs `loopcost_dev`, `loopcost_dev_ts`, `loopcost_s5`, `loopcost_s5_ts`, build 52305321436, 64 MHz, us per call, two identical runs:
+
+| | dev | dev, fixed Ts | 5 steps of #134 | 5 steps, fixed Ts |
+|---|---|---|---|---|
+| foc_current | 167.47 | 151.81 | 146.53 | 135.80 |
+| dc_current | 140.66 | 132.91 | | 127.14 |
+| estimated_current | 94.95 | 91.58 | | 85.58 |
+| voltage | 70.81 | 70.81 | | 63.22 |
+| move, velocity | 54.84 | 47.14 | | 46.25 |
+| move, angle | 85.72 | 70.36 | | 71.20 |
+
+Compare values: 0 of 6144 differ.
+
+## 2026-12-28: #134 exploration, current loop in the interrupt of the current readings (GD32F103 3946 and ESC1, USB only, no motor)
+
+Not to merge: branches `claude/project-thread-htsb29` of this repository and of the Arduino-FOC fork (dev ae7b3ad merged). Pieces:
+`fast_units.h` (scales), `fast_hall_sensor.h` (halls and smoothing in integers), `fast_motor.h` (foc_current and voltage in integers, library's loop
+for the rest), with `fast_driver.h` and `fast_current_sense.h`; in the library the build flag `SIMPLEFOC_FOC_INTERRUPT` (F1 and B-G431B-ESC1).
+
+On the PC (`test_native/fastmotor`, real library, simulated hub motor and F103 board):
+- Same inputs: 2 ticks of 2000 at most from the library without integral, 12 at most with it (roundings add up, nothing corrects them in that test).
+- Speed loop at 2, 5, 20, 40 rad/s: same speed, ripple and current as the library at the same rate, with smoothing the same as SmoothingSensor.
+- Settings sent by Commander while it turns, change to the library's loop and back, supply value, voltage mode, disable: no current step above 3 A
+  (2.2 A with a derivative added on purpose).
+- First version of the smoothing (time counted in whole periods, speed of the last sector only) was worse: 0.78 of useful current instead of 0.92 at
+  40 rad/s. Now: time stamps of HallSensor and mean of the last sectors.
+
+On the boards (`src/fastirq`, `tools/fastirq_read.py`, real timer, ADC, interrupt and driver, outputs always off, hall edges of 20 rad/s made by
+software), loopFOC at each PWM period, velocity mode, two runs each:
+
+| | PWM period | loopFOC, mean / longest | rate reached | CPU left |
+|---|---|---|---|---|
+| F103, library | 62.5 us | 133.1 / 142.2 us | 1 period of 3 | 25 % |
+| F103, library + SmoothingSensor | 62.5 us | 159.2 / 161.7 us | 1 period of 3 | 11 % |
+| F103, integers | 62.5 us | 9.95 / 11.0 us | each | 75 % |
+| F103, integers + smoothing | 62.5 us | 10.8 / 18.0 us | each | 74 % |
+| ESC1, library | 40 us | 16.5 / 18.8 us | each | 50 % |
+| ESC1, library + SmoothingSensor | 40 us | 20.9 / 21.8 us | each | 39 % |
+
+- F103 build 52309552373 (549de5a). CPU left includes the interrupt entry and exit and the ADC code of the HAL.
+- When loopFOC is longer than a period the sampling time set by initFOC is wrong (here 3 times too short): `focInterruptOverruns()` counts it.
+- `_writeDutyCycle6PWM` blocks the update event of the timer while it writes. This event also triggers the current readings: if both fall
+  together, that reading does not take place. Checked by blocking it once: one period lost on both boards, then the readings go on at the same place of the period.
+  In a usual loop() it is one old reading from time to time; in the interrupt it can come back at each period (next line).
+- ESC1: with loopFOC started after the last conversion of ADC1 (20 us after the trigger; the potentiometer, temperature and bus voltage come after
+  the currents), the PWM write with smoothing fell on the next trigger: 11451 of 25000 periods without a call (build 52309552373). Started as soon
+  as the currents are read (library 0edb85c, build 52310423227): none. That the cause is the blocked trigger is deduced from this, not observed directly.
+- Boards: 3946 on fastirq_int_f103 (52309552373), no motor console: reflash before any motor test. ESC1 back on esc1_vbus (51961204404).
