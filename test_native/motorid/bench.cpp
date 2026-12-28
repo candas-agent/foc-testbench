@@ -56,6 +56,9 @@ static int run(const char* name, double amps, std::function<void(PlantParams&)> 
   std::printf("%-26s R %.4f (%+5.1f %%)  L %.3f mH (%+5.1f %%)  KV %.2f (%+5.1f %%)  dead time %.2f us (A %.2f B %.2f C %.2f)  Halls %+.1f %+.1f %+.1f deg  left %.0f mV  peak %.1f A\n", name, r.r, gap(r.r, R), r.l * 1e3, gap(r.l, p.Lq), p.kv * flux / r.flux, gap(flux, r.flux), r.dead * 1e6, r.phase[0] * 1e6, r.phase[1] * 1e6, r.phase[2] * 1e6, r.hall[0], r.hall[1], r.hall[2], r.left * 1e3, peak);
   return check && (std::fabs(gap(r.r, R)) > 5 || std::fabs(gap(r.flux, flux)) > 3 || peak > 6);
 }
+static void circuit(PlantParams& p) {  // second F103 power stage (simfw circuit=1, Candas1/simplefoc-work#138)
+  p.R = 0.172; p.tsw = 0.34e-6; p.tasym = 0.305e-6; p.coss = 2.8e-9; p.qboot = 0.09e-6; p.vf = 0.33;
+}
 int main(int argc, char** argv) {
   if (argc > 1) g_dir = argv[1];
   int bad = 0;
@@ -73,6 +76,11 @@ int main(int argc, char** argv) {
   bad += run("phase B +0.3 us", 3, [](PlantParams& p) { p.dtb = 0.3e-6; }, false);
   bad += run("phase C +0.3 us", 3, [](PlantParams& p) { p.dtc = 0.3e-6; }, false);
   bad += run("phase B +0.1 us", 3, [](PlantParams& p) { p.dtb = 0.1e-6; }, false);
+  // unequal dead times of a leg: 0.66 us before the high side, 1.27 us before the low side
+  bad += run("circuit board, 3 A", 3, circuit, false);
+  bad += run("circuit board, 4 A", 4, circuit, false);
+  bad += run("same, equal dead times", 3, [](PlantParams& p) { circuit(p); p.tasym = 0; }, false);
+  bad += run("same, no diode charge", 3, [](PlantParams& p) { circuit(p); p.qboot = 0; }, false);
   bad += run("motor R x2, L x0.6", 3, [](PlantParams& p) { p.R *= 2; p.Ld *= .6; p.Lq *= .6; });
   bad += run("wheel held (must fail)", 3, [](PlantParams& p) { p.locked = true; }, false);
   std::printf(bad ? "%d case(s) out of limits\n" : "all in limits\n", bad); return bad;

@@ -40,6 +40,11 @@ simfw.cpp (all can be changed with `key=value`):
 | loop `loop_us` / `loop_obs_us` | 219 / 286 us (measured) | 60 / 80 us (**estimate**, not measured) | 505 us measured while running (board 6427, 2026-12-13; 431 us on the other board), +31 us (`loop_comp_us`) with the compensation active |
 | wheel `J`, `tc`, `B`; offsets `offa`, `offb` | 0.01, 0.05, 0.002 (guesses); 0 | 0.01, 0.05, 0.002 (guesses); 0 | 0.0057, 0.177 Nm, 0.00289 (board 6427, 2026-12-16, reference Kt); -0.01 A (after the start-up calibration with the #94 fix); once per turn torque 0.004 Nm (`cog`, `ncog` 1), hall edge jitter 1 deg (`hjit`) |
 
+`circuit=1` (F103 only, off by default): a second F103 power stage, the reduced form of a leg simulated in ngspice from the
+EFeru schematic: unequal dead times (`tasym`: 0.66 us before the high side, 1.27 us before the low side), charge of the bootstrap
+diode (`qboot`), R 0.172 Ohm. Current sense, halls and mechanics are those of the reference board. To run a test on both
+and see whether its result depends on the shape of the dead-time loss. Not measured on the gates yet (Candas1/simplefoc-work#138).
+
 The library generic code is the same for both envs (test/gd32-deadtime = feat/deadtime-compensation + the GD32
 driver, which the simulation replaces): one checkout builds both.
 
