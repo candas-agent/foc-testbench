@@ -5440,6 +5440,71 @@ GD32F103 board 3946, USB only, no motor, 64 MHz, env `motorid_cost_f103` (371ae6
   counted. STM32F103 not measured (slower flash, about 1.5 times longer in the 26/12 tests).
 - Board left on this firmware, no motor console: reflash before any motor test.
 
+## 2026-12-28: #139 bus current inputs of the F103 mainboard at rest (GD32F103 3946, USB only)
+
+Env `bus_current_f103` (27bf2b0, cloud build 52285291716), tool `tools/bus_current_read.py`, reads only, no motor, no supply.
+Two runs, same values. PC1 = right motor, PC0 = left motor (EFeru defines.h: so PC0, called "other phase, not verified" in
+the 17/12 noise tests of #106, is the left bus current). mA with 50 steps per ampere (EFeru config.h), not measured here.
+
+| input | zero (steps) | sd of one reading | sd of means of 16 | drift in 60 s (means of 10 s) |
+|---|---|---|---|---|
+| PC1 bus, right | 2021 | 0.3-0.9 (6-18 mA) | 0.08-0.14 (2-3 mA) | 0.02 |
+| PC0 bus, left | 1994-1995 | 0.4-1.0 (8-19 mA) | 0.11-0.17 (2-3 mA) | 0.03 |
+| PC4 / PC5 phases, right | 2453 / 2433 | 0.4-1.4 | 0.11-0.29 | 0.03 (PC4) |
+
+- Zero near the middle: reads both signs. Sampling time (1.5 to 239.5 cycles) changes nothing.
+- The pull-up / pull-down check says nothing: the ADC reads near 0 on the four inputs both ways (pins not in analog mode).
+- VREFINT reads 1492 to 1503 with an sd up to 6: not usable as a reference with these settings.
+- Still unknown, needs current: real scale, filter, noise while the transistors switch, mean or instant in the period.
+- Board left on this firmware, no motor console: reflash before any motor test.
+
+## 2026-12-28: #139 the motor measurement as a class of the library (HallMotorCharacteriser), simulation only
+
+Arduino-FOC fork, branch claude/project-thread-5y0bt2, 99657d3 (on dev ae7b3ad): `src/characterisation/`. A class apart: it takes the
+library's BLDCDriver, CurrentSense and HallSensor, no motor object. Real library on the simulated board of Arduino-FOC-sim (dev
+dd4aef2), low-side current sense, 16 kHz. Run: `test_native/motorid/library/run.py --lib ../Arduino-FOC --sim ../arduino-foc-sim`.
+Same integer calculation as src/motorid; new: it finds alone the gains of its current loop, the delay between a duty cycle and the
+current, the order and the position of the halls (field turned slowly one turn, both ways). About 6 s on the wheel.
+
+| case | R | L | KV | peak |
+|---|---|---|---|---|
+| hub wheel, perfect board | +0.2 % | -2.8 % | +0.1 % | 3.4 A |
+| F103 board and its wheel, 3 A, 12 cases (start, wires swapped, 2 or 3 sensors, 45 us of calculation, noise x2, 2 A...) | -0.4 to +0.3 % | -8 to -1 % | -0.3 to +0.5 % | 2.3-4.2 A |
+| same, sensor A reads +5 % | -4.8 % | -6 % | +0.4 % | 3.8 A |
+| run(), one step per 1, 2, 4 PWM periods | -0.4 to -0.1 % | -7 to -2 % | +0.2 to +0.5 % | 4.2 A |
+| run(), one step per 8 periods | +0.5 % | -27 % | +0.9 % | 4.4 A |
+| run(), ADC times of an F103 | -0.4 % | -8 % | +0.2 % | 5.3 A |
+| gimbal motor (5 ohm, 2 mH, KV 100), 0.3 A | -1.4 % | -5 and -15 % (light) | +0.2 and +2.7 % | 0.4 A |
+
+- For comparison, characteriseMotor() of the library on the same perfect hub wheel: R +39 %, L -22 % (known bug of the simulator suite).
+- Dead time 0.87-0.88 us for 0.625 set + 0.2 of switching. R is better than in bench.cpp (+4 %) only because this simulated board
+  does not round the dead time near 0 A (coss 0): expect the +4 % on a real board.
+- Refused with the driver off: wheel held, driver off, sensor not wired, inverted or swapped (3.4 A at most). Loaded gimbal motor:
+  refused too, although nothing is wrong (it turns too slowly in 0.3 s).
+- Not good: gimbal motor at 0.6-1 A (voltage at its limit): L up to 2 times too low, KV up to 13 % low, no warning.
+- Size of the class alone: 6.2 KB flash (Cortex-M3, -Os), 1 KB RAM + 4 KB during the measurement. Time on a board not measured: the
+  integer part is the one timed above, currents and voltages in float are added; one step per 2 or 4 PWM periods leaves the time.
+
+## 2026-12-28: #139 calculation time of the class HallMotorCharacteriser on the F103
+
+GD32F103 board 3946, USB only, no motor, 64 MHz, env `hallchar_cost_f103` (75927ff, cloud build 52287907555, class of the fork
+Arduino-FOC pinned in the env), tool `tools/hallchar_cost_read.py`. Driver and current sense replaced by the same float
+calculations written to memory; ADC and timer registers and interrupt entry not counted. Two runs identical, same check sum as
+the PC (0x5b014f41). One PWM period = 62.5 us.
+
+| part | mean | longest |
+|---|---|---|
+| `step()`, free wheel | 48.9 us | 67.7 us |
+| `step()`, other phases | 42.9 to 50.2 us | 73.7 us (end of the rest) |
+| of which currents in amperes, voltages (library, float) | 29.9 us | |
+| `poll()`, free wheel, per step | 7.2 us | 2.97 ms in one call, for 374 steps |
+| `poll()`, end of the voltage steps / halls / test | 91 / 0.02 / 1.3 ms | |
+
+- 56 us per step in all in the free wheel, against 14.3 us for src/motorid (raw integers, no library): the float conversions of the
+  library take 30 us. One step per PWM period does not fit at 16 kHz (longest steps above 62.5 us); one step per 2 periods does
+  (45 % of the time). In simulation 2 periods give R -0.1 %, L -7 %, KV +0.3 %. STM32F103 not measured.
+- Board left on this firmware, no motor console: reflash before any motor test.
+
 ## 2026-12-28: #138 second F103 power stage in the virtual bench (`circuit=1`): running and characterisation tests
 
 Simulation only, nothing run on a board. simfw key `circuit=1` (off by default, F103 only), model Arduino-FOC-sim 9acd037.
