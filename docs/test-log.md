@@ -5221,3 +5221,21 @@ GD32F103 board 3946, USB only, no motor, 64 MHz, env `motorid_cost_f103` (371ae6
 - Free wheel: 14.3 us per period in all, 23 % of the period. Calculation only: ADC, PWM registers and interrupt entry not
   counted. STM32F103 not measured (slower flash, about 1.5 times longer in the 26/12 tests).
 - Board left on this firmware, no motor console: reflash before any motor test.
+
+## 2026-12-28: #139 bus current inputs of the F103 mainboard at rest (GD32F103 3946, USB only)
+
+Env `bus_current_f103` (27bf2b0, cloud build 52285291716), tool `tools/bus_current_read.py`, reads only, no motor, no supply.
+Two runs, same values. PC1 = right motor, PC0 = left motor (EFeru defines.h: so PC0, called "other phase, not verified" in
+the 17/12 noise tests of #106, is the left bus current). mA with 50 steps per ampere (EFeru config.h), not measured here.
+
+| input | zero (steps) | sd of one reading | sd of means of 16 | drift in 60 s (means of 10 s) |
+|---|---|---|---|---|
+| PC1 bus, right | 2021 | 0.3-0.9 (6-18 mA) | 0.08-0.14 (2-3 mA) | 0.02 |
+| PC0 bus, left | 1994-1995 | 0.4-1.0 (8-19 mA) | 0.11-0.17 (2-3 mA) | 0.03 |
+| PC4 / PC5 phases, right | 2453 / 2433 | 0.4-1.4 | 0.11-0.29 | 0.03 (PC4) |
+
+- Zero near the middle: reads both signs. Sampling time (1.5 to 239.5 cycles) changes nothing.
+- The pull-up / pull-down check says nothing: the ADC reads near 0 on the four inputs both ways (pins not in analog mode).
+- VREFINT reads 1492 to 1503 with an sd up to 6: not usable as a reference with these settings.
+- Still unknown, needs current: real scale, filter, noise while the transistors switch, mean or instant in the period.
+- Board left on this firmware, no motor console: reflash before any motor test.
