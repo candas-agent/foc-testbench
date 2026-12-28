@@ -13,7 +13,9 @@ typedef struct { int32_t kp, ki;        // current loop, voltage unit per curren
                  int32_t hall_lower[8];  // per Hall code (A = 1, B = 2, C = 4): angle where its sector starts, -1: not a sector
                  int32_t noise; } mid_config;   // variance of a current reading, measured at rest
 typedef struct { float r, l, flux, dead;                 // ohm, henry, V.s/rad (electrical), second
-                 float left; } mid_result;               // free wheel test: rms voltage that the five effects do not explain [V]
+                 float phase[3];                         // dead time of each phase [s]
+                 float hall[3];                          // placement error of each Hall, against their mean [electrical degrees]
+                 float left; } mid_result;               // free wheel test: rms voltage that the effects do not explain [V]
 enum { MID_BUSY, MID_DONE, MID_TRIP, MID_FAILED };
 void mid_start(const mid_config *c);
 int mid_period(const int32_t i[3], uint32_t halls, int32_t duty[3]);   // in the PWM interrupt; duty 0..32768

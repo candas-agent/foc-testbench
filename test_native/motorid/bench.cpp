@@ -53,7 +53,7 @@ static int run(const char* name, double amps, std::function<void(PlantParams&)> 
   if (st != MID_DONE) { std::printf("%-26s stopped: %d\n", name, st); return check; }
   const double R = p.R + p.rds, flux = 60 / (2 * M_PI) / std::sqrt(3) / p.kv / p.pp;
   auto gap = [](double x, double t) { return 100 * (x / t - 1); };
-  std::printf("%-26s R %.4f (%+5.1f %%)  L %.3f mH (%+5.1f %%)  KV %.2f (%+5.1f %%)  dead time %.3f us  left %.0f mV  peak %.1f A\n", name, r.r, gap(r.r, R), r.l * 1e3, gap(r.l, p.Lq), p.kv * flux / r.flux, gap(flux, r.flux), r.dead * 1e6, r.left * 1e3, peak);
+  std::printf("%-26s R %.4f (%+5.1f %%)  L %.3f mH (%+5.1f %%)  KV %.2f (%+5.1f %%)  dead time %.2f us (A %.2f B %.2f C %.2f)  Halls %+.1f %+.1f %+.1f deg  left %.0f mV  peak %.1f A\n", name, r.r, gap(r.r, R), r.l * 1e3, gap(r.l, p.Lq), p.kv * flux / r.flux, gap(flux, r.flux), r.dead * 1e6, r.phase[0] * 1e6, r.phase[1] * 1e6, r.phase[2] * 1e6, r.hall[0], r.hall[1], r.hall[2], r.left * 1e3, peak);
   return check && (std::fabs(gap(r.r, R)) > 5 || std::fabs(gap(r.flux, flux)) > 3 || peak > 6);
 }
 int main(int argc, char** argv) {
@@ -69,7 +69,10 @@ int main(int argc, char** argv) {
   bad += run("dead time 0.2 us longer", 3, [](PlantParams& p) { p.td += 0.2e-6; });
   bad += run("instant switching", 3, [](PlantParams& p) { p.tsw = 0; p.coss = 0; });
   bad += run("no dead time", 3, [](PlantParams& p) { p.td = 0; p.tsw = 0; p.coss = 0; });
-  bad += run("phase B +0.3 us dead time", 3, [](PlantParams& p) { p.dtb = 0.3e-6; }, false);
+  bad += run("phase A +0.3 us", 3, [](PlantParams& p) { p.dta = 0.3e-6; }, false);
+  bad += run("phase B +0.3 us", 3, [](PlantParams& p) { p.dtb = 0.3e-6; }, false);
+  bad += run("phase C +0.3 us", 3, [](PlantParams& p) { p.dtc = 0.3e-6; }, false);
+  bad += run("phase B +0.1 us", 3, [](PlantParams& p) { p.dtb = 0.1e-6; }, false);
   bad += run("motor R x2, L x0.6", 3, [](PlantParams& p) { p.R *= 2; p.Ld *= .6; p.Lq *= .6; });
   bad += run("wheel held (must fail)", 3, [](PlantParams& p) { p.locked = true; }, false);
   std::printf(bad ? "%d case(s) out of limits\n" : "all in limits\n", bad); return bad;

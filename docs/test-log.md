@@ -5118,3 +5118,46 @@ start angle 3 deg            dead time A 0.73  B 0.76  C 0.87 us (+-0.05)  left 
 start angle 344 deg          dead time A 0.82  B 0.85  C 0.92 us (+-0.05)  left 100 mV
 ```
 - Not covered: learning the Hall order (the sector angles are given), current gain errors (go straight into R and L).
+
+## 2026-12-28: #139 dead time of each phase and two current sensors, virtual bench only
+
+`motor_id.c` now solves 9 terms: one dead time per phase and the placement of the Halls (needed: with Halls up to 3 deg
+off, the dead time of a phase was wrong by up to +-0.5 us without it, +-0.12 us with it). 4.2 KB of flash, 4.6 KB of RAM.
+The level of the dead time comes from the still test, the differences between phases from the free wheel test.
+199 random motors (`./motors`), 3 A, ADC step 30 mA, median error (90 %):
+
+| | R | L | flux | dead time | one phase (5..95 %) | Halls (5..95 %) |
+|---|---|---|---|---|---|---|
+| three currents | 1.1 (2.4) % | 4.7 (11.2) % | 0.5 (1.0) % | 0.3 (0.8) % | +-0.12 us | +-0.15 deg |
+| two currents | 1.6 (2.9) % | 6.2 (12.7) % | 0.4 (1.0) % | 0.4 (1.1) % | +-0.13 us | +-0.16 deg |
+| two, phase B +0.3 us | 1.6 (3.0) % | 5.9 (12.4) % | 0.5 (1.0) % | 0.3 (1.0) % | +-0.14 us | +-0.17 deg |
+| two, B +0.3 us, zeros wrong by 0.1 A | 1.6 (3.0) % | 6.0 (12.4) % | 0.5 (1.0) % | 2.4 (6.7) % | -0.21..+0.13 us | +-0.18 deg |
+
+`./bench` (two currents, F103 6427):
+
+```
+model: R 0.198 (motor 0.190 + transistor 0.008), Ld 0.358, Lq 0.430 mH, KV 17.17, dead time set 0.625 us
+board, 3 A                 R 0.2060 ( +4.0 %)  L 0.379 mH (-11.8 %)  KV 17.20 ( +0.2 %)  dead time 0.81 us (A 0.87 B 0.77 C 0.74)  Halls +0.9 -0.6 -0.4 deg  left 128 mV  peak 3.3 A
+board, 2 A (too little)    stopped: 3
+board, 4 A                 R 0.2020 ( +2.0 %)  L 0.388 mH ( -9.7 %)  KV 17.21 ( +0.3 %)  dead time 0.83 us (A 0.80 B 0.79 C 0.92)  Halls +0.7 -0.3 -0.4 deg  left 150 mV  peak 4.6 A
+start angle 3 deg          R 0.2065 ( +4.3 %)  L 0.384 mH (-10.7 %)  KV 17.20 ( +0.2 %)  dead time 0.81 us (A 0.74 B 0.88 C 0.88)  Halls +0.5 -0.5 -0.0 deg  left 117 mV  peak 3.4 A
+start angle 115 deg        R 0.2056 ( +3.8 %)  L 0.401 mH ( -6.6 %)  KV 17.13 ( -0.2 %)  dead time 0.81 us (A 0.76 B 0.91 C 0.83)  Halls +0.6 -0.4 -0.2 deg  left 110 mV  peak 3.3 A
+start angle 178 deg        R 0.2053 ( +3.7 %)  L 0.415 mH ( -3.4 %)  KV 17.10 ( -0.4 %)  dead time 0.81 us (A 0.82 B 0.79 C 0.82)  Halls +0.7 -0.1 -0.6 deg  left 127 mV  peak 3.3 A
+start angle 258 deg        R 0.2056 ( +3.8 %)  L 0.395 mH ( -8.2 %)  KV 17.14 ( -0.2 %)  dead time 0.81 us (A 0.79 B 0.81 C 0.87)  Halls +0.8 -0.6 -0.3 deg  left 102 mV  peak 3.5 A
+start angle 344 deg        R 0.2065 ( +4.3 %)  L 0.372 mH (-13.5 %)  KV 17.14 ( -0.2 %)  dead time 0.81 us (A 0.86 B 0.68 C 0.85)  Halls +0.8 -0.1 -0.8 deg  left 110 mV  peak 3.3 A
+no noise                   R 0.2054 ( +3.8 %)  L 0.399 mH ( -7.3 %)  KV 17.20 ( +0.2 %)  dead time 0.82 us (A 0.83 B 0.78 C 0.83)  Halls +0.6 -0.2 -0.4 deg  left 71 mV  peak 3.4 A
+no eddy currents           R 0.2060 ( +4.0 %)  L 0.422 mH ( -1.9 %)  KV 17.12 ( -0.3 %)  dead time 0.81 us (A 0.84 B 0.70 C 0.87)  Halls +0.6 -0.2 -0.4 deg  left 99 mV  peak 3.5 A
+dead time 0.2 us longer    R 0.2059 ( +4.0 %)  L 0.405 mH ( -5.9 %)  KV 17.23 ( +0.4 %)  dead time 1.03 us (A 1.15 B 0.84 C 0.96)  Halls +1.0 +0.1 -1.1 deg  left 116 mV  peak 3.4 A
+instant switching          R 0.1984 ( +0.2 %)  L 0.391 mH ( -9.0 %)  KV 17.24 ( +0.4 %)  dead time 0.66 us (A 0.58 B 0.84 C 0.65)  Halls +0.5 -0.1 -0.4 deg  left 131 mV  peak 3.3 A
+no dead time               R 0.1986 ( +0.3 %)  L 0.381 mH (-11.4 %)  KV 17.25 ( +0.5 %)  dead time -0.00 us (A 0.00 B 0.03 C -0.05)  Halls +0.7 -0.5 -0.2 deg  left 119 mV  peak 3.5 A
+phase A +0.3 us            R 0.2057 ( +3.9 %)  L 0.382 mH (-11.1 %)  KV 17.19 ( +0.1 %)  dead time 0.98 us (A 1.12 B 0.68 C 0.98)  Halls +0.1 +0.3 -0.5 deg  left 114 mV  peak 3.2 A
+phase B +0.3 us            R 0.2060 ( +4.0 %)  L 0.384 mH (-10.8 %)  KV 17.07 ( -0.6 %)  dead time 0.89 us (A 0.91 B 0.97 C 0.78)  Halls +1.0 -0.3 -0.7 deg  left 118 mV  peak 3.3 A
+phase C +0.3 us            R 0.2059 ( +4.0 %)  L 0.380 mH (-11.6 %)  KV 17.19 ( +0.1 %)  dead time 0.89 us (A 0.85 B 0.72 C 1.14)  Halls +1.0 -0.2 -0.8 deg  left 101 mV  peak 3.3 A
+phase B +0.1 us            R 0.2060 ( +4.0 %)  L 0.380 mH (-11.7 %)  KV 17.17 ( -0.0 %)  dead time 0.84 us (A 0.84 B 0.90 C 0.77)  Halls +0.8 -0.5 -0.3 deg  left 119 mV  peak 3.3 A
+motor R x2, L x0.6         R 0.3960 ( +2.1 %)  L 0.219 mH (-14.9 %)  KV 17.21 ( +0.2 %)  dead time 0.82 us (A 0.80 B 0.91 C 0.75)  Halls +0.5 -0.3 -0.2 deg  left 93 mV  peak 4.6 A
+wheel held (must fail)     stopped: 3
+all in limits
+```
+
+0.3 us on one phase shows, 0.1 us does not. A difference between the two dead times of the SAME leg (high side / low side)
+cannot be seen if the three legs have it: it moves the three phases together.
