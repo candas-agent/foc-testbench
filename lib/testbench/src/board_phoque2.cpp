@@ -178,7 +178,11 @@ static void currentWindowStep() {
 // EK<period_us>: as EL with Ud [mV] in place of the target (KV plateaus: an error of the zero angle gives Ud ~ speed).
 // EN<period_us>: phase currents logged (ADC noise). EC<duty>: the 3 phases at one duty (no current, divider calibration), EC<duty>,<0..2>: one half bridge only, others off, EC: off. EU: commanded phase voltages.
 // The board protections (overcurrent, overspeed, heartbeat, run timeout) stay active during EJ.
+#ifdef PHOQUE_MOTOR_6427
+#define EL_N 400  // RAM: the hall edge log and the EH means take 5 KB here
+#else
 #define EL_N 800
+#endif
 struct ElSample {
   uint32_t t_us;   // since the start of the log
   int32_t pos;     // enc_pos [counts, 4096 per turn]
