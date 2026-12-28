@@ -3,7 +3,8 @@
 #define SLOW 400            // a longer time between two edges is not used
 #define BLOCK 8             // periods per line of the regression
 #define SETTLE 12800        // still test: the wheel stops swinging, 0.8 s
-#define STILL 6400          // still test: current goes up and down, 0.4 s
+#define STILL 10240         // still test: current goes down and up by steps, 0.64 s
+#define LEVELS 5            // its currents: 1, 2/3, 1/2, 1/3 and 1/4 of the level asked
 #define TURN 24000          // free wheel test, 1.5 s
 #define TERMS 9             // iq, change of iq, speed, speed x id, dead time of phases A, B, C, placement of Halls A, B (C: reference)
 #define SMALL 102           // 0.2 A: below, the effect of the dead time is not known well
@@ -14,7 +15,7 @@ static i32 k, integ_d, integ_q, ua, ub, target; static uint32_t lfsr;
 static struct { int16_t ia, ib, va, vb; } ring[RING];              // two phase currents, voltage as two axes
 static struct { i32 at; uint16_t angle; uint8_t hall; } edge[8]; static volatile uint32_t e_in; static uint32_t e_out;
 static i32 last_sector; static uint32_t last_code;
-static i64 st_v[2], st_i[2]; static i32 st_n;                       // still test: sums at low and high current
+static i64 st_v[LEVELS], st_i[LEVELS], st_v2[LEVELS]; static i32 st_n[LEVELS], st_sum;   // still test, per current: sums, squares of the sums of a step, steps
 static i64 G[TERMS * (TERMS + 1) / 2], B[TERMS], V2; static i32 lines, sum[TERMS + 1], n_in, iq0, w_prev, dt_prev, off_prev[2];
 static const int16_t quarter[65] = {0,804,1608,2411,3212,4011,4808,5602,6393,7180,7962,8740,9512,10279,11039,11793,12540,13279,14010,14733,15447,16151,16846,17531,18205,18868,19520,20160,20788,21403,22006,22595,23170,23732,24279,24812,25330,25833,26320,26791,27246,27684,28106,28511,28899,29269,29622,29957,30274,30572,30853,31114,31357,31581,31786,31972,32138,32286,32413,32522,32610,32679,32729,32758,32767};
 static i32 sine(uint32_t a) {
@@ -27,8 +28,9 @@ static i32 inv_sqrt3(i32 x) { return (x * 9459 + 8192) >> 14; }
 static i32 clamp(i32 x, i32 m) { return x > m ? m : x < -m ? -m : x; }
 
 void mid_start(const mid_config *c) {
-  cfg = *c; k = integ_d = integ_q = ua = ub = target = 0; lfsr = 0xACE1; e_in = e_out = 0; last_sector = -1; st_n = 0;
-  st_v[0] = st_v[1] = st_i[0] = st_i[1] = 0; lines = n_in = iq0 = w_prev = dt_prev = 0;
+  cfg = *c; k = integ_d = integ_q = ua = ub = target = 0; lfsr = 0xACE1; e_in = e_out = 0; last_sector = -1; st_sum = 0;
+  for (int a = 0; a < LEVELS; a++) st_v[a] = st_i[a] = st_v2[a] = st_n[a] = 0;
+  lines = n_in = iq0 = w_prev = dt_prev = 0;
   V2 = 0; for (int a = 0; a < TERMS * (TERMS + 1) / 2; a++) G[a] = 0;
   for (int a = 0; a < TERMS; a++) B[a] = 0;
   for (int a = 0; a <= TERMS; a++) sum[a] = 0;
@@ -41,8 +43,10 @@ int mid_period(const i32 i[3], uint32_t halls, i32 duty[3]) {
   i32 sector = cfg.hall_lower[halls & 7]; if (sector < 0) return MID_FAILED;
   uint32_t th; i32 t = k - SETTLE; int still = t < STILL;
   if (still) {                                                       // current along phase A, the wheel aligns itself
-    int half = t % 640, high = t < 0 || half >= 320; th = 0xC000; target = high ? cfg.level : cfg.level / 2;
-    if (t >= 0 && half % 320 >= 160) { st_v[high] += ua; st_i[high] += a; st_n++; }
+    static const uint8_t order[8] = {0, 1, 2, 3, 4, 3, 2, 1}, part[LEVELS] = {12, 8, 6, 4, 3};
+    int l = t < 0 ? 0 : order[t / 160 & 7], at = t < 0 ? 0 : t % 160; th = 0xC000; target = cfg.level * part[l] / 12;
+    if (at >= 80) { st_sum += ua; st_i[l] += a; }                    // second half of a step
+    if (at == 159) { st_v[l] += st_sum; st_v2[l] += (i64)st_sum * st_sum; st_n[l]++; st_sum = 0; }
   } else {                                                           // free wheel: random current jumps every 2.5 ms, direction changed every 0.3 s
     t -= STILL; th = sector + 5461;
     if (t % 40 == 0) { for (int n = 0; n < 8; n++) lfsr = (lfsr >> 1) ^ (-(lfsr & 1) & 0xB400u); target = ((i32)(lfsr & 1023) * 5 / 4 - 256) * cfg.level >> 10; if (t / 4800 & 1) target = -target; }
@@ -102,10 +106,27 @@ void mid_poll(void) {
     for (i32 n = from; n < to; n++) { add(n, th, now, off); th += w; now += dw; off[0] += doff[0]; off[1] += doff[1]; }
   }
 }
+// Still test: voltage = R i + dead time - Q / i. The last term: the current needs a time in 1 / i to move the phase node, the
+// loss of the dead time is smaller at low current; without it R is found too high. Gives r, r_margin and dead [V].
+static int still_fit(float volt, mid_result *r) {
+  float m[3][4] = {{0}}, inv[3] = {1, 0, 0}, scatter = 0; int steps = 0;
+  for (int l = 0; l < LEVELS; l++) {
+    if (st_n[l] == 0 || st_i[l] <= 0) return 0;
+    float n = st_n[l], i = (float)st_i[l] / (n * 80 * 512.f), v = (float)st_v[l] / (n * 80) * volt, x[4] = {i, 1, -1 / i, v};
+    for (int p = 0; p < 3; p++) for (int q = 0; q < 4; q++) m[p][q] += n * x[p] * x[q];
+    scatter += (float)(st_v2[l] - st_v[l] * st_v[l] / st_n[l]) * (volt / 80) * (volt / 80); steps += st_n[l];
+  }
+  for (int p = 0; p < 3; p++) {
+    if (m[p][p] < 1e-6f) return 0;
+    for (int q = 0; q < 3; q++) if (q != p) { float f = m[q][p] / m[p][p]; for (int c = p; c < 4; c++) m[q][c] -= f * m[p][c]; inv[q] -= f * inv[p]; }
+  }
+  r->r = m[0][3] / m[0][0]; r->dead = m[1][3] / m[1][1];
+  r->r_margin = 2 * __builtin_sqrtf(scatter / (steps - LEVELS) * inv[0] / m[0][0]);
+  return 1;
+}
 int mid_finish(float vbus, float ts, mid_result *r) {
-  float m[TERMS][TERMS + 1], volt = vbus / 32768.f; if (lines < 100 || st_i[1] == st_i[0]) return MID_FAILED;
-  float half = st_n / 2; r->r = (float)(st_v[1] - st_v[0]) / (float)(st_i[1] - st_i[0]) * volt * 512.f;
-  r->dead = ((float)st_v[1] / half * volt - r->r * (float)st_i[1] / half / 512.f) * .75f / vbus * ts;
+  float m[TERMS][TERMS + 1], volt = vbus / 32768.f; if (lines < 100 || !still_fit(volt, r)) return MID_FAILED;
+  r->dead *= .75f / vbus * ts;
   i64 *g = G; G[TERMS] -= (i64)lines * cfg.noise * 16 * 4 / 3;           // noise of the readings taken out of the square of the current change
   float size[TERMS]; { int at = 0; for (int p = 0; p < TERMS; p++) { size[p] = G[at] > 0 ? 1.f / __builtin_sqrtf((float)G[at]) : 0; at += TERMS - p; } }
   for (int p = 0; p < TERMS; p++) { for (int q = p; q < TERMS; q++) m[p][q] = m[q][p] = (float)*g++ * size[p] * size[q]; m[p][TERMS] = (float)B[p] * size[p]; }
