@@ -1,0 +1,77 @@
+13:46:20 session ['flash:phoque2_enc_fast', 'status', 'vbus', 'phasecal', 'outputs', 'zero', 'hold', 'deadtime', 'vstep', 'qstep', 'cstep', 'rotate', 'kv', 'kvrun', 'wstep', 'inertia', 'cogging', 'tune', 'verify', 'adcnoise', 'deadtime_div'], port COM7
+13:46:20 plan: align 0.71 V, foc 1.25 V, vec 0.75 V, maximum 1.50 V | go: 24 V ; montée surveillée de 0.40 V à 0.90 V, puis si aucun courant jusqu'à 1.21 V au plus, jusqu'à 2 A, arrêt 2.5 A ; blocage du temps mort à la tension mesurée pour 1.3 A ; boucle fermée 1.25 V, au plus 1.50 V, 30 rad/s ; courant max 3 A, coupure 4 A
+13:46:27 [flash:phoque2_enc_fast]
+13:47:02   13:47:02   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3 | 13:47:02   temp raw 917 (0.739 V): NTC high side 30.8 C, NTC low side 96.5 C | 13:47:02 DONE
+13:47:09 [status]
+13:47:09   DRV8323 OK, board 30.5 C
+13:47:17 [vbus]
+13:47:17   firmware supply value 24.1 V, session ceiling 1.50 V, bus read at start-up 24.06 V
+13:47:25 [phasecal]
+13:47:27   board log incomplete, asked again (1)
+13:47:29   duty 0.1: 2.406 V, ADC U V W 2090.0 2084.8 2082.8
+13:47:32   duty 0.3: 7.219 V, ADC U V W 2374.4 2364.4 2370.7
+13:47:35   duty 0.5: 12.032 V, ADC U V W 2662.1 2659.8 2659.1
+13:47:38   duty 0.7: 16.844 V, ADC U V W 2952.3 2945.0 2954.6
+13:47:41   duty 0.9: 21.657 V, ADC U V W 3237.0 3228.0 3229.9
+13:47:41   transistors off (floating): ADC 2308.7 2303.0 2306.4
+13:47:41   gain [mV/count] 16.758 16.786 16.720 (nominal 16.923), offset [V] -32.60 -32.56 -32.43 (nominal -33), fit rms [mV] 23 53 68
+13:47:49 [outputs]
+13:47:52   only U, duty 0.2: commanded 4.81 V, nodes U V W 4.82 4.86 4.88 V
+13:47:55   only U, duty 0.5: commanded 12.03 V, nodes U V W 12.10 12.09 12.10 V
+13:47:58   only U, duty 0.8: commanded 19.25 V, nodes U V W 19.22 19.20 19.20 V
+13:47:58   only U: slope of the nodes U V W 1.00 0.99 0.99 (1 = the output follows)
+13:48:01   only V, duty 0.2: commanded 4.81 V, nodes U V W 4.84 4.84 4.86 V
+13:48:04   only V, duty 0.5: commanded 12.03 V, nodes U V W 12.00 12.04 12.09 V
+13:48:07   only V, duty 0.8: commanded 19.25 V, nodes U V W 19.20 19.18 19.15 V
+13:48:07   only V: slope of the nodes U V W 0.99 0.99 0.99 (1 = the output follows)
+13:48:10   only W, duty 0.2: commanded 4.81 V, nodes U V W 4.81 4.82 4.82 V
+13:48:13   only W, duty 0.5: commanded 12.03 V, nodes U V W 12.14 12.11 12.15 V
+13:48:16   only W, duty 0.8: commanded 19.25 V, nodes U V W 19.26 19.22 19.21 V
+13:48:16   only W: slope of the nodes U V W 1.00 1.00 1.00 (1 = the output follows)
+13:48:22 [zero]
+13:48:22   MOT:Align sensor. | MOT:Skip dir calib. | MOT:Skip offset calib. | MOT:Align current sense. | MOT:Success: 1 | MOT:Ready. | Stored alignment used | zero el. angle: 3.7368 | direction: -1
+13:48:29 [hold]
+13:48:33   0.40 V: commanded U V W 12.3317 11.7317 11.7317 V, I +0.14 -0.07 -0.07 A
+13:48:36   0.48 V: commanded U V W 12.3917 11.6717 11.6717 V, I +0.18 -0.09 -0.09 A
+13:48:38   0.56 V: commanded U V W 12.4517 11.6117 11.6117 V, I +0.30 -0.16 -0.14 A
+13:48:40   0.64 V: commanded U V W 12.5117 11.5517 11.5517 V, I +0.66 -0.35 -0.32 A
+13:48:41   0.66 V: I +0.90 -0.47 -0.43 A
+13:48:42   0.68 V: I +1.42 -0.78 -0.64 A
+13:48:42   0.71 V: I +2.21 -1.14 -1.07 A
+13:48:43   holding voltage for DC2: 0.68 V (1.42 A)
+13:48:50 [deadtime]
+13:48:55   compensation 0.4590 V | Ratio to Vbus*dead_zone: 0.954
+13:49:02 [vstep]
+13:49:19   up: 0.89 -> 2.20 A for 0.66 / 0.71 V, time constant 325 us (sd 1740), slope 38 mOhm, L 12.5 uH
+13:49:19   down: 2.22 -> 0.90 A for 0.66 / 0.71 V, time constant 268 us (sd 23), slope 38 mOhm, L 10.2 uH
+13:49:26 [qstep]
+13:49:38   +2.9 deg: delta iq +0.612 A (sd 0.008), time constant 258 us (sd 38), id 1.55 A, Lq 14.5 uH
+13:49:38   -2.9 deg: delta iq -0.586 A (sd 0.015), time constant 278 us (sd 31), id 1.48 A, Lq 16.3 uH
+13:49:38   Lq 15.4 uH (LCR 16.5, Ld from vstep)
+13:49:45 [cstep]
+13:49:54   current loop, 0 -> 1.5 A: time constant 1181 us (300 Hz loop: 530)
+13:50:00 [rotate]
+13:50:10   rotate +: mean +2.00 rad/s, sd 0.40, min +1.14, max +2.83, stopped 0 %, 2.1 turns, peak 1.67 A
+13:50:20   rotate -: mean -2.00 rad/s, sd 0.40, min -2.90, max -1.22, stopped 0 %, 2.1 turns, peak 1.72 A
+13:50:28 [kv]
+13:50:45   w +10.00 rad/s Uq +0.2416 V Iq +0.574 A Ud -0.0643 V
+13:50:45   w +20.00 rad/s Uq +0.4080 V Iq +0.586 A Ud -0.1467 V
+13:50:45   w +30.00 rad/s Uq +0.5658 V Iq +0.595 A Ud -0.2280 V
+13:50:45   peak 1.93 A
+13:51:03   w -10.00 rad/s Uq -0.2422 V Iq -0.564 A Ud +0.0913 V
+13:51:03   w -20.00 rad/s Uq -0.4166 V Iq -0.582 A Ud +0.1182 V
+13:51:03   w -30.00 rad/s Uq -0.5861 V Iq -0.586 A Ud +0.1666 V
+13:51:03   peak 1.97 A
+13:51:04   Ud slope -5.98 mV per rad/s against Uq 16.67: zero-angle error ~+19.7 deg el.
+13:51:04   plateau +10.0 rad/s: KV 246 rpm/V
+13:51:04   plateau +20.0 rad/s: KV 282 rpm/V
+13:51:04   plateau +30.0 rad/s: KV 302 rpm/V
+13:51:04   plateau -10.0 rad/s: KV 245 rpm/V
+13:51:04   plateau -20.0 rad/s: KV 276 rpm/V
+13:51:04   plateau -30.0 rad/s: KV 291 rpm/V
+13:51:04   board KV at the fastest plateau 296 rpm/V (R 0.03 Ohm; scope 294, used for Kt 0.0281 N.m/A); friction Iq 0.58 A
+13:51:13 [kvrun]
+13:51:17 STOP: board log not read: MOTOR DISABLED: overcurrent
+13:51:18 after ME0: I -0.0107 0.0107 0.0000 0.192 5237 0
+13:51:18 results: kt 0.02814, out_slope_u 0.9943, out_slope_v 0.9927, out_slope_w 0.9983, dir -1, hold 0.68, hold_lo 0.66, hold_hi 0.71, hold_m 0.6732, comp 0.459, vstep_up_tau_us 325.5, vstep_down_tau_us 268, lq_uH 15.4, cstep_tau_us 1181, rotate 0.4008, zero_err_deg 19.72, kv_board 296.4, psi_board 0.002657
+13:51:18 voltages used: align 0.68 V, foc 1.25 V, vec 0.75 V (plan: align 0.71, foc 1.25, vec 0.75)

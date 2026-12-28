@@ -1,0 +1,25 @@
+scope: 58 ms per reading of the 3 channels
+module zeros [V]: 1.6397 / 1.6344 / 1.6401
+open loop shaft angle 0.0000 rad -> target 0.6732 rad (el. 4.712 rad)
+[voice] palier 0 virgule 5 ampère
+module 0.50 A: U -0.257 V -0.268 W 0.537 A, 20 readings
+  Monitor | target: 0.673 | Monitor | Vq: 0.380 | Monitor | Vd: 0.000 | Limits| volt: 0.380
+plateau 0.50 A: U 0.38 V, ia 0.515 ib -0.271 ic -0.244 A, el. angle nan rad, enabled 1, 94244 reads
+[voice] palier 1 ampère
+  target 1.0 A not reached at 0.40 V (ia 0.695 A, enabled 1)
+module 1.00 A: U -0.359 V -0.363 W 0.722 A, 20 readings
+  Monitor | target: 0.673 | Monitor | Vq: 0.400 | Monitor | Vd: 0.000 | Limits| volt: 0.400
+plateau 1.00 A: U 0.40 V, ia 0.697 ib -0.361 ic -0.336 A, el. angle nan rad, enabled 1, 94264 reads
+  < last fault: 0
+motor disabled (ME0 sent)
+[voice] preparing 1 sentence(s)...
+scope: 74 ms per reading of the 3 channels
+module zeros [V]: 1.6397 / 1.6347 / 1.6404
+open loop shaft angle 0.6730 rad -> target 0.9724 rad (el. 6.807 rad)
+[voice] palier 0 virgule 5 ampère
+  ramp stopped by another reading: board [-0.524, 0.466, 0.057] A, module [-0.224, 0.46, -0.237] A
+module 0.50 A: U -0.224 V 0.460 W -0.236 A, 20 readings
+  Monitor | target: 0.972 | Monitor | Vq: 0.370 | Monitor | Vd: 0.000 | Limits| volt: 0.370
+plateau 0.50 A: U 0.37 V, ia -0.520 ib 0.464 ic 0.056 A, el. angle nan rad, enabled 1, 92246 reads
+  < last fault: 0
+motor disabled (ME0 sent)

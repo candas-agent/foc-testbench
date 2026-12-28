@@ -1,0 +1,91 @@
+08:43:45 session ['flash:phoque2_enc', 'status', 'align', 'rotate', 'kv', 'inertia', 'cogging', 'tune', 'verify', 'deadtime', 'adcnoise', 'phasecal', 'deadtime_div', 'flash:phoque2_designer', 'dstatus', 'dnoise', 'dvectors', 'flash:phoque2_designer_smp24', 'dstatus', 'dnoise', 'dvectors', 'flash:phoque2_enc'], port COM7
+08:43:45 plan: align 0.60 V, foc 0.55 V, vec 0.45 V, maximum 0.70 V | go: alignement 0.60 V (~2.5 A, au plus 0.60 V), boucle fermée 0.55 V (jusqu'à 9 rad/s à 3 A), vecteurs du code concepteur 0.45 V (~1 A, au plus 0.60 V), courant max 3 A, coupure 4 A ; si une étape manque de tension : +0.05 V par essai, boucle fermée au plus 0.70 V
+08:43:51 [flash:phoque2_enc]
+08:44:27   08:44:27   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3 | 08:44:27   temp raw 908 (0.732 V): NTC high side 30.5 C, NTC low side 96.9 C | 08:44:27 DONE
+08:44:34 [status]
+08:44:34   DRV8323 OK, board 30.7 C
+08:44:40 [align]
+08:44:46   omatic sensor alignment, the motor moves... | MOT:Align sensor. | MOT:sensor dir: CCW | WARN-MOT:PP check: fail - est. pp: 8.11 | Skip dir calib. | MOT:Zero elec. angle: 3.76 | MOT:Align current sense. | MOT:Success: 1 | MOT:Ready. | Alignment done | zero el. angle: 3.7552 | direction: -1
+08:44:52 [rotate]
+08:45:05   board log incomplete, asked again (1)
+08:45:05   rotate +: mean +2.00 rad/s, sd 0.59, min +0.38, max +3.74, stopped 0 %, 2.1 turns, peak 2.20 A
+08:45:15   rotate -: mean -2.01 rad/s, sd 0.60, min -4.04, max -0.23, stopped 0 %, 2.1 turns, peak 2.24 A
+08:45:24 [kv]
+08:45:46   w +3.00 rad/s Uq +0.3273 V Iq +0.543 A
+08:45:46   w +5.00 rad/s Uq +0.3512 V Iq +0.600 A
+08:45:46   w +7.01 rad/s Uq +0.4202 V Iq +0.620 A
+08:45:46   w +9.00 rad/s Uq +0.4779 V Iq +0.564 A
+08:45:46   peak 2.29 A
+08:46:09   w -2.99 rad/s Uq -0.3361 V Iq -0.560 A
+08:46:09   w -5.01 rad/s Uq -0.3582 V Iq -0.613 A
+08:46:09   w -7.01 rad/s Uq -0.3961 V Iq -0.630 A
+08:46:09   w -9.01 rad/s Uq -0.4784 V Iq -0.546 A
+08:46:09   peak 2.38 A
+08:46:10   psi 3.581 mWb, U0 +0.441 V, R -0.339 Ohm -> KV 220 rpm/V (peak line-line), Kt 0.0376 N.m/A, friction Iq 0.58 A
+08:46:17 [inertia]
+08:46:18   EJ done: coast end
+08:46:18   +: 800 samples over 0.216 s, top speed 10.2 rad/s, driven 221 / coast 579 samples
+08:46:19   EJ done: coast end
+08:46:19   -: 800 samples over 0.216 s, top speed 10.6 rad/s, driven 219 / coast 581 samples
+08:46:20   J 2.178e-04 kg.m2, friction 0.0179 N.m (0.47 A), rel. residual 0.81, 1021 windows
+08:46:28 [cogging]
+08:46:37   cogging +: mean +0.99 rad/s, sd 0.43, min -0.22, max +2.56, stopped 3 %, 1.1 turns, peak 1.60 A
+08:46:47   cogging -: mean -1.00 rad/s, sd 0.42, min -2.48, max +0.22, stopped 3 %, 1.1 turns, peak 1.54 A
+08:46:48   cogging (mean of both ways): 2.313 A pp, 14/turn line 0.469 A (17.63 mN.m); largest lines 14/turn 0.469 A, 28/turn 0.315 A, 12/turn 0.117 A, 24/turn 0.050 A; friction 0.518 A (19.5 mN.m)
+08:46:54 [tune]
+08:46:54   velocity filter Tf 0.005 s, bandwidth 10.0 Hz -> P 0.364 A.s/rad, I 5.72 A/rad
+08:47:01 [verify]
+08:47:10   verify +: mean +2.00 rad/s, sd 1.36, min -0.91, max +5.41, stopped 3 %, 2.1 turns, peak 1.49 A
+08:47:20   verify -: mean -1.99 rad/s, sd 1.30, min -5.35, max +1.07, stopped 3 %, 2.1 turns, peak 1.58 A
+08:47:21   speed sd: P1/I20 0.60 -> tuned 1.33 rad/s
+08:47:28 [deadtime]
+08:47:33   compensation 0.2478 V | Ratio to Vbus*dead_zone: 1.032
+08:47:41 [adcnoise]
+08:47:41   start-up offsets V W: 1.6341 1.6470 V (mid-scale 1.65 V: -15.9 / -3.0 mV); the means below are the residual zero errors after the calibration
+08:47:42   transistors off: V mean -3.5 sd 14.8 mA (2.21 steps), W mean +3.0 sd 20.5 mA (3.05 steps), U = -V-W sd 25.4 mA; 1 step = 6.7 mA
+08:47:42   PWM 50 %, no current: V mean -4.6 sd 14.5 mA (2.16 steps), W mean +0.1 sd 18.8 mA (2.81 steps), U = -V-W sd 24.3 mA; 1 step = 6.7 mA
+08:47:50 [phasecal]
+08:47:51   duty 0.1: 1.200 V, ADC U V W 2012.7 2014.9 2021.8
+08:47:52   duty 0.3: 3.600 V, ADC U V W 2159.8 2153.8 2160.1
+08:47:53   duty 0.5: 6.000 V, ADC U V W 2303.7 2299.9 2304.5
+08:47:53   duty 0.7: 8.400 V, ADC U V W 2443.0 2436.4 2450.5
+08:47:54   duty 0.9: 10.800 V, ADC U V W 2596.0 2586.1 2586.3
+08:47:55   transistors off (floating): ADC 2298.0 2292.2 2295.3
+08:47:55   gain [mV/count] 16.552 16.839 16.907 (nominal 16.923), offset [V] -32.12 -32.70 -32.96 (nominal -33), fit rms [mV] 46 45 40
+08:48:03 [deadtime_div]
+08:48:05   0.10 V: I -0.10 +0.05 +0.05 A, commanded - measured -0.093 +0.078 +0.117 V
+08:48:06   0.15 V: I -0.10 +0.06 +0.04 A, commanded - measured -0.235 +0.145 +0.004 V
+08:48:07   0.20 V: I -0.16 +0.08 +0.08 A, commanded - measured -0.204 +0.197 -0.030 V
+08:48:08   0.25 V: I -0.15 +0.09 +0.06 A, commanded - measured -0.215 +0.174 +0.001 V
+08:48:09   0.30 V: I -0.23 +0.21 +0.02 A, commanded - measured -0.271 +0.285 +0.024 V
+08:48:10   0.40 V: I -0.98 +0.97 +0.01 A, commanded - measured -0.252 +0.347 -0.010 V
+08:48:11   0.50 V: I -1.94 +2.00 -0.06 A, commanded - measured -0.274 +0.254 +0.005 V
+08:48:13   0.60 V: I -2.86 +2.96 -0.10 A, commanded - measured -0.315 +0.302 -0.044 V
+08:48:13   dead-time loss per phase (|i| > 1 A, line-to-line referenced): 0.286 V; calibration DC2: 0.248 V
+08:48:19 [flash:phoque2_designer]
+08:48:50   08:48:49 > E | 08:48:50   E: only EB here | 08:48:50 DONE
+08:48:59 [dstatus]
+08:48:59   phoque2_designer: Vbus 11.99 V (his factor 23) / 12.62 V (bench 24.2); temperature his table 119 C, NTC to 3.3 V 17.1 C, NTC to ground 119.0 C; offsets -50.0 -13.5 -19.4 mV from 1.65 V
+08:49:07 [dnoise]
+08:49:07   phoque2_designer transistors off: U mean +6.4 sd 16.0 mA (2.38 steps), V mean +14.7 sd 21.0 mA (3.13 steps), W mean -0.3 sd 19.5 mA (2.91 steps)
+08:49:08   phoque2_designer 50 % equal duty: U mean +4.4 sd 18.7 mA (2.78 steps), V mean +19.6 sd 20.8 mA (3.10 steps), W mean +0.4 sd 20.2 mA (3.01 steps)
+08:49:16 [dvectors]
+08:49:17   phoque2_designer vector U 0.45 V: I +1.224 -0.595 -0.623 A, sum +6 mA, V/(-IU/2) 0.972, W/(-IU/2) 1.018, peak 1.41 A
+08:49:19   phoque2_designer vector V 0.45 V: I -0.631 +1.277 -0.478 A, sum +168 mA, U/(-IV/2) 0.988, W/(-IV/2) 0.749, peak 1.45 A
+08:49:20   phoque2_designer vector W 0.45 V: I -0.617 -0.610 +1.244 A, sum +16 mA, U/(-IW/2) 0.992, V/(-IW/2) 0.982, peak 1.45 A
+08:49:28 [flash:phoque2_designer_smp24]
+08:49:59   08:49:57 > E | 08:49:59   E: only EB here | 08:49:59 DONE
+08:50:07 [dstatus]
+08:50:07   phoque2_designer_smp24: Vbus 11.99 V (his factor 23) / 12.62 V (bench 24.2); temperature his table 104 C, NTC to 3.3 V 26.0 C, NTC to ground 103.8 C; offsets +1.2 -15.8 -2.7 mV from 1.65 V
+08:50:15 [dnoise]
+08:50:16   phoque2_designer_smp24 transistors off: U mean -8.0 sd 16.5 mA (2.45 steps), V mean -0.2 sd 14.5 mA (2.17 steps), W mean +2.3 sd 19.9 mA (2.96 steps)
+08:50:16   phoque2_designer_smp24 50 % equal duty: U mean -2.2 sd 17.5 mA (2.60 steps), V mean +0.3 sd 14.4 mA (2.14 steps), W mean -0.1 sd 19.6 mA (2.92 steps)
+08:50:25 [dvectors]
+08:50:26   phoque2_designer_smp24 vector U 0.45 V: I +1.274 -0.650 -0.633 A, sum -9 mA, V/(-IU/2) 1.021, W/(-IU/2) 0.994, peak 1.42 A
+08:50:27   phoque2_designer_smp24 vector V 0.45 V: I -0.649 +1.292 -0.668 A, sum -24 mA, U/(-IV/2) 1.004, W/(-IV/2) 1.033, peak 1.50 A
+08:50:28   phoque2_designer_smp24 vector W 0.45 V: I -0.633 -0.642 +1.278 A, sum +3 mA, U/(-IW/2) 0.991, V/(-IW/2) 1.005, peak 1.48 A
+08:50:35 [flash:phoque2_enc]
+08:51:10   08:51:10   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3 | 08:51:10   temp raw 907 (0.731 V): NTC high side 30.5 C, NTC low side 97.0 C | 08:51:10 DONE
+08:51:12 after ME0: I -0.0035 -0.0051 0.0086 0.182 6438 0
+08:51:12 results: dir -1, rotate 0.5954, kt 0.0376, kv 220, psi 0.003581, J 0.0002178, tc 0.01786, cog_pp 2.313, cog14 0.469, P 0.3639, I 5.717, verify 1.333, comp 0.2478, offset_v 1.634, offset_w 1.647, noise_off_mA 17.64, noise_pwm_mA 16.67, ud_div 0.2861, phoque2_designer.vbus 11.99, phoque2_designer.temp_his 119, phoque2_designer.noise_off_steps 2.807, phoque2_designer.noise_pwm_steps 2.963, phoque2_designer.vec_worst_ratio_err 0.251, phoque2_designer_smp24.vbus 11.99, phoque2_designer_smp24.temp_his 104, phoque2_designer_smp24.noise_off_steps 2.527, phoque2_designer_smp24.noise_pwm_steps 2.553, phoque2_designer_smp24.vec_worst_ratio_err 0.03335
+08:51:12 voltages used: align 0.60 V, foc 0.55 V, vec 0.45 V (plan: align 0.60, foc 0.55, vec 0.45)
