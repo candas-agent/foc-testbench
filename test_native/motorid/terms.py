@@ -52,7 +52,7 @@ def fit(z):
 
 for f in sys.argv[1:]:
     z = np.loadtxt(f, ndmin=2)
-    if len(z) < STILL + 24000:
+    if len(z) < STILL + 24000 or len(set(z[STILL:, 2])) < 6:           # test stopped, or wheel that did not turn
         continue
     d, sd, left = fit(z[STILL:])
     print("%-28s dead time A %.2f  B %.2f  C %.2f us (+-%.2f)  left %.0f mV" % (os.path.basename(f)[:-4], *d, sd, left * 1e3))
