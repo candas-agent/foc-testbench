@@ -14,7 +14,12 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `speech.py`: spoken step announcements for multi-step bench runs (CLAUDE.md safety rules). Natural French voice (Kokoro) for the sentences given to `speak.prepare()`, once `python tools/speech.py --install` has been run, Windows voice otherwise; `python tools/speech.py "texte"` to try it.
 - `example_swd.py`: GD32 split example (env gd32_example_split) over SWD: init results.
 - `zero_count.py`: F103 mainboard, current reads that are exactly 0 per calibration, and cycles of getABCurrents before / after; --on-code moves the offsets onto an ADC code, outputs off (env zerocount_f103).
+- `fixcheck.py`: known SimpleFOC bugs checked on the microcontroller without power or motor (src/fixcheck, envs fixcheck_*): text left in RAM (SWD) or on the ESC1 serial port.
 - `dacloop.py`: ESC1 on USB with a simulated motor, no real one (envs dacloop_*): zero, gain and instant of the current sample, then closed loop. Also runs `focparts_esc1` (time of each step of loopFOC).
+  Envs dacloop_esc1_times* (_cordic*: sine by the CORDIC): time of loopFOC and move apart, with and without the observer (`--timeout 240`).
+- `fastmath_read.py`: F103, env fastmath_f103, no peripheral: cost of each part of loopFOC, of lighter variants (table, polynomial, float bits, integers) and of whole lighter loops, difference with dev in timer ticks.
+- `eferucost_read.py`: F103, envs eferucost_*, no peripheral: time of the EFeru hoverboard firmware's motor controller (one motor, both), replaying moments of simulated runs written by `eferu_traces.py` (PC, needs the Arduino-FOC-sim harness).
+- `loopcost.py`: F103, envs loopcost_*, no peripheral: time of loopFOC / move of several versions of SimpleFOC (real library classes, registers replaced by RAM), and their compare values against the first version.
 - `git_prune.py`: removes the bench computer's worktrees and local branches whose work is all on origin/main (clean, unchanged for 12 h; never main, bench/*, backup/*). `--dry-run` to only list. Run at the start of each session (CLAUDE.md).
 
 ## Equivalence ("same behaviour" checks)
