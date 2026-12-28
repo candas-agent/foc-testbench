@@ -5678,3 +5678,22 @@ Motor model of the simulator (`plant.cpp`), F103 6427 board and wheel, 3 A. Erro
 - Tried and dropped: only one leg switching (two stay low): R -9 % with a line, -38 % with 1 / i on the circuit; instrumental variable
   and eddy current term in the free wheel fit: L still 4-9 % low.
 - `bench`: all in limits, L now checked (5 %). Whole measurement 3.2 s. Time on the F103 not measured again.
+
+## 2026-12-28 (night, 2): #139 resistance without the switching loss, Ld and Lq (simulation only)
+- **R**: at 3 A, the legs switch in one PWM period out of two (all low sides on in the other, twice the voltage in the first). Half the loss,
+  same R: R i = 2 x V(half) - V(all), whatever the shape of the loss. No timer change. The 5 currents stay for the loss itself (`still`).
+- **Ld**: same small pulses as for Lq, along the 3 A (1.5 to 3 A), 0.25 s more. Whole measurement 3.4 s. The loss that changes with the current
+  is taken out of both; the pulses of both signs are now in equal number (one was counted only in the voltage: about 0.5 % too high).
+
+  | error | wheel + F103, 40 draws: median, 90 % below | random, 125 of 160 | ngspice, sets 0 / 1 / 2 |
+  |---|---|---|---|
+  | R | +0.0 %, 0.6 | 0.0 %, 0.8 | +0.7 / +3.0 / +0.9 % (entry above: +6.4 / +8.4 / +1.3) |
+  | Lq | -0.6 %, 1.6 | -0.2 %, 2.4 | +0.7 / +2.8 / +0.2 % |
+  | Ld | -0.2 %, 1.1 | +0.1 %, 1.2 | +0.2 / +2.5 / +0.6 % |
+
+- Set 1: about +2 % comes from the simulated sense amplifiers (with the true current R is +0.5 % there). A gain error of the current sensors goes straight into R, Ld, Lq.
+- ngspice runs shortened (2 series of steps, 0.075 s per pulse test, reading noise 0.02 A instead of 0.063).
+- The trick works only at high current: from one current alone, on the circuit, R is +0.5 % at 3 A, +0.4 to +2.5 at 2 A, +9 to +16 at 1 A
+  (the loss of one switching is then not the same in both).
+- A current zero wrong by 0.1 A gives about 3 % on R at 3 A: zeros at rest first.
+- Margin of R 0.8 % (was 1.7 %), R inside for 91-92 % of the cases. Time on the F103 not measured again.
