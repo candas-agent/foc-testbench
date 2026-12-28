@@ -56,20 +56,24 @@ struct RamHall : HallSensor {               // the edges that the pins would hav
 BLDCMotor motor(15);
 static int32_t in_adc[N_IN][3];
 
+static void fixedTime() {
+  motor.PID_current_q.Ts = motor.PID_current_d.Ts = motor.LPF_current_q.Ts = motor.LPF_current_d.Ts = 354e-6f;
+}
 static void settings(bool different) {
   const float bw = 100;                     // [Hz], as on the bench
   motor.PID_current_q = PIDController(0.4e-3f * _2PI * bw, 0.17f * _2PI * bw, 0, NOT_SET, motor.voltage_limit);
   motor.PID_current_d = motor.PID_current_q;
   motor.LPF_current_q = LowPassFilter(1 / (_2PI * bw * 5));
   motor.LPF_current_d = motor.LPF_current_q;
+#ifdef LOOPCOST_FIXED_TS                    // sampling time given by the user, library not modified: no clock read in the controllers
+  fixedTime();
+  motor.PID_velocity.Ts = motor.LPF_velocity.Ts = motor.P_angle.Ts = motor.LPF_angle.Ts = 354e-6f;
+#endif
   if (!different) return;
   motor.PID_current_d.P *= 0.7f; motor.PID_current_d.I *= 1.3f;
   motor.PID_current_q.D = 1e-6f; motor.PID_current_d.D = 2e-6f;
   motor.PID_current_q.output_ramp = 20000; motor.PID_current_d.output_ramp = 10000;
   motor.LPF_current_d.Tf *= 2;
-}
-static void fixedTime() {
-  motor.PID_current_q.Ts = motor.PID_current_d.Ts = motor.LPF_current_q.Ts = motor.LPF_current_d.Ts = 354e-6f;
 }
 static void input(int i) {
   i %= N_IN;
