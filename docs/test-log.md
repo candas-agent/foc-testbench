@@ -5063,3 +5063,58 @@ Steps = copy of loopFOC calling the same library functions, cycle counter read b
 - Parts called in a loop on their own are up to 1.7 x faster (flash cache): use the steps, not the PART lines, for shares.
 - Not measured: a real sensor (an SPI one adds its transfer), motor running.
 - Raw text: bench computer, notes/focparts-fw. Board put back on `esc1_vbus` (cloud 51961204404), motor disabled, Vbus 3.9 V.
+
+## 2026-12-28: #139 the board measures its own motor (R, L, flux, dead time), virtual bench only (nothing run on a board)
+
+`src/motorid` (C, integers except the final solve, no SimpleFOC): 1.2 s with the wheel held still by a DC current (R =
+slope between half and full current, dead time = what is left at zero current), then 1.5 s free wheel with random current
+steps (L, flux). 3.5 KB of flash, 4.4 KB of RAM (clang -Os, Cortex-M3, soft float functions not counted). Not timed on a
+board. Bench: `test_native/motorid` on the motor model of Arduino-FOC-sim 7ac831e, board and motor of the F103 6427.
+
+```
+model: R 0.198 (motor 0.190 + transistor 0.008), Ld 0.358, Lq 0.430 mH, KV 17.17, dead time set 0.625 us
+board, 3 A                 R 0.2060 ( +4.0 %)  L 0.374 mH (-13.1 %)  KV 17.18 ( +0.1 %)  dead time 0.813 us  left 141 mV  peak 3.3 A
+board, 2 A (too little)    stopped: 3
+board, 4 A                 R 0.2020 ( +2.0 %)  L 0.387 mH ( -9.9 %)  KV 17.22 ( +0.3 %)  dead time 0.832 us  left 171 mV  peak 4.6 A
+start angle 3 deg          R 0.2065 ( +4.3 %)  L 0.380 mH (-11.7 %)  KV 17.19 ( +0.1 %)  dead time 0.811 us  left 128 mV  peak 3.4 A
+start angle 115 deg        R 0.2056 ( +3.8 %)  L 0.400 mH ( -7.0 %)  KV 17.10 ( -0.4 %)  dead time 0.814 us  left 121 mV  peak 3.3 A
+start angle 178 deg        R 0.2053 ( +3.7 %)  L 0.412 mH ( -4.3 %)  KV 17.08 ( -0.5 %)  dead time 0.814 us  left 138 mV  peak 3.3 A
+start angle 258 deg        R 0.2056 ( +3.8 %)  L 0.391 mH ( -9.0 %)  KV 17.13 ( -0.3 %)  dead time 0.815 us  left 124 mV  peak 3.5 A
+start angle 344 deg        R 0.2065 ( +4.3 %)  L 0.370 mH (-13.9 %)  KV 17.12 ( -0.3 %)  dead time 0.811 us  left 127 mV  peak 3.3 A
+no noise                   R 0.2054 ( +3.8 %)  L 0.400 mH ( -7.0 %)  KV 17.16 ( -0.1 %)  dead time 0.816 us  left 83 mV  peak 3.4 A
+no eddy currents           R 0.2060 ( +4.0 %)  L 0.418 mH ( -2.7 %)  KV 17.10 ( -0.4 %)  dead time 0.813 us  left 112 mV  peak 3.5 A
+dead time 0.2 us longer    R 0.2059 ( +4.0 %)  L 0.407 mH ( -5.4 %)  KV 17.22 ( +0.3 %)  dead time 1.025 us  left 137 mV  peak 3.4 A
+instant switching          R 0.1984 ( +0.2 %)  L 0.390 mH ( -9.4 %)  KV 17.24 ( +0.4 %)  dead time 0.662 us  left 145 mV  peak 3.3 A
+no dead time               R 0.1986 ( +0.3 %)  L 0.380 mH (-11.5 %)  KV 17.24 ( +0.4 %)  dead time -0.001 us  left 128 mV  peak 3.5 A
+phase B +0.3 us dead time  R 0.2060 ( +4.0 %)  L 0.381 mH (-11.3 %)  KV 17.04 ( -0.8 %)  dead time 0.891 us  left 142 mV  peak 3.3 A
+motor R x2, L x0.6         R 0.3960 ( +2.1 %)  L 0.216 mH (-16.3 %)  KV 17.20 ( +0.2 %)  dead time 0.815 us  left 101 mV  peak 4.6 A
+wheel held (must fail)     stopped: 3
+all in limits
+```
+
+- R +4 % comes from the rounded dead time near zero current (slow commutation of the phase node): 0 % with instant switching.
+- Dead time: td + tsw = 0.825 us in the model, 0.81 found.
+- L is low by 3-14 %: part of it is the eddy currents of the model (the fast current steps see less inductance than an LCR
+  meter at 100 Hz), part is the noise of the currents.
+- 2 A is not enough on this wheel (friction): refused, no value given.
+- "left" (rms voltage not explained) is mostly current noise: it does NOT show 0.3 us more dead time on one phase.
+  `terms.py` (PC, one dead time per phase) does:
+
+```
+board, 2 A (too little)      dead time A 0.53  B 0.70  C 0.62 us (+-0.12)  left 69 mV
+board, 3 A                   dead time A 0.80  B 0.87  C 0.87 us (+-0.05)  left 95 mV
+board, 4 A                   dead time A 0.78  B 0.84  C 1.00 us (+-0.04)  left 110 mV
+dead time 0.2 us longer      dead time A 0.95  B 1.02  C 1.05 us (+-0.06)  left 105 mV
+instant switching            dead time A 0.55  B 0.70  C 0.68 us (+-0.04)  left 93 mV
+motor R x2, L x0.6           dead time A 0.68  B 0.80  C 0.76 us (+-0.04)  left 71 mV
+no dead time                 dead time A -0.10  B -0.03  C -0.02 us (+-0.04)  left 105 mV
+no eddy currents             dead time A 0.71  B 0.75  C 0.87 us (+-0.05)  left 104 mV
+no noise                     dead time A 0.72  B 0.78  C 0.84 us (+-0.02)  left 41 mV
+phase B +0.3 us dead time    dead time A 0.82  B 1.16  C 0.89 us (+-0.05)  left 99 mV
+start angle 115 deg          dead time A 0.81  B 0.91  C 0.94 us (+-0.04)  left 84 mV
+start angle 178 deg          dead time A 0.69  B 0.79  C 0.83 us (+-0.05)  left 102 mV
+start angle 258 deg          dead time A 0.83  B 0.87  C 0.95 us (+-0.04)  left 82 mV
+start angle 3 deg            dead time A 0.73  B 0.76  C 0.87 us (+-0.05)  left 109 mV
+start angle 344 deg          dead time A 0.82  B 0.85  C 0.92 us (+-0.05)  left 100 mV
+```
+- Not covered: learning the Hall order (the sector angles are given), current gain errors (go straight into R and L).
