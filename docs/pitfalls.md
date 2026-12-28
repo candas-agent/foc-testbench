@@ -39,6 +39,12 @@ Traps that cost time on this bench, with the way around them. One line each; det
   `delayMicroseconds()` after a pyOCD session needs the same.
 - **ST-Link 54FF67065072495023531087**: a SWD read hung on it (25/11), so it was removed from the bench. Use the
   530066000700004E51544E4E probe; check which one pyOCD lists before flashing.
+- **F103 mainboard: a flash can switch the board off** (22/12, 3946 on 26 V): the firmware holds the power latch (PA5), the
+  reset before the erase releases it, SWD is lost and the supply reads 0 A. Keep the power button bridged during the
+  whole flash, or flash on the ST-Link 3.3 V with the main supply unplugged. Do not erase after a halt
+  only (no reset) to keep PA5: the interrupts stay on, the erased vector table gives a HardFault and the erase times out.
+- **F103 env without lib/testbench: ADC at 32 MHz** (max 14 MHz, #64): the variant never sets the ADC prescaler. On the
+  GD32F103 3946 all the codes are then odd (22/12). Add `__HAL_RCC_ADC_CONFIG(RCC_ADCPCLK2_DIV6)` before the ADC init.
 - Only one tool on the ST-Link at a time (pyOCD, OpenOCD or an upload).
 - Disconnect the ST-Link 3.3 V when the board is supplied.
 - GD32F130 bus voltage is read at start-up only: when the 26 V arrives with the board already on, reset by software
@@ -68,6 +74,8 @@ Traps that cost time on this bench, with the way around them. One line each; det
   NaN (no start-up read, the run-time PC2 read is printed by `X`). Neither is a fault; check currents while running.
 - STM32F1 + SimpleFOC dev: no `SIMPLEFOC_STM32_ADC_INTERRUPT` (currents freeze, simplefoc#594).
 - `_sin` / `_cos` of a negative angle return 0 on STM32 (dev): open loop with a negative angle applies no voltage.
+  A PC build does not show it (the conversion wraps): check the start angle, and that the 3 commanded voltages differ (#124, 23/12).
+- A long serial answer (`ED` log dump, ~0.1 s) blocks the control loop: motor off first, or the overcurrent cut trips while turning (#124, 23/12).
 - Commander: a command longer than `MAX_COMMAND_LENGTH` (20 characters) is dropped without a message: keep
   bench commands short (hence `SJ` / `SG` / `SU` instead of one long observer command).
 - In trapezoidal modes the R_ds_on reading of the floating phase means nothing: the bench overcurrent cut trips.
@@ -87,6 +95,10 @@ Traps that cost time on this bench, with the way around them. One line each; det
   are fine either way.
 
 ## Phoque2 build
+- USB bootloader (DFU) needs the MAIN supply: the BOOT button powers the CAN transceiver, which pulls BOOT0 (PB8) high
+  (user manual 7.2 / 7.4). On USB only, BOOT is ignored and the old firmware restarts. Order: USB unplugged, hold BOOT,
+  bus on, plug USB, release after 3 s (the old firmware never runs under bus voltage).
+- The manual's PWM table lists the high side on CHxN (PB13-15); the variant (high = PA8-10) is what SimpleFOC uses.
 - simplefoc/Arduino-FOC-drivers dev has `phoque2a` (other pinout), not `phoque2`: use the Moddingear drivers fork dev.
 - The Phoque current sense needs `current_sense/hardware_specific/stm32/stm32_handle_types.h`, only in the Moddingear
   Arduino-FOC fork (dev), not in simplefoc dev.

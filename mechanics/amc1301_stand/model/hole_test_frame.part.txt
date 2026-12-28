@@ -1,0 +1,20 @@
+partdown 2
+part "Gabarit d'essai" {
+  material "PETG"
+  color "#d97757"
+  made by print(walls: 2, infill: 15)
+  use stand = part("stand.part")
+  param peg_d: length = 2.9 in 2.5..3.2 "Diamètre des picots"
+  let points = grid(center: [0, 0], count: [2, 2], step: [stand.hole_dx, stand.hole_dy])
+  // Thin frame joining the four corners. The tab marks the terminal side, since the pattern is not square
+  sketch frame_plan on xy {
+    outline = rect(stand.hole_dx + 5, stand.hole_dy + 5, corner: 2.5) - rect(stand.hole_dx - 5, stand.hole_dy - 5, corner: 2) + repeat(circle(d: 8), at: points) + rect(12, 14, center: [stand.hole_dx / 2 + 5, 0], corner: 2)
+  }
+  plate = extrude(frame_plan, 1.2)
+  // why: raises the module so its solder joints clear the frame
+  sketch pad_plan on xy(1.2) { pads = repeat(circle(d: 7), at: points) }
+  pads = extrude(pad_plan, 3)
+  sketch peg_plan on xy(4.2) { pegs = repeat(circle(d: peg_d), at: points) }
+  pegs = extrude(peg_plan, 3)
+  peg_tips = chamfer(edges(pegs.end, pegs.sides), 0.4)
+}

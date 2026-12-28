@@ -1,0 +1,61 @@
+partdown 2
+part "Support en T" {
+  material "PETG"
+  color "#d97757"
+  made by print(walls: 4, infill: 40)
+  or made by print(process: "SLS"), material "PA12"
+
+  // why: between the 74.2 measured by the user and the 74.0 of the drawing
+  param hole_dx: length = 74.1 in 60..90 "Entraxe des trous, côté bornes à côté SMA"
+  param hole_dy: length = 73.2 in 60..90 "Entraxe des trous, sens des 3 bornes"
+  // why: 2.7 takes an M3 screw straight in the plastic, 4.0 takes an M3 brass insert
+  param post_hole_d: length = 2.7 in 2.5..4.6 "Trou des plots (2,7 vis directe, 4,0 insert)"
+  param post_h: length = 8 in 6..15 "Écart entre le montant et la carte"
+  param wall_t: length = 5 in 4..8 "Épaisseur du montant"
+  param base_x: length = 100 in 92..160 "Largeur du socle"
+  param base_y: length = 95 in 85..150 "Profondeur du socle"
+  param base_t: length = 10 in 8..20 "Épaisseur du socle"
+  param board_z: length = 57 in 52..90 "Hauteur du centre de la carte"
+  param desk_hole_d: length = 4.5 in 3..6 "Trous pour visser le socle"
+
+  let front_y = wall_t + post_h
+  let post_points = grid(center: [0, board_z], count: [2, 2], step: [hole_dx, hole_dy])
+  let low_z = board_z - hole_dy / 2
+  let high_z = board_z + hole_dy / 2
+
+  // why: solid flat foot, the user wants no hollow underneath and no cable blocks
+  sketch base_plan on xy { outline = rect(base_x, base_y, center: [0, 35 - base_y / 2], corner: 9) }
+  base = extrude(base_plan, base_t)
+  top_edge = fillet(edges(base.top, base.sides), 2)
+  bottom_edge = chamfer(edges(base.bottom, base.sides), 0.6)
+
+  // Upright with a pointed window, so it prints without supports
+  sketch wall_plan on xz {
+    outline = rect(hole_dx + 12, high_z + 7 - base_t, center: [0, (high_z + 5 + base_t) / 2], corner: [0, 0, 5, 5])
+    window = polygon([[-26, base_t + 14], [26, base_t + 14], [26, 54], [0, 80], [-26, 54]], corner: 2)
+    shape = outline - window
+  }
+  wall = extrude(wall_plan, wall_t)
+
+  // Rear ribs that stiffen the upright
+  sketch rib_plan on yz(-hole_dx / 2) { rib = polygon([[-1, base_t - 1], [30, base_t - 1], [30, base_t + 2], [0, base_t + 46], [-1, base_t + 46]]) }
+  left_rib = extrude(rib_plan, 6, both: true)
+  right_rib = repeat(left_rib, count: 2, by: [hole_dx, 0, 0])
+
+  // Posts that hold the module, sloped underneath to print without supports
+  sketch low_post_plan on yz(-hole_dx / 2) { post = polygon([[1 - wall_t, low_z + 4], [-front_y, low_z + 4], [-front_y, low_z - 4], [1 - wall_t, low_z - 3 - front_y + wall_t]]) }
+  low_post = extrude(low_post_plan, 8, both: true)
+  low_posts = repeat(low_post, count: 2, by: [hole_dx, 0, 0])
+  sketch high_post_plan on yz(-hole_dx / 2) { post = polygon([[1 - wall_t, high_z + 4], [-front_y, high_z + 4], [-front_y, high_z - 4], [1 - wall_t, high_z - 3 - front_y + wall_t]]) }
+  high_post = extrude(high_post_plan, 8, both: true)
+  high_posts = repeat(high_post, count: 2, by: [hole_dx, 0, 0])
+  sketch screw_plan on xz(front_y) { holes = repeat(circle(d: post_hole_d), at: post_points) }
+  post_holes = cut(screw_plan, depth: front_y - 2)
+
+  // Optional screws to fix the stand on a board
+  desk_holes = hole(base.top, at: [[0, 26], [9 - base_x / 2, 44 - base_y], [base_x / 2 - 9, 44 - base_y]], d: desk_hole_d, countersink_d: 9)
+
+  frame seats = place(origin: [0, -front_y, board_z], z: [0, -1, 0], x: [1, 0, 0])
+  frame print_bed = place(base.bottom, at: [0, 0])
+  check min_wall >= 1.2
+}

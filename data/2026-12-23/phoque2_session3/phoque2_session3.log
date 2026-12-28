@@ -1,0 +1,53 @@
+09:02:46 session ['flash:phoque2_enc_fast', 'status', 'zero', 'deadtime', 'kv', 'inertia', 'flash:phoque2_enc'], port COM7
+09:02:46 plan: align 0.60 V, foc 0.95 V, vec 0.45 V, maximum 1.00 V | go: alignement 0.60 V (~2.5 A, au plus 0.60 V), boucle fermée 0.95 V (jusqu'à 30 rad/s à 3 A), vecteurs du code concepteur 0.45 V (~1 A, au plus 0.60 V), courant max 3 A, coupure 4 A ; si une étape manque de tension : +0.05 V par essai, boucle fermée au plus 1.00 V
+09:02:52 [flash:phoque2_enc_fast]
+09:03:28   09:03:28   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3 | 09:03:28   temp raw 908 (0.732 V): NTC high side 30.5 C, NTC low side 96.9 C | 09:03:28 DONE
+09:03:35 [status]
+09:03:35   DRV8323 OK, board 30.5 C
+09:03:41 [zero]
+09:03:41   MOT:Align sensor. | MOT:Skip dir calib. | MOT:Skip offset calib. | MOT:Align current sense. | MOT:Success: 1 | MOT:Ready. | Stored alignment used | zero el. angle: 3.7368 | direction: -1
+09:03:47 [deadtime]
+09:03:52   compensation 0.2515 V | Ratio to Vbus*dead_zone: 1.048
+09:04:00 [kv]
+09:04:21   board log incomplete, asked again (1)
+09:04:25   board log incomplete, asked again (2)
+09:04:25   w +10.00 rad/s Uq +0.2674 V Iq +0.563 A
+09:04:25   w +20.00 rad/s Uq +0.4372 V Iq +0.591 A
+09:04:25   w +30.00 rad/s Uq +0.5888 V Iq +0.603 A
+09:04:25   peak 1.84 A
+09:04:43   w -10.00 rad/s Uq -0.2669 V Iq -0.547 A
+09:04:43   w -20.00 rad/s Uq -0.4440 V Iq -0.566 A
+09:04:43   w -30.00 rad/s Uq -0.6063 V Iq -0.579 A
+09:04:43   peak 1.77 A
+09:04:44   board fit (R 0.03 Ohm fixed): psi 2.352 mWb, U0 +0.089 V -> KV 335 rpm/V (scope 294, used for Kt 0.0281 N.m/A); friction Iq 0.57 A
+09:04:51 [inertia]
+09:04:52   EJ done: coast end
+09:04:52   +: 669 samples over 0.551 s, top speed 28.1 rad/s, driven 127 / coast 542 samples
+09:04:54   EJ done: coast end
+09:04:54   -: 677 samples over 0.551 s, top speed 27.1 rad/s, driven 116 / coast 561 samples
+09:04:55   EJ done: coast end
+09:04:55   +: 618 samples over 0.505 s, top speed 27.9 rad/s, driven 127 / coast 491 samples
+09:04:57   EJ done: coast end
+09:04:57   -: 653 samples over 0.532 s, top speed 26.7 rad/s, driven 104 / coast 549 samples
+09:04:58   EJ done: coast end
+09:04:59   +: 691 samples over 0.570 s, top speed 27.5 rad/s, driven 126 / coast 565 samples
+09:05:00   EJ done: coast end
+09:05:00   -: 613 samples over 0.500 s, top speed 28.2 rad/s, driven 127 / coast 486 samples
+09:05:02   EJ done: coast end
+09:05:02   +: 606 samples over 0.493 s, top speed 26.7 rad/s, driven 104 / coast 502 samples
+09:05:03   EJ done: coast end
+09:05:03   -: 642 samples over 0.521 s, top speed 26.4 rad/s, driven 104 / coast 538 samples
+09:05:05   EJ done: coast end
+09:05:05   +: 699 samples over 0.577 s, top speed 27.8 rad/s, driven 127 / coast 572 samples
+09:05:06   EJ done: coast end
+09:05:06   -: 608 samples over 0.496 s, top speed 28.1 rad/s, driven 128 / coast 480 samples
+09:05:08   EJ done: coast end
+09:05:08   +: 603 samples over 0.492 s, top speed 26.5 rad/s, driven 104 / coast 499 samples
+09:05:09   EJ done: coast end
+09:05:10   -: 660 samples over 0.537 s, top speed 26.4 rad/s, driven 104 / coast 556 samples
+09:05:10   J 8.760e-05 kg.m2, friction 0.0161 N.m (0.57 A), rel. residual 0.35, 3149 windows
+09:05:16 [flash:phoque2_enc]
+09:05:52   09:05:52   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3 | 09:05:52   temp raw 909 (0.732 V): NTC high side 30.5 C, NTC low side 96.9 C | 09:05:52 DONE
+09:05:54 after ME0: I 0.0021 -0.0029 0.0008 0.170 6452 0
+09:05:54 results: kt 0.02814, dir -1, comp 0.2515, kv_board 334.8, psi_board 0.002352, J 8.76e-05, tc 0.01612
+09:05:54 voltages used: align 0.60 V, foc 0.95 V, vec 0.45 V (plan: align 0.60, foc 0.95, vec 0.45)

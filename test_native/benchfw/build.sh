@@ -29,7 +29,12 @@ case "$BOARD" in
   sim-hall)       DEFS="-DBOARD_SIM -DSIM_SENSOR_HALL" ;;
   sim-encoder)    DEFS="-DBOARD_SIM -DSIM_SENSOR_ENCODER" ;;
   sim-sensorless) DEFS="-DBOARD_SIM" ;;
-  *) echo "board: gd32f130, esc1, f103, f103-dev, sim-hall, sim-encoder or sim-sensorless"; exit 2 ;;
+  # Phoque2 bench firmware (env phoque2_enc: SC60228 encoder as the motor sensor, board_phoque2.cpp with its E
+  # commands; DRV8323 and SPI stubbed; closed loop forced to foc_current as on the board). Env build flags in EXTRA_DEFS (e.g. -DVELOCITY_LIMIT=30.0f -DOVERSPEED_RAD_S=40.0f)
+  phoque2)        DEFS="-DBOARD_PHOQUE2 -DPHOQUE_NO_HALLS -DPHOQUE_ENC_MOTOR -DBENCH_SIM_AS_BOARD"; BOARD_SRC=$T/board_phoque2.cpp ;;
+  # env phoque2_wheel: Phoque2 with the hoverboard wheel 6427 and its halls (tools/phoque/wheel_halls.py --sim)
+  phoque2-wheel)  DEFS="-DBOARD_PHOQUE2 -DPHOQUE_MOTOR_6427 -DBENCH_SIM_AS_BOARD"; BOARD_SRC=$T/board_phoque2.cpp ;;
+  *) echo "board: gd32f130, esc1, f103, f103-dev, sim-hall, sim-encoder, sim-sensorless, phoque2 or phoque2-wheel"; exit 2 ;;
 esac
 DEFS="$DEFS -DBENCH_FORCE_SERIAL -DBENCH_SIMULATOR $EXTRA_DEFS"  # all boards on Serial (RTT not simulated); simulator-only bench settings (MLU)
 INC="-I stub -I ../benchsim/stub -I $M -I $ROOT/include -I $T -I $S -I $D"
@@ -43,7 +48,7 @@ for f in "$S/BLDCMotor.cpp" "$S/common/base_classes/FOCMotor.cpp" "$S/common/bas
   "$S/sensors/Encoder.cpp" \
   "$D/encoders/smoothing/SmoothingSensor.cpp" "$D/encoders/MXLEMMING_observer/MXLEMMINGObserverSensor.cpp" \
   "$T/bench.cpp" "$T/hall_glitch.cpp" "$T/hall_table.cpp" "$T/fastmath.cpp" "$T/small_atof.c" \
-  "$ROOT/src/main.cpp" $M/plant.cpp simfw.cpp; do
+  "$ROOT/src/main.cpp" $M/plant.cpp simfw.cpp $BOARD_SRC; do
   o=$OBJ/$(echo "$f" | tr '/.' '__').o
   case "$f" in
     *.c) gcc $ARCH -O2 -ffp-contract=off $DEFS $INC -c "$f" -o "$o" ;;

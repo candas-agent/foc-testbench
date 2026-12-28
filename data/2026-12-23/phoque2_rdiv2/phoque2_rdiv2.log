@@ -1,0 +1,20 @@
+09:33:21 session ['status', 'phasecal', 'rdiv'], port COM7
+09:33:21 plan: align 0.60 V, foc 0.55 V, vec 0.45 V, maximum 0.70 V | go: alignement 0.60 V (~2.5 A, au plus 0.60 V), boucle fermée 0.55 V (jusqu'à 9 rad/s à 3 A), vecteurs du code concepteur 0.45 V (~1 A, au plus 0.60 V), courant max 3 A, coupure 4 A ; si une étape manque de tension : +0.05 V par essai, boucle fermée au plus 0.70 V
+09:33:28 [status]
+09:33:28   DRV8323 OK, board 30.5 C
+09:33:36 [phasecal]
+09:33:36   duty 0.1: 1.200 V, ADC U V W 2016.9 2011.3 2015.2
+09:33:37   duty 0.3: 3.600 V, ADC U V W 2160.9 2154.1 2157.7
+09:33:38   duty 0.5: 6.000 V, ADC U V W 2305.1 2296.4 2305.4
+09:33:39   duty 0.7: 8.400 V, ADC U V W 2448.6 2441.0 2447.3
+09:33:40   duty 0.9: 10.800 V, ADC U V W 2595.4 2588.1 2587.6
+09:33:41   transistors off (floating): ADC 2297.9 2292.1 2295.1
+09:33:41   gain [mV/count] 16.612 16.659 16.731 (nominal 16.923), offset [V] -32.30 -32.29 -32.53 (nominal -33), fit rms [mV] 13 23 29
+09:33:49 [rdiv]
+09:34:02   0.34 V: I +0.04 +1.29 -1.32 A, V-mean -0.0089 +0.0536 -0.0447 V (+-13.5 mV)
+09:34:10   0.35 V: I +0.04 +1.51 -1.55 A, V-mean -0.0176 +0.0621 -0.0446 V (+-15.4 mV)
+09:34:18   0.37 V: I +0.05 +2.11 -2.16 A, V-mean +0.0197 +0.0528 -0.0725 V (+-14.6 mV)
+09:34:18   R from the phase dividers: 16.7 +- 13.1 mOhm per phase (LCR 30, commanded-voltage slope 91); residual 11.2 mV
+09:34:19 after ME0: I -0.0008 0.0021 -0.0013 0.202 6451 0
+09:34:19 results: kt 0.02814, r_div 0.01667
+09:34:19 voltages used: align 0.60 V, foc 0.55 V, vec 0.45 V (plan: align 0.60, foc 0.55, vec 0.45)

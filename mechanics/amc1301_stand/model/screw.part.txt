@@ -1,0 +1,15 @@
+partdown 2
+part "Vis M3" {
+  material "304 stainless"
+  color "#b8bcc2"
+  bought
+  designation "ISO 4762 M3 x {length}"
+  param length: length = 10 in 6..16 "Longueur"
+  sketch shank_plan on xy { shank = circle(d: 3) }
+  shank = extrude(shank_plan, length, down: true)
+  sketch head_plan on xy { head = circle(d: 5.5) }
+  head = extrude(head_plan, 3)
+  sketch hex_plan on head.end { hex = ngon(6, across: 2.5) }
+  hex = cut(hex_plan, depth: 1.5)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

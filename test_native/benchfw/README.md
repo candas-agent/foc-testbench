@@ -40,6 +40,11 @@ simfw.cpp (all can be changed with `key=value`):
 | loop `loop_us` / `loop_obs_us` | 219 / 286 us (measured) | 60 / 80 us (**estimate**, not measured) | 505 us measured while running (board 6427, 2026-12-13; 431 us on the other board), +31 us (`loop_comp_us`) with the compensation active |
 | wheel `J`, `tc`, `B`; offsets `offa`, `offb` | 0.01, 0.05, 0.002 (guesses); 0 | 0.01, 0.05, 0.002 (guesses); 0 | 0.0057, 0.177 Nm, 0.00289 (board 6427, 2026-12-16, reference Kt); -0.01 A (after the start-up calibration with the #94 fix); once per turn torque 0.004 Nm (`cog`, `ncog` 1), hall edge jitter 1 deg (`hjit`) |
 
+`circuit=1` (F103 only, off by default): a second F103 power stage, the reduced form of a leg simulated in ngspice from the
+EFeru schematic: unequal dead times (`tasym`: 0.66 us before the high side, 1.27 us before the low side), charge of the bootstrap
+diode (`qboot`), R 0.172 Ohm. Current sense, halls and mechanics are those of the reference board. To run a test on both
+and see whether its result depends on the shape of the dead-time loss. Not measured on the gates yet (Candas1/simplefoc-work#138).
+
 The library generic code is the same for both envs (test/gd32-deadtime = feat/deadtime-compensation + the GD32
 driver, which the simulation replaces): one checkout builds both.
 
@@ -93,7 +98,8 @@ driver still disabled, +`adc_off_shift`, +5 mA on the F103).
     BENCH_SIM=127.0.0.1:5555 python tools/ol_run.py --port rtt --env gd32f130 --voltage 1.8 --speed 0.5 --comp 0.605 --equal
 
 With `BENCH_SIM` set, `--port rtt` reaches the simulator's serial port whatever the board (`--env esc1` with
-`simfw_esc1`).
+`simfw_esc1`). The server request `X <key>=<value>` (`port.link.request`) is `set` of the scripts: a fault in the middle of a
+tool's run, e.g. `X hall_stuck_a=1`, `X locked=1`.
 
 Virtual scope: `scpi=<port>` (with `serve`) adds a Rigol DS1000Z on that port, the SCPI subset of `tools/bemf_capture.py`
 and `tools/bemf_coast.py` (`--ip 127.0.0.1 --scope-port <port>`): CH1, CH2, CH3 = phases A, B, C to the board ground,

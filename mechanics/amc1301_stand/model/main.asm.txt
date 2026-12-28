@@ -1,0 +1,9 @@
+partdown 2
+assembly "Support vertical du module AMC1301" {
+  use stand = part("stand.part")
+  use board = part("module.part")
+  use screws = part("screw.part", copies: 4)
+  joint board_on_posts = fixed(stand.seats, board.underside)
+  joint screws_in = fixed(board.screw_seats, screws.seat, same_way: true)
+  fit threads = threaded(screws, stand)
+}
