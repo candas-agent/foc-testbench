@@ -5558,3 +5558,25 @@ Characterisation (two seeds where two values are given):
   Only the scope can show them.
 - Possible reason for the board reading R higher than motor + MOSFET, and KV lower in open loop: hypothesis only, the
   static vectors were used to choose the values. Open-loop L gets further from the board.
+
+## 2026-12-28: #134 from the phase voltages to the compare registers, library against lighter ways (GD32F103 3946 and ESC1, USB only)
+Envs `pwmcost_f103` (64 MHz) and `pwmcost_esc1` (170 MHz, 4 flash wait states), f21fc6f, build 52296728048, SimpleFOC dev ae7b3ad, -Os,
+`tools/pwmcost.py`. Real registers of TIM1, no pin connected, main output off, counter stopped (checked after each call). Interrupts
+masked. 512 voltage triples, some over the limits. 2 runs per board, same cycles. Each line adds to the one before.
+
+| | F103, us | ESC1, us | compare values against dev |
+|---|---|---|---|
+| dev: setPwm + _writeDutyCycle6PWM | 28.80 | 2.81 | |
+| one division (780c5fb) | 23.23 | 2.61 | same |
+| + pointers to the three compare registers | 22.72 | 2.41 | same |
+| + PWM period kept as a float (not read and converted) | 20.84 | 2.23 | same |
+| + outputs of a phase switched only when its state changes | 18.52 | 1.29 | same |
+| + volts to ticks in one product | 13.94 | 1.11 | same |
+| + limits on the integers | 7.36 | 1.13 | same |
+| with SVPWM centring, from alpha and beta: dev | 41.94 | 4.16 | |
+| same, centring in float, one product | 27.12 | 1.39 | same |
+| same, all in integers after two float products | 7.34 | 1.21 | 6 of 1536 differ, 1 tick of 2000 at most |
+
+- Not counted: change of the supply voltage, of the limit or of a phase state (none during the test). The checks for them are counted.
+- Not a library version: dc_a / dc_b / dc_c are not updated by the last four ways, and only the hardware 6PWM of the STM32 is covered.
+- The 3946 keeps pwmcost_f103 (no motor console): reflash before any motor test. ESC1 back on esc1_vbus (51961204404).
