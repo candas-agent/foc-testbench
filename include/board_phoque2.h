@@ -62,8 +62,14 @@
 #define HALL_B_PIN          PA4
 #define HALL_C_PIN          PB3
 #define HALL_PULLUP_INTERNAL
+#ifdef PHOQUE_MOTOR_6427  // hoverboard wheel, wired colour for colour as on the F103 board (docs/phoque2.md): same zero there
+#define SENSOR_ZERO_ANGLE   2.09f
+#define SENSOR_DIRECTION    Direction::CCW   // other wirings: EZ<zero>,<direction> (tools/phoque/wheel_halls.py finds them)
+#define PHOQUE_NO_ENC       // the encoder magnet is on the 5065 mount: encoder not read, the edge log keeps the FOC angle instead
+#else
 #define SENSOR_ZERO_ANGLE   0.0f    // placeholder until SA / phoque_hall_map.py
 #define SENSOR_DIRECTION    Direction::CW
+#endif
 #define HALL_EDGE_N         256     // hall edge log, each edge also gets the encoder sample (board_phoque2.cpp)
 #endif
 
@@ -81,6 +87,22 @@
 #define PHOQUE_ENC_SCK      PC10
 #define PHOQUE_ENC_MOSI     PB5_ALT1  // not connected, the Arduino SPI class needs one (variant_PHOQUE2.h)
 
+#ifdef PHOQUE_MOTOR_6427
+// Hoverboard wheel 6427 (env phoque2_wheel, Candas1/simplefoc-work#77): does the 2x electrical speed ripple of the F103
+// board come from the motor and its halls, or from that board? Motor values: docs/calibrations.md (DE-5000, scope KV).
+#define POLE_PAIRS          15
+#define PHASE_RESISTANCE    0.155f   // [Ohm]
+#define KV_RATING           17.17f   // [rpm/V]
+#define PHASE_INDUCTANCE    0.37e-3f // [H]
+#define CURRENT_BANDWIDTH   100.0f   // [Hz] as the F103 board, whose runs these are compared with
+#define ALIGN_VOLTAGE       0.5f     // [V] as the ESC1 with this motor: ~1.5 A after ~0.25 V of dead time at 12 V
+#define PHOQUE_ALIGN_MAX_V  0.6f     // [V] EM ceiling of the alignment voltage (no current loop there): ~2 A
+#define FOC_VOLTAGE_LIMIT   2.5f     // [V] back-EMF 0.32 V per rad/s: 5 rad/s with the dead time and 2 A
+#define PHOQUE_SESSION_MAX_V 2.5f
+#define CURRENT_LIMIT       2.0f     // [A] as the other boards with this motor
+#define OVERCURRENT_A       4.0f     // [A]
+#define VELOCITY_LIMIT      10.0f    // [rad/s]
+#else
 // Motor: 5065 320 KV outrunner, 12N14P assumed. Provisional values (docs/phoque2.md, provisional model): replace by
 // the DE-5000 / bench values (#124 steps 1 and 6)
 #define POLE_PAIRS          7   // library PP check 21/12 (initFOC at 0.6 V): est. 7.98 with friction lag (14 impossible: 45 deg per el. turn); vector steps of 8.4 deg were cogging-limited
@@ -106,6 +128,10 @@
 #define OVERCURRENT_A       4.0f    // [A]
 #ifndef VELOCITY_LIMIT  // phoque2_enc_fast: 30 rad/s (owner OK 23/12)
 #define VELOCITY_LIMIT      10.0f   // [rad/s]
+#endif
+#endif  // PHOQUE_MOTOR_6427
+#ifndef PHOQUE_ALIGN_MAX_V
+#define PHOQUE_ALIGN_MAX_V  PHOQUE_SESSION_MAX_V
 #endif
 
 // Commands and messages: USB-C CDC (PIO_FRAMEWORK_ARDUINO_ENABLE_CDC in the env), any baud rate
