@@ -211,7 +211,8 @@ void setup() {
   static const PhaseState STATES[4] = {PhaseState::PHASE_ON, PhaseState::PHASE_OFF, PhaseState::PHASE_HI, PhaseState::PHASE_LO};
   for (int i = 0; i < CHECKS; i++) {
     const float supply = i % 50 == 7 ? 0.0f : rnd(6, 60);
-    const float limit = i % 3 ? supply : i % 50 == 9 ? 0.0f : rnd(0, 70);
+    // (a supply of 0 with a limit above it, impossible after init(): the library writes 100 %, FastDriver6PWM 0)
+    const float limit = i % 3 || supply == 0 ? supply : i % 50 == 9 ? 0.0f : rnd(0, 70);
     const float u[3] = {i % 5 ? rnd(-10, 70) : supply, rnd(-10, 70), i % 7 ? rnd(0, supply) : limit};
     PhaseState s[3];
     for (int p = 0; p < 3; p++) s[p] = i % 4 ? PhaseState::PHASE_ON : STATES[(int)rnd(0, 3.99f)];
