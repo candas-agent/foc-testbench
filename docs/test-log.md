@@ -5681,3 +5681,29 @@ software), loopFOC at each PWM period, velocity mode, two runs each:
   the currents), the PWM write with smoothing fell on the next trigger: 11451 of 25000 periods without a call (build 52309552373). Started as soon
   as the currents are read (library 0edb85c, build 52310423227): none. That the cause is the blocked trigger is deduced from this, not observed directly.
 - Boards: 3946 on fastirq_int_f103 (52309552373), no motor console: reflash before any motor test. ESC1 back on esc1_vbus (51961204404).
+
+## 2026-12-28: #134 exploration, move() lighter and at a fixed rate (GD32F103 3946, USB only, no motor)
+
+Same branches, not to merge. `FastBLDCMotor::setMoveRate(1000)`: the sketch calls move() as often as it wants, it works 1000 times per second counted by
+the interrupt, and its PIDs and filters get that sampling time. Settings compared as bits at each move(), display values converted once every 10.
+`fastirq_lib_f103`, `fastirq_int_f103` b9b40d4, build 52313208863, two runs, move() alone, interrupt held, us:
+
+| | library | integers |
+|---|---|---|
+| velocity | 52.3 | 77.0 |
+| velocity, fixed sampling time | 47.0 | 71.8 |
+| angle, fixed sampling time | 71.6 | 96.4 |
+
+- Before this change about 132 us with the integers (148 us measured with interrupts x 89.5 % of the time left; the same estimate gives 79 now). The
+  library's move() does not update the sensor (its loopFOC does), ours does.
+- Asked 1000 per second: 1001 worked, loopFOC stays at 16009. 72 us x 1000 = 7 % of the time.
+- With smoothing one loopFOC of 16010 started late (4 us in run 1 or about 19 us in run 2, by the timer counter), cause not looked for.
+- Simulation (`test_native/fastmotor`, hub wheel, F103 board, one run per line), move() 1000 / 2000 / 5333 per second:
+
+| speed PI | rise 2 to 20 rad/s, 90 % [ms] | dip, +0.5 N.m at 20 rad/s [rad/s] | ripple at 2 rad/s | ripple at 20 rad/s |
+|---|---|---|---|---|
+| P 0.2 I 0.3, filter 20 ms (bench) | 94 / 94 / 93 | 4.73 / 4.76 / 4.75 | 0.026 / 0.029 / 0.022 | 0.040 / 0.034 / 0.030 |
+| P 0.4 I 4, filter 5 ms | 72 / 70 / 70 | 2.09 / 2.10 / 2.10 | 0.125 / 0.123 / 0.086 | 0.038 / 0.036 / 0.029 |
+| P 1 I 20, filter 5 ms | 71 / 74 / 83 | 1.14 / 1.14 / 1.24 | 3.1 / 3.1 / 3.0 (oscillates) | 0.069 / 0.071 / 0.063 |
+
+- The 3946 keeps fastirq_int_f103 (52313208863), no motor console: reflash before any motor test.
