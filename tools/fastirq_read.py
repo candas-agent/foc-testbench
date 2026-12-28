@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""
+Flashes and reads the fastirq_* firmwares (src/fastirq): loopFOC() run by the interrupt of the current readings. The outputs of the
+driver stay off: the motor cannot turn, USB supply is enough. The board must be in a state where flashing is allowed (CLAUDE.md).
+
+  python tools/fastirq_read.py --elf .pio/cloud/<run>/fastirq_int_f103/firmware.elf [--probe UID] [--target stm32g431cbux]
+"""
+import argparse
+import os
+import struct
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from board_mem import elf_symbols  # noqa: E402
+
+PYOCD = os.path.join(os.path.dirname(sys.executable), "pyocd.exe")
+CASES = 8
+FMT = f"<{7 + 9 * CASES}I"
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--elf", required=True)
+    p.add_argument("--probe", default=os.environ.get("BENCH_PROBE"))
+    p.add_argument("--target", default="stm32f103rc")
+    p.add_argument("--no-flash", action="store_true", help="already flashed (OpenOCD): reset and read")
+    a = p.parse_args()
+    if not a.no_flash:
+        subprocess.run([PYOCD, "flash", "-t", a.target, a.elf] + (["-u", a.probe] if a.probe else []), check=True, capture_output=True)
+    addr, size = elf_symbols(a.elf, ["fq"])["fq"]
+    assert size == struct.calcsize(FMT), (size, struct.calcsize(FMT))
+    from pyocd.core.helpers import ConnectHelper
+    with ConnectHelper.session_with_chosen_probe(unique_id=a.probe, connect_mode="attach", target_override="cortex_m") as s:
+        s.target.reset()  # pyocd switches the cycle counter off when it disconnects: run again while connected
+        for _ in range(60):
+            time.sleep(1)
+            v = struct.unpack(FMT, bytes(s.target.read_memory_block8(addr, size)))
+            if v[0] == 0xFA571240 and v[1] in (5, 9):
+                break
+        else:
+            sys.exit(f"not done: magic {v[0]:#x} state {v[1]}")
+    if v[1] == 9:
+        sys.exit("init failed")
+    mhz, pwm = v[2] / 1e6, v[3]
+    print(f"{mhz:.0f} MHz, PWM {pwm} Hz (period {1e6 / pwm:.1f} us), integers in {v[4]} cases of {CASES}, outputs seen on: {v[6]} (must be 0)")
+    print("every smooth | loopFOC per s | mean us  longest us | periods missed per s | time left % | move() us, loop() per s")
+    for k in range(CASES):
+        every, smooth, calls, mean, longest, over, free, moves, move = v[7 + 9 * k:16 + 9 * k]
+        print(f"{every:5d} {'yes' if smooth else 'no':>6s} | {calls:13d} | {mean / mhz:7.2f} {longest / mhz:10.2f} | {over:20d} | {free / 10:11.1f} | {move / mhz:9.1f} {2 * moves:8d}")
+
+
+if __name__ == "__main__":
+    main()

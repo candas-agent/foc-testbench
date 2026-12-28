@@ -4,6 +4,7 @@
 // without any float. The zero is rounded to 1/16 ADC step. Other families, or init() failed: the library's function is used.
 #pragma once
 #include <SimpleFOC.h>
+#include "fast_units.h"
 #if defined(STM32F1xx)
 #include "current_sense/hardware_specific/stm32/stm32_mcu.h"
 #include "current_sense/hardware_specific/stm32/stm32_adc_utils.h"
@@ -11,7 +12,7 @@ extern uint32_t adc_val[5][4];  // values kept by the ADC interrupt of the libra
 extern Stm32AdcInterruptConfig adc_interrupt_config[5];
 #endif
 
-class FastLowsideCurrentSense : public LowsideCurrentSense {
+class FastLowsideCurrentSense : public LowsideCurrentSense, public fastfoc::RawCurrents {
  public:
   using LowsideCurrentSense::LowsideCurrentSense;
 
@@ -72,7 +73,17 @@ class FastLowsideCurrentSense : public LowsideCurrentSense {
 
   // only after attach() returned true and if the phase is measured: current in 1/16 ADC step (sign of the ADC, not of the gain)
   int32_t raw16(int phase) const { return (int32_t)(*source[phase] << 4) - zero16[phase]; }
-  float ampsPerRaw16(int phase) const { return amps16[phase]; }
+  float ampsPerRaw16(int phase) const override { return amps16[phase]; }
+  // for FastBLDCMotor: phases A and B only
+  bool rawReady() const override { return attached && source[0] && source[1] && !source[2]; }
+  void readRaw16(int32_t* a, int32_t* b) const override { *a = raw16(0); *b = raw16(1); }
+  bool refreshCalibration() override {
+    if (!attached || !changed()) return false;
+    noInterrupts();  // the zeros are used in the interrupt
+    attach();
+    interrupts();
+    return true;
+  }
   bool measured(int phase) const { return attached && source[phase]; }
 
  private:

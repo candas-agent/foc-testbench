@@ -5,8 +5,9 @@
 #pragma once
 #include <SimpleFOC.h>
 #include "drivers/hardware_specific/stm32/stm32_mcu.h"
+#include "fast_units.h"
 
-class FastDriver6PWM : public BLDCDriver6PWM {
+class FastDriver6PWM : public BLDCDriver6PWM, public fastfoc::TicksOutput {
  public:
   using BLDCDriver6PWM::BLDCDriver6PWM;
 
@@ -64,7 +65,7 @@ class FastDriver6PWM : public BLDCDriver6PWM {
 
   // same from compare values, without any float: 0 to periodTicks(). Only if attach() returned true; the limits are those of the
   // last setPwm() or fixSupply()
-  void setTicks(int32_t a, int32_t b, int32_t c) {
+  void setTicks(int32_t a, int32_t b, int32_t c) override {
     a = limited(a); b = limited(b); c = limited(c);
     if (!all_on) {
       if (phase_state[0] == PhaseState::PHASE_OFF) a = 0;
@@ -80,7 +81,9 @@ class FastDriver6PWM : public BLDCDriver6PWM {
     LL_TIM_EnableUpdateEvent(timer);
   }
 
-  int32_t periodTicks() const { return period; }
+  int32_t periodTicks() const override { return period; }
+  bool ticksReady() const override { return timer != nullptr; }
+  void refreshLimits() override { if (timer && !fixed_supply) updateFactor(); }
 
   // true: the driver centres the three phases itself, in ticks (SVPWM). The motor then keeps SinePWM, which saves its search of
   // the lowest and highest voltages in float. The three phases are at 50 % at rest, also in enable()
