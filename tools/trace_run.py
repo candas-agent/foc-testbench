@@ -55,7 +55,8 @@ def main():
 
         time.sleep(0.2)
         port.reset_input_buffer()
-        for c in ["ME0", "VO", "XF0", f"MLC{a.imax:g}", "XH1", "MT2", "MC1", "M0", *a.sensor.split(";"), "DM0", f"D{a.dt}", f"DT{a.dt_th}",
+        # XV0: the observer voltage correction stays on in the firmware until told otherwise (docs/test-log.md 2026-12-28, night, 9)
+        for c in ["ME0", "VO", "XF0", f"MLC{a.imax:g}", "XH1", "MT2", "MC1", "M0", "XV0", *a.sensor.split(";"), "DM0", f"D{a.dt}", f"DT{a.dt_th}",
                   f"MVP{kp}", f"MVI{ki}", f"MVF{tf}", f"M{a.speed}"]:
             cmd(c)
         has_edges = mem.hall_edge_capacity > 0
