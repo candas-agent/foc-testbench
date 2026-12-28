@@ -1902,6 +1902,8 @@ Board F103 6427, env `dt_f103_6427_cal` (cloud 49180625586 = 803ea8d: CS_SHUNT 0
 - J agrees with the virtual bench profile (0.0052) and with coast_down 13/12 x 0.74. ME0 after each test, no fault.
 
 ## 2026-12-14: #7 XV on the board 6427 (26 V, owner at the bench)
+**Corrected 2026-12-28 (night, 9): XV stayed on in the "without XV" runs that follow an XV run. Only the first run after each flash is without XV; the comparison below is void.**
+
 Board F103 6427, cloud build 49287683600 = 4ddf41d: envs `dt_f103_6427_cal` (cases none/ramp) and
 `dt_f103_6427_cal_shape` (cases shape). trace_run.py `--pi 0.2/0.3/0.01 --imax 1.1 --duration 20`, sensor
 `ST1;SV5;DO1`, XV = `XV0.380,0.130`. none: `--dt 0`; ramp: `--dt 0.380 --dt-th=0.285`; shape: `--dt 0.380 --dt-th=-0.130`.
@@ -1930,6 +1932,8 @@ Observer angle error [deg el.] bias / sd / p95 |e-bias| / locked pk-pk; iq sd [A
 - Board left flashed with `dt_f103_6427_cal`, motor disabled.
 
 ## 2026-12-14: #7 repeat at 1 rad/s on the board 6427 (26 V, owner at the bench)
+**Corrected 2026-12-28 (night, 9): XV stayed on in the "without XV" runs that follow an XV run. Only the first run after each flash is without XV; the comparison below is void.**
+
 Same build and settings as the entry above (cloud 49287683600 = 4ddf41d, `--pi 0.2/0.3/0.01 --imax 1.1 --speed 1
 --duration 20`, `ST1;SV5;DO1`, XV `XV0.380,0.130`), plus trace_run.py `--vel-min=-3 --vel-max=5` (new options,
 default +-20 as before). Planned 3 runs each of none, none+XV (cal) and shape, shape+XV (cal_shape). Data
@@ -6009,3 +6013,32 @@ Same runs as "night, 7" (2 rad/s, 3 seeds), the curve replaced by a formula fitt
 
 - The 2-value formula keeps most of the gain with the two settings the library already has (a voltage and a current), but not the same numbers. The 4-value one is as good as the curve with current reading.
 - Calculation time not measured (one division per phase). Formulas fitted on the known curve; not tried on a board.
+
+## 2026-12-28 (night, 9): #7 the formula in the library, lowest speed of the observer, and the 14/12 board test was void
+**Library trial**: candas-agent/Arduino-FOC branch claude/project-thread-lou55e, 195329a, on 5cfdabf: the ramp of `setPhaseVoltage` becomes `deadtime_compensation * i / (abs(i) + deadtime_comp_threshold)`. No PR. `calibrateDeadtimeCompensation()` not adapted.
+Checked with the simulator firmware built on it, 2 rad/s, 3 seeds: ripple h2-8 17.7 / 19.3 mA (circuit=1 / ngspice leg), 31 / 29 mA in `estimated_current`: same as "night, 8". Compensation off: output files byte-identical (6 of 6).
+Size, cloud build 52388365371, envs `dtcost_*`: F103 26300 -> 26244 bytes, G431 25592 -> 25524 (-56 / -68). Calculation time NOT measured: flash `dtcost_ramp_*` / `dtcost_formula_*` and read with tools/dtcost_read.py (USB only, no motor).
+
+**Lowest speed with the MXLEMMING observer driving the motor** (simulation, scratch command, not in the bench firmware): start on the halls at 3 rad/s, hand over to the observer, slow down in 2 s, then 15 s. True R and KV given to the observer, currents read, 2 seeds.
+Observer error p95 [deg el.], "stops" = wheel does not hold the speed, circuit=1 / ngspice leg:
+
+| rad/s | 2 (1 seed) | 1.5 | 1 | 0.8 | 0.65 | 0.5 | 0.4 | 0.3 |
+|---|---|---|---|---|---|---|---|---|
+| none | 45 / - | stops | stops | - | - | stops | - | stops |
+| classic D 0.367, DT 0.277 | 19 / - | 18 / 15 | 21 / 17 | 24 / 20 | 27 / 21 | stops / 25 | stops | stops |
+| classic, wider ramp DT 0.4 | - | 7 / 9 | 11 / 13 | 14 / 17 | 17 / 21 | 22 / 26 | 26 / stops | stops |
+| **formula** | 4 / - | 5 / 7 | 6 / 10 | 8 / 12 | 9 / 13 | 12 / 18 | 17 / 22 | stops / 63, uneven |
+
+- Lowest speed held on both stages: none 2, classic 0.65, formula 0.4 rad/s. Error 2 to 3 times smaller than classic on circuit=1, 1.4 to 2 times on the ngspice leg.
+- Backwards (1 seed): 0.5 held by the formula on both stages, by the classic on the ngspice leg only; 0.3 held by neither.
+- Fragile: formula voltage 15 % too high or too low (circuit=1): 1 rad/s held (p95 21 / 19), 0.5 lost, so no better than the classic one. R 10 % high, 3 % / 3 % A / B gain changes or +-20 mA offsets: 0.5 still held (12 to 15).
+- Light load 0.2 N.m: classic 0.5, formula 0.3.
+- Limits: values fitted on the simulated stage itself; standstill start not tried; the wheel is slowed down from a running state; no board.
+
+**The 14/12 board test of XV (observer voltage corrected) was void.** trace_run.py never sent `XV0`, and the firmware keeps XV until the next flash, so every "without" run after an XV run had it too. Evidence:
+- loop time tells whether XV is on: 665 us in the only two "none" runs made first after a flash, 736 us in the later "none" runs and in all none + XV runs. Same for shape: 732 / 676 us first after the flash, 850 later. Ramp at 1, 2 and 5 rad/s: same times with and "without" (840 / 842 / 848).
+- those two real "none" runs have the bias read then as "first run after a flash": +37.4 and +35.5 deg, against +7 with XV. The model gives +35 without compensation.
+- replaying the order on the model (D0, 1 rad/s none, XV, then none at 1 / 2 / 5 rad/s): +36, +2.5, then +2.6 / +1.0 / -0.3 without `XV0`; +35 / +23 / +12 with `XV0`.
+So on the board, at 1 rad/s, correcting the voltage removes about 30 deg of observer error (2 runs without, 4 with, same day; +7 left, hall frame included). At 2 and 5 rad/s there is no board run without XV. Ramp and formula alone: no valid board data on the observer.
+Also: the two runs where the wheel kicked backward with the physical shape (simplefoc-work#75) are the only two shape runs without XV. The formula is close to that shape, so its first start on a board must keep the speed guard of trace_run.py.
+trace_run.py now sends `XV0` before the `--sensor` commands.
