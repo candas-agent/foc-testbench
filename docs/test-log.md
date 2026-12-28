@@ -5992,3 +5992,20 @@ Characterisation with the compensation on (charac_run fit, 2 seeds for R, one fo
 - **R becomes right within 2 % with the curve.** Open loop KV: no clear gain.
 - Limits: the curve is known exactly here, taken from the model itself. A curve measured by the board will be less exact (the +-15 % and "other stage" lines give the order of the loss). The ngspice leg is a different calculation but was fitted
   on the same board data. Same curve on the three legs. The curve depends on the bus voltage and slightly on the duty cycle: not tried. Calculation time on the F103: not measured. Nothing tried on a board.
+
+## 2026-12-28 (night, 8): #7 a formula instead of the loss curve (simulation only)
+Same runs as "night, 7" (2 rad/s, 3 seeds), the curve replaced by a formula fitted on it (-1.3 to 1.3 A, more weight under 0.45 A, constant common to the legs free). True current ripple h2-8 [mA], circuit=1 / ngspice leg.
+
+| formula, i = phase current | fit rms [mV] | with current reading | `estimated_current`: ripple, iq error |
+|---|---|---|---|
+| classic ramp D 0.367, DT 0.277 | | 41 / 46 | 56 / 66, -18 / -13 % |
+| U tanh(i / a) | 46 / 46 | 24 / 28 | 34 / 39, +1 / -9 % |
+| **U i / (abs(i) + a)**, U 0.43 / 0.45 V, a 0.13 / 0.12 A | 42 / 40 | 17 / 20 | 32 / 29, +11 / 0 % |
+| same, shifted by 0.034 A | 34 / 28 | 18 / 14 | 46 / 35, +7 / -4 % |
+| same, another a for each sign | 21 / 19 | 17 / 14 | 37 / 34, +15 / +6 % |
+| U (i - s) / sqrt((i - s)^2 + a^2) | 41 / 37 | 17 / 15 | 40 / 35, +1 / -11 % |
+| i > 0: max(U - k / i, -m); i < 0: min(-U + q / abs(i), -m) | 13 / 16 | 12 / 10 | 22 / 30, +11 / 0 % |
+| curve | 0 | 14 / 9 | 18 / 17, +10 / 0 % |
+
+- The 2-value formula keeps most of the gain with the two settings the library already has (a voltage and a current), but not the same numbers. The 4-value one is as good as the curve with current reading.
+- Calculation time not measured (one division per phase). Formulas fitted on the known curve; not tried on a board.
