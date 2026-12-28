@@ -5064,6 +5064,26 @@ Steps = copy of loopFOC calling the same library functions, cycle counter read b
 - Not measured: a real sensor (an SPI one adds its transfer), motor running.
 - Raw text: bench computer, notes/focparts-fw. Board put back on `esc1_vbus` (cloud 51961204404), motor disabled, Vbus 3.9 V.
 
+## 2026-12-28: #77 #99 Phoque2 + hoverboard wheel 6427 and its halls: rehearsal of the sequence (PC firmware, no board)
+
+Env `phoque2_wheel`, `tools/phoque/wheel_halls.py --sim`, libraries of env phoque2_bench (Arduino-FOC 479ff25, drivers b64e0c6), simulator 7ac831e.
+Speed ripple = 2nd harmonic of the mean speed per electrical angle, over the 4 runs at +-2 rad/s.
+
+| model | speed 2x [rad/s] | hall zero found |
+|---|---|---|
+| halls of the F103 model | 0.024 to 0.029 | 120.5 deg, -1 |
+| perfect halls | 0.001 to 0.006 | 119.8 deg, -1 |
+| hall errors x1.5 | 0.041 to 0.045 | 120.4 deg, -1 |
+| 4 other orders of the hall wires | 0.024 to 0.032 | on the 60 deg grid, within 0.6 deg |
+
+F103 board: 0.037 to 0.039. The tool separates the cases; one run scatters by about +-0.003.
+
+Stopped with the motor off: supply 14 V for 12, a hall wire stuck high (hall state 7) or low, before or during a run (2.5 A
+stop, or wrong mean speed), wheel locked in a run. One false hall pulse during a run changes nothing.
+
+Known library defect met in the rehearsal: `PIDController::reset()` keeps its time stamp, so enabling within 0.5 s of a
+disable in current control integrates the whole pause and trips the 4 A cut. The tool waits 1 s.
+
 ## 2026-12-28: #139 the board measures its own motor (R, L, flux, dead time), virtual bench only (nothing run on a board)
 
 `src/motorid` (C, integers except the final solve, no SimpleFOC): 1.2 s with the wheel held still by a DC current (R =

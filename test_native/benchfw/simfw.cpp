@@ -187,6 +187,19 @@ void loop();
 #define SIM_NOISE 0.018
 #define SIM_ADC_OFF_SHIFT 0
 #define SIM_RDS_SENSE 0
+#ifdef PHOQUE_MOTOR_6427
+// env phoque2_wheel: the 6427 wheel as in the F103 profile above (reference motor values, halls, friction, once per turn
+// bump), without that board's extra 35 mOhm; MOSFET + shunt 5 mOhm (estimate). Never run on the board.
+#define SIM_RDS 0.005
+#define SIM_R 0.155
+#define SIM_KV 17.17
+#define SIM_LD 0.358e-3
+#define SIM_LQ 0.430e-3
+#define SIM_HALL_ERR -1.1, 0.5, -0.4, -0.4, 0.3, 0.25, 0.05
+#define SIM_MECH 0.0057, 0.177, 0.00289
+#define SIM_COG 0.004, 1
+#define SIM_HJIT 1.0
+#else
 #define SIM_RDS 0.001
 #define SIM_R 0.030
 #define SIM_LD 11e-6
@@ -201,6 +214,7 @@ void loop();
 #define SIM_COGPH -0.173
 #define SIM_COG2 0.00947, 28, -0.280
 #define SIM_COG3 0.00329, 12, 1.093
+#endif
 #define SIM_CBUS 1.41e-3
 #else
 // B-G431B-ESC1 (12 V lab supply, 25 kHz, dead_zone 2 % = 0.8 us): 3 shunts + op-amps, quiet, 0 A with the
@@ -480,9 +494,13 @@ void analogReadResolution(int bits) { g_adc_res = bits; }
 // board_phoque2.h (PHOQUE_ENC_ZERO 3.7368, PHOQUE_ENC_DIRECTION CCW) gives the model's electrical angle
 int sim_sc60228_raw() {
   if (!g_plant) return 0;
+#ifndef PHOQUE_ENC_ZERO
+  return 0;  // no magnet in front of the encoder (hoverboard wheel)
+#else
   double m = -(g_plant->th + PHOQUE_ENC_ZERO) / SIM_PP;
   m = std::fmod(m, 2 * M_PI); if (m < 0) m += 2 * M_PI;
   return (int)(m / (2 * M_PI) * 4096) & 4095;
+#endif
 }
 // phase voltage to ground, averaged over the PWM period, as the divider + ADC sample sees it (manual 5.3: Vpin =
 // (V + 33) / 21): driven: duty x bus minus the dead-time loss on the current's side; floating: back-EMF around the
@@ -867,6 +885,10 @@ static std::string handle(const std::string& l, size_t& out_pos) {
       }
     }
     return "error";
+  }
+  if (c == 'X') {   // X <key>=<value>: as "set" in a script, a fault in the middle of a tool's run
+    auto e = l.find('=');
+    return l.size() > 2 && e != std::string::npos && setPlant(l.substr(2, e - 2), atof(l.c_str() + e + 1)) ? "ok" : "error";
   }
   if (c == 'W') {
     for (size_t i = 2; i + 1 < l.size(); i += 2) SimSerial::in.push_back((char)strtol(l.substr(i, 2).c_str(), nullptr, 16));

@@ -37,7 +37,11 @@ int32_t hall_edge_enc_pos[HALL_EDGE_N];  // enc_pos of that sample
 #endif
 }
 static int32_t enc_last = -1;
+#ifdef PHOQUE_NO_ENC
+static int enc_on = 0;
+#else
 static int enc_on = 1;
+#endif
 static int nfault_seen = 0;
 
 static void drvSelectMosi() {
@@ -174,7 +178,11 @@ static void currentWindowStep() {
 // EK<period_us>: as EL with Ud [mV] in place of the target (KV plateaus: an error of the zero angle gives Ud ~ speed).
 // EN<period_us>: phase currents logged (ADC noise). EC<duty>: the 3 phases at one duty (no current, divider calibration), EC<duty>,<0..2>: one half bridge only, others off, EC: off. EU: commanded phase voltages.
 // The board protections (overcurrent, overspeed, heartbeat, run timeout) stay active during EJ.
+#ifdef PHOQUE_MOTOR_6427
+#define EL_N 400  // RAM: the hall edge log and the EH means take 5 KB here
+#else
 #define EL_N 800
+#endif
 struct ElSample {
   uint32_t t_us;   // since the start of the log
   int32_t pos;     // enc_pos [counts, 4096 per turn]
@@ -247,6 +255,57 @@ static void elDump() {
   bench_io.println(F("EL_END"));
 }
 
+#ifdef HALL_A_PIN
+// EH<s>: means per electrical angle over <s> seconds of control loops (every loop, on the board: the USB dump of the EL
+// log is too short for a ripple of 1 %), EHD: dump them. EG: dump the hall edge log (t_us, count, and the encoder position,
+// or with PHOQUE_NO_ENC the FOC electrical angle [1e-4 rad], which is the commanded angle in open loop).
+#define EH_BINS 60
+struct EhBin { uint32_t n; float v, iq, id, uq, ud; };
+static EhBin eh_bin[EH_BINS];
+static uint32_t eh_t0 = 0, eh_ms = 0;
+static bool eh_on = false;
+
+static void ehStep() {
+  if (!eh_on) return;
+  if (!motor.enabled || millis() - eh_t0 >= eh_ms) {
+    eh_on = false;
+    bench_io.println(motor.enabled ? F("EH done") : F("EH stopped: motor disabled"));
+    return;
+  }
+  int k = (int)(_normalizeAngle(dbg.electrical_angle) * (EH_BINS / _2PI));
+  EhBin& b = eh_bin[k < 0 ? 0 : k >= EH_BINS ? EH_BINS - 1 : k];
+  b.n++;
+  b.v += dbg.velocity; b.iq += dbg.iq; b.id += dbg.id; b.uq += dbg.uq; b.ud += dbg.ud;
+}
+
+static void ehDump() {
+  bench_io.println(F("EH_BEGIN"));
+  bench_io.println(F("bin,n,velocity,iq,id,uq,ud"));
+  for (int k = 0; k < EH_BINS; k++) {
+    const EhBin& b = eh_bin[k];
+    float d = b.n ? 1.0f / b.n : 0.0f;
+    bench_io.print(k); bench_io.print(','); bench_io.print(b.n);
+    for (float x : {b.v, b.iq, b.id, b.uq, b.ud}) { bench_io.print(','); bench_io.print(x * d, 5); }
+    bench_io.println();
+  }
+  bench_io.println(F("EH_END"));
+}
+
+#ifdef HALL_EDGE_N
+static void edgeDump() {  // motor disabled only: the dump takes longer than the time between two edges
+  uint32_t n = hall_edge_n, first = n > HALL_EDGE_N ? n - HALL_EDGE_N : 0;
+  bench_io.println(F("EG_BEGIN"));
+  bench_io.println(F("t_us,count,ref"));
+  for (uint32_t k = first; k < n; k++) {
+    const HallEdge& e = hall_edges[k % HALL_EDGE_N];
+    bench_io.print(e.t_us); bench_io.print(','); bench_io.print(e.count); bench_io.print(',');
+    bench_io.println(hall_edge_enc_pos[k % HALL_EDGE_N]);
+  }
+  bench_io.println(F("EG_END"));
+}
+#endif
+#endif
+
 #ifdef BENCH_BOARD_SENSOR
 // EJ state: 0 idle, 1 driven, 2 coasting
 static int ej_state = 0;
@@ -314,6 +373,9 @@ void board_step() {
   currentWindowStep();
   if (enc_on) encRead();
   elStep();
+#ifdef HALL_A_PIN
+  ehStep();
+#endif
 #ifdef BENCH_BOARD_SENSOR
   ejStep();
 #endif
@@ -327,8 +389,13 @@ void board_step() {
 
 void board_hall_edge(uint32_t k) {
 #ifdef HALL_EDGE_N
+#ifdef PHOQUE_NO_ENC
+  hall_edge_enc_t[k] = 0;
+  hall_edge_enc_pos[k] = (int32_t)(motor.electrical_angle * 1e4f);
+#else
   hall_edge_enc_t[k] = enc_t_us;
   hall_edge_enc_pos[k] = enc_pos;
+#endif
 #endif
 }
 
@@ -395,8 +462,8 @@ void board_command(char* cmd) {
     if (cmd[1] != 0) {
       float f = atof(cmd + 1), al = c2 ? atof(c2 + 1) : motor.voltage_sensor_align;
       if (motor.enabled) { bench_io.println(F("EM refused: motor enabled (ME0 first)")); return; }
-      if (!(f > 0 && f <= PHOQUE_SESSION_MAX_V && al > 0 && al <= PHOQUE_SESSION_MAX_V)) {
-        bench_io.println(F("EM refused: out of 0..PHOQUE_SESSION_MAX_V")); return;
+      if (!(f > 0 && f <= PHOQUE_SESSION_MAX_V && al > 0 && al <= PHOQUE_ALIGN_MAX_V)) {
+        bench_io.println(F("EM refused: out of 0..PHOQUE_SESSION_MAX_V / PHOQUE_ALIGN_MAX_V")); return;
       }
       bench_set_session_voltage(f, al);
     }
@@ -449,6 +516,36 @@ void board_command(char* cmd) {
     bench_io.print(' '); bench_io.print(dbg.ic, 3); bench_io.print(' '); bench_io.println(motor.enabled ? 1 : 0);
     return;
   }
+#ifdef HALL_A_PIN
+  if (cmd[0] == 'H') {
+    if (cmd[1] == 'D') { ehDump(); return; }
+    float s = atof(cmd + 1);
+    if (!(s > 0 && s <= 28)) { bench_io.println(F("EH refused: 0 < s <= 28")); return; }
+    memset(eh_bin, 0, sizeof eh_bin);
+    eh_ms = (uint32_t)(s * 1000.0f); eh_t0 = millis(); eh_on = true;
+    return;
+  }
+#ifdef HALL_EDGE_N
+  if (cmd[0] == 'G') {
+    if (motor.enabled) { bench_io.println(F("EG refused: motor enabled (ME0 first)")); return; }
+    edgeDump();
+    return;
+  }
+#endif
+  if (cmd[0] == 'Z') {  // EZ<zero rad>,<1 CW | -1 CCW>: hall alignment found by the tool; the motor does not move
+    char* c = strchr(cmd + 1, ',');
+    int dir = c ? atoi(c + 1) : 0;
+    if (motor.enabled) { bench_io.println(F("EZ refused: motor enabled (ME0 first)")); return; }
+    bool arg = cmd[1] > ' ';  // not the end of line, which Commander leaves in cmd
+    if (arg && (dir == 1 || dir == -1)) {
+      motor.zero_electric_angle = _normalizeAngle(atof(cmd + 1));
+      motor.sensor_direction = dir == 1 ? Direction::CW : Direction::CCW;
+    } else if (arg) { bench_io.println(F("EZ refused: EZ<zero rad>,<1|-1>")); return; }
+    bench_io.print(F("hall zero ")); bench_io.print(motor.zero_electric_angle, 4);
+    bench_io.print(F(" direction ")); bench_io.println((int)motor.sensor_direction);
+    return;
+  }
+#endif
 #ifdef BENCH_BOARD_SENSOR
   if (cmd[0] == 'J') { ejStart(cmd + 1); return; }
 #if defined(PHOQUE_ENC_ZERO) && defined(PHOQUE_ENC_DIRECTION)

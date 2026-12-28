@@ -60,6 +60,23 @@ Motor limits are provisional (R 0.012 estimated): ALIGN/OPENLOOP 0.03 V, FOC lim
 To check first on the board: USB enumerates, DRV status clean (`E`), current sign with a static vector and the
 AMC1301 module, Vbus vs multimeter.
 
+## Hoverboard wheel 6427 on this board (env phoque2_wheel, not run on the board yet)
+
+Question: is the speed ripple at 2x the electrical frequency of the F103 board (0.038 rad/s at +-2 rad/s, model
+0.024-0.032) in the motor and its halls, or in that board? Same wheel, halls and velocity loop here.
+
+- Phases as on the F103 board: yellow = U, blue = V, green = W. Halls on J5: yellow = A (PA6), blue = B (PA4), green = Z
+  (PB3). Another order is found by the tool, the result keeps its meaning (sizes, not phases).
+- **PA6 and PA4 accept 3.6 V at most** (STM32G431 datasheet, TT_a; PB3 not read): 2.2 kOhm from each hall signal to 3.3 V,
+  nothing to 5 V, no capacitor. The manual lists no pull-up nor filter on J5. Before plugging the signals: multimeter on each
+  hall wire while turning the wheel by hand, 0 to 3.3 V, never more.
+- Supply 12 V, wheel off the ground. Limits: 1.1 A in the runs, tool stop 2.5 A, cut 4 A, 2.5 V in closed loop.
+  `ALIGN_VOLTAGE` 0.5 V, ceiling 0.6 V.
+- Sequence, one go: `python tools/phoque/wheel_halls.py <out>` prints the go line, `--go` runs it (about 4 min), `--sim`
+  rehearses it. The dead-time calibration (`DC1.5`) blocks: the overcurrent cut does not run.
+- Commands of this build: `EH<s>` means of speed, iq, id, uq, ud per electrical angle over s seconds, `EHD` dumps them; `EG`
+  hall edge log (motor off); `EZ<zero>,<1|-1>` hall zero and direction (motor off, no motion, lost at the reset).
+
 ## What Moddingear added for this board (21/12)
 - Board variant PHOQUE2 (and PHOQUE1): merged in stm32duino (#3047, #3088), released in core **3.1.0** (HSE 8 MHz
   PLL by default, `PHOQUE_PLL_HSI` option, USB on HSI48). Our env `phoque2` still pins his core fork 309332a.
