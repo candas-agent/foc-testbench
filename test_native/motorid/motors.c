@@ -15,7 +15,7 @@ int main(int c, char **v) {
   for (int j = 0; j < 203; j++) {
     double *p = q[j], R = p[0], L = p[1], psi = p[2], dead = p[3] / TS, kd = p[4], kq = p[5], vb = p[6], vbm = p[7], J = p[8], fr = p[9], vi = p[10], th = p[11], *g = p + 12, *o = p + 15, *ho = p + 18, i[3] = {0}, w = 0, d0[3] = {0}, pk = 0;
     FILE *tr = j == 0 && c > 6 ? (v[6][0] != '-' ? fopen(v[6], "wb") : 0) : 0; double dd3[3] = {dead, dead + ext * 1e-6 / TS, dead}; double of[3]; for (int a = 0; a < 3; a++) of[a] = o[a] + offs * gauss();
-    mid_config cf = {.kp = 2.0106 / 26 * 64 * 4096, .ki = .0487 / 26 * 64 * 4096, .level = amps * 512, .trip = 12 * 512, .late = 3277, .noise = (two ? 1.5 : 1) * (.063 * .063 * nz * nz + lsb * lsb / 12) * 262144}; { const int32_t hl[8] = {-1, 10923, 32768, 21845, 54613, 0, 43691, -1}; memcpy(cf.hall_lower, hl, sizeof hl); } mid_start(&cf); int st;
+    mid_config cf = {.kp = 2.0106 / 26 * 64 * 4096, .ki = .0487 / 26 * 64 * 4096, .level = amps * 512, .trip = 12 * 512, .late = 3277, .noise = (two ? 2 : 1) * (.063 * .063 * nz * nz + lsb * lsb / 12) * 262144}; { const int32_t hl[8] = {-1, 10923, 32768, 21845, 54613, 0, 43691, -1}; memcpy(cf.hall_lower, hl, sizeof hl); } mid_start(&cf); int st;
     for (;;) {
       int32_t im[3], du[3]; uint32_t h = 0;
       for (int a = 0; a < 3; a++) { double x = g[a] * i[a] + of[a] + .063 * nz * gauss(); if (lsb > 0) x = lsb * floor(x / lsb + .5); im[a] = lround(x * 512); if (two && a == 2) im[2] = -im[0] - im[1]; h |= (sin(th - a * 2.0943951 + ho[a]) > 0) << a; }
