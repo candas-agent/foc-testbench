@@ -1,5 +1,5 @@
 // The board measures its own motor: resistance, inductance, flux, dead time. Three phase currents, three Halls, no SimpleFOC.
-// Candas1/simplefoc-work#139. Two tests, 2.7 s in all: the wheel held still (resistance, dead time), then free (inductance, flux).
+// Candas1/simplefoc-work#139. Two tests, 2.9 s in all: the wheel held still (resistance, dead time), then free (inductance, flux).
 #pragma once
 #include <stdint.h>
 #ifdef __cplusplus
@@ -13,6 +13,7 @@ typedef struct { int32_t kp, ki;        // current loop, voltage unit per curren
                  int32_t hall_lower[8];  // per Hall code (A = 1, B = 2, C = 4): angle where its sector starts, -1: not a sector
                  int32_t noise; } mid_config;   // variance of a current reading, measured at rest
 typedef struct { float r, l, flux, dead;                 // ohm, henry, V.s/rad (electrical), second
+                 float r_margin;                         // r is right within this, 95 % of the times, for the noise only [ohm]
                  float phase[3];                         // dead time of each phase [s]
                  float hall[3];                          // placement error of each Hall, against their mean [electrical degrees]
                  float left; } mid_result;               // free wheel test: rms voltage that the effects do not explain [V]

@@ -5629,3 +5629,26 @@ HallMotorCharacteriser (#139), `step()` on its simulated wheel, 62.5 us per PWM 
   KV 17.213 / 17.198. Not counted: interrupt entry, ADC registers.
 - "Without float" needs the two virtual conversions added to the class: Arduino-FOC fork fef1d49 (claude/project-thread-htsb29), pinned by the env.
 - The 3946 keeps hallchar_fast_f103 (52304420508), no motor console: reflash before any motor test. ESC1 on esc1_vbus (51961204404).
+
+## 2026-12-28 (evening): #139 the board measures its own motor, variants of SINDy (model only, no board)
+Motor model of the simulator (`plant.cpp`), F103 6427 board and wheel, 3 A. Error on R / L against the model.
+- **Finite switching term**: the still test of `src/motorid` now has 5 currents (1, 2/3, 1/2, 1/3, 1/4 of the level) and fits
+  v = R i + dead time - Q / i, as `fit_deadtime` of charac_run.py does above its knee. 0.64 s instead of 0.4 s.
+
+  | R error | before: median, 90 % below | now: median, 90 % below |
+  |---|---|---|
+  | wheel + F103, 40 noise draws | +3.7 %, 4.3 | +0.2 %, 1.7 |
+  | circuit board (`circuit`), 40 | +9.4 %, 9.9 | +0.1 %, 1.9 |
+  | random motors and boards, 125 / 126 measured of 160 | +5.0 %, 13.4 | +0.1 %, 1.8 |
+  | 199 motors, instant switching (`motors`), abs. error | 1.1 %, 2.4 | 1.3 %, 3.3 |
+  | same, noise x3 | 1.2 %, 2.9 | 2.0 %, 5.5 |
+
+  More noise when the term is not needed. The dead time found is 4-6 % above td + tsw on the model.
+- **Margin** (`r_margin`, new output): 2 sigma from the scatter of the steps. R is inside for 90-95 % of the cases. Errors of the
+  current gain are not in it.
+- **Ensemble SINDy** (fits on random parts of the test): same margins as the plain formula within 10-25 %, same values. Not kept.
+- **SINDYc writing** (change of current explained by the voltage) for L: median -2.9 % instead of -10.5 % on the wheel, -4.5 instead
+  of -11.0 on the circuit board; random motors with a margin under 5 %: 90 % below 8.6 % instead of 16.4 %, but it leaves 81 motors
+  of 114. Without that limit, up to 43 % off. Part of the gain is two errors that cancel (without eddy currents: +1.4 % / -4.3 %). Not in the board code.
+- Limit: the model has the same 1 / i shape as the fit. On the real 6427 board the same shape gave R 0.186 on 16/12 for 0.155 with
+  the LCR meter, so another error remains there. Calculation time on the F103 not measured again.
