@@ -5484,3 +5484,23 @@ current, the order and the position of the halls (field turned slowly one turn, 
 - Not good: gimbal motor at 0.6-1 A (voltage at its limit): L up to 2 times too low, KV up to 13 % low, no warning.
 - Size of the class alone: 6.2 KB flash (Cortex-M3, -Os), 1 KB RAM + 4 KB during the measurement. Time on a board not measured: the
   integer part is the one timed above, currents and voltages in float are added; one step per 2 or 4 PWM periods leaves the time.
+
+## 2026-12-28: #139 calculation time of the class HallMotorCharacteriser on the F103
+
+GD32F103 board 3946, USB only, no motor, 64 MHz, env `hallchar_cost_f103` (75927ff, cloud build 52287907555, class of the fork
+Arduino-FOC pinned in the env), tool `tools/hallchar_cost_read.py`. Driver and current sense replaced by the same float
+calculations written to memory; ADC and timer registers and interrupt entry not counted. Two runs identical, same check sum as
+the PC (0x5b014f41). One PWM period = 62.5 us.
+
+| part | mean | longest |
+|---|---|---|
+| `step()`, free wheel | 48.9 us | 67.7 us |
+| `step()`, other phases | 42.9 to 50.2 us | 73.7 us (end of the rest) |
+| of which currents in amperes, voltages (library, float) | 29.9 us | |
+| `poll()`, free wheel, per step | 7.2 us | 2.97 ms in one call, for 374 steps |
+| `poll()`, end of the voltage steps / halls / test | 91 / 0.02 / 1.3 ms | |
+
+- 56 us per step in all in the free wheel, against 14.3 us for src/motorid (raw integers, no library): the float conversions of the
+  library take 30 us. One step per PWM period does not fit at 16 kHz (longest steps above 62.5 us); one step per 2 periods does
+  (45 % of the time). In simulation 2 periods give R -0.1 %, L -7 %, KV +0.3 %. STM32F103 not measured.
+- Board left on this firmware, no motor console: reflash before any motor test.
