@@ -59,7 +59,13 @@ class FastDriver6PWM : public BLDCDriver6PWM {
       const int32_t shift = 8 * most - ((lowest + highest) >> 1);
       a += shift; b += shift; c += shift;
     }
-    a = limited(a >> 4); b = limited(b >> 4); c = limited(c >> 4);
+    setTicks(a >> 4, b >> 4, c >> 4);
+  }
+
+  // same from compare values, without any float: 0 to periodTicks(). Only if attach() returned true; the limits are those of the
+  // last setPwm() or fixSupply()
+  void setTicks(int32_t a, int32_t b, int32_t c) {
+    a = limited(a); b = limited(b); c = limited(c);
     if (!all_on) {
       if (phase_state[0] == PhaseState::PHASE_OFF) a = 0;
       if (phase_state[1] == PhaseState::PHASE_OFF) b = 0;
@@ -73,6 +79,8 @@ class FastDriver6PWM : public BLDCDriver6PWM {
     *ccr[2] = c;
     LL_TIM_EnableUpdateEvent(timer);
   }
+
+  int32_t periodTicks() const { return period; }
 
   // true: the driver centres the three phases itself, in ticks (SVPWM). The motor then keeps SinePWM, which saves its search of
   // the lowest and highest voltages in float. The three phases are at 50 % at rest, also in enable()

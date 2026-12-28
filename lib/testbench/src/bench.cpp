@@ -21,7 +21,11 @@ FastDriver6PWM driver = FastDriver6PWM(DRIVER_PINS);
 #else
 BLDCDriver6PWM driver = BLDCDriver6PWM(DRIVER_PINS);
 #endif
+#ifdef BENCH_FAST_CS
+FastLowsideCurrentSense currentSense = FastLowsideCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);
+#else
 LowsideCurrentSense currentSense = LowsideCurrentSense(CS_SHUNT, CS_GAIN, CS_PINS);
+#endif
 Commander command = Commander(bench_io);
 MXLEMMINGObserverSensor observer = MXLEMMINGObserverSensor(motor);  // after motor: reads its KV and pole pairs
 #ifdef HALL_A_PIN

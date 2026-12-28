@@ -60,7 +60,12 @@ extern FastDriver6PWM driver;
 #else
 extern BLDCDriver6PWM driver;
 #endif
+#ifdef BENCH_FAST_CS  // lighter getPhaseCurrents(), simplefoc-work #134
+#include "fast_current_sense.h"
+extern FastLowsideCurrentSense currentSense;
+#else
 extern LowsideCurrentSense currentSense;
+#endif
 extern Commander command;
 // commands and messages: Serial (ESC1 virtual COM port) or RTT (GD32 board, through the ST-Link)
 extern Stream& bench_io;
