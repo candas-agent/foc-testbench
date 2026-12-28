@@ -1,0 +1,122 @@
+13:12:56 session ['flash:phoque2_enc_fast', 'status', 'vbus', 'phasecal', 'outputs', 'zero', 'hold', 'deadtime', 'vstep', 'qstep', 'cstep', 'rotate', 'kv', 'kvrun', 'wstep', 'inertia', 'cogging', 'tune', 'verify', 'adcnoise', 'deadtime_div'], port COM7
+13:12:56 plan: align 0.71 V, foc 1.25 V, vec 0.75 V, maximum 1.50 V | go: 24 V ; montée surveillée de 0.40 V à 0.90 V, puis si aucun courant jusqu'à 1.21 V au plus, jusqu'à 2 A, arrêt 2.5 A ; blocage du temps mort à la tension mesurée pour 1.3 A ; boucle fermée 1.25 V, au plus 1.50 V, 30 rad/s ; courant max 3 A, coupure 4 A
+13:13:03 [flash:phoque2_enc_fast]
+13:13:37   13:13:37   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3 | 13:13:37   temp raw 910 (0.733 V): NTC high side 30.6 C, NTC low side 96.8 C | 13:13:37 DONE
+13:13:45 [status]
+13:13:45   DRV8323 OK, board 30.5 C
+13:13:53 [vbus]
+13:13:53   firmware supply value 24.0 V, session ceiling 1.50 V, bus read at start-up 24.05 V
+13:14:01 [phasecal]
+13:14:03   board log incomplete, asked again (1)
+13:14:05   duty 0.1: 2.405 V, ADC U V W 2092.7 2086.0 2089.2
+13:14:08   duty 0.3: 7.215 V, ADC U V W 2381.0 2369.4 2371.0
+13:14:11   duty 0.5: 12.024 V, ADC U V W 2663.7 2656.0 2664.6
+13:14:14   duty 0.7: 16.834 V, ADC U V W 2948.4 2944.7 2944.9
+13:14:17   duty 0.9: 21.644 V, ADC U V W 3236.2 3228.8 3230.1
+13:14:18   transistors off (floating): ADC 2308.2 2302.4 2305.8
+13:14:18   gain [mV/count] 16.850 16.811 16.841 (nominal 16.923), offset [V] -32.87 -32.64 -32.77 (nominal -33), fit rms [mV] 21 20 44
+13:14:25 [outputs]
+13:14:28   only U, duty 0.2: commanded 4.81 V, nodes U V W 4.75 4.82 4.81 V
+13:14:31   only U, duty 0.5: commanded 12.02 V, nodes U V W 11.88 12.01 12.05 V
+13:14:34   only U, duty 0.8: commanded 19.24 V, nodes U V W 19.13 19.12 19.27 V
+13:14:34   only U: slope of the nodes U V W 1.00 0.99 1.00 (1 = the output follows)
+13:14:37   only V, duty 0.2: commanded 4.81 V, nodes U V W 4.77 4.84 4.78 V
+13:14:40   only V, duty 0.5: commanded 12.02 V, nodes U V W 11.99 12.01 11.97 V
+13:14:43   only V, duty 0.8: commanded 19.24 V, nodes U V W 19.16 19.13 19.19 V
+13:14:43   only V: slope of the nodes U V W 1.00 0.99 1.00 (1 = the output follows)
+13:14:46   only W, duty 0.2: commanded 4.81 V, nodes U V W 4.71 4.76 4.78 V
+13:14:49   only W, duty 0.5: commanded 12.02 V, nodes U V W 12.02 12.06 12.11 V
+13:14:52   only W, duty 0.8: commanded 19.24 V, nodes U V W 19.17 19.22 19.24 V
+13:14:52   only W: slope of the nodes U V W 1.00 1.00 1.00 (1 = the output follows)
+13:14:59 [zero]
+13:14:59   MOT:Align sensor. | MOT:Skip dir calib. | MOT:Skip offset calib. | MOT:Align current sense. | MOT:Success: 1 | MOT:Ready. | Stored alignment used | zero el. angle: 3.7368 | direction: -1
+13:15:06 [hold]
+13:15:08   0.40 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.02 +0.03 -0.01 A
+13:15:11   0.48 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.01 +0.03 -0.02 A
+13:15:13   0.56 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.01 +0.03 -0.02 A
+13:15:15   0.64 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.02 +0.04 -0.02 A
+13:15:18   0.72 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.02 +0.03 -0.01 A
+13:15:20   0.80 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.02 +0.04 -0.01 A
+13:15:23   0.88 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.02 +0.04 -0.02 A
+13:15:23   0.90 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.02 +0.04 -0.02 A
+13:15:27   measured - mean: -0.034 +0.040 -0.006 V
+13:15:27   driver while driven: DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+13:15:27   axis -90 deg el: 0.8 A not reached at 0.90 V, next axis
+13:15:29   0.40 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.02 A
+13:15:32   0.48 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:15:34   0.56 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.02 +0.04 -0.02 A
+13:15:36   0.64 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.02 A
+13:15:39   0.72 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.02 +0.04 -0.02 A
+13:15:41   0.80 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:15:43   0.88 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:15:44   0.90 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:15:47   measured - mean: +0.008 -0.024 +0.015 V
+13:15:47   driver while driven: DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+13:15:47   axis +90 deg el: 0.8 A not reached at 0.90 V, next axis
+13:15:50   0.40 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:15:52   0.48 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:15:55   0.56 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:15:57   0.64 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:15:59   0.72 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.03 -0.01 A
+13:16:02   0.80 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:16:04   0.88 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.04 +0.04 -0.00 A
+13:16:05   0.90 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:16:08   measured - mean: -0.027 +0.011 +0.016 V
+13:16:08   driver while driven: DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+13:16:08   axis +0 deg el: 0.8 A not reached at 0.90 V, next axis
+13:16:11   0.40 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:16:13   0.48 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:16:15   0.56 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.05 -0.02 A
+13:16:18   0.64 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.02 +0.04 -0.01 A
+13:16:20   0.72 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.02 +0.04 -0.02 A
+13:16:22   0.80 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.04 +0.05 -0.01 A
+13:16:25   0.88 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.04 +0.05 -0.01 A
+13:16:25   0.90 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.04 +0.05 -0.01 A
+13:16:29   measured - mean: +0.028 -0.033 +0.006 V
+13:16:29   driver while driven: DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+13:16:29   axis +180 deg el: 0.8 A not reached at 0.90 V, next axis
+13:16:29   phase U axis not held at 0.90 V: the 4 axes again from 0.80 V up to 1.21 V
+13:16:31   0.80 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.05 -0.01 A
+13:16:34   0.88 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.05 -0.01 A
+13:16:36   0.96 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.05 -0.01 A
+13:16:38   1.04 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.05 -0.02 A
+13:16:41   1.12 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.04 +0.05 -0.01 A
+13:16:43   1.20 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.04 +0.05 -0.01 A
+13:16:43   1.21 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:16:47   measured - mean: -0.012 +0.028 -0.016 V
+13:16:47   driver while driven: DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+13:16:47   axis -90 deg el: 0.8 A not reached at 1.21 V, next axis
+13:16:49   0.80 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.05 -0.01 A
+13:16:52   0.88 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:16:54   0.96 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.05 -0.02 A
+13:16:56   1.04 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:16:59   1.12 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.04 +0.04 -0.01 A
+13:17:01   1.20 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.04 +0.05 -0.01 A
+13:17:01   1.21 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.04 +0.05 -0.01 A
+13:17:05   measured - mean: +0.008 -0.025 +0.017 V
+13:17:05   driver while driven: DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+13:17:05   axis +90 deg el: 0.8 A not reached at 1.21 V, next axis
+13:17:07   0.80 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:17:10   0.88 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:17:12   0.96 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:17:14   1.04 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.04 +0.05 -0.01 A
+13:17:17   1.12 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.02 +0.04 -0.01 A
+13:17:19   1.20 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:17:20   1.21 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.04 +0.05 -0.01 A
+13:17:23   measured - mean: -0.052 +0.017 +0.034 V
+13:17:23   driver while driven: DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+13:17:23   axis +0 deg el: 0.8 A not reached at 1.21 V, next axis
+13:17:26   0.80 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:17:28   0.88 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.05 -0.01 A
+13:17:30   0.96 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.02 +0.04 -0.01 A
+13:17:33   1.04 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.02 +0.04 -0.01 A
+13:17:35   1.12 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:17:37   1.20 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:17:38   1.21 V: commanded U V W 12.0244 12.0244 12.0244 V, I -0.03 +0.04 -0.01 A
+13:17:41   measured - mean: +0.051 -0.065 +0.014 V
+13:17:41   driver while driven: DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+13:17:41   axis +180 deg el: 0.8 A not reached at 1.21 V, next axis
+13:17:41 STOP: no current on any axis at 1.21 V (-90 deg: 0.04 A (I -0.03 +0.04 -0.01), +90 deg: 0.05 A (I -0.04 +0.05 -0.01), +0 deg: 0.05 A (I -0.04 +0.05 -0.01), +180 deg: 0.04 A (I -0.03 +0.04 -0.01)): dead-time threshold above the ceiling, or no output at all
+13:17:43 after ME0: I -0.0351 0.0428 -0.0077 0.247 5480 0
+13:17:43 results: kt 0.02814, out_slope_u 0.9965, out_slope_v 0.9952, out_slope_w 1.002, dir -1, hold_ext 1
+13:17:43 voltages used: align 0.71 V, foc 1.25 V, vec 0.75 V (plan: align 0.71, foc 1.25, vec 0.75)

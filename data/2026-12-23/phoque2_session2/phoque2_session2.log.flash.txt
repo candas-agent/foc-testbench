@@ -1,0 +1,172 @@
+08:43:51 === eb: .pio/cloud51005374761\phoque2_enc\firmware.bin
+08:43:51 port open COM7
+08:43:51 > EB
+08:43:52 port closed: ClearCommError failed (PermissionError(13, 'Le périphérique ne reconnaît pas la commande.', None, 22))
+08:43:52 Found DFU: [0483:df11] ver=0200, devnum=8, cfg=1, intf=0, path="1-1.3", alt=2, name="@OTP Memory   /0x1FFF7000/01*01Ke", serial="207732684845"
+08:43:52 Found DFU: [0483:df11] ver=0200, devnum=8, cfg=1, intf=0, path="1-1.3", alt=1, name="@Option Bytes   /0x1FFF7800/01*40Be", serial="207732684845"
+08:43:52 Found DFU: [0483:df11] ver=0200, devnum=8, cfg=1, intf=0, path="1-1.3", alt=0, name="@Internal Flash   /0x08000000/64*02Kg", serial="207732684845"
+08:44:13   dfu: Download done.
+08:44:13   dfu: File downloaded successfully
+08:44:13   dfu: Submitting leave request...
+08:44:13   dfu: Warning: Invalid DFU suffix signature
+08:44:13   dfu: A valid DFU suffix will be required in a future dfu-util release
+08:44:13   dfu: Error during download get_status
+08:44:13 dfu-util exit 74
+08:44:14 port open COM7
+08:44:22   FOC test bench, board: Phoque2
+08:44:22   Vbus measured [V]: 12.12
+08:44:22   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+08:44:22   STM32-DRV: Initializing TIM1
+08:44:22   STM32-DRV: Timer resolution set to: 3400
+08:44:22   STM32-DRV: Configured TIM1_CH3
+08:44:22   STM32-DRV: Configured TIM1_CH2
+08:44:22   STM32-DRV: Configured TIM1_CH1
+08:44:22   STM32-DRV: Synchronising 1 timers
+08:44:22   STM32-CS: ADC2 pins: 2
+08:44:22   STM32-CS: Using ADC: 2
+08:44:22   STM32-CS: Using timer: 1
+08:44:22   STM32-CS: ADC channel: 1
+08:44:22   STM32-CS: ADC channel: 2
+08:44:22   MOT:Monitor enabled!
+08:44:22   MOT:Init
+08:44:22   MOT:Enable driver.
+08:44:22   MOT:Tunned PI params for BW [Hz]: 300.00
+08:44:22   MOT:Pq: 0.03
+08:44:22   MOT:Iq: 56.55
+08:44:22   MOT:Pd: 0.03
+08:44:22   MOT:Id: 56.55
+08:44:22   MOT:No sensor.
+08:44:22   MOT:Align current sense.
+08:44:22   MOT:Success: 1
+08:44:22   MOT:Ready.
+08:44:22   Ready, motor DISABLED (ME1 to enable). Velocity open loop, target 0. 'D' prints the dead-time settings.
+08:44:22 > P
+08:44:24 > E
+08:44:25   encoder pos 0 (0.00 deg) reads 137005 errors 0 on 1
+08:44:25   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+08:44:25   temp raw 907 (0.731 V): NTC high side 30.5 C, NTC low side 96.9 C
+08:44:25 > E
+08:44:27   encoder pos 0 (0.00 deg) reads 173239 errors 0 on 1
+08:44:27   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+08:44:27   temp raw 908 (0.732 V): NTC high side 30.5 C, NTC low side 96.9 C
+08:44:27 DONE
+08:48:20 === eb: .pio/cloud51005374761\phoque2_designer\firmware.bin
+08:48:20 port open COM7
+08:48:20 > EB
+08:48:20 port closed: ClearCommError failed (PermissionError(13, 'Le périphérique ne reconnaît pas la commande.', None, 22))
+08:48:21 Found DFU: [0483:df11] ver=0200, devnum=27, cfg=1, intf=0, path="1-1.3", alt=2, name="@OTP Memory   /0x1FFF7000/01*01Ke", serial="207732684845"
+08:48:21 Found DFU: [0483:df11] ver=0200, devnum=27, cfg=1, intf=0, path="1-1.3", alt=1, name="@Option Bytes   /0x1FFF7800/01*40Be", serial="207732684845"
+08:48:21 Found DFU: [0483:df11] ver=0200, devnum=27, cfg=1, intf=0, path="1-1.3", alt=0, name="@Internal Flash   /0x08000000/64*02Kg", serial="207732684845"
+08:48:37   dfu: Download done.
+08:48:37   dfu: File downloaded successfully
+08:48:37   dfu: Submitting leave request...
+08:48:37   dfu: Warning: Invalid DFU suffix signature
+08:48:37   dfu: A valid DFU suffix will be required in a future dfu-util release
+08:48:37   dfu: Error during download get_status
+08:48:37 dfu-util exit 74
+08:48:37 port open COM7
+08:48:45   STM32-DRV: Initializing TIM1
+08:48:45   STM32-DRV: Timer resolution set to: 3400
+08:48:45   STM32-DRV: Configured TIM1_CH3
+08:48:45   STM32-DRV: Configured TIM1_CH2
+08:48:45   STM32-DRV: Configured TIM1_CH1
+08:48:45   STM32-DRV: Synchronising 1 timers
+08:48:45   PHOQUE-CS: Calibrated centers at 1.60, 1.64, 1.63 (gains 8.33, 8.33, 8.33)
+08:48:45   Phoque2 designer current sense (his code, motor never aligned): init 1
+08:48:45   current sampling time: 6.5 cycles (his code)
+08:48:45   vbus his 12.03 V, bench gain 12.66 V, nFAULT 1, duty 0.000
+08:48:45   temp his 119 C, raw 539, NTC high side 17.4 C, NTC low side 118.4 C
+08:48:45   offsets V 1.60004 1.63653 1.63064 (steps 1986.0 2031.3 2024.0)
+08:48:45 > P
+08:48:47   P off
+08:48:47 > E
+08:48:49   E: only EB here
+08:48:49 > E
+08:48:50   E: only EB here
+08:48:50 DONE
+08:49:28 === eb: .pio/cloud51005374761\phoque2_designer_smp24\firmware.bin
+08:49:28 port open COM7
+08:49:28 > EB
+08:49:28 port closed: ClearCommError failed (PermissionError(13, 'Le périphérique ne reconnaît pas la commande.', None, 22))
+08:49:29 Found DFU: [0483:df11] ver=0200, devnum=12, cfg=1, intf=0, path="1-1.3", alt=2, name="@OTP Memory   /0x1FFF7000/01*01Ke", serial="207732684845"
+08:49:29 Found DFU: [0483:df11] ver=0200, devnum=12, cfg=1, intf=0, path="1-1.3", alt=1, name="@Option Bytes   /0x1FFF7800/01*40Be", serial="207732684845"
+08:49:29 Found DFU: [0483:df11] ver=0200, devnum=12, cfg=1, intf=0, path="1-1.3", alt=0, name="@Internal Flash   /0x08000000/64*02Kg", serial="207732684845"
+08:49:45   dfu: Download done.
+08:49:45   dfu: File downloaded successfully
+08:49:45   dfu: Submitting leave request...
+08:49:45   dfu: Warning: Invalid DFU suffix signature
+08:49:45   dfu: A valid DFU suffix will be required in a future dfu-util release
+08:49:45   dfu: Error during download get_status
+08:49:45 dfu-util exit 74
+08:49:46 port open COM7
+08:49:54   STM32-DRV: Initializing TIM1
+08:49:54   STM32-DRV: Timer resolution set to: 3400
+08:49:54   STM32-DRV: Configured TIM1_CH3
+08:49:54   STM32-DRV: Configured TIM1_CH2
+08:49:54   STM32-DRV: Configured TIM1_CH1
+08:49:54   STM32-DRV: Synchronising 1 timers
+08:49:54   PHOQUE-CS: Calibrated centers at 1.65, 1.63, 1.65 (gains 8.33, 8.33, 8.33)
+08:49:54   Phoque2 designer current sense (his code, motor never aligned): init 1
+08:49:54   current sampling time: 24.5 cycles (bench)
+08:49:54   vbus his 12.01 V, bench gain 12.64 V, nFAULT 1, duty 0.000
+08:49:54   temp his 87 C, raw 1173, NTC high side 38.1 C, NTC low side 86.2 C
+08:49:54   offsets V 1.65121 1.63419 1.64728 (steps 2049.5 2028.4 2044.6)
+08:49:54 > P
+08:49:56   P off
+08:49:56 > E
+08:49:57   E: only EB here
+08:49:57 > E
+08:49:59   E: only EB here
+08:49:59 DONE
+08:50:35 === eb: .pio/cloud51005374761\phoque2_enc\firmware.bin
+08:50:35 port open COM7
+08:50:35 > EB
+08:50:35 port closed: ClearCommError failed (PermissionError(13, 'Le périphérique ne reconnaît pas la commande.', None, 22))
+08:50:36 Found DFU: [0483:df11] ver=0200, devnum=23, cfg=1, intf=0, path="1-1.3", alt=2, name="@OTP Memory   /0x1FFF7000/01*01Ke", serial="207732684845"
+08:50:36 Found DFU: [0483:df11] ver=0200, devnum=23, cfg=1, intf=0, path="1-1.3", alt=1, name="@Option Bytes   /0x1FFF7800/01*40Be", serial="207732684845"
+08:50:36 Found DFU: [0483:df11] ver=0200, devnum=23, cfg=1, intf=0, path="1-1.3", alt=0, name="@Internal Flash   /0x08000000/64*02Kg", serial="207732684845"
+08:50:56   dfu: Download done.
+08:50:56   dfu: File downloaded successfully
+08:50:56   dfu: Submitting leave request...
+08:50:56   dfu: Warning: Invalid DFU suffix signature
+08:50:56   dfu: A valid DFU suffix will be required in a future dfu-util release
+08:50:56   dfu: Error during download get_status
+08:50:56 dfu-util exit 74
+08:50:57 port open COM7
+08:51:05   FOC test bench, board: Phoque2
+08:51:05   Vbus measured [V]: 12.12
+08:51:05   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+08:51:05   STM32-DRV: Initializing TIM1
+08:51:05   STM32-DRV: Timer resolution set to: 3400
+08:51:05   STM32-DRV: Configured TIM1_CH3
+08:51:05   STM32-DRV: Configured TIM1_CH2
+08:51:05   STM32-DRV: Configured TIM1_CH1
+08:51:05   STM32-DRV: Synchronising 1 timers
+08:51:05   STM32-CS: ADC2 pins: 2
+08:51:05   STM32-CS: Using ADC: 2
+08:51:05   STM32-CS: Using timer: 1
+08:51:05   STM32-CS: ADC channel: 1
+08:51:05   STM32-CS: ADC channel: 2
+08:51:05   MOT:Monitor enabled!
+08:51:05   MOT:Init
+08:51:05   MOT:Enable driver.
+08:51:05   MOT:Tunned PI params for BW [Hz]: 300.00
+08:51:05   MOT:Pq: 0.03
+08:51:05   MOT:Iq: 56.55
+08:51:05   MOT:Pd: 0.03
+08:51:05   MOT:Id: 56.55
+08:51:05   MOT:No sensor.
+08:51:05   MOT:Align current sense.
+08:51:05   MOT:Success: 1
+08:51:05   MOT:Ready.
+08:51:05   Ready, motor DISABLED (ME1 to enable). Velocity open loop, target 0. 'D' prints the dead-time settings.
+08:51:05 > P
+08:51:07 > E
+08:51:08   encoder pos 0 (0.00 deg) reads 136157 errors 0 on 1
+08:51:08   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+08:51:08   temp raw 914 (0.736 V): NTC high side 30.7 C, NTC low side 96.7 C
+08:51:08 > E
+08:51:10   encoder pos 0 (0.00 deg) reads 172958 errors 0 on 1
+08:51:10   DRV8323 nFAULT pin 1 fault 0 ocp 0 gdf 0 uvlo 0 otsd 0 cpuv 0 csa_gain 3
+08:51:10   temp raw 907 (0.731 V): NTC high side 30.5 C, NTC low side 97.0 C
+08:51:10 DONE

@@ -13,6 +13,7 @@ test_native/benchfw/simfw_esc1
 test_native/benchfw/obj/
 test_native/benchfw/simfw_sim-*
 test_native/benchfw/simfw_f103*
+test_native/benchfw/simfw_phoque2*
 test_native/benchfw/simfw_shape
 node_modules/
 test_native/benchfw/simfw_esc1_dev

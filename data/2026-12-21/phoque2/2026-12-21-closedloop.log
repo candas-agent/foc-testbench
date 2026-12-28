@@ -1,0 +1,65 @@
+23:57:35 MC1: Motion:vel / Closed loop: torque control forced to foc_current (MT2) / 
+23:57:39 t 0.4 target 0.0 vel -0.00 iq 0.01 uq 0.005 imax 0.14
+23:57:39 t 0.9 target 0.0 vel -0.00 iq -0.02 uq 0.003 imax 0.15
+23:57:39 t 1.3 target 0.0 vel -0.00 iq -0.01 uq 0.004 imax 0.15
+23:57:39 == target 0: mean vel 0.00 (min -0.00 max -0.00) iq -0.01 A uq 0.004 V, peak phase current 0.15 A
+23:57:40 t 0.4 target 2.0 vel 2.05 iq -0.61 uq 0.476 imax 1.45
+23:57:40 t 0.8 target 2.0 vel 2.79 iq 0.19 uq 0.452 imax 1.36
+23:57:41 t 1.3 target 2.0 vel 1.86 iq 0.94 uq -0.135 imax 1.48
+23:57:41 t 1.7 target 2.0 vel 1.49 iq 0.28 uq 0.283 imax 1.34
+23:57:42 t 2.1 target 2.0 vel 1.17 iq 0.67 uq 0.304 imax 1.38
+23:57:42 t 2.6 target 2.0 vel 0.95 iq 0.82 uq 0.439 imax 1.40
+23:57:42 t 2.9 target 2.0 vel 3.62 iq 1.14 uq 0.423 imax 1.55
+23:57:43 t 3.4 target 2.0 vel 3.70 iq 0.88 uq 0.444 imax 1.38
+23:57:43 t 3.8 target 2.0 vel 2.33 iq -0.08 uq 0.448 imax 1.58
+23:57:44 t 4.2 target 2.0 vel 2.42 iq -0.14 uq 0.432 imax 1.49
+23:57:44 t 4.6 target 2.0 vel 2.96 iq 0.36 uq 0.455 imax 1.55
+23:57:45 t 5.1 target 2.0 vel 1.60 iq 0.36 uq -0.331 imax 1.49
+23:57:45 t 5.5 target 2.0 vel 0.90 iq 0.46 uq 0.267 imax 1.44
+23:57:45 t 5.9 target 2.0 vel 1.24 iq 0.73 uq 0.430 imax 1.22
+23:57:46 t 6.3 target 2.0 vel 1.68 iq 1.11 uq 0.389 imax 1.57
+23:57:46 t 6.8 target 2.0 vel 1.32 iq 1.25 uq 0.435 imax 1.46
+23:57:47 t 7.2 target 2.0 vel 4.12 iq 1.19 uq 0.443 imax 1.41
+23:57:47 t 7.6 target 2.0 vel 2.64 iq 1.30 uq 0.436 imax 1.41
+23:57:48 t 8.1 target 2.0 vel 2.88 iq 0.66 uq 0.436 imax 1.36
+23:57:48 t 8.5 target 2.0 vel 3.22 iq 1.21 uq 0.436 imax 1.58
+23:57:48 t 8.9 target 2.0 vel 1.82 iq -0.49 uq 0.449 imax 1.44
+23:57:49 t 9.4 target 2.0 vel 1.91 iq -0.03 uq 0.447 imax 1.55
+23:57:49 t 9.8 target 2.0 vel 3.32 iq -0.04 uq 0.452 imax 1.42
+23:57:50 t 10.3 target 2.0 vel 3.16 iq 0.01 uq 0.399 imax 1.59
+23:57:50 == target 2.0: mean vel 2.43 (min 0.90 max 4.12) iq 0.51 A uq 0.380 V, peak phase current 1.59 A
+23:57:50 t 0.4 target 0.0 vel 0.00 iq 0.63 uq 0.392 imax 0.95
+23:57:51 t 0.9 target 0.0 vel 0.00 iq 0.62 uq 0.391 imax 0.79
+23:57:51 t 1.3 target 0.0 vel 0.00 iq 0.66 uq 0.392 imax 0.75
+23:57:51 t 1.7 target 0.0 vel 0.00 iq 0.63 uq 0.393 imax 0.76
+23:57:51 == target 0: mean vel 0.00 (min 0.00 max 0.00) iq 0.64 A uq 0.392 V, peak phase current 0.95 A
+23:57:52 t 0.4 target -2.0 vel -3.09 iq 0.31 uq -0.451 imax 1.31
+23:57:52 t 0.8 target -2.0 vel -1.35 iq -0.51 uq 0.287 imax 1.43
+23:57:53 t 1.3 target -2.0 vel -1.28 iq -0.59 uq -0.388 imax 1.60
+23:57:53 t 1.7 target -2.0 vel -1.29 iq -1.23 uq -0.389 imax 1.41
+23:57:54 t 2.1 target -2.0 vel 0.95 iq -1.15 uq -0.441 imax 1.43
+23:57:54 t 2.5 target -2.0 vel -2.70 iq -0.95 uq -0.420 imax 1.54
+23:57:54 t 2.9 target -2.0 vel -1.54 iq -0.04 uq -0.426 imax 1.60
+23:57:55 t 3.4 target -2.0 vel -3.71 iq 0.04 uq -0.438 imax 1.49
+23:57:55 t 3.8 target -2.0 vel -2.63 iq 0.17 uq -0.443 imax 1.38
+23:57:56 t 4.3 target -2.0 vel -3.09 iq -0.03 uq -0.390 imax 1.42
+23:57:56 t 4.7 target -2.0 vel -3.20 iq -0.06 uq -0.402 imax 1.40
+23:57:57 t 5.1 target -2.0 vel -2.71 iq -0.19 uq -0.398 imax 1.47
+23:57:57 t 5.5 target -2.0 vel -2.40 iq -0.64 uq 0.226 imax 1.42
+23:57:57 t 6.0 target -2.0 vel -1.46 iq -0.47 uq -0.334 imax 1.54
+23:57:58 t 6.4 target -2.0 vel -0.77 iq -0.86 uq -0.356 imax 1.17
+23:57:58 t 6.8 target -2.0 vel -1.42 iq -1.36 uq -0.386 imax 1.44
+23:57:59 t 7.3 target -2.0 vel 0.70 iq -1.15 uq -0.398 imax 1.38
+23:57:59 t 7.7 target -2.0 vel -3.36 iq -1.22 uq -0.414 imax 1.46
+23:58:00 t 8.1 target -2.0 vel -3.10 iq -1.38 uq -0.454 imax 1.51
+23:58:00 t 8.6 target -2.0 vel -5.02 iq -1.09 uq -0.469 imax 1.53
+23:58:00 t 9.0 target -2.0 vel -2.75 iq -1.10 uq -0.444 imax 1.51
+23:58:01 t 9.4 target -2.0 vel -2.30 iq -1.32 uq -0.425 imax 1.40
+23:58:01 t 9.9 target -2.0 vel -2.48 iq -1.10 uq -0.420 imax 1.44
+23:58:02 t 10.3 target -2.0 vel -1.98 iq 0.21 uq -0.413 imax 1.39
+23:58:02 == target -2.0: mean vel -2.45 (min -5.02 max 0.70) iq -0.68 A uq -0.374 V, peak phase current 1.60 A
+23:58:02 t 0.4 target 0.0 vel -0.00 iq -0.39 uq -0.319 imax 0.59
+23:58:03 t 0.9 target 0.0 vel -0.00 iq -0.40 uq -0.320 imax 0.51
+23:58:03 t 1.3 target 0.0 vel -0.00 iq -0.36 uq -0.321 imax 0.52
+23:58:03 == target 0: mean vel 0.00 (min -0.00 max -0.00) iq -0.38 A uq -0.320 V, peak phase current 0.59 A
+23:58:04 after ME0: I -0.0022 0.0107 -0.0085 0.208 5651 0

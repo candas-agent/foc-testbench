@@ -46,6 +46,7 @@ above 10 rad/s (VELOCITY_LIMIT) refused.
 import argparse
 import json
 import math
+import re
 import os
 import sys
 import time
@@ -162,6 +163,8 @@ def line_voltages(chs, wiring="ground", chans="A,B,C"):
     ground); wiring c = bemf_capture.py, CH1 = A - C, CH2 = B - C"""
     if wiring == "c":
         return {"AC": chs[0], "BC": chs[1], "AB": chs[0] - chs[1]}
+    if wiring == "line":   # bemf_capture.py --ch: each channel is one line voltage (probe ground on a motor wire)
+        return {f"L{k + 1}": c for k, c in enumerate(chs)}
     ph = dict(zip([c.strip().upper() for c in chans.split(",")], chs))
     out = {}
     for name in ("AC", "BC", "AB"):
@@ -262,9 +265,12 @@ def report(res, label=""):
                               f"offset {h['offset_s'] * 1e3:.0f} ms)"), flush=True)
 
 
-def load_csv(path):
+def load_csv(path, with_numbers=False):
     d = np.genfromtxt(path, delimiter=",", names=True)
-    return d["t"], [d[n] for n in d.dtype.names if n.startswith("ch")]
+    names = [n for n in d.dtype.names if n.startswith("ch")]
+    if with_numbers:   # scope channel numbers from the column names (ch1_V, ch4_V...), for rigol_cal.json
+        return d["t"], [d[n] for n in names], [int(re.match(r"ch(\d+)", n).group(1)) for n in names]
+    return d["t"], [d[n] for n in names]
 
 
 def load_edges(path):
@@ -292,7 +298,7 @@ def summary(results):
 CAL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rigol_cal.json")
 
 
-def apply_cal(chs, vdiv, path=CAL_FILE):
+def apply_cal(chs, vdiv, path=CAL_FILE, chnums=None):
     """true = (read - offset) / gain per channel, from rigol_cal.json at this V/div (key "%g" % vdiv). Returns the
     corrected channels and the calibration used (None: no entry, the channels are returned as read)."""
     if not path or not os.path.exists(path):
@@ -303,7 +309,8 @@ def apply_cal(chs, vdiv, path=CAL_FILE):
         print(f"   no scope calibration at {vdiv:g} V/div in {os.path.basename(path)}: voltages as read "
               f"(Rigol DC gain +-3 % of full scale)", flush=True)
         return chs, None
-    return [(c - cal["offset"][i]) / cal["gain"][i] for i, c in enumerate(chs)], cal
+    idx = [n - 1 for n in chnums] if chnums else range(len(chs))
+    return [(c - cal["offset"][i]) / cal["gain"][i] for i, c in zip(idx, chs)], cal
 
 
 # ------------------------------------------------------------------------------------------------ bench
@@ -507,9 +514,10 @@ def main():
     p.add_argument("--setup", default="", help="bench commands before the runs, comma separated")
     p.add_argument("--ip", default="169.254.58.172")
     p.add_argument("--scope-port", type=int, default=5555)
-    p.add_argument("--wiring", choices=["ground", "c"], default="ground",
+    p.add_argument("--wiring", choices=["ground", "c", "line"], default="ground",
                    help="ground: channels on the phases --chans, grounds on the board ground (default); "
-                        "c: bemf_capture.py captures, CH1 = A - C, CH2 = B - C (motor unplugged only)")
+                        "c: bemf_capture.py captures, CH1 = A - C, CH2 = B - C (motor unplugged only); "
+                        "line: bemf_capture.py --ch captures, each channel one line voltage (motor unplugged only)")
     p.add_argument("--chans", default="A,B,C", help="phase on CH1, CH2[, CH3] (ground wiring)")
     p.add_argument("--vdiv", type=float, help="V/div (default: ranging coast first)")
     p.add_argument("--offs", type=float, help="vertical offset [V] (ground wiring: minus the star point)")
@@ -528,9 +536,9 @@ def main():
     if a.csv:
         results = []
         for k, path in enumerate(a.csv):
-            t, v1 = load_csv(path)
+            t, v1, nums = load_csv(path, with_numbers=True)
             if a.cal_vdiv and not a.no_cal:
-                v1, _ = apply_cal(v1, a.cal_vdiv)
+                v1, _ = apply_cal(v1, a.cal_vdiv, chnums=nums)
             ep = a.edges[k] if a.edges and k < len(a.edges) else path[:-4] + "_edges.csv"
             edges = load_edges(ep) if os.path.exists(ep) else None
             r = analyze(t, v1, a.wiring, a.chans, a.pp, a.fmin, a.cycles, edges, a.guard)

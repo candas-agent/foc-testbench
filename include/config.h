@@ -8,6 +8,8 @@
 #include "board_gd32f130_split.h"
 #elif defined(BOARD_STM32F103_SPLIT)
 #include "board_stm32f103_split.h"
+#elif defined(BOARD_PHOQUE2)
+#include "board_phoque2.h"
 #elif defined(BOARD_SIM)
 #include "board_sim.h"
 #else
@@ -25,15 +27,23 @@
 #ifndef POLE_PAIRS
 #define POLE_PAIRS          15
 #endif
+#ifndef PHASE_RESISTANCE  // the board file can set it (other motor)
 #define PHASE_RESISTANCE    0.1664f      // [Ohm] phase resistance
+#endif
+#ifndef KV_RATING  // the board file can set it (other motor)
 #define KV_RATING           17.0f        // [rpm/V]
+#endif
+#ifndef PHASE_INDUCTANCE  // the board file can set it (other motor)
 #define PHASE_INDUCTANCE    0.00036858f  // [H]
+#endif
 
 // Limits - the phase resistance is very low: I ~ U / R, 1 V is already ~6 A !
 #ifndef ALIGN_VOLTAGE            // the board file can raise it (large dead time)
 #define ALIGN_VOLTAGE       0.5f    // [V] rotor alignment before the dead-time calibration (~3 A)
 #endif
+#ifndef OPENLOOP_VOLTAGE  // the board file can lower it (other motor)
 #define OPENLOOP_VOLTAGE    0.3f    // [V] voltage amplitude in open loop (~1.8 A at standstill)
+#endif
 // In open loop voltage mode the amplitude must exceed the back-EMF: ~0.32 V per rad/s with KV 17 and
 // 15 pole pairs, so 0.3 V is only enough up to ~0.5 rad/s. Use the current mode (MT2) for higher speeds.
 #ifndef FOC_VOLTAGE_LIMIT  // an env can override it (dt_f103_6427_cal_fast)
