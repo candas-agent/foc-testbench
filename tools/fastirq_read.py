@@ -17,7 +17,8 @@ from board_mem import elf_symbols  # noqa: E402
 
 PYOCD = os.path.join(os.path.dirname(sys.executable), "pyocd.exe")
 CASES = 8
-FMT = f"<{7 + 9 * CASES}I"
+LOG = 24
+FMT = f"<{7 + 12 * CASES + 3 * LOG}I"
 
 
 def main():
@@ -45,10 +46,14 @@ def main():
         sys.exit("init failed")
     mhz, pwm = v[2] / 1e6, v[3]
     print(f"{mhz:.0f} MHz, PWM {pwm} Hz (period {1e6 / pwm:.1f} us), integers in {v[4]} cases of {CASES}, outputs seen on: {v[6]} (must be 0)")
-    print("every smooth | loopFOC per s | mean us  longest us | periods missed per s | time left % | move() us, loop() per s")
+    print("every smooth | loopFOC per s | mean us  longest us | calls longer than a period, periods without a call | time left % | move() us, loop() per s | started counting down, counter")
     for k in range(CASES):
-        every, smooth, calls, mean, longest, over, free, moves, move = v[7 + 9 * k:16 + 9 * k]
-        print(f"{every:5d} {'yes' if smooth else 'no':>6s} | {calls:13d} | {mean / mhz:7.2f} {longest / mhz:10.2f} | {over:20d} | {free / 10:11.1f} | {move / mhz:9.1f} {2 * moves:8d}")
+        every, smooth, calls, mean, longest, over, free, moves, move, down, first, last = v[7 + 12 * k:19 + 12 * k]
+        print(f"{every:5d} {'yes' if smooth else 'no':>6s} | {calls:13d} | {mean / mhz:7.2f} {longest / mhz:10.2f} | {over:8d} {pwm - every * calls:8d} | {free / 10:11.1f} | {move / mhz:9.1f} {2 * moves:8d} | {down:6d} of {calls}, {first} to {last}")
+
+    print("update event blocked once, between interrupts 7 and 8: time since the previous one [us], direction, counter")
+    e = [v[7 + 12 * CASES + 3 * i:10 + 12 * CASES + 3 * i] for i in range(LOG)]
+    print("  " + "  ".join(f"{((e[i][0] - e[i - 1][0]) & 0xFFFFFFFF) / mhz:.1f}{'v' if e[i][1] else '^'}{e[i][2]}" for i in range(1, LOG)))
 
 
 if __name__ == "__main__":

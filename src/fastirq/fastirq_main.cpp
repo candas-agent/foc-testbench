@@ -26,6 +26,7 @@
 
 #define FQ_MAGIC 0xFA571240u
 #define CASES 8                            // loopFOC every 1 to 4 PWM periods, without then with smoothing
+#define LOG 24
 struct Results {
   uint32_t magic, state, cpu_hz, pwm_hz;   // state 1: running, 5: done, 9: init failed
   uint32_t integers, attached, enabled_outputs;  // enabled_outputs: must stay 0
@@ -36,20 +37,26 @@ struct Results {
     uint32_t overruns;                     // periods missed in 1 s
     uint32_t free_permille;                // of the time left to loop(), interrupt entry and exit included
     uint32_t moves, move_mean;             // loop() with move() only: turns in 0.5 s, [cycles] of move(), interrupts included
+    uint32_t down;                         // calls that started while the timer was counting down: all or none, unless the readings
+    uint32_t earliest, latest;             // moved to the other half of the PWM period; [ticks] of the counter at the start
   } c[CASES];
+  // update event of the timer blocked (as _writeDutyCycle6PWM does while it writes) at the moment of the ADC trigger, once:
+  uint32_t blocked[LOG][3];                // for each ADC interrupt: [cycles], counting down, counter
 } fq;
 
 static inline uint32_t cycles() { return *(volatile uint32_t*)0xE0001004; }  // DWT_CYCCNT
-static volatile uint32_t calls, sum, longest;
+static volatile uint32_t calls, sum, longest, down, earliest, latest;
 template <class Motor> struct Timed : public Motor {
   using Motor::Motor;
   void loopFOC() override {
     const uint32_t t0 = cycles();
+    const uint32_t counter = TIM1->CNT, dir = (TIM1->CR1 & TIM_CR1_DIR) != 0;
     const bool counted = this->foc_interrupt_running;
     Motor::loopFOC();
     if (!counted) return;
     const uint32_t t = cycles() - t0;
     calls++; sum += t; if (t > longest) longest = t;
+    down += dir; if (counter < earliest) earliest = counter; if (counter > latest) latest = counter;
   }
 };
 struct Hall : public FastHallSensor {
@@ -82,6 +89,25 @@ static uint32_t spin(uint32_t duration) {  // turns of an empty loop
   const uint32_t t0 = cycles();
   while (cycles() - t0 < duration) { hall.edges(); n++; }
   return n;
+}
+static volatile uint32_t logged = 0;
+static void logEvent(void*) {
+  if (logged >= LOG) return;
+  uint32_t* e = fq.blocked[logged];
+  e[0] = cycles(); e[1] = (TIM1->CR1 & TIM_CR1_DIR) != 0; e[2] = TIM1->CNT;
+  logged++;
+}
+static void blockOneUpdate() {             // from loop(), interrupts still served
+  _attachLowSideCallback(sense.params, logEvent, nullptr);
+  while (logged < 8) {}
+  const uint32_t t0 = fq.blocked[7][0], period = SystemCoreClock / BENCH_PWM_FREQUENCY;
+  // the trigger comes before the interrupt by the time of the conversions, 0 to 0.6 period: block from 0.05 to 0.95 period after the interrupt
+  // contains the next trigger
+  while (cycles() - t0 < period / 20) {}
+  LL_TIM_DisableUpdateEvent(TIM1);
+  while (cycles() - t0 < period - period / 20) {}
+  LL_TIM_EnableUpdateEvent(TIM1);
+  while (logged < LOG) {}
 }
 static bool outputsOn() {
   return (TIM1->CCER & (TIM_CCER_CC1E | TIM_CCER_CC1NE | TIM_CCER_CC2E | TIM_CCER_CC2NE | TIM_CCER_CC3E | TIM_CCER_CC3NE)) != 0;
@@ -136,7 +162,7 @@ void setup() {
     motor.linkSensor(c.smooth ? (Sensor*)&smoothing : (Sensor*)&hall);
 #endif
     motor.move(); motor.move();            // takes the new settings
-    calls = sum = longest = 0;
+    calls = sum = longest = down = latest = 0; earliest = 0xFFFFFFFFu;
     _holdLowSideCallback(sense.params, false);
     const uint32_t missed = motor.focInterruptOverruns();
     c.free_permille = (uint64_t)spin(half) * 1000 / alone;
@@ -152,7 +178,7 @@ void setup() {
     }
     c.overruns = motor.focInterruptOverruns() - missed;
     noInterrupts();
-    c.calls = calls; c.mean = calls ? sum / calls : 0; c.longest = longest;
+    c.calls = calls; c.mean = calls ? sum / calls : 0; c.longest = longest; c.down = down; c.earliest = earliest; c.latest = latest;
     interrupts();
     c.move_mean = c.moves ? moving / c.moves : 0;
     if (outputsOn()) fq.enabled_outputs++;
@@ -161,6 +187,7 @@ void setup() {
 #endif
   }
   motor.disable();
+  blockOneUpdate();
   fq.state = 5;
 }
 
