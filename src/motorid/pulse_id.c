@@ -9,7 +9,7 @@ static pulse_config cfg; static i32 k, integ[2], mean[2], hold[2], blind; static
 static i32 clamp(i32 x, i32 m) { return x > m ? m : x < -m ? -m : x; }
 
 i32 pulse_volts(float ts, float vbus, float l, float amps) { return (i32)(2 * amps * l / (PULSE_HALF * ts) / vbus * 32768); }
-void pulse_start(const pulse_config *c) { cfg = *c; k = integ[0] = integ[1] = mean[0] = mean[1] = hold[0] = hold[1] = blind = 0; for (int a = 0; a < 2 * CYCLE; a++) bin[0][a] = 0; }
+void pulse_start(const pulse_config *c) { cfg = *c; k = integ[0] = integ[1] = mean[0] = mean[1] = hold[0] = hold[1] = blind = 0; for (int a = 0; a < CYCLE; a++) bin[0][a] = bin[1][a] = 0; }
 int pulse_period(const i32 i[3], i32 duty[3]) {
   duty[0] = duty[1] = duty[2] = 0; for (int p = 0; p < 3; p++) if (i[p] > cfg.trip || i[p] < -cfg.trip) return PULSE_TRIP;
   const i32 all = WARM + PULSES; i32 now[2] = {(2 * i[0] - i[1] - i[2]) / 3, (i[1] - i[2]) * 9459 >> 14}, v[2], t = k - HOLD, d = t < all, at = t % CYCLE;
