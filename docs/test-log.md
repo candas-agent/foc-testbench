@@ -6209,3 +6209,36 @@ outputs off. Builds 52472099542, 52472764372, 52473484055 (commits cd11e7d, fcaf
   flushed first, 10 runs out of 10 complete.
 - F103: an interrupt that clears its flag as its last instruction is entered twice (400 for 200); reading the register again cures it.
 - Left on the boards: ESC1 `adcraw_esc1`, 3946 `adcraw_f103` (no motor console: flash before any session).
+
+## 2026-12-29: cost of the serial port on the F103 board (USB alone, no motor, no issue yet)
+
+GD32F103 3946, 64 MHz, 115200 baud, `HardwareSerial` of the STM32 core 2.12.0, `src/serialcost`, read with `tools/fixcheck.py --elf`. Builds 52479101843
+(163c4cb: `serialcost_f103`, `serialcost_int_f103`) and 52480061084 (a965877: `serialcost_sfoc_f103`). Two runs each, same numbers unless said. The
+received bytes are made inside the chip (pull of PB11 switched by TIM6 + DMA2): 394 of 400 as expected, the 6 others come before the first end of line.
+- **Core, read in the source**: one interrupt per byte, no DMA, buffers of 64 bytes (63 usable), `write` waits when the buffer is full; priority 1. The
+  tail of the buffer moves only when the whole block being sent is finished, so the wait is that of the block, not of one byte.
+- **Receiving without pause**: 411 cycles (6.4 us) per byte, 7.3 % of the processor, + 64 cycles per byte for `available()` + `read()`.
+  **Sending without pause**: 166 cycles (2.6 us) on average, 455 at the end of a block, 2.6 %. Both: 10.0 %, longest hole 841 cycles (13 us).
+- **Same bytes received by DMA** (circular, 64 bytes, half and full interrupts of the HAL as in EFeru): 122 cycles per 32 bytes, below 0.1 %.
+  EFeru has one more interrupt per frame (idle line), not measured.
+- **Blocking**, buffer empty: 63 bytes 1065 cycles (17 us); 64 bytes 319000 (5.0 ms); 100 bytes 5.6 ms; 190 bytes 15.4 ms; one byte just after 63: 5.4 ms.
+  `print(float, 4)` 3742 cycles (58 us), `print(int)` 723.
+- **Loop of SimpleFOC dev ae7b3ad** (loopFOC + move + monitor + Commander, foc_current, no PWM nor ADC registers), 13113 cycles (205 us) alone:
+
+| case | mean | longest |
+|---|---|---|
+| 100 commands per second, no answer / with the answer | +1.0 % / +2.2 % | 257 / 323 us |
+| commands without pause, no answer (1439 per second) | +15 % | 259 us |
+| `monitor()`, 7 values (82 characters), every 100 loops | +2.6 % | 624 us |
+| same, every 10 loops | x 2.6 | 5.3 ms |
+| same, at each loop | x 27 | 7.5 ms |
+
+- **`Commander::run()` may not return**: it reads as long as bytes are available. Commands `T0.800\r\n` without pause and the default verbose mode: each
+  `\r` prints a warning, the answers are longer than the commands, `write` waits, new bytes arrive meanwhile. `run()` came back only when the bytes were
+  stopped (after 500 and 1500 ms; about 0.56 and 1.56 s missing from the table of the tool, because it falls in the 32 loops it does not count), and three commands out of
+  four were lost (192 of about 720). With `\n` alone: longest loop 0.24 and 0.37 s. Without answers (`verbose` nothing) or at 100 commands per second: nothing.
+- **All-integer firmware** (PR 71, 61da1a7), outputs off, controller disabled (interrupt of 274 cycles instead of 476): start of the PWM interrupt after the ADC 153 cycles
+  in every case, longest 157 alone, 161 receiving, 160 sending, 304 both (+2.3 us, cause not looked for). Lines of 100 bytes without pause: the
+  interrupt does not move (max 161), the main loop takes 9.5 ms.
+- Not measured: a real STM32F103, a cable with noise, the motor running.
+- Left on the board: 3946 `serialcost_sfoc_f103` (no motor console: flash before any session).
