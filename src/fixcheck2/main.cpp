@@ -478,13 +478,16 @@ static void turnHalls() {  // 6 positions, one every 10 ms: 7 rad/s, then rest
 }
 
 static void checksPins() {
-  { steps.init(); level(PIN_3, true); steps.enableInterrupt(onStep);
-    for (int k = 0; k < 100; k++) { level(PIN_2, false); delayMicroseconds(200); level(PIN_2, true); delayMicroseconds(200); }
-    detachInterrupt(digitalPinToInterrupt(PIN_2));
+  { // PIN_2 is an output here and only its level is written: on the F103, each change between output and pull-up made one more edge
+    auto hundred = [] {
+      digitalWrite(PIN_2, LOW); pinMode(PIN_2, OUTPUT); delay(2); steps.count = both.count = 0;
+      for (int k = 0; k < 100; k++) { digitalWrite(PIN_2, HIGH); delayMicroseconds(200); digitalWrite(PIN_2, LOW); delayMicroseconds(200); }
+      detachInterrupt(digitalPinToInterrupt(PIN_2));
+    };
+    steps.init(); level(PIN_3, true); steps.enableInterrupt(onStep); hundred();
     check("steps and direction, interrupt on the rising edge: 100 steps sent", steps.count, 100, 100);
     both.init(); level(PIN_3, true); attachInterrupt(digitalPinToInterrupt(PIN_2), onBoth, CHANGE);  // as PciManager does on an Uno
-    for (int k = 0; k < 100; k++) { level(PIN_2, false); delayMicroseconds(200); level(PIN_2, true); delayMicroseconds(200); }
-    detachInterrupt(digitalPinToInterrupt(PIN_2));
+    hundred();
     check("steps and direction, interrupt at both edges: 100 steps sent", both.count, 100, 100); }
   { int wrong = 0;
     for (int k = 0; k < 6; k++) {  // the rotor in each of the 6 positions at power-up. The levels are given: init() sets the pins as inputs
@@ -523,17 +526,33 @@ static void checksPwm() {
     if (fabsf(remainderf(slow.getMechanicalAngle() - turn * _2PI, _2PI)) > 0.06f) bad++;
   }
   check("PWM sensor at 115 Hz: wrong readings of 100", bad, 0, 0);
-  // interrupt, magnet at rest, timer of the chip at the frequency given (same crystal: exact)
-  float worst = 0;
-  exact.init(); tim->setMode(tim_ch, TIMER_OUTPUT_COMPARE_PWM1, PIN_1); pwmSignal(920, 0.5f); exact.enableInterrupt(onEdge);
-  for (int part = 0; part < 6; part++) {
-    pwmSignal(920, 0.31f + part * 0.0631f); delay(20);
+  // interrupt, magnet at rest, a sensor whose frequency is within 0.1 % of the one given. The timer output after enableInterrupt(),
+  // which makes the pin an input
+  float worst = 0, off = 0, at_hz = 0; int moved = 0, n_bad_mean = 0, n_all = 0;
+  exact.init(); exact.enableInterrupt(onEdge); tim->setMode(tim_ch, TIMER_OUTPUT_COMPARE_PWM1, PIN_1);
+  for (int d = -20; d <= 20; d += 10) for (int part = 0; part < 6; part++) {
+    const float turn = 0.31f + part * 0.0631f;
+    pwmSignal(920, turn);
+    const uint32_t top = tim->getOverflow(TICK_FORMAT) * (1 + d * 5e-5f);
+    tim->setOverflow(top, TICK_FORMAT); tim->setCaptureCompare(tim_ch, (uint32_t)(top * (128.0f + 4096.0f * turn) / 4351.0f), TICK_COMPARE_FORMAT);
+    delay(20);
     exact.update(); exact.getVelocity(); delay(5); exact.update(); exact.getVelocity();
-    double sum = 0; long n = 0; const uint32_t t0 = millis();
-    while (millis() - t0 < 1500) { exact.update(); sum += exact.getVelocity(); n++; delayMicroseconds(50); }
-    worst = max(worst, fabsf(sum / n));
+    off = max(off, fabsf(remainderf(exact.getMechanicalAngle() - turn * _2PI, _2PI)));
+    float sum = 0; const uint32_t t0 = micros(); uint32_t before = t0, now = t0; bool any = false;
+    while (now - t0 < 1000000) {
+      exact.update(); const float v = exact.getVelocity(); any |= v != 0;
+      now = micros(); sum += v * (now - before); before = now; delayMicroseconds(50);
+    }
+    const float mean = fabsf(sum / (now - t0));
+    n_all++; moved += any; n_bad_mean += mean > 0.02f;
+    if (mean > worst) { worst = mean; at_hz = d * 0.005f; }
   }
-  check("PWM sensor by interrupt at its exact frequency, at rest: mean speed read [rad/s]", worst, 0, 0.02f);
+  check("PWM sensor by interrupt, control: worst angle error [rad]", off, 0, 0.03f);
+  info("PWM sensor by interrupt, at rest: situations (angle, frequency) tried", n_all);
+  info("PWM sensor by interrupt, at rest: situations where a speed is read at times", moved);
+  info("PWM sensor by interrupt, at rest: situations with a wrong mean speed", n_bad_mean);
+  info("PWM sensor by interrupt, at rest: frequency of the worst, difference [%]", at_hz);
+  check("PWM sensor by interrupt, frequency within 0.1 %, at rest: worst mean speed [rad/s]", worst, 0, 0.02f);
   detachInterrupt(digitalPinToInterrupt(PIN_1)); tim->pause(); pinMode(PIN_1, INPUT_PULLUP);
 }
 
@@ -568,8 +587,12 @@ void setup() {
 #endif
   delay(100);
   logp.print("fixcheck, library "); logp.println(FIXCHECK_LIB);
+#ifdef FC_PINS_ONLY
+  checksPins(); checksPwm();
+#else
   checksCurrentSense(); checksMotor(); checksSmall(); checksObserver();
-#ifndef FC_HOST
+#endif
+#if !defined(FC_HOST) && !defined(FC_PINS_ONLY)
   checksBus(); checksPins(); checksPwm();
 #endif
   logp.print("TOTAL ok "); logp.print(n_ok); logp.print(", BAD "); logp.println(n_bad);
