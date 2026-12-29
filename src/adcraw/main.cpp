@@ -33,6 +33,7 @@ static void say(const char* fmt, ...) {
   b[n++] = '\n'; b[n] = 0;
 #if !F1 || defined(SIM_BOARD)
   Serial.print(b);
+  Serial.flush();  // the interrupts of the serial port would disturb the next measurement
 #endif
   if (fixcheck_len + n < sizeof fixcheck_log) { memcpy(fixcheck_log + fixcheck_len, b, n); fixcheck_len = fixcheck_len + n; }
 }
@@ -210,9 +211,11 @@ static void regularInterrupted() {
     clearAll(); jitter();
     t = now(); startInjected(); while (!jeos()) {} injected += since(t);
     clearAll(); jitter();
+    noInterrupts();  // later than the end of the regular conversion, this would wait for ever
     t = now(); startRegular();
     while (since(t) < 500) {}
     startInjected();
+    interrupts();
     while (!jeos()) {}
     const uint32_t j = since(t);
     broken += j;
@@ -265,7 +268,7 @@ static int endsUntilResult() {
   for (;;) {
     const bool e = down();
     if (e != d) { d = e; n++; }
-    if (jeos()) return n;
+    if (jeos()) return n + (down() != d);  // an interrupt may have come between the two reads
     if (n > 20) return 99;
   }
 }
@@ -422,6 +425,25 @@ static void more() {
     const int c2 = TIM1->CNT, d2 = down();
     say("CNT written %d: read %d DIR %d, 200 cycles after the start %d DIR %d, 1000 later %d DIR %d", c, c0, d0, c1, d1, c2, d2);
   }
+  run(false);
+  ranks(1); sampling(SHORT);
+  static const uint32_t C[6] = {0, 1, A / 2, A - 1, A, A};
+  for (int up = 0; up < 2; up++)
+    for (int i = 0; i < 6; i++) {  // stopped on a slope, then the count is written (last one: DIR first, as the library)
+      triggered(false); stop(up); run(false);
+      if (i == 5) TIM1->CR1 |= TIM_CR1_DIR;
+      if (i == 0 && !up) TIM1->CR1 &= ~TIM_CR1_DIR;
+      TIM1->CNT = C[i];
+      const int d0 = down();
+      clearAll(); triggered(true);
+      const uint32_t t = now(); run(true);
+      while (!jeos()) {}
+      const uint32_t e = since(t); const int d1 = down();
+      clearAll(); while (!jeos()) {}
+      const uint32_t f = since(t); const int d2 = down();
+      say("RESTART stopped counting %s, CNT written %lu%s: DIR %d, first ends of the count %lu after (%s) and %lu after (%s)", up ? "up" : "down", (unsigned long)C[i],
+          i == 5 ? " after DIR 1" : i == 0 && !up ? " after DIR 0" : "", d0, (unsigned long)e, d1 ? "top" : "bottom", (unsigned long)f, d2 ? "top" : "bottom");
+    }
   run(false);
 }
 
