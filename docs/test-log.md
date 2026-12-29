@@ -6323,3 +6323,30 @@ sensor zeros assumed wrong by up to +-15 mA after the start-up calibration. `XZS
 - Limits: model only. The size of the edge shifts between legs is assumed; the gain of modes 1 and 2 depends on it. Not modelled: a zero of the amplifier that differs with and without switching (mode 1), warm-up while running (not corrected
   until the next start), the slow noise of the real sensors (F103 ~3 mA over 1 s, 2026-12-17). To measure on a board first: zero with 50 % against low sides on, motor stopped, then unplugged.
   Raw results: project folder zero-au-demarrage.
+
+## 2026-12-29: #139 dead time before the high side and before the low side, told apart by moving the current reading (simulation only, asked by Candas)
+ngspice, one F103 leg (4 sets of parts of 28/12) + its current amplifier, constant phase current, 50 %. The amplifier of the board is not known: 0.7 / 1 / 3 / 6 MHz with 0.4 / 0.6 / 2 / 4 V/us and 5 to 20 pF at its input were tried.
+Reading moved by one timer tick (15.6 ns), 4 readings per point, noise 3 LSB. Truth = shift of the node edge between the two current signs.
+
+- **Same threshold on all the edges: no good.** Error +0.2 to +1.0 us before the high side, +0.15 to +0.6 us before the low side: slew rate, and input RC / clamp diode when the amplifier leaves its limit.
+- **What works**: only the edge where the low side turns off. Current into the leg: the output starts to climb when the low side opens. Current out of the leg: the body diode makes the output dip, and it turns back when the high side closes.
+  The two instants are both read outside the limits of the amplifier. Their difference = dead time before the high side. Dead time before the low side = loss of the leg (`leg_id`, +-0.02 us assumed) - that - 0.055 us of diode drop, / 1.035
+  (these two constants were chosen on the same circuits).
+
+| 3 A | true, before high / before low [us] | error sd (worst) before high | error sd (worst) before low |
+|---|---|---|---|
+| 0.625 us set, 4 sets x 4 amplifiers x 2 inputs | 0.51-0.72 / 1.20-1.30 | 0.04 (0.09) | 0.04 (0.08) |
+| slow high gate (R5 x3) | 0.68-0.87 / 1.25-1.30 | 0.05 (0.08) | 0.04 (0.10) |
+| slow low gate (R10 x3) | 0.54-0.68 / 1.39-1.57 | 0.03 (0.07) | 0.03 (0.04) |
+| driver transistors slow / fast | 0.40-0.73 / 0.85-1.68 | 0.04 (0.06) | 0.03 (0.05) |
+| MOSFET of 13 mOhm | 0.61-0.69 / 1.26-1.30 | 0.03 (0.04) | 0.03 (0.05) |
+| 0.4 us set | 0.27-0.41 / 1.03-1.08 | 0.02 (0.06) | 0.02 (0.04) |
+| 1 us set | 0.88-1.03 / 1.63-1.68 | 0.08 (0.13) | 0.07 (0.16) |
+
+- 0.5 to 4 A: worst 0.08 us. 1 us set: the dip reaches 0 V with the 3 and 6 MHz amplifiers and its bottom goes flat.
+- ADC clock (the reading waits for its next clock): divider 6, worst 0.08 us, also with 10 LSB of noise; divider 8, always the same phase at 16 kHz: worst 0.21 us. So use 6.
+- **What it is worth** (by hand): `leg_id` already sees the high / low difference of each leg against the two others. Only the part common to the three legs is new, and a voltage common to the three legs does nothing to the motor: no gain
+  expected for the compensation. It gives the real margin before both MOSFETs conduct (smallest here: before the high side), and finds a slow gate drive.
+- Limits: no ringing nor coupling from the printed circuit, one-pole amplifier, constant current, one leg alone. Leg C has no current sensor. Needs the injected conversions started by TIM1 CC4 instead of TRGO (not written, not tried);
+  about 0.3 s per leg if one period out of two keeps the normal reading for the current loop (calculated). First check on a board: is there a dip.
+  Scripts: project folder arbres-sindy/bras/haut-bas.
