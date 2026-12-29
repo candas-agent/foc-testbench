@@ -6281,3 +6281,43 @@ is wrong and takes the mean: both read ~25 % high, R -23 %, real current and tor
 - Resistance seen by the running current loop (0.5 to 1.2 A): nothing +48 (51) %, all +1 (8) %.
 - Limits: model only; same bus voltage (26 V) and temperature for the measurement and the run; the per-leg part is not in any published library; start from standstill without halls not tried; the full ngspice circuit was not run in closed loop, only its leg table.
   Raw results: project folder compensations-ensemble.
+
+## 2026-12-29: #98 zero of the current sensors measured again before each start (simulation only, asked by Candas)
+`test_native/benchfw/start_zero.py`, firmware command `XZS`. Boards, library and self measurement of the #139 entry above (`compensate_all.py`, seeds 0-11, so 3 of 12 have a MOSFET replaced);
+sensor zeros assumed wrong by up to +-15 mA after the start-up calibration. `XZS` off: output and trace identical to main (3 of 3). Real mA everywhere.
+
+**Error left after the new zero**, 12 boards x 2, rms of the mean per board (worst board) | scatter from one zero to the next:
+
+| | 0.1 s | 0.2 s | 1 s |
+|---|---|---|---|
+| three phases at 50 % (as the library at start-up) | 8.5 (17) / 6.4 | 8.2 (21) / 4.2 | 7.2 (19) / 2.4 |
+| low sides always on | - | 3.0 (7.6) / 4.4 | 0.9 (1.9) / 2.4 |
+| 50 % + measured leg offsets | - | 4.9 (14) / 4.5 | 4.0 (9.3) / 2.4 |
+
+- **At 50 % the zero hides a real current**: edges that shift by up to +-0.1 us from leg to leg (assumed size) make a small DC voltage, so up to ~20 mA really flows while the firmware believes it is 0. Longer averaging does not help.
+  The library's start-up calibration does the same. Checked apart from the simulated firmware, by solving the three legs with their loss curves: same sign and size on the boards where it is large (board 1: 25 / -15 mA expected, 18 / -8 found;
+  board 6: 8 / -14, 6 / -11), not on those under ~8 mA.
+
+**Ripple of the speed** (harmonics 1-12) [mrad/s] / of the current [mA], median (worst):
+
+| | 2 rad/s, 12 boards | 5 rad/s, 8 | 10 rad/s, 8 | ngspice leg table, 2 rad/s, 8 |
+|---|---|---|---|---|
+| nothing | 66 (109) / 56 | 28 / 69 | 18 / 97 | 57 (97) / 53 |
+| nothing + new zero 1 s, 50 % | 38 (98) / 49 | | | |
+| all the compensations | 41 (60) / 30 | 15 / 31 | 7.2 / 49 | 36 (54) / 27 |
+| all + 0.2 s, 50 % | 34 (67) / 29 | | | |
+| all + 1 s, 50 % | 24 (49) / 26 | 12 / 28 | 6.4 / 49 | 21 (47) / 21 |
+| all + 1 s, 50 % + leg offsets | 15 (27) / 22 | 7.6 / 28 | 5.1 / 49 | 16 (34) / 23 |
+| all + 1 s, low sides on | 14.5 (21) / 21 | | | 13 (23) / 20 |
+| all, no drift at all but the start-up zero at 50 % | 22 (41) / 23 | | | |
+
+- The 24 mrad/s of the #139 entry ("zeros gone") still held the error of the start-up calibration itself: a cleaner zero goes lower.
+- Per board at 2 rad/s, all -> all + 1 s at 50 %: better on 9 of 12 boards, the same on 2, worse on one (13 -> 36: its zeros happened to be good). With the leg offsets or the low sides on: 13 -> 13 and 9.
+- What an error costs, all compensations, zero otherwise exact, 6 boards, 2 rad/s: 0 / 3 / 5 / 10 / 15 / 20 mA the same way on both sensors: 13 / 18 / 28 / 51 / 77 / 104 mrad/s; opposite: 5 / 10 / 15 mA 20 / 32 / 46.
+  About 5 mrad/s per mA. The same way is worse because the third current is computed from the two others (by hand: 2 against 1.15 times the error, same ratio). The drift seen on the F103 (-13 / -9 mA in 15 min, 2026-12-16) is of that kind.
+- No gain on the audible band. Lowest speed held with the observer driving, 8 boards, all -> all + new zero (50 % + leg offsets): 0.45 (0.65) -> 0.3 (0.65) rad/s; 0.3 is the end of the ladder.
+- **Wheel turned by hand meanwhile** (speed imposed, 1 s): at 50 % a real current of 3 mA at 0.02 rad/s, 15-22 at 0.3 to 1, 26-50 at 3 (the dead time blocks most of it); low sides on: 35 mA at 0.02 rad/s, 120-200 at 0.3 to 1. Refused by the hall test
+  from 0.05 rad/s; slower, only the 50 mA limit remains. So the low sides on need a wheel really stopped.
+- Limits: model only. The size of the edge shifts between legs is assumed; the gain of modes 1 and 2 depends on it. Not modelled: a zero of the amplifier that differs with and without switching (mode 1), warm-up while running (not corrected
+  until the next start), the slow noise of the real sensors (F103 ~3 mA over 1 s, 2026-12-17). To measure on a board first: zero with 50 % against low sides on, motor stopped, then unplugged.
+  Raw results: project folder zero-au-demarrage.
