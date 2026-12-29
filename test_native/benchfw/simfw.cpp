@@ -341,7 +341,9 @@ static Cfg cfg = {
     {"R", SIM_R}, {"Ld", SIM_LD}, {"Lq", SIM_LQ}, {"kv", SIM_KV}, {"pp", SIM_PP}, {"rds", SIM_RDS}, {"tsw", SIM_TSW}, {"coss", SIM_COSS}, {"vf", 0.8}, {"vbus", SIM_VBUS}, {"noise", SIM_NOISE}, {"seed", 12345},
     // bus: capacitance, supply + leads resistance, current the supply absorbs (lab supply: 0), supply current limit
     {"cbus", SIM_CBUS}, {"rsup", 0.1}, {"isink", 0}, {"isrc", 0},
-    // saturation (L drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
+    // series resistance of the bus capacitor [Ohm] (electrolytic: tens of mOhm, not measured on our boards; 0: none)
+    {"esr", 0},
+    // saturation (flux drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
     {"lsat", 0}, {"isat", 10}, {"ed", sim_eddy[0]}, {"eq", sim_eddy[1]}, {"fe", sim_eddy[2]}, {"feq", sim_eddy[3]}, {"h5", 0}, {"h7", 0}, {"tset", 0},
     // per board leg (channel A, B, C of the board, also with SIM_SWAP_PHASE_AB): extra dead time [s] and edge shift
     // [s per period, + = less high side time] (plant.h dta..dsc; Candas1/simplefoc-work#99)
@@ -354,6 +356,8 @@ static Cfg cfg = {
     {"adc_sp", 1}, {"adc_tsamp", 0}, {"adc_tconv", 0}, {"adc_tau", 0}, {"adc_ring", 0}, {"adc_ring_t", 1e-6},
     // amplifier rail read by a window past the compare edge [A]: 0 = from adc_mid, CS_SHUNT, CS_GAIN; < 0 flips the sign
     {"adc_rail", 0},
+    // 1: shunt under each low side MOSFET (ESC1), no current in it once this MOSFET is off (plant.h adc_shunt); start-up only
+    {"adc_shunt", 0},
     {"J", sim_mech[0]}, {"B", sim_mech[2]}, {"tc", sim_mech[1]}, {"ts", 0}, {"vs", 0.05}, {"tl", 0}, {"tload", 0}, {"cog", sim_cog[0]}, {"ncog", sim_cog[1]}, {"cogph", SIM_COGPH},
     {"cog2", sim_cog2[0]}, {"ncog2", sim_cog2[1]}, {"cogph2", sim_cog2[2]}, {"cog3", sim_cog3[0]}, {"ncog3", sim_cog3[1]}, {"cogph3", sim_cog3[2]},
     {"hoff", sim_hall_err[0]}, {"hea", sim_hall_err[1]}, {"heb", sim_hall_err[2]}, {"hec", sim_hall_err[3]},
@@ -402,6 +406,7 @@ bool sim_cs_cal_driver = true;
 long sim_pwm_frequency = 16000;
 int sim_cs_pin_c = _NC;
 extern LowsideCurrentSense currentSense;
+extern float bench_supply_v;  // bench.cpp
 #endif
 #ifdef ENCODER_A_PIN
 extern Encoder encoder;
@@ -743,7 +748,7 @@ static double* plantParam(const std::string& k) {
       {"cog2", &P.cog2}, {"ncog2", &P.ncog2}, {"cogph2", &P.cogph2}, {"cog3", &P.cog3}, {"ncog3", &P.ncog3}, {"cogph3", &P.cogph3},
       {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
       {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hda", &P.hda}, {"hdb", &P.hdb}, {"hdc", &P.hdc}, {"hhyst", &P.hhyst}, {"hjit", &P.hjit}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
-      {"isink", &P.isink}, {"isrc", &P.isrc}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"ed", &P.ed}, {"eq", &P.eq}, {"fe", &P.fe}, {"feq", &P.feq}, {"h5", &P.h5}, {"h7", &P.h7},
+      {"isink", &P.isink}, {"isrc", &P.isrc}, {"esr", &P.esr}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"ed", &P.ed}, {"eq", &P.eq}, {"fe", &P.fe}, {"feq", &P.feq}, {"h5", &P.h5}, {"h7", &P.h7},
       {"tset", &P.tset}, {"adc_sp", &P.adc_sp}, {"adc_tsamp", &P.adc_tsamp}, {"adc_tconv", &P.adc_tconv},
       {"adc_tau", &P.adc_tau}, {"adc_ring", &P.adc_ring}, {"adc_ring_t", &P.adc_ring_t}, {"adc_rail", &P.adc_rail}};
   // per leg values by board channel: board channel x drives plant phase sim_ph[x]
@@ -794,7 +799,7 @@ static bool getParam(const std::string& k, double& v) {
 static void startFirmware() {
   PlantParams pp;
   pp.R = cfg["R"]; pp.Ld = cfg["Ld"]; pp.Lq = cfg["Lq"]; pp.kv = cfg["kv"]; pp.rds = cfg["rds"]; pp.tsw = cfg["tsw"]; pp.tasym = cfg["tasym"]; pp.qboot = cfg["qboot"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
-  pp.cbus = cfg["cbus"]; pp.rsup = cfg["rsup"]; pp.isink = cfg["isink"]; pp.isrc = cfg["isrc"];
+  pp.cbus = cfg["cbus"]; pp.rsup = cfg["rsup"]; pp.isink = cfg["isink"]; pp.isrc = cfg["isrc"]; pp.esr = cfg["esr"]; pp.adc_shunt = cfg["adc_shunt"] != 0;
   pp.lsat = cfg["lsat"]; pp.isat = cfg["isat"]; pp.ed = cfg["ed"]; pp.eq = cfg["eq"]; pp.fe = cfg["fe"]; pp.feq = cfg["feq"]; pp.h5 = cfg["h5"]; pp.h7 = cfg["h7"]; pp.tset = cfg["tset"];
   pp.adc_sp = cfg["adc_sp"]; pp.adc_tsamp = cfg["adc_tsamp"]; pp.adc_tconv = cfg["adc_tconv"]; pp.adc_tau = cfg["adc_tau"];
   pp.adc_ring = cfg["adc_ring"]; pp.adc_ring_t = cfg["adc_ring_t"];
@@ -811,6 +816,7 @@ static void startFirmware() {
   pp.th0 = cfg["th0"] * M_PI / 180;
   pp.pp = (int)cfg["pp"];
 #ifdef BOARD_SIM
+  bench_supply_v = (float)cfg["fw_vsup"];  // the bench copied the 26 V default before main()
   sim_supply_voltage = (float)cfg["fw_vsup"]; sim_pwm_frequency = (long)cfg["pwm"]; sim_dead_zone = (float)cfg["dz"];
   sim_cs_shunt = (float)(cfg["rds_sense"] > 0 ? cfg["rds"] : cfg["shunt"]);  // across the MOSFETs: their R_ds_on
   sim_cs_gain = -(float)cfg["csgain"]; sim_cs_pin_c = cfg["csn"] >= 3 ? PA5 : _NC;

@@ -6424,3 +6424,35 @@ About 20 s of model time with 0.1 s per current; four times shorter averages gav
 - **Checked, no defect**: loss of a leg at 20 / 26 / 36 / 42 V and duty 0.3 to 0.85 against the ngspice leg (2 sets of parts): the part that follows the current sign is 5 to 11 % lower in the model, same dependence on voltage and duty.
 - Limits: loss of the ngspice leg at a constant current; MOSFET capacitance constant with the voltage in the model; battery voltage constant during a run.
 Raw results: project folder compensations-cas-restants.
+
+## 2026-12-29: virtual bench on the latest simulator model, before / after (no board, asked by Candas before the simulator release)
+
+Submodule `ext/arduino-foc-sim`: 9acd037 -> 6cf74fa. All comparisons below: 9acd037 against 78a71c5, same firmware, libraries (d0f4aa3, 5cfdabf, ae7b3ad, b691018,
+d0f4aa3 + b691018, 195329a) and seeds, 64-bit builds.
+
+**Defects found**
+- **Virtual bench: the simulated board ignored `fw_vsup`** (its supply voltage) since 29c498d (2026-12-23): bench.cpp copied the 26 V default before `main()`. A 12 V
+  motor got 46 % of the voltage asked: the rehearsal of the Phoque2 session failed at the alignment. Fixed. Runs of `sim-hall`, `sim-encoder`, `sim-sensorless` made
+  since 2026-12-23 with `fw_vsup` other than 26 are wrong; the other builds are not concerned.
+- **Simulator: strong saturation gave NaN.** With `lsat` / `isat`, above ~3 x `isat`, the inductance of the model fell to zero and the current became infinite (F103
+  profile, `lsat=0.3 isat=0.5`: NaN after 49 ms). Arduino-FOC-sim PR 73: 10 % of the inductance is left; 0.5 % from ngspice at 8 x `isat`.
+
+**Same results before and after** (differences inside the scatter of the seeds)
+- 10 board builds in closed loop, open loop, static vector, coast, reversal, current step (up to 12 seeds); F103 `circuit=1` too;
+- characterisation: motorid (bench and per leg), `charac_check` (GD32, F103), `noise_check`, benchsim `compare`;
+- low speed: `lowspeed_compare` (total error against the board 319.5 -> 317.1), `ideal_check`, `obs_floor`, `audible_ripple` (base, fast), `compensate_all` (stages cir and ng,
+  tests 2 and 5 rad/s, still);
+- edge cases: battery, vbus_sag, abrupt, saturation, supply_limit, hall_faults, startup_load, startup_hall on 3 motors x 3 sensors; `fuzz_campaign` 300 sequences: 20 with an
+  anomaly before, 20 after, 19 of them the same (29 and 121 change sides: both after a stuck hall sensor).
+
+**Expected changes**
+- `coss=0` (simulated board): the old model made a current ripple of 0.03 A and raised the bus from 12.00 to 12.24 V at zero current; now 0 A and 12.00 V.
+- Unstable cases (sensorless restart at speed, lost hall edges) fail at another moment.
+- `dc_current` on the drone motor, halls, 500 rad/s: 1 disturbed run in 40 (0 before). Cause: the sign of the current estimate jumps (library, Candas1/simplefoc-work#123).
+- Start angle: `th0` is now kept when the friction is stronger than the cogging (Arduino-FOC-sim PR 72). The F103 profile used to start in the nearest cogging detent
+  whatever `th0`: runs from rest are no longer identical to the older ones (static vector 0.6 V: iq has the other sign; steps and coasts differ by 1-5 %), running
+  averages are the same. Checked with 78a71c5 against 6cf74fa on 8 board builds, 4 seeds: only F103 and hoverboard wheel runs from rest move.
+- About 1.6 x slower, still faster than real time.
+
+New keys: `esr` (series resistance of the bus capacitor; 0.04 on the F103: lowest bus voltage 25.989 -> 25.923 V, motor unchanged) and `adc_shunt` (ESC1: no
+difference in normal running), both 0 by default. `lsat` / `isat` follow the new definition (benchsim README). Not replayed: `dt_shape.py` (its experimental library build).

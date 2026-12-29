@@ -1,3 +1,5 @@
+diff --git a/sim/model/plant.cpp b/sim/model/plant.cpp
+index a37311c..f40c449 100644
 --- a/sim/model/plant.cpp
 +++ b/sim/model/plant.cpp
 @@ -1,4 +1,22 @@
@@ -23,11 +25,12 @@
  #include <cmath>
  #include <algorithm>
  
-@@ -213,6 +231,7 @@
-   }
-   for (int x = 0; x < 3; x++) vsum[x] += vv[x] * h;
-   vsum_t += h;
-+  for (int x = 0; x < 3; x++) if ((en >> x & 1) && D[x] > 0 && D[x] < 1) vv[x] += legerr(x, ii[x]);
-   double al = (2 * vv[0] - vv[1] - vv[2]) / 3, be = (vv[1] - vv[2]) / S3;
-   double vd = al * cs + be * sn, vq = -al * sn + be * cs;
-   double psi = 1 / (P.kv * S3 * 0.104719755) / P.pp, we = w * P.pp;
+@@ -343,7 +361,7 @@ void Plant::sub(double h, const int* st) {
+   const double we = w * P.pp;
+   auto dq = [&](const Elec& e, const double* i, double& did, double& diq) {
+     double u[3];
+-    for (int x = 0; x < 3; x++) u[x] = vv[x] - i[x] * rs[x];
++    for (int x = 0; x < 3; x++) u[x] = vv[x] - i[x] * rs[x] + ((en >> x & 1) && D[x] > 0 && D[x] < 1 ? legerr(x, i[x]) : 0);
+     const double al = (2 * u[0] - u[1] - u[2]) / 3, be = (u[1] - u[2]) / S3;
+     const double ud = al * e.cs + be * e.sn, uq = -al * e.sn + be * e.cs;
+     if (P.lsat > 0) { did = e.did + e.gdd * ud + e.gdq * uq; diq = e.diq + e.gdq * ud + e.gqq * uq; }
