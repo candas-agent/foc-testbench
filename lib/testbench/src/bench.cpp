@@ -1013,6 +1013,15 @@ static void trimOffsets() {
 // always on (no switching, so no dead time difference between the legs), 2: 50 % corrected by the leg offsets (DS).
 static float startzero_max = 0.05f;
 static uint8_t startzero_mode = 0;
+#ifdef HALL_A_PIN
+static long hallMoves() {  // changes when a hall edge comes
+#ifdef HALL_EDGE_N
+  return (long)hall_edge_n;
+#else
+  return hall.electric_rotations * 6L + hall.electric_sector;
+#endif
+}
+#endif
 static void startZero() {
   const float half = driver.voltage_limit / 2;
   float u[3] = {half, half, half};
@@ -1021,7 +1030,7 @@ static void startZero() {
   if (startzero_mode == 2) for (int k = 0; k < 3; k++) u[k] += motor.leg_offset[k];
 #endif
 #ifdef HALL_A_PIN
-  const uint32_t edges = hall_edge_n;
+  const long edges = hallMoves();
 #endif
   driver.enable();
   driver.setPwm(u[0], u[1], u[2]);
@@ -1040,7 +1049,7 @@ static void startZero() {
   bench_io.print(F(" b ")); bench_io.print(sb, 4);
   if (_isset(currentSense.pinC)) { bench_io.print(F(" c ")); bench_io.print(sc, 4); }
 #ifdef HALL_A_PIN
-  if (hall_edge_n != edges) { bench_io.println(F(" REFUSED, the wheel turns")); return; }
+  if (hallMoves() != edges) { bench_io.println(F(" REFUSED, the wheel turns")); return; }
 #endif
   if (!(fabsf(sa) <= startzero_max && fabsf(sb) <= startzero_max && fabsf(sc) <= startzero_max)) { bench_io.println(F(" REFUSED, too far")); return; }
   currentSense.offset_ia += sa / currentSense.gain_a;
