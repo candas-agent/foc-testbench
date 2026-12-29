@@ -241,7 +241,12 @@ struct RamHall : HallSensor {
 BLDCMotor motor(15);
 Commander command(S);
 static uint32_t commands_done;
-static void onTarget(char* cmd) { commands_done++; command.scalar(&motor.target, cmd); }
+static uint32_t limit_ms = 0;             // the bytes stop at this time: without it run() may never return
+static void onTarget(char* cmd) {
+  commands_done++;
+  command.scalar(&motor.target, cmd);
+  if (limit_ms && (int32_t)(millis() - limit_ms) > 0) { limit_ms = 0; streamStop(); }
+}
 static int32_t in_adc[N_IN][3];
 struct Counter : Print {
   uint32_t n = 0;
@@ -332,7 +337,6 @@ void measure() {
   set(0, VerboseMode::user_friendly); loops("100 commands per second, with the answer");
   streamStart(CMDS, 0);
   set(0, VerboseMode::nothing); loops("commands without pause, no answer");
-  set(0, VerboseMode::user_friendly); loops("commands without pause, with the answer");
   streamStop();
   set(100, VerboseMode::nothing); loops("monitor() every 100 loops");
   set(10, VerboseMode::nothing); loops("monitor() every 10 loops");
@@ -340,6 +344,17 @@ void measure() {
   streamStart("T0.800\r\n", 1070);
   set(100, VerboseMode::nothing); loops("100 commands/s + monitor() every 100");
   streamStop();
+  // answers as long as the commands: run() reads as long as bytes come in, the bytes are stopped after 500 ms and 1500 ms
+  for (const char* text : {"T0.800\r\nT0.750\r\n", "T0.800\nT0.750\n"})
+    for (uint32_t stop : {500u, 1500u}) {
+      set(0, VerboseMode::user_friendly);
+      streamStart(text, 0);
+      limit_ms = millis() + stop;
+      say("%s, bytes stopped after %lu ms: ", strchr(text, '\r') ? "end of line CR LF" : "end of line LF", stop);
+      loops("commands without pause, with the answer", stop + 500);
+      limit_ms = 0;
+      streamStop();
+    }
 }
 #endif
 
