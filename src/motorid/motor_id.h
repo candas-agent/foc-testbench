@@ -53,6 +53,7 @@ void mid_start(const mid_config *c);
 int mid_period(const int32_t i[3], uint32_t halls, int32_t duty[3]);   // in the PWM interrupt; duty 0..32768
 void mid_bus(int32_t vbus, int32_t ibus);                              // before mid_period, if measured: 32768 = cfg.vbus, 1/4096 A (else 32768, 0)
 void mid_poll(void);                                                   // in the main loop, at least every few ms
+int32_t mid_sine(uint32_t a);                                          // 65536 per turn -> +-32767, shared with angle_id.c
 int mid_finish(float ts, mid_result *r);                               // once, after MID_DONE
 #ifdef __cplusplus
 }

@@ -12,3 +12,5 @@ g++ -O2 -std=c++17 -Wall -fsanitize=signed-integer-overflow -o faults faults.cpp
 g++ -O2 -std=c++17 -Wall -I $M -o selfcal selfcal.cpp leg_id.o motor_id.o $M/plant.cpp -fsanitize=signed-integer-overflow
 gcc -O2 -o motors motors.c motor_id.o -fsanitize=signed-integer-overflow -lm
 g++ -O2 -std=c++17 -Wall -Wextra -ffp-contract=off -DMID_COST_HOST -o cost_host ../../src/motorid_cost/cost_main.cpp motor_id.o -fsanitize=signed-integer-overflow
+gcc -O2 -Wall -Wextra -fsanitize=signed-integer-overflow -c -o angle_id.o ../../src/motorid/angle_id.c
+g++ -O2 -std=c++17 -Wall -fsanitize=signed-integer-overflow -o angles angles.cpp angle_id.o motor_id.o
