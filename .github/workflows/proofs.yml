@@ -1,0 +1,27 @@
+name: proofs
+# Small calculation functions proved for every possible input (test_native/proofs/README.md)
+on:
+  workflow_dispatch:
+  push:
+    paths: ["test_native/proofs/**", ".github/workflows/proofs.yml"]
+permissions:
+  contents: read
+jobs:
+  proofs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: candas-agent/Arduino-FOC, ref: ae7b3add93b7ddb863cbb21ed31aae44330ae216, path: dev }
+      - uses: actions/checkout@v4
+        with: { repository: candas-agent/Arduino-FOC, ref: test/all-known-fixes, path: fixed }
+      - uses: actions/checkout@v4
+        with: { ref: 61da1a709a64ce8df14e2775f998b9a624e38856, path: int }
+      - run: sudo apt-get update -q && sudo apt-get install -yq cbmc
+      - name: SimpleFOC dev (the known bugs must be found)
+        run: python3 test_native/proofs/run.py --lib dev --known sin_signed,sin_any,cos_signed,atan2_finite,trap120_turn,trap150_turn,trap120_finite,trap150_finite,trap120_any,trap150_any
+      - name: SimpleFOC with the fixes
+        run: python3 test_native/proofs/run.py --lib fixed --known sin_any,trap120_any,trap150_any
+      - name: All-integer firmware
+        run: python3 test_native/proofs/run.py --intfoc int/src/intfoc --known bad_hall_count,speed_command
