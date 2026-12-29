@@ -6631,3 +6631,27 @@ late by up to 0.3 ms, cogging up to 12 % of the test torque), turn chosen from a
 Delay between duty cycle and reading: within 0.25 us, from 8 to 82 us.
 
 **Bus voltage scale**: nothing new; `motor_id` gives it when R or KV is known from outside (26.04 V for 26, entry above). Alone the board cannot.
+
+## 2026-12-29: trial of mathematical proof (CBMC) on the calculation functions (PC only, no board, no issue, asked by Candas)
+
+CBMC 5.95.1 (Ubuntu package), `test_native/proofs`. Library dev ae7b3add against test/all-known-fixes 8d97862; all-integer firmware 61da1a7 (PR 71).
+
+| claim | dev | with the fixes |
+|---|---|---|
+| `_sin`, `_cos`, angle in one turn: table respected, result in -1..1 | proved | proved |
+| same, angle -200000 to 200000 rad | fails (negative angle to unsigned) | proved |
+| `_sin`, any finite angle | fails | fails beyond about 205887 rad (32 bit integer full) |
+| `_atan2`, any finite x, y: no division by zero, no NaN, result in -pi..pi | fails at (0, 0) | proved |
+| trapezoid 120 and 150, any finite angle: table respected, voltages in 0..limit | fails at -0.523599 rad | proved |
+| same, angle NaN or infinite | fails | table and voltages respected; the conversion of NaN to an integer is left to the chip by the language |
+
+2 to 3 s for the 12 claims of one version. The other way, all the 4 billion floats one by one (`all_floats.cpp`, 25 s): exactly 3 angles read outside
+the trapezoid table; the sine is within 1.61e-4 over one turn.
+
+**All-integer firmware**, any valid internal state, one step (so any length of run), any ADC code and hall code, any settings within the documented ranges:
+no overflow in the fast step (103 s next to another proof), hall step (17-29 s), slow step (78-91 s), space vector; duty in 0..100 %; the over-current cut counts each period
+and turns off at the last one (12-19 s). A limit removed on purpose (current B) is found.
+Three small defects found, none reachable in normal use, not fixed:
+- `bad_run_` overflows after 37 h with a hall wire off (the fault is already set);
+- `setSpeed_mrad_s()` above about 857000 rad/s gives a negative target;
+- `configure()` accepts any `angle_lead_x16` (seen by reading while writing the ranges, checked by a run; the proof of `configure()` itself gave no answer in 100 s).
