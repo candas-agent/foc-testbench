@@ -4634,3 +4634,14 @@ perf_dev_f103, cloud 51984792647, read on the same board).
   the 3946.
 - Not done: any motor command (needs the owner at the bench), the duration of the interrupt with the current loop
   running on real signals (calculation alone: 7.4 us, entry above), `intfoc_f103_upd` (update trigger; not needed).
+
+## 2026-12-29: all-integer firmware, three small defects found by the proofs fixed (PC only, no board)
+
+`src/intfoc`, after the CBMC trial of the same day (entry on main). None could be reached in normal use.
+- The counter of bad hall codes stops at `hall_fault_periods` (it overflowed after 37 h with a wire off).
+- Speed, current and voltage commands are cut before going to 32 bit (a speed above about 857000 rad/s changed sign).
+- `configure()` refuses `angle_lead_x16` outside 0..127.
+
+`test_native/proofs/run.py --intfoc src/intfoc`: the 6 claims proved, no exception left (113 s, run next to `./bench`). `unit`: all ok, 2 checks added.
+`bench`: output identical to before. The refused lead is checked by `unit`, not proved (CBMC gives no answer on `configure()` in 250 s).
+Calculation time on the board not measured again. The proofs now run on each push that touches `src/intfoc`.

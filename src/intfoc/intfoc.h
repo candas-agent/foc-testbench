@@ -29,7 +29,7 @@ struct Settings {
   // motor and sensor
   int32_t pole_pairs = 15;
   int32_t hall_lower[8] = {HALL_UNUSED, HALL_UNUSED, HALL_UNUSED, HALL_UNUSED, HALL_UNUSED, HALL_UNUSED, HALL_UNUSED, HALL_UNUSED};
-  int32_t angle_lead_x16 = 24;        // [periods x 16] the angle is taken this far ahead (time from the sample to the
+  int32_t angle_lead_x16 = 24;        // [periods x 16], 0 to 127: the angle is taken this far ahead (time from the sample to the
                                       // middle of the PWM period that applies the result: 1.5)
   // current loop
   int32_t cur_kp_mV_per_A = 250;      // [mV / A]
@@ -97,8 +97,8 @@ class Controller {
  private:
   int32_t toMilliAmp(cur_t i) const { return (int32_t)((int64_t)i * uA_per_cur_ / 1000); }
   int32_t toMilliVolt(volt_t u) const { return (int32_t)((int64_t)u * bus_mV_ / top_); }
-  cur_t fromMilliAmp(int32_t mA) const { return (cur_t)((int64_t)mA * 1000 / uA_per_cur_); }
-  volt_t fromMilliVolt(int32_t mV) const { return (volt_t)((int64_t)mV * top_ / bus_mV_); }
+  cur_t fromMilliAmp(int32_t mA) const { return (cur_t)limitWide((int64_t)mA * 1000 / uA_per_cur_, COMMAND_MAX); }
+  volt_t fromMilliVolt(int32_t mV) const { return (volt_t)limitWide((int64_t)mV * top_ / bus_mV_, COMMAND_MAX); }
   void resetLoops();
 
   bool enabled_ = false;
@@ -110,6 +110,8 @@ class Controller {
   int32_t sign_a_ = 1;                 // +1 or -1: polarity of the current amplifiers
   int32_t gain_b_q14_ = 16384;         // phase B code -> phase A scale, signed, x 16384
   Gain kp_, ki_;                       // cur_t error -> volt_t; ki_ per period, result x 4096
+  static const int32_t LEAD_X16_MAX = 127;      // fastest hall speed (65535 x 256) x lead fits in 32 bit
+  static const int32_t COMMAND_MAX = 1 << 30;   // larger commands are cut there before going to 32 bit
   static const int32_t OFFSET_MAX_CODES = 400;  // the zero of a current must be within this of the ADC middle
   int32_t filter_q12_ = 4096;          // share of the new sample in the filtered current, x 4096 (4096: no filter)
   volt_t u_limit_ = 0;

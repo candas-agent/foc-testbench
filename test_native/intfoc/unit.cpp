@@ -133,6 +133,25 @@ int main() {
     }
     report("current target: conversion error", worst, 3.8, "mA");
   }
+  {  // settings and commands out of range
+    Settings s;
+    hallTable(s.hall_lower);
+    Controller c;
+    bool ok = c.configure(s);
+    c.setMode(MODE_SPEED);
+    for (int32_t w : {1000000000, -1000000000, 2147483647, -2147483647}) {
+      c.enable(4);
+      c.setSpeed_mrad_s(w);
+      int32_t cmp[3];
+      for (int k = 0; k < 2100; k++) c.fastStep(2048, 2048, 4, cmp);
+      ok = ok && c.ready() && (w > 0 ? c.iq_target_ > 0 : c.iq_target_ < 0);
+    }
+    report("huge speed command keeps its sign", ok ? 0 : 1, 0, "");
+    s.angle_lead_x16 = 128; ok = !c.configure(s);
+    s.angle_lead_x16 = -1; ok = ok && !c.configure(s);
+    s.angle_lead_x16 = 127; ok = ok && c.configure(s);
+    report("angle lead out of range refused", ok ? 0 : 1, 0, "");
+  }
   {  // the whole step with random inputs and settings at the ends of their ranges: no range check may fire
     long steps = 0;
     for (int trial = 0; trial < 400; trial++) {

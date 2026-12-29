@@ -28,6 +28,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 ## Simulation (no board)
 - `test_native/benchsim`: virtual bench, the real SimpleFOC sources against a model of the GD32 board fitted to the
   bench log, halls included (`./build.sh <lib> <drivers>`, `./benchsim compare`). See its README.
+- `test_native/proofs`: calculation functions proved for every possible input with CBMC, no motor model: `python3 run.py --intfoc src/intfoc` or `--lib <lib>`. See its README. Runs on GitHub (`proofs.yml`).
 - `test_native/intfoc`: the all-integer FOC firmware (src/intfoc) on a PC: `./build.sh`, then `./unit` (arithmetic against double, range checks) and `./bench` (the firmware and the same controller in floating point on the simulated F103 board and hub motor, same scenarios).
 - `test_native/nan56`: #56 reproduction, `_atan2(0,0)` NaN through LinearHall / MXLEMMING in the motor loop, with the proposed fixes.
 - `test_native/benchfw`: the bench firmware itself (src/main.cpp + lib/testbench + SimpleFOC, all boards on Serial) built for the PC on the
