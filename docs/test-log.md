@@ -6103,3 +6103,48 @@ Torque 100 Hz - 10 kHz [mNm rms] / A-weighted torque against the first line [dB]
   (0, 2, 5, 10, 20 rad/s), as SimpleFOC at 16 kHz up to 10 rad/s. At 20 it is a little worse. Set the filter before its first motor run.
 - Same ranking on the reference power stage (`circuit=0`) and with back-EMF harmonics h5 0.6 %, h7 0.3 %: within 1.2 dB.
 - Limits: torque, not sound. Cogging, radial forces and the resonances of the wheel are not in the model; the noise is taken white. The 1 ms filter takes phase margin from the 100 Hz current loop: its step response was not checked. The PWM line at 16 kHz does not improve.
+
+## 2026-12-29: #77 6th harmonic of the current on the F103 6427: a small error of the leg loss plus the back-EMF shape (recorded data and simulation, no board run)
+Scripts: project files `ondulations-sindy/harmonique-6`. Data: AMC1301 captures of 17/12 (`adc_sync_v5_173151`, `adc_sync_v15_173344`, 120 ms at 0.4 us, no dead-time compensation), +-2 rad/s records of 16 and 17/12, scope coasts of 16/12.
+
+**1. Real switching instants of the legs, motor turning.** The phase current makes a step at each group of edges; the step gives the delay of a leg against the mean of the three (noise about 1 mA = 0.02 us).
+Delay at the rising edge + delay at the falling edge does not depend on the commanded duty. Checked on the simulator: dead times 0.825 / 0.825 us and coss 3.0 nF found back at 0.83 / 0.83 / 3.0; `circuit=1` (0.66 / 1.27, 2.8 nF) at 0.57-0.68 / 1.16-1.28 / 2.6-3.3.
+
+| | before the high side | before the low side | node capacitance | part of the delays not explained, 5 / 11 rad/s (of 0.42 us) |
+|---|---|---|---|---|
+| board, best fit | 0.42-0.55 us | 1.25-1.35 us | 1.7-1.9 nF | 0.09 / 0.11 us |
+| reference stage | 0.825 | 0.825 | 3 | 0.42 / 0.41 |
+| `circuit=1` | 0.66 | 1.27 | 2.8 | 0.12 / 0.21 |
+
+- **The unequal dead times of a leg, so far only a circuit simulation (#138), are confirmed on the board**, without a scope on the gates. Equal dead times explain nothing of these delays.
+- No difference between rising and falling current: the lead of 28/12 is dropped.
+
+**2. Stage refitted on the +2 rad/s current records only** (id 0, +-0.5): dead times 0.52 / 1.0 us, coss 1.7 nF, qboot 0.1 uC, R 0.29 seen by the inverter. The same capacitance comes out of both data sets. These values, fitted without the AMC captures,
+explain them better than `circuit=1` (0.09 / 0.14-0.16 us left). The high R is not the winding (0.155 Ohm by LCR): a turn-on that comes later as the current rises (about 0.2-0.3 us/A) looks the same and is weakly supported by the captures (#138).
+
+**3. Back-EMF shape.** Scope coasts, 4 runs: h5 +0.55 %, h7 -0.14 % in the model's convention (sin + h5 sin 5 + h7 sin 7), same sign on the 3 line voltages and in both directions.
+
+| 10.9 rad/s, voltage limit reached, true current [mA @ deg] | h3 across / along | h6 across / along | h6 distance to the board |
+|---|---|---|---|
+| board | 62 @ 85 / 23 @ -21 | 67 @ -97 / 84 @ 143 | |
+| reference | 10 @ -151 / 6 @ -129 | 55 @ -91 / 25 @ 135 | 61 of 108 |
+| refitted stage | 53 @ 81 / 21 @ -7 | 43 @ -79 / 15 @ 145 | 75 |
+| reference + back-EMF shape | 4 / 3 | 68 @ -93 / 68 @ 117 | 37 |
+| refitted stage + back-EMF shape | 55 @ 80 / 20 @ -3 | 53 @ -87 / 53 @ 124 | 42 |
+
+The shape was measured on 16/12 and set aside on 21/12 because it changes little at 2 rad/s. At 11 rad/s the voltage limit is reached, the current loop can no longer correct it. The 3rd harmonic is given by the unequal dead times alone.
+The 5 rad/s capture (1.4 electrical turn) cannot be compared: the model scatters by about 30 mA from run to run. The 5 rad/s h6 comparisons of 21 and 28/12 are therefore not conclusive.
+
+**4. +-2 rad/s**, distance to the board of the 6th harmonic (board 28-32 mA, scatter 2), rms of 6 cases: reference 12.1, `circuit=1` 10.5, refitted stage + back-EMF shape about 8 (7.8 on the 3 cases at -2 rad/s not used in the fit, 8.5 on the fitted ones).
+**What is left is small: 4-6 mV on a leg loss of about 365 mV.** The current loop is soft there (about 0.6 Ohm), so 6 mV of error make 10 mA. Not explained further. id +0.5 at +2 rad/s stays the worst case (12 mA).
+
+**5. What lowers it.** True 6th harmonic [mA], back-EMF shape included, `circuit=1` / refitted stage, 2 seeds:
+
+| dead-time compensation | 2 rad/s | 5 rad/s |
+|---|---|---|
+| none | 27 / 30 | 42 / 40 |
+| ramp D 0.367, DT 0.277 | 37 / 41 | 53 / 51 |
+| formula U 0.43, a 0.13 (simplefoc-work#7, chosen before) | 5 / 8 | 16 / 13 |
+| formula U 0.38, a 0.09 | 3 / 4 | 11 / 8 |
+
+- Limits: one motor, one board, one capture at 11 rad/s; identical legs assumed; several settings fit almost as well (dead times, R and capacitance compensate each other). The simulator profiles are unchanged. Nothing tried on a board.
