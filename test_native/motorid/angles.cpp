@@ -15,7 +15,7 @@ static double gauss() { double x = -6; for (int n = 0; n < 12; n++) x += u01(); 
 struct Case {
   int pp = 7; double r = .031, l = 25e-6, flux = .00268, j = 8.2e-5, tc = .0162, b = 2e-5, bump = .002, bump2 = 0, cog = .014; int cogs = 14;   // 5065 on the Phoque2, 23/12
   double v = 12, amps = 3, noise = .03, lsb = .02, dead = .3e-6, gainb = 1, zero = .02;
-  double e[4] = {1, .4, 0, .1}, p[4] = {.7, 2, 0, 1}, start = 1; int bits = 14, dir = 1, every = 1; int dead_sensor = -1; double jitter = .03, late = 0; int turn = 0, give = 1; bool wrong = false;
+  double e[4] = {1, .4, 0, .1}, p[4] = {.7, 2, 0, 1}, start = 1; int bits = 14, dir = 1, every = 1; int dead_sensor = -1; double jitter = .03, late = 0; int turn = 0, give = 1; bool wrong = false; int order[ANGLE_WAVES] = {0};
 };
 struct Motor {
   Case c; double id = 0, iq = 0, th = 0, w = 0, ph = 0, ia[3] = {0, 0, 0}; double hist[64] = {0}; long n = 0; uint32_t held = 0;
@@ -38,15 +38,17 @@ struct Motor {
   }
   void read(int32_t i[3]) { double e = c.pp * th; for (int p = 0; p < 2; p++) { double x = (id * std::cos(e - p * 2 * M_PI / 3) - iq * std::sin(e - p * 2 * M_PI / 3)) * (p ? c.gainb : 1) + (p ? -c.zero : c.zero) + c.noise * gauss(); i[p] = p == c.dead_sensor ? 0 : std::lround(c.lsb * std::lround(x / c.lsb) * 512); } i[2] = -i[0] - i[1]; }
 };
-struct Out { int st; double time, peak, peak1, before, after, zero, fric; int pp, dir; int st2; double kv[2], j[2], dry[2], visc[2]; };
+struct Out { double cogfound = 0, cogwrong = 0; int st; double time, peak, peak1, before, after, zero, fric; int pp, dir; int st2; double kv[2], j[2], dry[2], visc[2]; };
 static Out once(const Case& c, int q, bool free) {
   seed = 11 + q * 7777; Motor m; m.c = c; m.th = 6.28 * u01(); m.ph = 6.28 * u01(); for (int h = 0; h < 4; h++) m.c.p[h] += 6.28 * u01(); m.c.start = 6.28 * u01(); for (double& x : m.hist) x = m.th;
   const double wc = 4000, unit = 64 * 4096 / c.v; Out o = {};
   angle_config a = {}; a.kp = c.l * wc * unit; a.ki = std::max(1., c.r * wc * TS * unit); a.level = c.amps * 512; a.trip = c.amps * 512 / .6; a.volt_max = 2 * (c.r * c.amps + 1.33 * c.v * c.dead / TS + .05) / c.v * 32768; a.turn = c.turn; a.volt_speed = 1.5 * c.flux * c.pp * 2 * M_PI / ((c.turn ? c.turn : 8192) * TS) / c.v * 32768; a.pole_pairs = c.wrong ? c.pp + 1 : c.give ? c.pp : 0;
+  for (int h = 0; h < ANGLE_WAVES; h++) a.order[h] = c.order[h];
   double now[3] = {.5, .5, .5}; long n = 0; angle_start(&a); auto each = [&](int32_t* d) { m.step(now); for (int k = 0; k < 3; k++) { now[k] = d[k] / 32768.; o.peak = std::max(o.peak, std::fabs(m.ia[k])); } };
   for (;; n++) { int32_t i[3], d[3]; m.read(i); o.st = angle_period(i, m.sensor(), d); if (o.st != ANGLE_BUSY) break; each(d); }
   o.time = n * TS; if (std::getenv("WHY") && o.st > 1) std::printf("[code %d at %.2f s, w %.0f] ", o.st, o.time, m.w); o.peak1 = o.peak; angle_result r = {}; if (o.st == ANGLE_DONE) o.st = angle_finish(&r); if (o.st != ANGLE_DONE) return o;
-  o.pp = r.pole_pairs; o.dir = r.direction; o.fric = r.friction; double mean = 0, plain = 0; std::vector<double> x[2];
+  o.pp = r.pole_pairs; o.dir = r.direction; o.fric = r.friction; const double full = 1.5 * c.pp * c.flux * c.amps; double mean = 0, plain = 0;
+  for (int h = 0; h < ANGLE_WAVES; h++) if (r.order[h] == c.cogs) { const double a1 = r.bump[h] * full, x = a1 * std::cos(r.bump_at[h]) - c.cog * std::cos(M_PI / 2 - 2 * m.ph), y = a1 * std::sin(r.bump_at[h]) - c.cog * std::sin(M_PI / 2 - 2 * m.ph); o.cogfound = a1; o.cogwrong = std::hypot(x, y); } std::vector<double> x[2];
   for (int k = 0; k < 720; k++) {                                     // the sensor without noise nor steps, all around
     const double th = k * M_PI / 360; const uint32_t raw = (uint32_t)(int64_t)std::lround((m.c.start + c.dir * m.flawed(th)) / (2 * M_PI) * 65536) & 0xffff;
     const double e = std::remainder(angle_true(&r, raw) / 65536. * 2 * M_PI - th, 2 * M_PI / c.pp), f = m.flawed(th) - th; x[0].push_back(f); x[1].push_back(e); plain += f / 720; mean += e / 720;
@@ -77,6 +79,14 @@ int main(int argc, char** argv) {
     }
     for (auto* v : {&be, &af, &ze, &ti}) std::sort(v->begin(), v->end()); auto line = [](const char* s, const std::vector<double>& v) { std::printf("%-52s median %.3f, 90 %% under %.3f, max %.3f\n", s, v[v.size() / 2], v[v.size() * 9 / 10], v.back()); };
     line("largest error of the sensor [mech deg]", be); line("left after correction [mech deg]", af); line("electrical zero, error [elec deg]", ze); line("time [s]", ti); std::printf("measured %zu, refused %d, second try at half the speed %d, wrong pole pairs or direction %d, peak at most %.2f x the test current\n", af.size(), bad, again, wrong, over); return 0;
+  }
+  if (ANGLE_WAVES == 8) {                                             // built with -DANGLE_WAVES=8: ./cogging
+    std::printf("cogging torque of the 5065 (%d waves per turn), 8 runs: true, found, error of the wave [mN.m], time\n", 14);
+    for (double cog : {.014, .003}) for (double amps : {3., 5.}) for (int turn : {8192, 32768, 65536, 131072}) for (int bad : {0, 1}) {
+      Case c; c.cog = cog; c.amps = amps; c.turn = turn; if (bad) c.gainb = 1.03; const int o8[8] = {1, 2, 3, 4, 14, 28, 42, 84}; for (int h = 0; h < 8; h++) c.order[h] = o8[h];
+      double f = 0, w = 0, t = 0, left = 0; int ok = 0; for (int q = 0; q < 8; q++) { Out o = once(c, q, false); if (o.st != ANGLE_DONE) continue; ok++; f += o.cogfound; w += o.cogwrong * o.cogwrong; t = o.time; left = std::max(left, o.after); }
+      std::printf("%4.0f A, turn %5.2f s%s: %5.1f %5.1f %5.2f, %5.1f s, sensor left %.3f deg (%d/8)\n", amps, turn * TS, bad ? ", B reads +3 pct " : "                  ", cog * 1e3, ok ? f / ok * 1e3 : 0, ok ? std::sqrt(w / ok) * 1e3 : 0, t, left, ok); }
+    return 0;
   }
   std::printf("%-44s %5s %6s %7s %7s %6s %5s %4s | free wheel test, sensor as is -> corrected, error %%\n%-44s %5s %6s %7s %7s %6s %5s\n", "", "time", "peak", "error", "left", "zero", "frict", "pp", "", "s", "A", "deg", "deg", "el deg", "");
   auto go = [&](const char* name, std::function<void(Case&)> set) {

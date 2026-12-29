@@ -28,6 +28,15 @@ R, Ld, Lq and dead time given: the wheel is not held, 1.2 s in all.
 - Checks for a fault: result code (`MID_TRIP`, `MID_FAILED`, `MID_BLIND`), `used` (phase opened while turning: low), `uneven` (tight spot, Hall out of
   place), `hall[]`, spread of `phase[]`, and the constants against those of the same motor when it was good. `left` is NOT a good alarm.
 
+## Other steps (same rules: `..._start`, `..._period` in the PWM interrupt, `..._finish`)
+- `angle_id`: angle sensor (magnetic sensor, encoder). A current vector drags the rotor one turn forward, then back at half the current. Gives direction,
+  pole pairs, electrical zero and the error curve of the sensor; `angle_true()` corrects a reading, `angle_halls()` feeds the free wheel test of `motor_id`
+  on a motor without Halls. Default turn 0.5 s; a rotor heavy for its torque needs a slower one (`angle_turn()`). Refused (`ANGLE_FAILED`): try half the speed,
+  then more current (friction above 35 % of the torque of the test current).
+  Cogging torque: same step built with `ANGLE_WAVES=8`, the waves of the motor in `.order` and a turn of 4 to 8 s; do not use the sensor curve of that run.
+- `pulse_id`: inductance at several currents (saturation) and delay between a duty cycle and the current read. 1.1 s.
+- `tune`: gains of the SimpleFOC current and speed loops from the constants above.
+
 ## Size
 `MID_EVERY` (periods per sample kept, default 4), `MID_MECHANICS=0` (no inertia, no friction, nothing without phase currents), `MID_REAL=float`.
 

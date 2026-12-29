@@ -3,10 +3,10 @@
 #define RISE 3200           // the current rises, 0.2 s
 // the rest goes with the time of a turn, chosen for the motor (angle_turn)
 #define RUN (cfg.turn * 5 / 16)      // speed from 0 to full, 0.15 s
-#define CALM (cfg.turn * 5 / 16)     // the lag settles, 0.15 s
-#define CALM2 (cfg.turn * 5 / 8)     // at half the current, slower
-#define DAMP (cfg.turn >> 10)        // nothing brakes a rotor that swings around the vector: the vector moves against the swing (8 x 1 ms ahead of it)
-#define SPARSE 4            // one wave per period, in turn
+#define CALM (cfg.turn < 32768 ? cfg.turn * 5 / 16 : 10240)     // the lag settles, 0.15 s
+#define CALM2 (2 * CALM)     // at half the current, slower
+#define DAMP (cfg.turn < 16384 ? cfg.turn >> 10 : 16)        // nothing brakes a rotor that swings around the vector: the vector moves against the swing (8 x 1 ms ahead of it)
+#define SPARSE ANGLE_WAVES          // one wave per period, in turn
 #define TRIES 3             // turns forward to find the pole pairs
 typedef int32_t i32; typedef int64_t i64;
 enum { UP, START, FORWARD, STOP, BACK, END };
@@ -20,6 +20,7 @@ static void clear(int w) { acc[w].sum = 0; for (int h = 0; h < ANGLE_WAVES; h++)
 void angle_start(const angle_config *c) {
   cfg = *c; if (cfg.turn < 1024) cfg.turn = 8192;
   cfg.turn &= -SPARSE; step = (i32)(0x100000000ll / cfg.turn);
+  for (int h = 0; h < ANGLE_WAVES; h++) if (cfg.order[h] <= 0) cfg.order[h] = h + 1;
   state = UP; t = speed = low = integ_d = integ_q = travel = base = bad = blind = tries = e0 = slow = lead = dir = 0; skew = 0xEAAAAAAAu;   // at -30 degrees the current goes through A and B: a dead sensor shows while the current is small
   total = 0;
   poles = cfg.pole_pairs > 0 ? cfg.pole_pairs : 7; clear(0); clear(1);
@@ -43,7 +44,7 @@ int angle_period(const i32 i[3], uint32_t raw, i32 duty[3]) {
       state = state == START ? FORWARD : BACK; t = 0;
     }
   } else {                                                           // one whole turn
-    int w = state == BACK, h = t & (SPARSE - 1); i32 y = e * poles - lead; uint32_t at = (uint32_t)went * (h + 1);
+    int w = state == BACK, h = t & (SPARSE - 1); i32 y = e * poles - lead; uint32_t at = (uint32_t)went * cfg.order[h];
     if (t == 0) base = e;
     acc[w].sum += y; acc[w].c[h] += (i64)y * mid_sine(at + 0x4000); acc[w].s[h] += (i64)y * mid_sine(at);   // against the vector really applied
     if (++t == cfg.turn) {
@@ -76,6 +77,12 @@ int angle_period(const i32 i[3], uint32_t raw, i32 duty[3]) {
 }
 // Dry friction F, bump L (parts of the torque of the full current). Forward: reading = error - asin(F) + L; back: error + asin(2F) + 2L (in electrical angle).
 static float arcsine(float x) { float y = x; for (int n = 0; n < 6; n++) { float a = y * (1 - y * y / 6 * (1 - y * y / 20)), c = 1 - y * y / 2 * (1 - y * y / 12); y -= (a - x) / c; } return y; }
+static float arctangent(float y, float x) {                            // 0.01 rad
+  float a = y < 0 ? -y : y, b = x < 0 ? -x : x, q = a > b ? b / a : a > 0 || b > 0 ? a / b : 0, z = q * (1.0584f - .273f * q);
+  if (a > b) z = 1.5707963f - z;
+  if (x < 0) z = 3.1415927f - z;
+  return y < 0 ? -z : z;
+}
 int angle_finish(angle_result *r) {
   if (state != END || bad) return ANGLE_FAILED;
   const float unit = 65536 / 6.2831853f, n = cfg.turn; float ends = (float)(acc[1].sum - acc[0].sum) / n / unit, f = ends / 3;
@@ -91,15 +98,17 @@ int angle_finish(angle_result *r) {
   for (int h = 0; h < ANGLE_WAVES; h++) {
     float c1 = acc[0].c[h] * scale, s1 = acc[0].s[h] * scale, c2 = acc[1].c[h] * scale, s2 = acc[1].s[h] * scale;
     // the waves follow the rotor, not the vector: turned by the lag, one way then the other
-    float w1 = (h + 1) * d1 / poles, w2 = -(h + 1) * arcsine(2 * f) / poles, x1 = c1, x2 = c2; c1 += s1 * w1; s1 -= x1 * w1; c2 += s2 * w2; s2 -= x2 * w2;
+    const int m = cfg.order[h]; float w1 = m * d1 / poles, w2 = -m * arcsine(2 * f) / poles, x1 = c1, x2 = c2; float k1 = mid_sine((i32)(w1 * unit) + 0x4000) / 32767.f, z1 = mid_sine((i32)(w1 * unit)) / 32767.f, k2 = mid_sine((i32)(w2 * unit) + 0x4000) / 32767.f, z2 = mid_sine((i32)(w2 * unit)) / 32767.f;
+    c1 = x1 * k1 + s1 * z1; s1 = s1 * k1 - x1 * z1; c2 = x2 * k2 + s2 * z2; s2 = s2 * k2 - x2 * z2;
     float c = (g2 * c1 - g1 * c2) / (g2 - g1), s = (g2 * s1 - g1 * s2) / (g2 - g1), lc = (c2 - c1) / (g2 - g1), ls = (s2 - s1) / (g2 - g1);
     r->bump[h] = __builtin_sqrtf(lc * lc + ls * ls) * poles / unit;
     // waves of the angle of the vector -> of the angle of the rotor from phase A
-    uint32_t turn = (uint32_t)more * (h + 1); float x = mid_sine(turn + 0x4000) / 32767.f, y = mid_sine(turn) / 32767.f;
-    wc[h] = c * x - s * y; ws[h] = s * x + c * y; r->c[h] = (i32)(wc[h] * 16); r->s[h] = (i32)(ws[h] * 16);
+    uint32_t turn = (uint32_t)more * m; float x = mid_sine(turn + 0x4000) / 32767.f, y = mid_sine(turn) / 32767.f;
+    wc[h] = c * x - s * y; ws[h] = s * x + c * y; r->order[h] = m; r->bump_at[h] = arctangent(ls * x + lc * y, lc * x - ls * y);
+    r->c[h] = (i32)(wc[h] * 16); r->s[h] = (i32)(ws[h] * 16);
   }
   for (uint32_t a = 0; a < 64; a++) {
-    float y = 0; for (int h = 0; h < ANGLE_WAVES; h++) y += (wc[h] * mid_sine((a << 10) * (h + 1) + 0x4000) + ws[h] * mid_sine((a << 10) * (h + 1))) / 32767.f;
+    float y = 0; for (int h = 0; h < ANGLE_WAVES; h++) y += (wc[h] * mid_sine((a << 10) * cfg.order[h] + 0x4000) + ws[h] * mid_sine((a << 10) * cfg.order[h])) / 32767.f;
     if (y < 0) y = -y;
     if (y > worst) worst = y;
   }
@@ -110,7 +119,7 @@ int32_t angle_turn(float ts, float amps, int pole_pairs, float flux, float inert
   i32 most = 2 / ts, least = .25f / ts; return n > most ? most : n < least ? least : (i32)n;
 }
 static i32 wave(const angle_result *r, uint32_t at) {
-  i32 y = 0; for (int h = 0; h < ANGLE_WAVES; h++) y += (r->c[h] * (mid_sine(at * (h + 1) + 0x4000) >> 3) + r->s[h] * (mid_sine(at * (h + 1)) >> 3)) >> 12;
+  i32 y = 0; for (int h = 0; h < ANGLE_WAVES; h++) y += (r->c[h] * (mid_sine(at * r->order[h] + 0x4000) >> 3) + r->s[h] * (mid_sine(at * r->order[h]) >> 3)) >> 12;
   return y >> 4;
 }
 uint32_t angle_true(const angle_result *r, uint32_t raw) {
