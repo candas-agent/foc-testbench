@@ -13,7 +13,7 @@ bench firmware runs on the same board with the MEASURED values.
 Tests: a speed [rad/s], on the halls (ripple of the true current and of the speed, audible torque); still: resistance
 seen by the current loop and its step response; obs: MXLEMMING observer driving, slowed down step by step to its floor.
 Second power stage: --stage ng --legtab <table> --root <checkout whose plant.cpp has patches/plant-legtab.patch>.
-The case `true` uses the defects themselves instead of the measurement, with the formula fitted on the stage of the simulator
+all_noleg: one voltage for the three legs; all_shift: only their constant offset corrected. The case `true` uses the defects themselves instead of the measurement, with the formula fitted on the stage of the simulator
 (ng: without the shift that the gap between the legs adds to its table, so it is not a lower bound there).
 Every 4th board has one MOSFET replaced under phase A or B (its current reads 1.55 times too high).
 """
@@ -31,7 +31,7 @@ STAGE = {"cir": dict(keys=dict(R=.172, tsw=.34e-6, tasym=.305e-6, coss=2.8e-9, q
          "ng": dict(keys=dict(R=.155, tsw=-.625e-6, tasym=0, coss=0, qboot=0, vf=.8), best=(.4502, .1203))}
 LADDER = (2, 1.5, 1, .8, .65, .5, .4, .3)
 VTS = 26 * 16000                       # [V per s of dead time]
-CASES = ["none", "gains", "formula", "halls", "lpf1", "all", "all_lpf1", "all_noleg", "all_nohall", "true"]
+CASES = ["none", "gains", "formula", "halls", "lpf1", "all", "all_lpf1", "all_noleg", "all_nohall", "true", "all_shift"]
 
 
 def board(n):
@@ -117,7 +117,7 @@ def setup(case, n, a, m, mraw):
     if full:
         c = [f"D{m['U']:.4f}", f"DT{m['a']:.4f}"]; know = [f"MR{m['R']:.4f}", f"MK{m['KV']:.3f}"]
         if case != "all_noleg":
-            c += ["DL" + ",".join(f"{1e3 * m['L' + x]:.0f}" for x in "abc"), "DS" + ",".join(f"{1e3 * m['S' + x]:.0f}" for x in "abc")]
+            c += ["DL" + ",".join(f"{1e3 * m['L' + x] * (case != 'all_shift'):.0f}" for x in "abc"), "DS" + ",".join(f"{1e3 * m['S' + x]:.0f}" for x in "abc")]
     if case == "true":
         g = np.ones(2); U, i0 = STAGE[a.stage]["best"]; dt = b["dt"] * VTS; ds = b["ds"] * VTS
         c = [f"D{U + dt.mean():.4f}", f"DT{i0}"] + [q + ",".join(f"{1e3 * v:.0f}" for v in w - w.mean()) for q, w in (("DL", dt), ("DS", ds))]

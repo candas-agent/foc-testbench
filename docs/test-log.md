@@ -6242,3 +6242,42 @@ received bytes are made inside the chip (pull of PB11 switched by TIM6 + DMA2): 
   interrupt does not move (max 161), the main loop takes 9.5 ms.
 - Not measured: a real STM32F103, a cable with noise, the motor running.
 - Left on the board: 3946 `serialcost_sfoc_f103` (no motor console: flash before any session).
+
+## 2026-12-29: #139 #7 all the compensations together, on boards that measure themselves (simulation only, asked by Candas)
+`test_native/benchfw/compensate_all.py`, `test_native/motorid/selfcal.cpp`. Each board measures itself (leg_id, then motor_id with the gains just found), then the bench firmware runs with those values, not the true ones.
+Library 195329a (formula) + patches/deadtime-per-leg.patch (one voltage and one constant offset per leg, trial), drivers 1f67e02, wheel 6427, loop 505 us (536 with compensation), current PI 100 Hz. Off: simulator output byte-identical to main (6 of 6).
+Boards: 12 at random on `circuit=1`, 8 on the ngspice leg table. Assumed defects, not measured: common current scale +-5 %, A / B +-3 % each, dead time +-0.2 us and edge shift +-0.1 us per leg, halls 1 deg sd, zeros left +-15 mA,
+R -10 / +20 mOhm; every 4th board one MOSFET replaced under A or B (reads x1.55). Median (worst) below.
+
+**What the board finds** (ordinary boards, circuit=1 / ngspice leg): A / B ratio 0.07 (0.12) / 0.10 (0.13) %; R 2.9 (5.5) / 2.7 (5.2) %, nearly all from the common scale it cannot see: without it 0.3 (1.0) / 0.4 (0.9) %; KV 0.7 (1.0) / 0.6 (0.7) %;
+halls 0.3 (0.7) / 0.2 (0.3) deg; formula voltage 7 (11) / 2 (5) % from the best fit. Voltage lost by the legs, 0.38 A: 357 -> 53 (86) / 393 -> 48 (58) mV left. One MOSFET replaced: ratio still 0.1 %, but the board cannot tell which sensor
+is wrong and takes the mean: both read ~25 % high, R -23 %, real current and torque about 20 % low.
+
+**Ordinary boards, circuit=1** (9). Current: true ripple, harmonics 1-8 [mA]; speed: harmonics 1-12 [mrad/s]; sound: A-weighted torque against "nothing" [dB]; floor: lowest speed held with the observer driving, ladder 2 / 1.5 / 1 / .8 / .65 / .5 / .4 / .3 rad/s.
+
+| | current 2 / 5 / 10 rad/s | speed 2 / 5 / 10 | sound 2 / 5 / 10 | floor |
+|---|---|---|---|---|
+| nothing (true R, KV) | 53 / 65 / 96 | 57 / 23 / 15 | 0 | 2 (2) |
+| gains | 51 / 64 / 94 | 57 / 24 / 15 | 0 / 0 / 0 | 2 (2) |
+| formula | 47 / 58 / 89 | 57 / 23 / 14 | 0 / -1 / -3 | 0.65 (0.65) |
+| hall table | 52 / 60 / 86 | 54 / 24 / 15 | 0 / 0 / 0 | 2 (2) |
+| filter 1 ms | 55 / 71 / 106 | 56 / 23 / 16 | -4 / -2 / +1 | 2 (2) |
+| **all, 0.32 ms** | 30 / 31 / 53 | 40 / 15 / 7 | 0 / -1 / -3 | 0.4 (0.65) |
+| **all, 1 ms** | 32 / 33 / 58 | 40 / 15 / 8 | -4 / -4 / -3 | 0.4 (0.65) |
+| all but the difference between legs | 37 / 49 / 72 | 59 / 24 / 14 | 0 / -1 / -3 | 0.65 (0.8) |
+| all but the hall table | 33 / 38 / 61 | 42 / 14 / 8 | 0 / -1 / -2 | 0.4 (0.65) |
+| all, defects known exactly | 31 / 32 / 52 | 42 / 15 / 8 | 0 / 0 / -2 | 0.4 (0.5) |
+
+- ngspice leg (6): nothing -> all: current 50 / 59 / 73 -> 31 / 32 / 40, speed 49 / 19 / 12 -> 44 / 15 / 7, floor 2 (2) -> 0.5 (0.65), 1 ms -4 / -3 / -4 dB. Same order, except the speed ripple at 2 rad/s, which hardly moves.
+- MOSFET replaced (3 + 2 boards): current at 2 rad/s 113 -> 30 / 111 -> 22, speed 96 -> 42 / 96 -> 11; here the gains do nearly everything (45 and 34 alone on circuit=1). Two of these 5 boards cannot hold 2 rad/s with the observer without compensation; with all, 0.3 to 0.65.
+- **Is the measurement exact enough? Yes**: measured values do as well as the exact defects. The formula voltage stays under the 15 % that lost the gain on 28/12.
+- **The difference between legs matters with the slow loop**: one voltage for the three legs leaves the speed ripple as it was. Correcting only the constant offsets gives 48 / 19 mrad/s at 2 / 5 rad/s, so both parts count. ("Little" in the 28/12
+  entry was with a 16 kHz loop and the true angle.) The size of these differences on a real board is not known: the gain depends on it.
+- Hall table: small and useful at 10 rad/s mostly (worst board 119 -> 69 mA).
+- **Filter 1 ms, stability**: step of 0.7 A on d, overshoot 5 (7) % -> 8 (11) %, ngspice leg 5 (7) -> 11 (15). With the calculation time between reading and writing (`calc_us=350`, assumed; the simulator has none otherwise): 5 (6) -> 12 (14) %, 20 % on the
+  board with a replaced MOSFET; with L 30 % lower too: 8 (10), 17 %. Always settles, in 7.5 ms at most. Phase margin by hand calculation, that delay in: 57 -> 45 deg; loop 1.5 times too strong: 33. A 2 ms filter: 35.
+- **What is left with everything on**, 8 boards, one cause removed at a time, 2 / 5 rad/s, speed harmonics 41 / 15 mrad/s: zeros of the current sensors gone 24 / 11; reading noise 33 / 14; hall jitter 39 / 14; wheel bump 41 / 14; back-EMF shape 41 / 14;
+  all these gone (only the error of the formula left) 13 / 7. Current 31 / 31 mA: zeros 24 / 29, all gone 21 / 25. So the zeros of the sensors come first, then the shape of the formula.
+- Resistance seen by the running current loop (0.5 to 1.2 A): nothing +48 (51) %, all +1 (8) %.
+- Limits: model only; same bus voltage (26 V) and temperature for the measurement and the run; the per-leg part is not in any published library; start from standstill without halls not tried; the full ngspice circuit was not run in closed loop, only its leg table.
+  Raw results: project folder compensations-ensemble.
