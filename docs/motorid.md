@@ -1,0 +1,33 @@
+# The board measures its own motor (src/motorid)
+
+Candas1/simplefoc-work#139. **Simulation only: no real motor measured yet.** Results: test log, entries "#139".
+
+Two tests, about 3.4 s: wheel held still (R, dead time, Ld, Lq), then free, one turn each way (flux, Halls, inertia, dry and viscous friction,
+bump once per turn). Usage: `mid_start`, then `mid_period` in the PWM interrupt, `mid_poll` in the main loop, `mid_finish` at the end.
+
+## What it needs
+Each input is measured, given by hand, or absent; each constant already known can be given (`known`). `how[]` tells for each result: found, given,
+to multiply by the bus voltage (`MID_PER_VOLT`), or not found (`MID_NO`).
+
+| Absent | What is left |
+|---|---|
+| nothing | everything |
+| bus voltage | everything per volt, dead time in seconds; everything in real units if the flux (KV) or R is given, and then the bus voltage too |
+| Halls | R, Ld, Lq, dead time |
+| phase currents | flux only; **no overcurrent protection**, the voltage is the only limit (`volt_rest`) |
+| phase currents, but bus current measured | flux, R and dead time (rough) |
+| phase currents and Halls | nothing |
+
+R, Ld, Lq and dead time given: the wheel is not held, 1.2 s in all.
+
+## Limits
+- `mid_limit(&config, amps)`: jumps of 60 % of the current limit, stops above the limit. Set `volt_held` too (about twice the voltage of the test
+  current at rest): without it a dead current sensor is not seen and the current is not limited.
+- A current sensor that reads x % wrong gives R, L, inertia and friction x % wrong. Nothing inside the test shows it if both are wrong alike.
+- Friction without a whole turn each way: the bump once per turn passes for friction. Heavy wheels stop at 1.5 s per way.
+- Checks for a fault: result code (`MID_TRIP`, `MID_FAILED`, `MID_BLIND`), `used` (phase opened while turning: low), `uneven` (tight spot, Hall out of
+  place), `hall[]`, spread of `phase[]`, and the constants against those of the same motor when it was good. `left` is NOT a good alarm.
+
+## Size
+`MID_EVERY` (periods per sample kept, default 4), `MID_MECHANICS=0` (no inertia, no friction, nothing without phase currents), `MID_REAL=float`.
+SIZES
