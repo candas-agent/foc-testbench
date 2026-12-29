@@ -6397,5 +6397,5 @@ d0f4aa3 + b691018, 195329a) and seeds, 64-bit builds.
   whatever `th0`: runs from rest are no longer identical to the older ones (static vector 0.6 V: iq has the other sign), running averages are the same.
 - About 1.6 x slower, still faster than real time.
 
-New keys: `esr` (series resistance of the bus capacitor; 0.04 on the F103 at 5 rad/s: lowest bus voltage 25.989 -> 25.923 V, motor unchanged) and `adc_shunt` (ESC1: no
+New keys: `esr` (series resistance of the bus capacitor; 0.04 on the F103: lowest bus voltage 25.989 -> 25.923 V, motor unchanged) and `adc_shunt` (ESC1: no
 difference in normal running), both 0 by default. `lsat` / `isat` follow the new definition (benchsim README). Not replayed: `dt_shape.py` (its experimental library build).
