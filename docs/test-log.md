@@ -6324,6 +6324,24 @@ sensor zeros assumed wrong by up to +-15 mA after the start-up calibration. `XZS
   until the next start), the slow noise of the real sensors (F103 ~3 mA over 1 s, 2026-12-17). To measure on a board first: zero with 50 % against low sides on, motor stopped, then unplugged.
   Raw results: project folder zero-au-demarrage.
 
+## 2026-12-29: current ripple, each improvement added to the previous ones (simulation only, asked by Candas, no issue)
+Boards, self measurement and libraries of the #139 / #98 entries above (`compensate_all.py`), ordinary boards only. New here: the state before the #94 fix (both sensor zeros 29 mA low, as read on the board on 16/12, on top of the
+assumed +-15 mA) and the old ramp (library 5cfdabf, D 0.367, DT 0.277). Each line adds to the one above. Median (worst): true current ripple, harmonics 1-8 [mA] / speed, harmonics 1-12 [mrad/s].
+
+| | `circuit=1`, 2 rad/s, 12 boards | `circuit=1`, 5 rad/s, 12 | ngspice leg table, 2 rad/s, 8 |
+|---|---|---|---|
+| ramp, before the #94 fix | 82 (114) / 127 | 83 (108) / 40 | 84 (108) / 137 |
+| + #94 fix | 57 (69) / 52 | 72 (93) / 23 | 58 (62) / 56 |
+| + formula instead of the ramp | 43 (61) / 51 | 55 (92) / 22 | 39 (52) / 54 |
+| + per leg values, gains, hall table | 29 (37) / 40 | 31 (48) / 15 | 30 (34) / 40 |
+| + zero 1 s before the start, 50 % | 28 (31) / 32 | 29 (46) / 11 | 21 (38) / 19 |
+| or zero with the low sides on | 21 (31) / 15 | 28 (48) / 8 | 20 (29) / 13 |
+
+- #94, formula and per leg values help on every board at 2 rad/s (12 of 12 and 8 of 8). The new zero acts mostly on the speed: current -6 / -9 mA with the low sides on, against the line before (11 of 12, 8 of 8); at 50 % 9 of 12, 5 of 8.
+- No compensation instead of the ramp, #94 fix in: 51 / 65 / 50 mA, a little better than the ramp here (as on 28/12).
+- **The current read by the firmware hides nearly all of this**: iq sd 55 -> 50 mA from the first to the last line at 2 rad/s. The board read 0.054 before and 0.052-0.055 A after #94 (16/12), its speed sd 0.162 -> 0.063-0.072 rad/s.
+- Limits: model only, assumed defect sizes; only #94 has run on a board. Scripts, raw results, figure (with the board campaign of 20/11): project folder ondulation-historique.
+
 ## 2026-12-29: #139 dead time before the high side and before the low side, told apart by moving the current reading (simulation only, asked by Candas)
 ngspice, one F103 leg (4 sets of parts of 28/12) + its current amplifier, constant phase current, 50 %. The amplifier of the board is not known: 0.7 / 1 / 3 / 6 MHz with 0.4 / 0.6 / 2 / 4 V/us and 5 to 20 pF at its input were tried.
 Reading moved by one timer tick (15.6 ns), 4 readings per point, noise 3 LSB. Truth = shift of the node edge between the two current signs.
