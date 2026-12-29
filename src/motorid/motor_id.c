@@ -8,7 +8,10 @@
 #define LEVELS 5            // its currents: 1, 2/3, 1/2, 1/3 and 1/4 of the level asked
 #define PULSE 4000          // small pulses, wheel still held: 0.25 s across (lq), then as long along the current (ld)
 #define HALF 20             // time between two pulses, 1.25 ms
-#define TURN 24000          // free wheel test, 1.5 s
+#ifndef WAY_MIN             // free wheel test, one way then the other. Each: at least 0.5 s and one turn of the wheel (else the bump once
+#define WAY_MIN 8000        // per turn passes for friction), at most 1.5 s (heavy wheel)
+#define WAY_MAX 24000
+#endif
 #define TERMS 9             // iq, change of iq, speed, speed x id, dead time of phases A, B, C, placement of Halls A, B (C: reference)
 #define SMALL 102           // 0.2 A: below, the effect of the dead time is not known well
 #define VMAX 17000
@@ -18,9 +21,14 @@ static i32 k, integ_d, integ_q, ua, ub, target; static uint32_t lfsr;
 static struct { int16_t ia, ib, va, vb; } ring[RING];              // two phase currents, voltage as two axes
 static struct { i32 at; uint16_t angle; uint8_t hall; } edge[8]; static volatile uint32_t e_in; static uint32_t e_out;
 static i32 last_sector; static uint32_t last_code;
+static i32 ways, way_from, pos, pos_far;                            // direction in progress, its first period, Hall steps, where the wheel turned back
 static i64 st_v[LEVELS + 1], st_i[LEVELS + 1], st_v2[LEVELS + 1]; static i32 st_n[LEVELS + 1], st_sum;   // still test, per current, last: full current, half of the switchings: sums, squares of the sums of a step, steps
 static i64 pu_v[2], pu_i[2], pu_d[2]; static i32 pu_last;           // pulses across, along: sums signed by the pulse, voltage, current x2, change of current
 static i64 G[TERMS * (TERMS + 1) / 2], B[TERMS], V2; static i32 lines, sum[TERMS + 1], n_in, iq0, w_prev, dt_prev, off_prev[2];
+// mechanics: between two changes of direction, angle = start + speed x t + (torque - dry friction - viscous friction x speed - bump once per turn) summed twice / inertia
+#define MECH 5              // current summed twice, t^2 / 2 with the sign of the speed, angle summed once, cosine and sine of the wheel angle summed twice
+#define COLS (MECH + 3)     // 1, t, the ones above, angle of the edge
+static struct { i32 t, turn, n; i64 v, p, x; double bv[2], bp[2], g[COLS][COLS]; } run_; static double M[MECH + 1][MECH + 1]; static i32 edges, wheel;
 static const int16_t quarter[65] = {0,804,1608,2411,3212,4011,4808,5602,6393,7180,7962,8740,9512,10279,11039,11793,12540,13279,14010,14733,15447,16151,16846,17531,18205,18868,19520,20160,20788,21403,22006,22595,23170,23732,24279,24812,25330,25833,26320,26791,27246,27684,28106,28511,28899,29269,29622,29957,30274,30572,30853,31114,31357,31581,31786,31972,32138,32286,32413,32522,32610,32679,32729,32758,32767};
 static i32 sine(uint32_t a) {
   uint32_t x = a & 0x7fff; if (x > 0x4000) x = 0x8000 - x;
@@ -31,7 +39,23 @@ static i32 third(i32 x) { return (x * 21845 + 32768) >> 16; }
 static i32 inv_sqrt3(i32 x) { return (x * 9459 + 8192) >> 14; }
 static i32 clamp(i32 x, i32 m) { return x > m ? m : x < -m ? -m : x; }
 
+static void run_open(void) { i32 *z = (i32 *)&run_; for (unsigned a = 0; a < sizeof run_ / 4; a++) z[a] = 0; }
+static void run_point(void) {
+  double t = run_.t * (1 / 1024.), c[COLS] = {1, t, run_.p * (1 / 1073741824.), (run_.turn < 0 ? -.5 : .5) * t * t, run_.x * (1 / 67108864.), run_.bp[0], run_.bp[1], run_.turn * (1 / 65536.)};
+  for (int a = 0; a < COLS; a++) for (int b = a; b < COLS; b++) run_.g[a][b] += c[a] * c[b];
+  run_.n++;
+}
+// End of a stretch: its own start angle and speed are eliminated, the rest is added to the sums of the whole test.
+static void run_close(void) {
+  if (run_.n >= 6) {
+    for (int p = 0; p < 2; p++) for (int a = p + 1; a < COLS; a++) { double f = run_.g[p][a] / run_.g[p][p]; for (int b = a; b < COLS; b++) run_.g[a][b] -= f * run_.g[p][b]; }
+    for (int a = 0; a <= MECH; a++) for (int b = a; b <= MECH; b++) M[a][b] += run_.g[a + 2][b + 2];
+    edges += run_.n - 2;
+  }
+  run_.n = 0;
+}
 void mid_start(const mid_config *c) {
+  ways = way_from = pos = pos_far = 0; run_open(); edges = wheel = 0; for (int a = 0; a <= MECH; a++) for (int b = 0; b <= MECH; b++) M[a][b] = 0;
   cfg = *c; k = integ_d = integ_q = ua = ub = target = 0; lfsr = 0xACE1; e_in = e_out = 0; last_sector = -1; st_sum = 0; pu_last = 0;
   for (int a = 0; a < 2; a++) pu_v[a] = pu_i[a] = pu_d[a] = 0;
   for (int a = 0; a <= LEVELS; a++) st_v[a] = st_i[a] = st_v2[a] = st_n[a] = 0;
@@ -43,7 +67,7 @@ void mid_start(const mid_config *c) {
 int mid_period(const i32 i[3], uint32_t halls, i32 duty[3]) {
   duty[0] = duty[1] = duty[2] = 0;
   for (int p = 0; p < 3; p++) if (i[p] > cfg.trip || i[p] < -cfg.trip) return MID_TRIP;
-  if (k >= SETTLE + STILL + 2 * PULSE + TURN) return MID_DONE;
+  if (ways == 2) return MID_DONE;
   i32 mean = third(i[0] + i[1] + i[2]), a = i[0] - mean, b = inv_sqrt3(i[1] - i[2]);
   i32 sector = cfg.hall_lower[halls & 7]; if (sector < 0) return MID_FAILED;
   uint32_t th; i32 t = k - SETTLE; int still = t < STILL + 2 * PULSE, sign = 0, along = 0, across = 0, half = 0;
@@ -58,13 +82,16 @@ int mid_period(const i32 i[3], uint32_t halls, i32 duty[3]) {
       pu_i[along] += (before + sign) * now; if (u % HALF == 0) { pu_d[along] += before * (now - pu_last); pu_last = now; }
     } else if (at >= 80) { st_sum += ua; st_i[l] += a; }                    // second half of a step
     if (at == 159 && t < STILL) { st_v[l] += st_sum; st_v2[l] += (i64)st_sum * st_sum; st_n[l]++; st_sum = 0; }
-  } else {                                                           // free wheel: random current jumps every 2.5 ms, direction changed every 0.3 s
+  } else {                                                           // free wheel: random current jumps every 2.5 ms
     t -= STILL + 2 * PULSE; th = sector + 5461;
-    if (t % 40 == 0) { for (int n = 0; n < 8; n++) lfsr = (lfsr >> 1) ^ (-(lfsr & 1) & 0xB400u); target = ((i32)(lfsr & 1023) * 5 / 4 - 256) * cfg.level >> 10; if (t / 4800 & 1) target = -target; }
+    if (t % 40 == 0) { for (int n = 0; n < 8; n++) lfsr = (lfsr >> 1) ^ (-(lfsr & 1) & 0xB400u); target = ((i32)(lfsr & 1023) * 5 / 4 - 256) * cfg.level >> 10; if (ways) target = -target; }
     uint32_t at = t & (RING - 1);
     if (sector != last_sector && last_sector >= 0) {
       int up = (int16_t)(sector - last_sector) > 0; uint32_t e = e_in; edge[e & 7].at = t; edge[e & 7].angle = up ? sector : last_sector; edge[e & 7].hall = halls ^ last_code; e_in = e + 1;
+      pos += up ? 1 : -1; if (ways ? pos > pos_far : pos < pos_far) pos_far = pos;
     }
+    i32 went = pos - pos_far, spent = t - way_from; if (went < 0) went = -went;
+    if ((spent >= WAY_MIN && went >= 6 * cfg.pole_pairs) || spent >= WAY_MAX) { ways++; way_from = t; pos_far = pos; }
     last_sector = sector; last_code = halls; ring[at].ia = a; ring[at].ib = i[1] - mean;
   }
   i32 s = sine(th), c = sine(th + 0x4000), id = (a * c + b * s) >> 15, iq = (b * c - a * s) >> 15;
@@ -95,9 +122,10 @@ static void add(i32 n, uint32_t th, i32 w, const i32 off[2]) {
     iq0 = iq;
   }
   i32 pa = a0 + a1, pb = b0 + b1, pc = -pa - pb;                      // twice the mean current of the period
+  uint32_t m = (th + w / 2) >> 16; i32 s = sine(m), c = sine(m + 0x4000), y = inv_sqrt3(pa + 2 * pb), iq = (y * c - pa * s) >> 15;
+  run_.p += run_.v + iq / 2; run_.v += iq;
   if ((pa < 0 ? -pa : pa) < 2 * SMALL || (pb < 0 ? -pb : pb) < 2 * SMALL || (pc < 0 ? -pc : pc) < 2 * SMALL) { n_in = 0; for (int p = 0; p <= TERMS; p++) sum[p] = 0; return; }
-  uint32_t m = (th + w / 2) >> 16; i32 s = sine(m), c = sine(m + 0x4000), y = inv_sqrt3(pa + 2 * pb);
-  i32 iq = (y * c - pa * s) >> 15, id = (pa * c + y * s) >> 15;
+  i32 id = (pa * c + y * s) >> 15;
   sum[0] += iq; sum[2] += w >> 10; sum[3] += ((w >> 10) * id) >> 12;
   i32 da = -s >> 5, half = c * 887 >> 15, db = half - da / 2, dc = -half - da / 2;             // share of each phase in the q voltage, x1024, x3/2
   sum[4] += pa > 0 ? da : -da; sum[5] += pb > 0 ? db : -db; sum[6] += pc > 0 ? dc : -dc;
@@ -107,8 +135,10 @@ static void add(i32 n, uint32_t th, i32 w, const i32 off[2]) {
 void mid_poll(void) {
   while (e_in - e_out >= 2) {
     i32 from = edge[e_out & 7].at, to = edge[(e_out + 1) & 7].at, dt = to - from; int16_t step = edge[(e_out + 1) & 7].angle - edge[e_out & 7].angle;
-    uint32_t th = (uint32_t)edge[e_out & 7].angle << 16; e_out++;
-    if (dt >= SLOW || (step < 7000 && step > -7000) || step > 15000 || step < -15000) { n_in = 0; for (int p = 0; p <= TERMS; p++) sum[p] = 0; dt_prev = 0; continue; }
+    uint32_t th = (uint32_t)edge[e_out & 7].angle << 16; e_out++; wheel += step; if (cfg.pole_pairs && (wheel >= 65536 * cfg.pole_pairs || wheel <= -65536 * cfg.pole_pairs)) wheel -= (wheel > 0 ? 65536 : -65536) * cfg.pole_pairs;
+    if (dt >= SLOW || (step < 7000 && step > -7000) || step > 15000 || step < -15000) { n_in = 0; for (int p = 0; p <= TERMS; p++) sum[p] = 0; dt_prev = 0; run_close(); continue; }
+    if (run_.n && (run_.turn ^ step) < 0) run_close();
+    if (run_.n == 0) { run_open(); run_point(); }
     int fresh = dt_prev == 0; i32 w = (i32)step * 65536 / dt, span = (dt + dt_prev) / 2, dw = fresh ? 0 : (w - w_prev) / span; w_prev = w; dt_prev = dt;
     i32 off[2], doff[2], size = w < 0 ? -w : w;                       // the same straight line for the effect of a badly placed Hall
     for (int p = 0; p < 2; p++) {
@@ -117,6 +147,11 @@ void mid_poll(void) {
     }
     th += w / 2; i32 now = w - dw * (dt / 2);                         // speed: straight line; angle: even steps between the two edges
     for (i32 n = from; n < to; n++) { add(n, th, now, off); th += w; now += dw; off[0] += doff[0]; off[1] += doff[1]; }
+    if (cfg.pole_pairs) {                                             // force of the bump taken as constant between two edges
+      uint32_t at = (uint32_t)((wheel - step / 2) / cfg.pole_pairs); double d = dt * (1 / 1024.);
+      for (int a = 0; a < 2; a++) { double f = sine(at + (a ? 0 : 0x4000)) * (1 / 32768.); run_.bp[a] += (run_.bv[a] + f * d / 2) * d; run_.bv[a] += f * d; }
+    }
+    run_.t += dt; run_.x += (i64)run_.turn * dt + (i64)step * dt / 2; run_.turn += step; run_point();
   }
 }
 // Straight line y = a + b x through sums of n, x, y, x^2, x y.
@@ -142,6 +177,28 @@ static int still_fit(float volt, mid_result *r) {
   }
   return line(sum, &r->dead, &r->q);
 }
+// acceleration = current x a - dry friction / inertia - speed x viscous friction / inertia - bump / inertia, electrical angle.
+static void mechanics(float ts, mid_result *r) {
+  run_close(); double inv[MECH][MECH], m[MECH][MECH + 1], x[MECH], k[MECH], c[MECH]; if (edges < 12 || cfg.pole_pairs == 0) return;
+  for (int a = 0; a < MECH; a++) { for (int b = 0; b <= MECH; b++) m[a][b] = a <= b ? M[a][b] : M[b][a]; for (int b = 0; b < MECH; b++) inv[a][b] = a == b; }
+  for (int p = 0; p < MECH; p++) {
+    if (m[p][p] <= 0) return;
+    for (int q = 0; q < MECH; q++) if (q != p) { double f = m[q][p] / m[p][p]; for (int b = p; b <= MECH; b++) m[q][b] -= f * m[p][b]; for (int b = 0; b < MECH; b++) inv[q][b] -= f * inv[p][b]; }
+  }
+  double rest = M[MECH][MECH]; for (int p = 0; p < MECH; p++) { x[p] = m[p][MECH] / m[p][p]; rest -= x[p] * M[p][MECH]; }
+  if (x[0] <= 0) return;
+  // current summed twice: unit 1/1024 A (two readings), 2^30 of them; time in 1024 periods; angle in turns
+  const double T = 1024. * ts, pp = cfg.pole_pairs, two_pi = 6.283185307, torque = 1.5 * pp * r->flux, s2 = rest > 0 && edges > MECH ? rest / (edges - MECH) : 0;
+  for (int p = 0; p < MECH; p++) {                                     // in amperes: ratio to the effect of the current; its spread
+    k[p] = p ? x[p] / x[0] : 0; double v = inv[p][p] / m[p][p] + (p ? -2 * k[p] * inv[p][0] / m[p][p] + k[p] * k[p] * inv[0][0] / m[0][0] : 0);
+    c[p] = v > 0 ? 8 * __builtin_sqrt(v * s2) / x[0] : 0;               // 8 instead of 2: errors of neighbouring edges look alike (set on 199 simulated motors)
+  }
+  const double visc = torque * pp * T / two_pi;                         // ampere per (electrical turn / T) -> N.m.s/rad
+  r->inertia = torque * pp * T * T / two_pi / x[0]; r->dry = -k[1] * torque; r->viscous = -k[2] * visc;
+  r->bump = __builtin_sqrt(k[3] * k[3] + k[4] * k[4]) * torque;
+  const double fl = .012;                                              // error of the flux, common to the three
+  r->inertia_margin = (c[0] + fl) * r->inertia; r->dry_margin = c[1] * torque + fl * r->dry; r->viscous_margin = c[2] * visc + fl * r->viscous;
+}
 int mid_finish(float vbus, float ts, mid_result *r) {
   float m[TERMS][TERMS + 1], volt = vbus / 32768.f; if (lines < 100 || pu_d[0] <= 0 || pu_d[1] <= 0 || !still_fit(volt, r)) return MID_FAILED;
   r->dead *= .75f / vbus * ts;
@@ -166,5 +223,5 @@ int mid_finish(float vbus, float ts, mid_result *r) {
   float speed = m[2][TERMS] / m[2][2] * size[2], ha = m[7][TERMS] / m[7][7] * size[7] / speed * 60.f, hb = m[8][TERMS] / m[8][8] * size[8] / speed * 60.f;
   r->hall[0] = ha - (ha + hb) / 3; r->hall[1] = hb - (ha + hb) / 3; r->hall[2] = -(ha + hb) / 3;
   r->flux = m[2][TERMS] / m[2][2] * size[2] * volt * 4194304.f / 6.2831853f * ts;
-  return MID_DONE;
+  mechanics(ts, r); return MID_DONE;
 }

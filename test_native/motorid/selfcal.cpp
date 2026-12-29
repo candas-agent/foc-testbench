@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
   mid_result r = {};
   { Plant plant(p); plant.th = k["th"]; plant.setEnabled(true); plant.setDuty(.5, .5, .5); double sq = 0, z[2] = {0, 0}; const int rest = 3200;
     for (int n = 0; n < rest; n++) { plant.advance(ts); double a = read(plant.adc_a, 0) / f[0], b = read(plant.adc_b, 1) / f[1]; z[0] += a / rest; z[1] += b / rest; sq += (a * a + b * b) / rest / 2; }
-    mid_config c = {}; c.kp = kp; c.ki = ki; c.level = 3 * 512; c.trip = 8 * 512; c.late = 32768; c.noise = 2 * (sq - (z[0] * z[0] + z[1] * z[1]) / 2) * 262144;
+    mid_config c = {}; c.pole_pairs = p.pp; c.kp = kp; c.ki = ki; c.level = 3 * 512; c.trip = 8 * 512; c.late = 32768; c.noise = 2 * (sq - (z[0] * z[0] + z[1] * z[1]) / 2) * 262144;
     for (int h = 0; h < 8; h++) c.hall_lower[h] = -1;
     for (int n = 0; n < 6; n++) { auto on = [&](double s) { return std::fmod(60 + 60 * n - s + 720, 360) < 180; }; c.hall_lower[(on(30) ? 1 : 0) | (on(270) ? 2 : 0) | (on(150) ? 4 : 0)] = (30 + 60 * n) * 65536 / 360; }
     mid_start(&c);
