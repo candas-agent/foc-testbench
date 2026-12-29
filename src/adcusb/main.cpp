@@ -79,7 +79,7 @@ static void run() {
     setQuiet(full ? 12 : 0);
     delay(5);
     const PhaseCurrent_s c = cs.getPhaseCurrents();
-    say("CONTROL duty %d %%: %.2f %.2f %.2f V", full * 100, c.a, c.b, c.c);
+    say("CONTROL duty %d %%: %d %d %d mV", full * 100, (int)(c.a * 1000), (int)(c.b * 1000), (int)(c.c * 1000));
   }
   play("no write of the duty cycles", NO_WRITE, n);
   play("written by the library at any instant", LIBRARY, n);
@@ -99,7 +99,7 @@ void setup() {
 #ifndef SIM_BOARD
   delay(100);
   const float bus = analogRead(PA0) * 3.3f / 1024 * (169 + 18) / 18;  // resistors of the ESC1
-  if (bus > 6) { say("DACLOOP STOP: %.1f V on the bus, this test is for USB alone", bus); while (1) {} }
+  if (bus > 6) { say("DACLOOP STOP: %d mV on the bus, this test is for USB alone", (int)(bus * 1000)); while (1) {} }
 #endif
   driver.voltage_power_supply = SUPPLY;
   driver.pwm_frequency = 25000;
@@ -117,5 +117,7 @@ void setup() {
 #endif
 }
 void loop() {
-  if (Serial.read() == 'R') run();
+  static uint32_t last = 0;
+  if (Serial.read() == 'R') { run(); last = millis() + 5000; }
+  if ((int32_t)(millis() - last) > 1000) { last = millis(); say("DACLOOP ready"); }  // no reset needed to run it again
 }
