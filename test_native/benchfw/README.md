@@ -182,6 +182,9 @@ library patch patches/deadtime-per-leg.patch, second power stage patches/plant-l
 observer drives), `SE<a>,<b>,<c>` then `ST1` (hall table = ideal grid + these errors), `DL` / `DS<a>,<b>,<c>` (loss and offset of each leg [mV]);
 key `calc_us`: calculation time between the reading of the currents and the PWM write.
 
+`./start_zero.py`: zero of the current sensors measured again before each start (firmware command `XZS`, Candas1/simplefoc-work#98), on the boards of
+compensate_all.py: error left per duration and method (`left`), ripple with and without (`run`, `table`), wheel turned by hand meanwhile (`push`).
+
 `./audible_ripple.py`: torque ripple in the audible band (100 Hz - 10 kHz, and with the A weighting) on the F103 6427, 0 to 20 rad/s,
 before / after each improvement (loop rate, dead-time compensation, sensor gains, averaged readings, current filter). Uses the script
 line `rec <file> <us>`: true torque, id, iq and speed at a fixed step. Model only: no cogging, no sound transmission.
