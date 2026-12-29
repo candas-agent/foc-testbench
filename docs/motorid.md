@@ -28,6 +28,15 @@ R, Ld, Lq and dead time given: the wheel is not held, 1.2 s in all.
 - Checks for a fault: result code (`MID_TRIP`, `MID_FAILED`, `MID_BLIND`), `used` (phase opened while turning: low), `uneven` (tight spot, Hall out of
   place), `hall[]`, spread of `phase[]`, and the constants against those of the same motor when it was good. `left` is NOT a good alarm.
 
+## Other steps (same rules: `..._start`, `..._period` in the PWM interrupt, `..._finish`)
+- `angle_id`: angle sensor (magnetic sensor, encoder). A current vector drags the rotor one turn forward, then back at half the current. Gives direction,
+  pole pairs, electrical zero and the error curve of the sensor; `angle_true()` corrects a reading, `angle_halls()` feeds the free wheel test of `motor_id`
+  on a motor without Halls. Default turn 0.5 s; a rotor heavy for its torque needs a slower one (`angle_turn()`). Refused (`ANGLE_FAILED`): try half the speed,
+  then more current (friction above 35 % of the torque of the test current).
+  Cogging torque: same step built with `ANGLE_WAVES=8`, the waves of the motor in `.order` and a turn of 4 to 8 s; do not use the sensor curve of that run.
+- `pulse_id`: inductance at several currents (saturation) and delay between a duty cycle and the current read. 1.1 s.
+- `tune`: gains of the SimpleFOC current and speed loops from the constants above.
+
 ## Size
 `MID_EVERY` (periods per sample kept, default 4), `MID_MECHANICS=0` (no inertia, no friction, nothing without phase currents), `MID_REAL=float`.
 
@@ -38,6 +47,8 @@ Compiled by GCC for the F103 (build 52573308416), motor_id.c alone:
 | default | 11.0 KB | 2.9 KB |
 | `MID_REAL=float` | 10.6 KB | 2.5 KB |
 | `MID_MECHANICS=0` (R, L, flux, dead time, Halls) | 7.1 KB | 2.0 KB |
+
+The other steps (build 52578849116), each on its own: `angle_id` 4.1 KB flash / 0.3 KB RAM, `pulse_id` 2.1 / 0.2 KB, `tune` 0.3 / 0 KB.
 
 Plus the compiler's arithmetic routines: `float` ones are already there with SimpleFOC; the default also brings the `double` ones, 2.4 KB more in the whole program
 than with `float`. The RAM is only needed during the measurement. No accuracy lost against the earlier 6 KB of RAM; `MID_EVERY=8` saves 0.5 KB more (KV 0.5 %, inertia 0.7 %).

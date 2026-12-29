@@ -6584,3 +6584,50 @@ up to ~23 rad/s.
 Plus the compiler's arithmetic routines: `float` ones are already there with SimpleFOC; the default also brings the `double` ones, 2.4 KB more in the whole program
 than with `float`. The RAM is only needed during the measurement. One sample kept for 4 periods: RAM halved (5.97 KB, clang, with every period)
 without loss of accuracy. Time per period on a real F103 not measured since.
+
+
+## 2026-12-29: #139 angle sensor error, automatic gains, cogging, saturation, reading delay
+
+Simulation only (`test_native/motorid`: `./angles`, `./angles random t`, `./cogging`, `./pulses`; `test_native/benchfw/autotune.py`), no board, no motor.
+Motor models: 5065 as measured on the Phoque2 (pole pairs 7, R 0.031, J 8.2e-5, cogging 14 per turn) and wheel 6427. Usage: docs/motorid.md.
+
+**Angle sensor** (`angle_id`, one slow turn each way, the second at half the current). 200 random motors (R 0.03 to 6 ohm, 4 to 20 pole pairs, sensor 12 or 14 bits,
+late by up to 0.3 ms, cogging up to 12 % of the test torque), turn chosen from a flux and an inertia known within +-40 %:
+
+| | median | 90 % under | max |
+|---|---|---|---|
+| largest error of the sensor, before [deg] | 2.06 | 3.19 | 3.68 |
+| after correction [deg] | 0.15 | 0.35 | 1.06 |
+| electrical zero, error [electrical deg] | 0.57 | 1.75 | 5.2 |
+| time [s] | 2.4 | 4.2 | 8.3 |
+
+- 199 measured, 12 of them at the second try (half the speed), 1 refused; direction and pole pairs right on all 199 (pole pairs not given on half of them).
+- With a turn of 0.5 s for everybody: 90 % under 1.0 deg, max 11: heavy rotors swing around the vector.
+- 5065, 3 A, 8 runs, worst: 1.43 deg -> 0.18; 6.5 deg -> 0.39; encoder 4096 steps 0.40 -> 0.07; sensor late by 0.5 ms: zero 1.0 electrical deg off.
+- Free wheel test on Halls made from the sensor (6.5 deg off), as is -> corrected: KV 11 -> 0.3 %, inertia 31 -> 1.4 %, dry friction 36 -> 0.8 %.
+- Dead current sensor: stopped in 0.03 s, real peak 7.5 A for 3 A asked. At 2 A half of the 5065 runs are refused.
+
+**Gains** (`tune`), F103 bench firmware (loop 536 us), wheel 6427, true values given, mean of 2 seeds. Hand: current 100 Hz with a 2 ms filter, speed P 0.2 I 0.3.
+
+| | hand | calculated | calculated + 70 % of the friction in advance (XF) |
+|---|---|---|---|
+| current step: overshoot, settling | 41 %, 13.4 ms | 5 %, 4.4 ms | |
+| load step at 2 rad/s: dip, back within 10 % | 1.02, 0.89 s | 1.01, 0.36 s | 0.97, 0.36 s |
+| start 0 to 1 rad/s: time, overshoot | 1.52 s, 0.30 | 0.51 s, 0.41 | 0.19 s, 0.43 |
+| reversal +2 to -2 | 1.89 s | 0.39 s | 0.15 s |
+| ripple at 2, 5 rad/s [mrad/s] | 57, 44 | 48, 46 | 48, 41 |
+| inertia x4: start, overshoot; reversal | 1.42 s, 0.08; 1.66 s | 0.12 s, 0.47; 0.10 s | 0.08 s, 0.68; 0.09 s |
+| inertia x0.3: start, overshoot; ripple | 1.23 s, 0.62; 243, 77 | 2.16 s, 2.25; 103, 167 | 0.89 s, 1.49; 114, 156 |
+
+- Constants wrong by 15 %: stable; dip 0.94 and 1.36, back in 0.29 and 0.78 s.
+- `slowest` (lowest speed to hold with Halls): 4 rad/s is the best compromise here; 1 rad/s makes the loop too soft to beat the dry friction (no start).
+- Light rotor on Halls: bad both ways, too few edges. Not tried: magnetic sensor, fast loop.
+
+**Cogging** (`angle_id`, 8 waves), 5065, true 14 mN m, 8 runs, error of the wave (amplitude and phase): 5 A, turn 4.1 s: 1.9 mN m (14 s in all); 8.2 s: 0.7 (26 s);
+3 A: 5.5 and 3.1. Turn of 2 s: 60 % wrong. Not possible with Halls (90 edges per turn, cogging of the wheel 270 per turn).
+
+**Saturation and delay** (`pulse_id`, 1.1 s, 8 runs): inductance within 0.8 % (2.4 % for one point with a 20 us current filter); fall of Ld found 4.6 % for 5.0 true
+(wheel, 3 A, inductance halved at 10 A), 6.0 for 6.1 (5065, 10 A). At 3 A a usual motor shows nothing: needs a current near the largest one used.
+Delay between duty cycle and reading: within 0.25 us, from 8 to 82 us.
+
+**Bus voltage scale**: nothing new; `motor_id` gives it when R or KV is known from outside (26.04 V for 26, entry above). Alone the board cannot.

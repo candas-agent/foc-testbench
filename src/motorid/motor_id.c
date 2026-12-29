@@ -43,7 +43,7 @@ static i64 G[TERMS * (TERMS + 1) / 2], B[TERMS], V2; static i32 lines, sum[TERMS
 static struct { i32 t, turn, n, back; i64 v, p, x; real bv[2], bp[2], g[COLS][COLS]; } run_; static real M[MECH + 1][MECH + 1]; static i32 edges, wheel;
 #endif
 static const int16_t quarter[65] = {0,804,1608,2411,3212,4011,4808,5602,6393,7180,7962,8740,9512,10279,11039,11793,12540,13279,14010,14733,15447,16151,16846,17531,18205,18868,19520,20160,20788,21403,22006,22595,23170,23732,24279,24812,25330,25833,26320,26791,27246,27684,28106,28511,28899,29269,29622,29957,30274,30572,30853,31114,31357,31581,31786,31972,32138,32286,32413,32522,32610,32679,32729,32758,32767};
-static i32 sine(uint32_t a) {
+i32 mid_sine(uint32_t a) {
   uint32_t x = a & 0x7fff; if (x > 0x4000) x = 0x8000 - x;
   i32 j = x >> 8, y = quarter[j]; if (j < 64) y += ((quarter[j + 1] - y) * (i32)(x & 255)) >> 8;
   return a & 0x8000 ? -y : y;
@@ -136,7 +136,7 @@ int mid_period(const i32 i[3], uint32_t halls, i32 duty[3]) {
     last_sector = sector; last_code = halls; i_sum[0] += a; i_sum[1] += i[1] - mean;                            // current: mean of the readings of a sample
     if (t % MID_EVERY == MID_EVERY - 1) { ring[at].ia = i_sum[0] / MID_EVERY; ring[at].ib = i_sum[1] / MID_EVERY; i_sum[0] = i_sum[1] = 0; }
   }
-  i32 s = sine(th), c = sine(th + 0x4000), id = (a * c + b * s) >> 15, iq = (b * c - a * s) >> 15;
+  i32 s = mid_sine(th), c = mid_sine(th + 0x4000), id = (a * c + b * s) >> 15, iq = (b * c - a * s) >> 15;
   i32 ed = across - id, eq = target - iq;
   if (k == FIRST && !no_i()) integ_d = integ_q = 0;
   integ_d = clamp(integ_d + ed * cfg.ki, VMAX << 12); integ_q = clamp(integ_q + eq * cfg.ki, VMAX << 12);
@@ -163,14 +163,14 @@ int mid_period(const i32 i[3], uint32_t halls, i32 duty[3]) {
 static void add(i32 n, uint32_t th, i32 w, const i32 off[2]) {
 #if MID_MECHANICS
   if (no_i()) {                                                      // the voltage takes the place of the current in the mechanics
-    uint32_t m = (th + w / 2 * MID_EVERY) >> 16; i32 v = (ring[n & (RING - 1)].vb * sine(m + 0x4000) - ring[n & (RING - 1)].va * sine(m)) >> 14;
+    uint32_t m = (th + w / 2 * MID_EVERY) >> 16; i32 v = (ring[n & (RING - 1)].vb * mid_sine(m + 0x4000) - ring[n & (RING - 1)].va * mid_sine(m)) >> 14;
     run_.p += (i64)MID_EVERY * (run_.v + v * MID_EVERY / 2); run_.v += v * MID_EVERY; return;
   }
 #endif
   i32 a0 = ring[n & (RING - 1)].ia, b0 = ring[n & (RING - 1)].ib, a1 = ring[(n + 1) & (RING - 1)].ia, b1 = ring[(n + 1) & (RING - 1)].ib;
   if (MID_EVERY > 1) { a1 = a0; b1 = b0; }                            // the mean over the sample itself; each reading alone: mean of both ends
   if (n_in == 0 || n_in == BLOCK) {                                  // both ends of a line: the change of iq
-    uint32_t at = MID_EVERY > 1 ? (th + w / 2 * MID_EVERY) >> 16 : th >> 16; i32 iq = (inv_sqrt3(a0 + 2 * b0) * sine(at + 0x4000) - a0 * sine(at)) >> 13;
+    uint32_t at = MID_EVERY > 1 ? (th + w / 2 * MID_EVERY) >> 16 : th >> 16; i32 iq = (inv_sqrt3(a0 + 2 * b0) * mid_sine(at + 0x4000) - a0 * mid_sine(at)) >> 13;
     if (n_in == BLOCK) {
       sum[1] = iq - iq0; i64 *g = G;
       for (int p = 0; p < TERMS; p++) { for (int q = p; q < TERMS; q++) *g++ += (i64)sum[p] * sum[q]; B[p] += (i64)sum[p] * sum[TERMS]; }
@@ -180,7 +180,7 @@ static void add(i32 n, uint32_t th, i32 w, const i32 off[2]) {
     iq0 = iq;
   }
   i32 pa = a0 + a1, pb = b0 + b1, pc = -pa - pb;                      // twice the mean current of the period
-  uint32_t m = (th + w / 2 * MID_EVERY) >> 16; i32 s = sine(m), c = sine(m + 0x4000), y = inv_sqrt3(pa + 2 * pb), iq = (y * c - pa * s) >> 15;
+  uint32_t m = (th + w / 2 * MID_EVERY) >> 16; i32 s = mid_sine(m), c = mid_sine(m + 0x4000), y = inv_sqrt3(pa + 2 * pb), iq = (y * c - pa * s) >> 15;
 #if MID_MECHANICS
   run_.p += (i64)MID_EVERY * (run_.v + iq * MID_EVERY / 2); run_.v += iq * MID_EVERY;
 #endif
@@ -219,7 +219,7 @@ void mid_poll(void) {
 #if MID_MECHANICS
     if (cfg.pole_pairs) {                                             // force of the bump taken as constant between two edges
       uint32_t at = (uint32_t)((wheel - step / 2) / cfg.pole_pairs); real d = dt * (1 / (real)1024.);
-      for (int a = 0; a < 2; a++) { real f = sine(at + (a ? 0 : 0x4000)) * (1 / (real)32768.); run_.bp[a] += (run_.bv[a] + f * d / 2) * d; run_.bv[a] += f * d; }
+      for (int a = 0; a < 2; a++) { real f = mid_sine(at + (a ? 0 : 0x4000)) * (1 / (real)32768.); run_.bp[a] += (run_.bv[a] + f * d / 2) * d; run_.bv[a] += f * d; }
     }
     run_.back = to - last * MID_EVERY;                               // the current is summed up to the end of a sample, a little after the edge
     run_.t += dt; run_.x += (i64)run_.turn * dt + (i64)step * dt / 2; run_.turn += step; run_point();
