@@ -6165,3 +6165,27 @@ Before putting the stage refitted for the 6th harmonic of the current (#77, entr
 - **Added to `circuit=1`: h5 +0.55 %, h7 -0.14 %.** Distance of the 6th harmonic to the board: 11 rad/s 67 -> 43 of 108 mA (4 runs, scatter 8-14); +-2 rad/s 10.5 -> 9.6 of 30 mA (within the scatter).
   Characterisation unchanged: R 0.201, Ud 0.379, KV 17.07 (16.83 and 17.34 without), tc 0.173, B 0.0031.
 - Checks: 11 s run (2, 15, -2 rad/s), traces identical byte for byte between main and this change without `circuit=1`, and with `circuit=1 h5=0 h7=0`. `circuit=1 h5=0 h7=0` gives back the results logged before this entry.
+
+## 2026-12-29: #102 three STM32 current sense defects found on the simulator, seen on real boards (USB alone, no motor, no supply)
+
+Library dev ae7b3ad. Found by Arduino-FOC-sim PR 69 (the library's STM32 code on simulated registers), then checked on two boards.
+- **ESC1, generic STM32G431 code, motor timer TIM2 (no repetition counter)**, 25 kHz, envs `adcusb_dev` / `adcusb_irq` (commit 76e6de5,
+  build 52469493050), `tools/dacloop.py`. "Sensor" = the board's DAC3 through OPAMP1 on PA2: 0 V at the top of the count (low sides on), 2.5 V
+  at 0 (high sides on). Controls good (0 and 1000 of 1000 readings high for a constant signal). 50000 readings per line:
+
+| duty cycles written | without option, run 1 | run 2 | with SIMPLEFOC_STM32_ADC_INTERRUPT |
+|---|---|---|---|
+| never | 0 wrong, 0 changes of side | 0, 0 | 24795, 25032 |
+| by the library, at any instant | 24614, **2942** | 24970, **2995** | 24951, 25065 |
+| by the library, far from the ends of the count | 0, 0 | 50000, 0 (side left by the line above) | 25008, 25037 |
+| in the registers at any instant, without UDIS | 0, 0 | 50000, 0 (same) | 25049, 25108 |
+
+  Without the option, only the library's writes near an end of the count change the side (UDIS holds back the update that starts the
+  ADC, the one-in-two sorting then keeps the wrong half): 5.9 % of the writes, 2.4 to 2.6 % on the simulator with the same
+  source file (its time per instruction is only estimated). With the option, one reading out of two is wrong whatever is written (not sorted).
+- **GD32F103 3946**, env `pa0check_f103` (build 52468688846), `tools/pa0_check.py`: `_getADCChannelFromPinMap(PA_1)` gives 1, `(PA_0)` never
+  returns (state unchanged after 8 s, the clock of the processor runs). PA0 is ADC channel 0, taken for "unknown channel".
+- Not tried on a board: TIM3, TIM4, the first two defects on an F103. TIM1 / TIM8 have a repetition counter: not concerned.
+- Two attempts without a result before: floats not printed and a reset during the run (52467671415); PWM pins read as sensors, the ADC sees
+  30 to 60 mV on a pin driven by the timer (52468688846, control wrong, so its zeros say nothing).
+- Left on the boards: ESC1 `adcusb_irq`, 3946 `pa0check_f103` (no motor console: flash before any session).
