@@ -1,7 +1,8 @@
 // Low-side current sense of the library on a timer without repetition counter (TIM2), checked on a B-G431B-ESC1 on USB alone:
 // no motor, no supply, the gate pins stay plain outputs at 0 and TIM1 is never started (simplefoc-work #102).
-// The three "sensors" are the PWM pins themselves: PA0, PA1, PA2 are channels 1 to 3 of TIM2 and of ADC1. A reading made while
-// the low side of a driver would conduct gives 0 V, one made on the other side of the PWM period gives 3.3 V.
+// The "sensor" of phase C is a voltage made by the board itself: DAC3 through OPAMP1, whose output is PA2 = channel 3 of ADC1. An
+// interrupt in the middle of each slope of TIM2 sets it to 0 V before the counter reaches its top (a low side would conduct) and to
+// 2.5 V before it reaches 0 (the high side would): a reading of 2.5 V was made on the wrong side of the PWM period.
 // Built for the generic STM32G431CB: the ESC1 variant has other current sense code. Envs adcusb_*, run with tools/dacloop.py.
 // The same file runs on the simulator (Arduino-FOC-sim, sim/stm32/board).
 #include <Arduino.h>
@@ -30,12 +31,38 @@ static void say(const char* fmt, ...) {
   va_end(ap);
   Serial.println(b);
 }
+#ifndef SIM_BOARD
+static volatile uint32_t dacTop = 0, dacBottom = 3103;  // DAC codes for the samples at the top and at 0 of the count
+static uint32_t ramVectors[16 + 102] __attribute__((aligned(512)));
+static void slope() {
+  TIM2->SR = ~TIM_SR_CC4IF;
+  DAC3->DHR12R1 = TIM2->CR1 & TIM_CR1_DIR ? dacBottom : dacTop;  // DIR 1: counts down
+}
+static void startSignal() {
+  RCC->AHB2ENR |= RCC_AHB2ENR_DAC3EN;
+  RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
+  delay(1);
+  DAC3->MCR = (3u << DAC_MCR_MODE1_Pos) | DAC_MCR_HFSEL_1;  // internal connection, no buffer; bus clock above 160 MHz
+  DAC3->CR = DAC_CR_EN1;
+  OPAMP1->CSR = (3u << OPAMP_CSR_VPSEL_Pos) | (3u << OPAMP_CSR_VMSEL_Pos);  // input DAC3 channel 1, follower, output on PA2
+  OPAMP1->CSR |= OPAMP_CSR_OPAMPxEN;
+  memcpy(ramVectors, (void*)SCB->VTOR, sizeof ramVectors);
+  ramVectors[16 + TIM2_IRQn] = (uint32_t)slope;
+  __disable_irq(); SCB->VTOR = (uint32_t)ramVectors; __DSB(); __enable_irq();
+  TIM2->CR1 |= TIM_CR1_CMS;  // the compare flags on both slopes instead of one, nothing else changes
+  TIM2->CCR4 = TIM2->ARR / 2;
+  TIM2->SR = ~TIM_SR_CC4IF;
+  TIM2->DIER |= TIM_DIER_CC4IE;
+  NVIC_SetPriority(TIM2_IRQn, 0);
+  NVIC_EnableIRQ(TIM2_IRQn);
+}
+#endif
 static uint32_t seed = 1;
 static uint32_t rnd(uint32_t n) { seed = seed * 1664525u + 1013904223u; return (seed >> 8) % n; }
 
 static bool high() {  // the last results come from the wrong side of the PWM period
   const PhaseCurrent_s c = cs.getPhaseCurrents();
-  return c.a > 1.65f || c.b > 1.65f || c.c > 1.65f;
+  return c.c > 1.2f;
 }
 static bool quiet() { return TIM2->CNT > TIM2->ARR / 4 && TIM2->CNT < TIM2->ARR * 3 / 4; }
 static void setQuiet(float v) { while (!quiet()) {} driver.setPwm(v, v, v); }
@@ -75,12 +102,18 @@ static void run() {
       "without option"
 #endif
   );
-  for (int full = 0; full < 2; full++) {  // the pins can really be read while the timer drives them
-    setQuiet(full ? 12 : 0);
+#ifndef SIM_BOARD
+  static const uint16_t CONTROL[4][2] = {{0, 0}, {3103, 3103}, {0, 3103}, {3103, 0}};
+  for (const auto& k : CONTROL) {  // 1000 readings with a signal that is known: the ADC sees it, and its two halves apart
+    dacTop = k[0]; dacBottom = k[1];
     delay(5);
-    const PhaseCurrent_s c = cs.getPhaseCurrents();
-    say("CONTROL duty %d %%: %d %d %d mV", full * 100, (int)(c.a * 1000), (int)(c.b * 1000), (int)(c.c * 1000));
+    int over = 0;
+    for (int i = 0; i < 1000; i++) { delayMicroseconds(97); over += high(); }
+    say("CONTROL %d mV at the top, %d mV at 0: now %d mV, %d of 1000 readings high", k[0] * 3300 / 4096, k[1] * 3300 / 4096,
+        (int)(cs.getPhaseCurrents().c * 1000), over);
   }
+  dacTop = 0; dacBottom = 3103;
+#endif
   play("no write of the duty cycles", NO_WRITE, n);
   play("written by the library at any instant", LIBRARY, n);
   play("written by the library far from the ends of the count", LIBRARY_QUIET, n);
@@ -108,8 +141,13 @@ void setup() {
   driver.enable();
   ok = ok && cs.init();
   cs.offset_ia = cs.offset_ib = cs.offset_ic = 0;
-  for (int p : PINS) pinmap_pinout(digitalPinToPinName(p), PinMap_TIM);  // the ADC has taken the pins, the timer again
+#ifdef SIM_BOARD
+  for (int p : PINS) pinmap_pinout(digitalPinToPinName(p), PinMap_TIM);  // there the ADC reads the PWM pins
+#endif
   if (!ok) { say("DACLOOP STOP: init failed"); while (1) {} }
+#ifndef SIM_BOARD
+  startSignal();
+#endif
   say("DACLOOP ready");
 #ifdef SIM_BOARD
   run();
