@@ -8,7 +8,7 @@ random F103 6427 boards of compensate_all.py (model only; build the firmware as 
   ./start_zero.py table r.jsonl
   ./start_zero.py push                               wheel pushed by hand while the zero is measured
 
-Methods: mode 0 the three phases at 50 % (the library's start-up calibration), 1 low sides always on, 2 50 % corrected by
+Methods: mode 0 the three phases at 50 % (our F103 start-up calibration, driver enabled), 1 low sides always on, 2 50 % corrected by
 the measured leg offsets.
 """
 import argparse

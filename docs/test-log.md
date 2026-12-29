@@ -6290,12 +6290,14 @@ sensor zeros assumed wrong by up to +-15 mA after the start-up calibration. `XZS
 
 | | 0.1 s | 0.2 s | 1 s |
 |---|---|---|---|
-| three phases at 50 % (as the library at start-up) | 8.5 (17) / 6.4 | 8.2 (21) / 4.2 | 7.2 (19) / 2.4 |
+| three phases at 50 %, driver enabled (as our F103 firmware at start-up) | 8.5 (17) / 6.4 | 8.2 (21) / 4.2 | 7.2 (19) / 2.4 |
 | low sides always on | - | 3.0 (7.6) / 4.4 | 0.9 (1.9) / 2.4 |
 | 50 % + measured leg offsets | - | 4.9 (14) / 4.5 | 4.0 (9.3) / 2.4 |
 
 - **At 50 % the zero hides a real current**: edges that shift by up to +-0.1 us from leg to leg (assumed size) make a small DC voltage, so up to ~20 mA really flows while the firmware believes it is 0. Longer averaging does not help.
-  The library's start-up calibration does the same. Checked apart from the simulated firmware, by solving the three legs with their loss curves: same sign and size on the boards where it is large (board 1: 25 / -15 mA expected, 18 / -8 found;
+  Our F103 start-up calibration does the same. Corrected the same day (Candas' question): this is the choice of the bench firmware, not of the library. `LowsideCurrentSense::init()` sets 50 % but never
+  enables the driver: after `driver.init()` alone the 6PWM phases are off (B-G431B-ESC1 example, our ESC1: no current, no such error); if `motor.init()` came before (DRV8302, Odrive examples), it has enabled the driver and the
+  phases switch. The F103 / GD32 boards read the current on the low side MOSFET (~0.2 V off with the MOSFETs off), so bench.cpp enables the driver first. The numbers here are all for that case. Checked apart from the simulated firmware, by solving the three legs with their loss curves: same sign and size on the boards where it is large (board 1: 25 / -15 mA expected, 18 / -8 found;
   board 6: 8 / -14, 6 / -11), not on those under ~8 mA.
 
 **Ripple of the speed** (harmonics 1-12) [mrad/s] / of the current [mA], median (worst):

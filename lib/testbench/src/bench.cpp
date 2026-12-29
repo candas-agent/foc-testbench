@@ -1009,7 +1009,7 @@ static void trimOffsets() {
 // XZS<s>[,<max mA>[,<mode>]]: zero of the current sensors measured again just before each start (ME1 from a disabled
 // motor), over <s> seconds (0: off, the default), Candas1/simplefoc-work#98. The new zero is refused, and the old one
 // kept, if a hall edge came during the measurement (a turning wheel makes a real current: the three phases are tied
-// together) or if it moved by more than <max mA> (default 50). Mode 0: the three phases at 50 % (as the library at start-up), 1: low sides
+// together) or if it moved by more than <max mA> (default 50). Mode 0: the three phases at 50 % (as our start-up on R_ds_on boards), 1: low sides
 // always on (no switching, so no dead time difference between the legs), 2: 50 % corrected by the leg offsets (DS).
 static float startzero_max = 0.05f;
 static uint8_t startzero_mode = 0;
