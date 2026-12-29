@@ -6275,7 +6275,7 @@ is wrong and takes the mean: both read ~25 % high, R -23 %, real current and tor
   entry was with a 16 kHz loop and the true angle.) The size of these differences on a real board is not known: the gain depends on it.
 - Hall table: small and useful at 10 rad/s mostly (worst board 119 -> 69 mA).
 - **Filter 1 ms, stability**: step of 0.7 A on d, overshoot 5 (7) % -> 8 (11) %, ngspice leg 5 (7) -> 11 (15). With the calculation time between reading and writing (`calc_us=350`, assumed; the simulator has none otherwise): 5 (6) -> 12 (14) %, 20 % on the
-  board with a replaced MOSFET; with L 30 % lower too: 8 (10), 17 %. Always settles, in 7.5 ms at most. Phase margin by hand calculation, that delay in: 57 -> 45 deg; loop 1.5 times too strong: 33. A 2 ms filter: 35.
+  board with a replaced MOSFET; with L 30 % lower too: 8 (10), 17 %. Always settles, in 8 ms at most. Phase margin by hand calculation, that delay in: 57 -> 45 deg; loop 1.5 times too strong: 33. A 2 ms filter: 35.
 - **What is left with everything on**, 8 boards, one cause removed at a time, 2 / 5 rad/s, speed harmonics 41 / 15 mrad/s: zeros of the current sensors gone 24 / 11; reading noise 33 / 14; hall jitter 39 / 14; wheel bump 41 / 14; back-EMF shape 41 / 14;
   all these gone (only the error of the formula left) 13 / 7. Current 31 / 31 mA: zeros 24 / 29, all gone 21 / 25. So the zeros of the sensors come first, then the shape of the formula.
 - Resistance seen by the running current loop (0.5 to 1.2 A): nothing +48 (51) %, all +1 (8) %.
