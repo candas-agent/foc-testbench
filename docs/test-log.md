@@ -6507,3 +6507,80 @@ timer, pins, the I2C peripheral without a sensor. dev read twice on each board: 
   enableInterrupt() had cut the PWM signal (speed 0, "ok"). The `_pins` results replace them.
 - Time of a reading of the I2C bus without a sensor: 0.2 ms (ESC1), 201 ms (3946, bus without pull-ups); 0.1 and 100 ms with the fixes.
 - Left on the boards: ESC1 `fixcheck2_esc1_dev_pins`, 3946 `fixcheck2_f103_dev_pins` (no motor console: flash before any session).
+
+## 2026-12-29: #139 the board also measures inertia and friction; inputs missing, faults, size, current limit
+
+Simulation only (`test_native/motorid`: `./bench`, `./motors`, `./inputs`, `./faults`), no board, no motor. Commits a563f0d, ca01034. Wheel = 6427 on the F103
+board model: current noise 0.063 A, steps 0.03 A, Halls ~1 deg off with 1 deg of jitter, real transistor edges, bump once per turn. Usage: docs/motorid.md.
+
+**Inertia and friction.** Same free test (momentum summed between direction changes), one turn at least each way: whole measurement 3.4 s, wheel turning ~1.2 s,
+up to ~23 rad/s.
+
+| Error | inertia | dry friction | viscous |
+|---|---|---|---|
+| wheel, 8 runs | < 1 % | ~1 % | ~5 % |
+| 199 random motors, 90 % under | 2 % | 3 % | 10 % (longest 4.9 s) |
+| PC tool `charac_run.py`, simulator 14/12 (> 1 min) | 0.4 % | 0.5 % | 1-6 % |
+| only 0.3 s each way | - | - | 54 % |
+| current noise x2 | 1-2 % | 1-2 % | 7 % |
+| back-EMF with 3 % of 5th harmonic | - | - | 17 % |
+
+**Inputs missing** (error in %, 8 runs)
+
+| Case | Result |
+|---|---|
+| all measured | R 0.3, Lq 0.6, Ld 0.5, KV 0.2, dead time 0.9, J 0.3, dry 0.8, viscous 4 |
+| bus voltage typed by hand, 4 % wrong | everything ~4 % wrong, dead time 1 |
+| no bus voltage | all per volt, dead time in seconds; with KV known: all, and the bus voltage 26.04 V for 26 |
+| no Halls | R, Ld, Lq, dead time (2.1 s) |
+| R, L and dead time known | 1.2 s: KV 0.2, J 0.3, dry 0.6, viscous 3.7 |
+| no phase current | KV only, 0.5; peak 3.2 A, no overcurrent protection |
+| bus current only | R 4, dead time 6, KV 0.6 |
+| no current, no Halls | nothing |
+
+**Faults** (24 cases, 8 runs each). "Alone": seen by the checks of one measurement; "past": seen against the values of the same motor when good.
+
+| Fault | What comes out | alone | past |
+|---|---|---|---|
+| none | - | 0/8 | 0/8 |
+| 1 coil of 27 shorted | viscous x10, KV +4 % | 8 | 8 |
+| magnets -10 % | KV +11 % | 0 | 8 |
+| 1 magnet of 30 lost | KV +3.4 % | 0 | 8 |
+| friction x2 | dry x2 | 0 | 8 |
+| tight spot 0.1 N m | bump x3, uneven 7 deg | 8 | 6 |
+| +0.1 ohm on A | R 0.265 for 0.198 | 4 | 8 |
+| +0.1 ohm on B, C | R +9 % only | 4, 2 | 0 |
+| phase open from the start | stopped in 0.02 s, under 1 A | stopped | |
+| phase opened while turning | plausible values, `used` 0.45 -> 0.10, peak 6.6 A | 8 | 0 |
+| leg C stuck low | stopped at once, 6.2 A | stopped | |
+| Hall cut / two Halls swapped | no result, after 2.2-2.5 s / 5.1 s | refused | |
+| Hall 10 deg off | found, 10.3 deg | 8 | 0 |
+| one current sensor -20 % | R +25 %, J -12 % | 7 | 8 |
+| both current sensors -20 % | R +25 %, J -20 % | 0 | 8 |
+| current sensor dead | stopped in 0.02 s, real peak 10-17 A | stopped | |
+
+- The leftover error of the fit is **not** an alarm: 171 mV healthy, 139 to 218 mV with the faults.
+- **Danger**: with a dead current sensor and without the limit on the voltage (`volt_held`), 68 A real; refused only at the end, after 3.1 s.
+- Not modelled: loose magnet, iron losses, heating, switching noise in the Halls.
+
+**Current limit** (jumps at 60 % of it, stop above it); real peak always under the limit.
+
+| Limit | wheel | 199 motors: refused, highest peak |
+|---|---|---|
+| 1.5 A | refused | 142, 1.4 A |
+| 2.5 A | J 1.8, dry 1.7, viscous 7 %, peak 1.9 A | 39, 2.4 A |
+| 3 A | viscous 13 %, peak 2.4 A | 19, 2.9 A |
+| 5 A | peak 3.9 A | 0, 4.6 A |
+| 7 A | peak 5.5 A | 0, 6.1 A |
+
+**Size**: compiled by GCC for the F103 (build 52573308416), motor_id.c alone:
+
+| Build | flash | RAM |
+|---|---|---|
+| default | 11.0 KB | 2.9 KB |
+| `MID_REAL=float` | 10.6 KB | 2.5 KB |
+| `MID_MECHANICS=0` (R, L, flux, dead time, Halls) | 7.1 KB | 2.0 KB |
+
+Plus the compiler's arithmetic routines: `float` ones are already there with SimpleFOC; the default also brings the `double` ones, 2.4 KB more in the whole program
+than with `float`. The RAM is only needed during the measurement. One sample kept for 4 periods: RAM halved (5.97 KB, clang, with every period)
+without loss of accuracy. Time per period on a real F103 not measured since.

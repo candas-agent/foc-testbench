@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from board_mem import elf_symbols  # noqa: E402
 
 PYOCD = os.path.join(os.path.dirname(sys.executable), "pyocd.exe")
-FMT = "<13I24f"
+FMT = "<13I34f8Bf"
 
 
 def main():
@@ -58,6 +58,7 @@ def main():
     f = v[13:]
     print(f"found R {f[0]:.5f} Lq {f[1] * 1e3:.4f} Ld {f[4] * 1e3:.4f} mH flux {f[2]:.5f} dead {f[3] * 1e6:.3f} us (A {f[7] * 1e6:.3f} B {f[8] * 1e6:.3f} C {f[9] * 1e6:.3f})"
           f" Halls {f[10]:.2f} {f[11]:.2f} {f[12]:.2f}")
+    print(f"inertia {f[27] * 1e3:.3f} g.m2 dry {f[28]:.4f} N.m viscous {f[29] * 1e3:.3f} mN.m.s bump {f[30] * 1e3:.2f} mN.m")
     print(f"check sum 0x{v[12]:08x}", "" if not a.expect else "same as the PC build" if v[12] == int(a.expect, 0) else f"DIFFERENT from the PC build {a.expect}")
 
 

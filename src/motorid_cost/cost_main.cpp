@@ -1,7 +1,7 @@
 /**
  * Time of src/motorid (the board measures its own motor, Candas1/simplefoc-work#139) on a board, calculation only.
  * NO PERIPHERAL: no PWM, ADC or pin is configured, the motor cannot move. The currents and Halls come from a small wheel
- * model calculated on the board between the timed calls, so the whole 2.7 s test runs, slower than real time.
+ * model calculated on the board between the timed calls, so the whole test (about 3.4 s) runs, slower than real time.
  * Counted apart: mid_period (PWM interrupt), mid_poll (main loop), mid_finish (once). Not counted: ADC, timer and
  * interrupt entry. Results in the global `mid_cost`, read by tools/motorid_cost_read.py.
  * The same file built on a PC (MID_COST_HOST, test_native/motorid/build.sh) prints the check sum and the values found.
@@ -21,7 +21,7 @@ static inline void irqOn() { interrupts(); }
 #endif
 
 #define COST_MAGIC 0x31DC0571u
-#define N_STILL 19200
+#define N_STILL 34240   // SETTLE + STILL + 2 PULSE of motor_id.c
 struct Results {
   uint32_t magic, state, cpu_hz, end;          // state 1: running, 5: done; end: what mid_period / mid_finish returned
   uint32_t still_mean, still_max;              // mid_period, wheel held still [cycles]
@@ -67,7 +67,7 @@ void setup() {
   uint32_t empty = 0xFFFFFFFFu;
   for (int i = 0; i < 32; i++) { const uint32_t t0 = cycles(), t = cycles() - t0; if (t < empty) empty = t; }
   mid_config c = {};
-  c.kp = 20270; c.ki = 491; c.level = 1536; c.trip = 4096; c.late = 32768; c.noise = 341 * 3 / 2;
+  c.kp = 20270; c.ki = 491; c.level = 1536; c.trip = 4096; c.late = 32768; c.noise = 341 * 3 / 2; c.vbus = VBUS; c.pole_pairs = 15;
   static const int32_t lower[8] = {-1, 10923, 32768, 21845, 54613, 0, 43691, -1};
   for (int p = 0; p < 8; p++) c.hall_lower[p] = lower[p];
   mid_start(&c);
@@ -89,7 +89,7 @@ void setup() {
   }
   r.still_mean = (uint32_t)(still / N_STILL);
   if (n > N_STILL) { r.free_mean = (uint32_t)(turning / (n - N_STILL)); r.poll_mean = (uint32_t)(poll / (n - N_STILL)); }
-  if (st == MID_DONE) { irqOff(); const uint32_t t0 = cycles(); st = mid_finish(VBUS, TS, &r.found); r.finish = cycles() - t0 - empty; irqOn(); }
+  if (st == MID_DONE) { irqOff(); const uint32_t t0 = cycles(); st = mid_finish(TS, &r.found); r.finish = cycles() - t0 - empty; irqOn(); }
   r.end = (uint32_t)st; r.state = 5;
 }
 void loop() {}

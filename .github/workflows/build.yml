@@ -31,6 +31,11 @@ jobs:
           restore-keys: pio-${{ runner.os }}-
       - run: pip install platformio
       - run: pio run -e ${{ matrix.env }}
+      - name: Size of our own files and of the largest symbols
+        run: |
+          bin=$(dirname "$(find ~/.platformio/packages -name arm-none-eabi-nm | head -1)")
+          find .pio/build/${{ matrix.env }}/src -name '*.o' -exec "$bin/arm-none-eabi-size" {} +
+          "$bin/arm-none-eabi-nm" --size-sort -S -r -t d .pio/build/${{ matrix.env }}/firmware.elf | head -80
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.env }}
