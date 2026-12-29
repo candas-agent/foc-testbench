@@ -1,5 +1,8 @@
 #include <string.h>
 #include "bench.h"
+#if defined(BENCH_LEG_COMP) && defined(BENCH_SIMULATOR)
+#include <cstdio>
+#endif
 #include "profile.h"
 #if defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
 #include "current_sense/hardware_specific/stm32/stm32_mcu.h"
@@ -570,6 +573,24 @@ static void doDeadtime(char* cmd) {
       bench_io.println(observer_on);
       break;
 #ifdef BENCH_LEG_COMP  // library with patches/deadtime-per-leg.patch: DL / DS<a>,<b>,<c> [mV]
+    case 'V':  // DV<V>: supply voltage that the firmware assumes (battery trials)
+      if (hasArg(cmd + 1)) driver.voltage_power_supply = bench_supply_v = (float)atof(cmd + 1);
+      bench_io.println(driver.voltage_power_supply, 2);
+      break;
+#ifdef BENCH_SIMULATOR
+    case 'F': {  // DF<file>: loss curve of each leg, lines "I A B C" [A, V]; DF0 off
+      static float curve[64][4];
+      int n = 0;
+      cmd[1 + strcspn(cmd + 1, "\r\n")] = 0;
+      if (FILE* f = fopen(cmd + 1, "r")) {
+        while (n < 64 && fscanf(f, "%f %f %f %f", &curve[n][0], &curve[n][1], &curve[n][2], &curve[n][3]) == 4) n++;
+        fclose(f);
+      }
+      motor.deadtime_curve = curve; motor.deadtime_curve_n = n;
+      bench_io.print(F("curve rows ")); bench_io.println(n);
+      break;
+    }
+#endif
     case 'L': case 'S': {
       float* v = cmd[0] == 'L' ? motor.deadtime_comp_leg : motor.leg_offset;
       const char* c = cmd + 1;

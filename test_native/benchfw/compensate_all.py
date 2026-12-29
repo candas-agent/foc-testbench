@@ -10,6 +10,11 @@ bench firmware runs on the same board with the MEASURED values.
   ./compensate_all.py run --boards 0 16 --tests 2 5 10 still obs --out r.jsonl     (one line per run, appended)
   ./compensate_all.py table r.jsonl
 
+Remaining cases (2026-12-29): start.py for the start from standstill without halls. Other bus voltages: --vbus V (true voltage of
+the runs) --vmeas V (during the self measurement) --vfw V (what the firmware assumes, default vbus) --scale (formula and leg
+values x vbus / vmeas). Case all_curve: the whole loss curve of each leg, measured by the board (selfcal curve=); true_curve:
+the exact curve and the exact gains (stage cir).
+
 Tests: a speed [rad/s], on the halls (ripple of the true current and of the speed, audible torque); still: resistance
 seen by the current loop and its step response; obs: MXLEMMING observer driving, slowed down step by step to its floor.
 Second power stage: --stage ng --legtab <table> --root <checkout whose plant.cpp has patches/plant-legtab.patch>.
@@ -31,7 +36,7 @@ STAGE = {"cir": dict(keys=dict(R=.172, tsw=.34e-6, tasym=.305e-6, coss=2.8e-9, q
          "ng": dict(keys=dict(R=.155, tsw=-.625e-6, tasym=0, coss=0, qboot=0, vf=.8), best=(.4502, .1203))}
 LADDER = (2, 1.5, 1, .8, .65, .5, .4, .3)
 VTS = 26 * 16000                       # [V per s of dead time]
-CASES = ["none", "gains", "formula", "halls", "lpf1", "all", "all_lpf1", "all_noleg", "all_nohall", "true", "all_shift"]
+CASES = ["none", "gains", "formula", "halls", "lpf1", "all", "all_lpf1", "all_noleg", "all_nohall", "true", "all_shift"]   # on request: all_curve, true_curve
 
 
 def board(n):
@@ -47,11 +52,11 @@ def board(n):
     return b
 
 
-def loss(stage, I, dt, legtab):
+def loss(stage, I, dt, legtab, V=26.):
     """mean voltage lost by a leg [V] at the currents I, extra dead time dt [s]: what the compensation has to give back"""
     if stage == "ng":
         t = np.loadtxt(legtab); return -np.interp(I, t[:, 0], t[:, 1]) * (1 + dt / .97e-6)
-    k = STAGE["cir"]["keys"]; T, C, vf, V = .625e-6 + k["tsw"] + dt, k["coss"], k["vf"], 26.
+    k = STAGE["cir"]["keys"]; T, C, vf = .625e-6 + k["tsw"] + dt, k["coss"], k["vf"]
 
     def ramp(v0, vc, sl, t):           # integral of the node over t, from v0 to the clamp vc at slope sl
         tr = (vc - v0) / sl; return (v0 + vc) / 2 * tr + vc * (t - tr) if tr < t else v0 * t + sl * t * t / 2
@@ -98,18 +103,23 @@ def measure(n, a, raw):
     b = board(n)
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEGTAB=leg_file(b, a, d)) if a.stage == "ng" else None
-        o = subprocess.run([os.path.join(a.root, "test_native/motorid/selfcal"), f"ga={b['g'][0]}", f"gb={b['g'][1]}", f"seed={n + 50}", f"th={1 + n % 6}", f"raw={raw}"]
+        o = subprocess.run([os.path.join(a.root, "test_native/motorid/selfcal"), "curve=" + os.path.join(d, "c") if a.curve and not raw else "raw=0", f"vbus={a.vmeas}", f"ga={b['g'][0]}", f"gb={b['g'][1]}", f"seed={n + 50}", f"th={1 + n % 6}", f"raw={raw}"]
                            + [f"{k}={v}" for k, v in keys(n, a, b).items()], capture_output=True, text=True, env=env).stdout
+        curve = np.loadtxt(os.path.join(d, "c")).tolist() if a.curve and not raw else None
     m = {k: float(v) for k, v in (x.split("=") for x in o.split())}
     if m.get("failed", 1):
         raise RuntimeError(f"board {n}: self measurement failed {o}")
+    if curve:
+        m["curve"] = curve
     return m
 
 
 def setup(case, n, a, m, mraw):
     """(true gains left after the correction, firmware commands)"""
-    b = board(n); g = b["g"].copy(); R = STAGE[a.stage]["keys"]["R"] + b["dR"] + .008
-    know = [f"MR{R:.4f}", "MK17.17"]; c = []; full = case.startswith("all")
+    q = a.vbus / a.vmeas if a.scale else 1; b = board(n); g = b["g"].copy()
+    m, mraw = ({k: v * q if k in ("U", "La", "Lb", "Lc", "Sa", "Sb", "Sc") else v for k, v in x.items()} for x in (m, mraw))
+    R = STAGE[a.stage]["keys"]["R"] + b["dR"] + .008
+    know = [f"MR{R:.4f}", "MK17.17"]; c = []; full = case.startswith("all") or case == "true_curve"
     if case == "gains" or full:
         g = g / [m["ga"], m["gb"]]
     if case == "formula":
@@ -124,6 +134,13 @@ def setup(case, n, a, m, mraw):
     if case == "halls" or (full and case != "all_nohall") or case == "true":
         h = b["he"] - b["he"].mean() if case == "true" else [m["h" + x] for x in "abc"]
         c += ["SE" + ",".join(f"{v:.2f}" for v in h), "ST1"]
+    if case in ("all_curve", "true_curve"):
+        if case == "all_curve":
+            t = np.array(m["curve"])
+        else:
+            I = np.r_[-3, -2.2, -1.6, -1.2, -.8, -.6, -.45, np.arange(-.35, .36, .025), .45, .6, .8, 1.2, 1.6, 2.2, 3]; g = np.ones(2)
+            t = np.c_[I, np.array([loss(a.stage, I, b["dt"][x], a.legtab, a.vmeas) + b["ds"][x] * a.vmeas * 16000 for x in range(3)]).T]
+        c.append(("curve", np.c_[t[:, 0], (t[:, 1:] - t[:, 1:].mean()) * q]))
     if "lpf1" in case:
         c.append("XL0.001")
     return g, know + c
@@ -131,11 +148,20 @@ def setup(case, n, a, m, mraw):
 
 def fw(n, a, g, script, seed, d):
     b = board(n); k = keys(n, a, b)
-    k.update(gaina=g[0] * .0108 / .008 - 1, gainb=g[1] * .0114 / .008 - 1, offa=b["off"][0] / .74, offb=b["off"][1] / .70, seed=seed); k.update((x, float(v)) for x, v in (q.split("=") for q in a.set))
+    k.update(gaina=g[0] * .0108 / .008 - 1, gainb=g[1] * .0114 / .008 - 1, offa=b["off"][0] / .74, offb=b["off"][1] / .70, seed=seed); k["vbus"] = a.vbus; k.update((x, float(v)) for x, v in (q.split("=") for q in a.set))
     env = dict(os.environ, LEGTAB=leg_file(b, a, d)) if a.stage == "ng" else None
+    script = list(script)
+    for i, x in enumerate(script):
+        if isinstance(x, tuple):           # file in the folder of the run: the command line of the firmware is short
+            np.savetxt(os.path.join(d, "c"), x[1]); script[i] = "DFc"
+    if a.vfw != 26:
+        script.insert(1, f"DV{a.vfw:g}")
     s = os.path.join(d, "s.txt"); open(s, "w").write("\n".join(script) + "\nquit\n")
-    return subprocess.run([os.path.join(a.root, "test_native/benchfw/simfw_f103_" + a.tag), "echo=0", "stamp=0", "script=" + s] + [f"{x}={v}" for x, v in k.items()],
-                          capture_output=True, text=True, env=env).stdout
+    o = subprocess.run([os.path.join(a.root, "test_native/benchfw/simfw_f103_" + a.tag), "echo=0", "stamp=0", "script=" + s] + [f"{x}={v}" for x, v in k.items()],
+                          capture_output=True, text=True, env=env, cwd=d).stdout
+    if "curve rows 0" in o:
+        raise RuntimeError("loss curve not read")
+    return o
 
 
 START = ["ME0", "VO", "XF0", "XH0", "XT0", "XS0", "MT2", "M0", "ST0", "DM0", "D0", "MVP0.2", "MVI0.3", "MVF0.01"]
@@ -176,7 +202,7 @@ def t_still(n, a, g, cmds, d):
 
 def t_obs(n, a, g, cmds, d):
     tr = [os.path.join(d, f"o{i}.csv") for i in range(len(LADDER))]
-    halls = [c for c in cmds if c[:2] in ("SE", "ST")]
+    halls = [c for c in cmds if c[0][:2] in ("SE", "ST")]
     s = START + ["MC1", "MLC1.1", "DO1"] + [c for c in cmds if c not in halls] + ["M3", "ME1", "@3", "DO2", "@2"]
     last = 3
     for w, f in zip(LADDER, tr):
@@ -237,7 +263,7 @@ def table(a):
                 R = [x for x in S if x.get("test") == t and x["board"] in B]
                 col = ["R", "over", "under", "settle"] if t == "still" else ["floor"] if t == "obs" else ["cur", "cur28", "curall", "spd", "spdsd", "A"]
                 print(f"{t:>6s}      " + "".join(f"{c:>17s}" for c in col))
-                for c in CASES:
+                for c in CASES + ["all_curve", "true_curve"]:
                     r = [x for x in R if x["case"] == c]
                     if r:
                         good = [x for x in r if "bad" not in x]; s = ""
@@ -256,6 +282,10 @@ if __name__ == "__main__":
     r.add_argument("--stage", choices=STAGE, default="cir"); r.add_argument("--legtab"); r.add_argument("--root", default=os.path.join(HERE, "../..")); r.add_argument("--out", required=True)
     r.add_argument("--set", nargs="*", default=[], help="model keys of the runs, after the self measurement (Lq=0.3e-3: wrong motor data)")
     r.add_argument("--tag", default="all", help="OBJTAG of the bench firmware")
+    r.add_argument("--vbus", type=float, default=26); r.add_argument("--vmeas", type=float, default=26); r.add_argument("--vfw", type=float); r.add_argument("--scale", action="store_true")
     r.add_argument("--jobs", type=int, default=os.cpu_count()); r.add_argument("--tmp", help="scratch directory")
     t = s.add_parser("table"); t.add_argument("files", nargs="+"); t.add_argument("--legtab")
-    a = p.parse_args(); run(a) if a.cmd == "run" else table(a)
+    a = p.parse_args()
+    if a.cmd == "run":
+        a.vfw, a.curve, a.root = a.vfw or a.vbus, "all_curve" in a.cases, os.path.abspath(a.root)
+    run(a) if a.cmd == "run" else table(a)
