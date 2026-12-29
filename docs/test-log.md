@@ -6450,7 +6450,8 @@ d0f4aa3 + b691018, 195329a) and seeds, 64-bit builds.
 - Unstable cases (sensorless restart at speed, lost hall edges) fail at another moment.
 - `dc_current` on the drone motor, halls, 500 rad/s: 1 disturbed run in 40 (0 before). Cause: the sign of the current estimate jumps (library, Candas1/simplefoc-work#123).
 - Start angle: `th0` is now kept when the friction is stronger than the cogging (Arduino-FOC-sim PR 72). The F103 profile used to start in the nearest cogging detent
-  whatever `th0`: runs from rest are no longer identical to the older ones (static vector 0.6 V: iq has the other sign), running averages are the same.
+  whatever `th0`: runs from rest are no longer identical to the older ones (static vector 0.6 V: iq has the other sign; steps and coasts differ by 1-5 %), running
+  averages are the same. Checked with 78a71c5 against 6cf74fa on 8 board builds, 4 seeds: only F103 and hoverboard wheel runs from rest move.
 - About 1.6 x slower, still faster than real time.
 
 New keys: `esr` (series resistance of the bus capacitor; 0.04 on the F103: lowest bus voltage 25.989 -> 25.923 V, motor unchanged) and `adc_shunt` (ESC1: no
