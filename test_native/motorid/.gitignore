@@ -4,3 +4,5 @@ motors
 cost_host
 legs
 selfcal
+inputs
+faults

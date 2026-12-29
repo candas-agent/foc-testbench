@@ -1,5 +1,5 @@
 // motor_id.c on 199 random motors (motors.bin: values drawn by the Python study, first 4 rows are fixed cases), simple
-// motor model. ./motors motors.bin <noise x> <ADC step A> <A> <zero error A> <trace file or -> <two currents 0/1> <extra dead time of B us> [seed: random inertia, x0.4 to x2.5]
+// motor model. ./motors motors.bin <noise x> <ADC step A> <A> <zero error A> <trace file or -> <two currents 0/1> <extra dead time of B us> [seed: random inertia, x0.4 to x2.5] [current limit A: jumps of 60 %, stops above]
 #include "../../src/motorid/motor_id.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,7 +15,7 @@ int main(int c, char **v) {
   for (int j = 0; j < 203; j++) {
     double *p = q[j], R = p[0], L = p[1], psi = p[2], dead = p[3] / TS, kd = p[4], kq = p[5], vb = p[6], vbm = p[7], J = p[8], fr = p[9], vi = p[10], th = p[11], *g = p + 12, *o = p + 15, *ho = p + 18, i[3] = {0}, w = 0, d0[3] = {0}, pk = 0;
     FILE *tr = j == 0 && c > 6 ? (v[6][0] != '-' ? fopen(v[6], "wb") : 0) : 0; double dd3[3] = {dead, dead + ext * 1e-6 / TS, dead}; double of[3]; for (int a = 0; a < 3; a++) of[a] = o[a] + offs * gauss();
-    if (jr > 0 && j > 3) J *= exp((u01() * 2 - 1) * log(2.5)); mid_config cf = {.pole_pairs = 15, .kp = 2.0106 / 26 * 64 * 4096, .ki = .0487 / 26 * 64 * 4096, .level = amps * 512, .trip = 12 * 512, .late = 3277, .noise = (two ? 2 : 1) * (.063 * .063 * nz * nz + lsb * lsb / 12) * 262144}; { const int32_t hl[8] = {-1, 10923, 32768, 21845, 54613, 0, 43691, -1}; memcpy(cf.hall_lower, hl, sizeof hl); } mid_start(&cf); int st;
+    if (jr > 0 && j > 3) J *= exp((u01() * 2 - 1) * log(2.5)); mid_config cf = {.pole_pairs = 15, .vbus = vb * vbm, .kp = 2.0106 / 26 * 64 * 4096, .ki = .0487 / 26 * 64 * 4096, .level = amps * 512, .trip = 12 * 512, .late = 3277, .noise = (two ? 2 : 1) * (.063 * .063 * nz * nz + lsb * lsb / 12) * 262144}; { const int32_t hl[8] = {-1, 10923, 32768, 21845, 54613, 0, 43691, -1}; memcpy(cf.hall_lower, hl, sizeof hl); } if (c > 10) mid_limit(&cf, atof(v[10])); mid_start(&cf); int st;
     for (;;) {
       int32_t im[3], du[3]; uint32_t h = 0;
       for (int a = 0; a < 3; a++) { double x = g[a] * i[a] + of[a] + .063 * nz * gauss(); if (lsb > 0) x = lsb * floor(x / lsb + .5); im[a] = lround(x * 512); if (two && a == 2) im[2] = -im[0] - im[1]; h |= (sin(th - a * 2.0943951 + ho[a]) > 0) << a; }
@@ -32,7 +32,7 @@ int main(int c, char **v) {
       w += TS / J * (1.5 * PP * psi * iq - fr * tanh(w / .05) - vi * w);
     }
     if (tr) fclose(tr);
-    mid_result r; int fin = st == MID_DONE ? mid_finish(vb * vbm, TS, &r) : st; double t[8] = {R, L / kq, psi, p[3] + ext * 1e-6 / 4, L / kd, J, fr, vi}, x[8] = {r.r, r.lq, r.flux, r.dead, r.ld, r.inertia, r.dry, r.viscous};
+    mid_result r; int fin = st == MID_DONE ? mid_finish(TS, &r) : st; double t[8] = {R, L / kq, psi, p[3] + ext * 1e-6 / 4, L / kd, J, fr, vi}, x[8] = {r.r, r.lq, r.flux, r.dead, r.ld, r.inertia, r.dry, r.viscous};
     if (j == 0) printf("wheel: st %d R %.4f (%.4f) L %.4f (%.4f) mH flux %.5f (%.5f) dead %.3f (%.3f) us, peak %.2f\n", fin, x[0], t[0], x[1] * 1e3, t[1] * 1e3, x[2], t[2], x[3] * 1e6, t[3] * 1e6, pk);
     if (j < 4) continue;
     if (fin != MID_DONE) { bad++; continue; }
