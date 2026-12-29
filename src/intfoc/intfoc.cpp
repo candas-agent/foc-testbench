@@ -75,6 +75,7 @@ bool Controller::configure(const Settings& s) {
   bus_mV_ = s.bus_mV;
   slow_every_ = s.slow_every;
   slow_in_fast_ = s.slow_in_fast_step;
+  if (s.angle_lead_x16 < 0 || s.angle_lead_x16 > LEAD_X16_MAX) return false;
   lead_x16_ = s.angle_lead_x16;
   trip_periods_ = s.trip_periods;
   hall_fault_periods_ = s.hall_fault_periods;
@@ -159,7 +160,7 @@ void Controller::setCurrent_mA(int32_t q, int32_t d) {
   if (mode_ == MODE_CURRENT && speed_limit_ == 0) iq_target_ = iq_user_;
 }
 void Controller::setSpeed_mrad_s(int32_t w) {
-  speed_target_ = (speed_t)((int64_t)w * speed_per_rad_s_x1024_ / 1024000);
+  speed_target_ = (speed_t)limitWide((int64_t)w * speed_per_rad_s_x1024_ / 1024000, COMMAND_MAX);
 }
 int32_t Controller::speed_mrad_s() const {
   return (int32_t)((int64_t)speed_ * 1024000 / speed_per_rad_s_x1024_);
@@ -192,7 +193,8 @@ bool Controller::fastStep(int32_t adc_a, int32_t adc_b, int hall_code, int32_t c
   angle_ = (angle_t)(hall_angle + ((hall.speedOfLastSector() * lead_x16_) >> 12));
   if (hall.bad_codes != bad_codes_seen_) {
     bad_codes_seen_ = hall.bad_codes;
-    if (++bad_run_ >= hall_fault_periods_) { fault |= FAULT_HALL; enabled_ = false; }
+    if (bad_run_ < hall_fault_periods_) bad_run_++;       // stops there: a wire can stay off for days
+    if (bad_run_ >= hall_fault_periods_) { fault |= FAULT_HALL; enabled_ = false; }
   } else {
     bad_run_ = 0;
   }
