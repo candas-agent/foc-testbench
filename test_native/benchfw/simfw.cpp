@@ -681,6 +681,15 @@ static void traceRow() {
 }
 static void traceTick() { if (g_trace && g_plant->time() >= g_trace_next) { traceRow(); g_trace_next += g_trace_dt; } }
 
+// `rec <file> <us>`: true state of the model at a fixed step (float32: torque te, id, iq, w), finer than the firmware
+// loop and than the PWM period, for the spectrum of the torque (audible_ripple.py)
+static FILE* g_rec = nullptr;
+static void recDrain() {
+  for (const PlantSample& x : g_plant->rec) { const float v[4] = {x.te, x.id, x.iq, x.w}; fwrite(v, sizeof v, 1, g_rec); }
+  g_plant->rec.clear();
+}
+static void recStop() { if (g_rec) { recDrain(); fclose(g_rec); g_rec = nullptr; } g_plant->P.rec_dt = 0; }
+
 // one firmware loop: loop() then the time it takes on the MCU
 static VScope* g_vscope = nullptr;  // serve mode with scpi=<port>
 
@@ -699,6 +708,7 @@ static void step() {
   us -= g_loop_used;                            // time already spent inside the loop (us_call)
   if (us > 0) g_plant->advance(us * 1e-6);
   if (g_vscope) g_vscope->record(*g_plant);
+  if (g_rec) recDrain();
   if (g_trace && g_plant->time() >= g_trace_next) { traceRow(); g_trace_next += g_trace_dt; }
 }
 
@@ -997,6 +1007,7 @@ static void usage() {
         "  set <key>=<value>     change a model parameter while running (tl, offa, J, vbus, locked, ...)\n"
         "  turns <n>             motor disabled: as if the wheel had already turned <n> revolutions (large angles)\n"
         "  trace <file> <ms>     CSV of dbg + true state every <ms> (trace off: stop)\n"
+        "  rec <file> <us>       true torque, id, iq, speed every <us> (4 float32 per row; rec off: stop)\n"
         "  # ...                 comment;   quit: stop\n", stdout);
 }
 
@@ -1050,6 +1061,17 @@ int main(int argc, char** argv) {
       if (e == std::string::npos || !setPlant(kv.substr(0, e), atof(kv.c_str() + e + 1))) printf("# unknown: %s\n", l.c_str());
       continue;
     }
+    if (l.rfind("rec ", 0) == 0) {
+      recStop();
+      char f[256]; double us = 0;
+      if (sscanf(l.c_str(), "rec %255s %lf", f, &us) == 2 && us > 0) {
+        plant.P.rec_dt = us * 1e-6;
+        step(); plant.rec.clear();  // the model catches up from time 0 at the first step: dropped
+        g_rec = fopen(f, "wb");
+        if (!g_rec) { perror(f); plant.P.rec_dt = 0; }
+      }
+      continue;
+    }
     if (l.rfind("trace", 0) == 0) {
       if (g_trace) { fclose(g_trace); g_trace = nullptr; }
       char f[256]; double ms = 1;
@@ -1068,6 +1090,7 @@ int main(int argc, char** argv) {
     do step(); while (!SimSerial::in.empty());
   }
   if (g_trace) fclose(g_trace);
+  recStop();
   return 0;
 }
 

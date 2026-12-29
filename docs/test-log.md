@@ -6078,3 +6078,28 @@ the current; per direction 3 A, 3 A with one switching period out of two, 1.5 A.
 
   With a 2 kHz loop: same order, floor 2.1 % / 12 mrad/s, 1.3 % / 6 with the loss of each leg. Hall errors left out: they stay whatever the correction.
 - `motor_id`: a wheel starting just opposite to phase A could stay there and jump during the still test (seen once: R -14 %, margin announced 14 %). It now goes through another angle first: 0.2 s more, 3.6 s in all.
+
+## 2026-12-29: how much torque ripple is left in the audible band, before and after each improvement (simulation only, asked by Candas, no issue)
+F103 6427 model, `circuit=1`, A reads 4 % high, board noise 0.063 A real, `foc_current`, loop 505 us (536 with compensation), current PI 100 Hz with its 0.32 ms filter. Tool: test_native/benchfw/audible_ripple.py, 2 seeds, 4 s per run.
+Libraries 5cfdabf, 195329a (formula, D 0.43 DT 0.13), drivers 1f67e02. Classic D 0.367 DT 0.277. 16 kHz = SimpleFOC run every period, move() 1000/s. Average = noise / 2.5.
+Torque 100 Hz - 10 kHz [mNm rms] / A-weighted torque against the first line [dB]:
+
+| | 0 (enabled) | 2 rad/s | 5 | 10 | 20 |
+|---|---|---|---|---|---|
+| today's firmware, no compensation | 2.3 | 5.7 | 7.4 | 14.8 | 21.5 |
+| A / B gains corrected | 2.3 / 0 | 5.7 / 0 | 7.2 / 0 | 15.2 / 0 | 21.6 / 0 |
+| classic compensation | 2.2 / 0 | 5.8 / 0 | 8.2 / +1 | 12.9 / 0 | 22.2 / 0 |
+| formula | 2.2 / 0 | 5.5 / 0 | 6.8 / 0 | 9.7 / -2 | 21.4 / 0 |
+| current filter 1 ms | 1.5 / -6 | 4.3 / -4 | 7.0 / -3 | 16.6 / 0 | 24.1 / 0 |
+| 10 readings averaged | 1.0 / -7 | 2.5 / -7 | 5.2 / -5 | 13.7 / -1 | 20.7 / 0 |
+| current loop at 16 kHz | 1.0 / -6 | 2.3 / -7 | 4.9 / -5 | 12.8 / -2 | 19.1 / -1 |
+| 16 kHz + formula + gains | 1.0 / -6 | 2.2 / -7 | 3.8 / -6 | 5.9 / -6 | 15.5 / -3 |
+| same + average | 0.4 / -14 | 1.1 / -14 | 3.2 / -10 | 5.6 / -7 | 15.6 / -3 |
+
+- **Up to 5 rad/s the current reading noise dominates** (noise 0: -15 dB at 2 rad/s, -7 at 5, -2 at 10, 0 at 20). At 10 rad/s the dead time takes over, at 20 dead time and hall angle together (all three + perfect halls: -7 dB instead of -3).
+- The formula alone brings nothing below 10 rad/s: its harmonics are then below 100 Hz. With a 0.4 Nm load at 10 rad/s: formula -5, all three -9.5 dB.
+- Gains: only a line at twice the electrical frequency (under 100 Hz up to 20 rad/s). One MOSFET replaced (A x1.55): torque under 100 Hz 26-30 mNm instead of 11-20, audible band unchanged. Felt rather than heard.
+- **The integer firmware (branch claude/project-thread-d4txu6, 61da1a7) has no current filter in its settings (`cur_filter_us` 0): against SimpleFOC at 500 us it gives +2.7 dB at rest, -1.6 at 2 rad/s, -1.2 at 5.** With 318 us: -6.0, -6.5, -4.9, -1.4 and +1.4 dB
+  (0, 2, 5, 10, 20 rad/s), as SimpleFOC at 16 kHz up to 10 rad/s. At 20 it is a little worse. Set the filter before its first motor run.
+- Same ranking on the reference power stage (`circuit=0`) and with back-EMF harmonics h5 0.6 %, h7 0.3 %: within 1.2 dB.
+- Limits: torque, not sound. Cogging, radial forces and the resonances of the wheel are not in the model; the noise is taken white. The 1 ms filter takes phase margin from the 100 Hz current loop: its step response was not checked. The PWM line at 16 kHz does not improve.

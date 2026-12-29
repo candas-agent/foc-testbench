@@ -175,6 +175,10 @@ flipped (`adc_rail` < 0).
 drive), error sources one at a time (noise, dead time, compensation, observer R, offsets, load); `XV<Ud>,<i0>` (virtual
 bench only) feeds the observer the voltage really applied. The trace CSV has an `obs_angle` column.
 
+`./audible_ripple.py`: torque ripple in the audible band (100 Hz - 10 kHz, and with the A weighting) on the F103 6427, 0 to 20 rad/s,
+before / after each improvement (loop rate, dead-time compensation, sensor gains, averaged readings, current filter). Uses the script
+line `rec <file> <us>`: true torque, id, iq and speed at a fixed step. Model only: no cogging, no sound transmission.
+
 `./dt_shape.py`: dead-time compensation shape and current quality (ia distortion, 6th harmonic of iq) at 2 / 5 rad/s,
 0 / 0.3 Nm: none, library linear ramp, physical shape. The physical shape is an experiment on the library
 (`patches/dt-physical-shape.patch` on candas-agent/Arduino-FOC d0f4aa38: DT < 0 = knee); binary built with
