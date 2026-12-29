@@ -6403,6 +6403,6 @@ About 20 s of model time with 0.1 s per current; four times shorter averages gav
 - **Defect, fixed (Arduino-FOC-sim PR 72)**: with cogging the rotor was always put in the nearest detent at the start, even when the friction holds it. The F103 profile has one bump per turn, so all its runs started at the same angle and `th0` did nothing.
   The direct start showed it: 0 of 24 held at 3 rad/s with all compensations before the fix, 10 of 18 after.
 - **Gap, closed (same PR)**: the energy check at the end of the runs was off as soon as the node capacitance is used, so never on for the F103. It now holds it: under 0.1 % missing, the model was right.
-- **Checked, no defect**: loss of a leg at 20 / 26 / 36 / 42 V and duty 0.3 to 0.85 against the ngspice leg (2 sets of parts): the part that follows the current sign is 4 to 11 % lower in the model, same dependence on voltage and duty.
+- **Checked, no defect**: loss of a leg at 20 / 26 / 36 / 42 V and duty 0.3 to 0.85 against the ngspice leg (2 sets of parts): the part that follows the current sign is 5 to 11 % lower in the model, same dependence on voltage and duty.
 - Limits: loss of the ngspice leg at a constant current; MOSFET capacitance constant with the voltage in the model; battery voltage constant during a run.
 Raw results: project folder compensations-cas-restants.
