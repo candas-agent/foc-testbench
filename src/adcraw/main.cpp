@@ -130,7 +130,7 @@ static void startAdc() {
 static void interrupt(bool on) { if (on) ADC1->IER = ADC_IER_JEOCIE; else ADC1->IER = 0; }
 #endif
 static volatile uint32_t atIrq = 0, irqs = 0;
-extern "C" void ADC1_2_IRQHandler(void) { atIrq = now(); irqs = irqs + 1; clearInjected(); }
+extern "C" void ADC1_2_IRQHandler(void) { atIrq = now(); irqs = irqs + 1; clearInjected(); (void)jeos(); }  // read again: without it the F103 enters twice
 
 // ---------------------------------------------------------------- TIM1: counts up and down, its update starts the ADC
 static uint32_t arr = 0;
@@ -378,8 +378,13 @@ static void window() {  // how long the library holds the updates back
   handle.Instance = TIM1;
   static TIM_HandleTypeDef* volatile h[3] = {&handle, &handle, &handle};
   static volatile uint32_t ch[3] = {1, 2, 3}, v[3] = {10, 20, 30};
+  for (int cold = 0; cold < 2; cold++) {
   uint32_t with = 0, empty = 0;
   for (int k = 0; k < 100; k++) {
+#if !F1 && !defined(SIM_BOARD)
+    if (cold) { const uint32_t r = FLASH->ACR, c = FLASH_ACR_ICEN | FLASH_ACR_DCEN;  // empties the two caches of the flash
+      FLASH->ACR = r & ~c; FLASH->ACR = (r & ~c) | FLASH_ACR_ICRST | FLASH_ACR_DCRST; FLASH->ACR = r & ~c; FLASH->ACR = r; __DSB(); __ISB(); }
+#endif
     uint32_t t = now(); empty += since(t);
     t = now();
     LL_TIM_DisableUpdateEvent(h[0]->Instance);
@@ -387,12 +392,42 @@ static void window() {  // how long the library holds the updates back
     LL_TIM_EnableUpdateEvent(h[0]->Instance);
     with += since(t);
   }
-  say("WINDOW three duty cycles written between UDIS on and off: %lu", (unsigned long)((with - empty) / 100));
+  say("WINDOW three duty cycles written between UDIS on and off, caches %s: %lu", cold ? "empty (STM32G4)" : "full", (unsigned long)((with - empty) / 100));
+  }
+}
+
+static void stop(bool up) {  // running, then stopped near the middle of a slope
+  setTimer(A, 0); TIM1->CNT = 0; run(true);
+  if (up) { while (down() || TIM1->CNT < A / 2) {} } else { while (!down() || TIM1->CNT > A / 2) {} }
+}
+static void more() {
+  for (int up = 0; up < 2; up++) {  // what UG does to the counter
+    stop(up); run(false);
+    const int c0 = TIM1->CNT; TIM1->EGR = TIM_EGR_UG;
+    const int c1 = TIM1->CNT, d1 = down(); delayMicroseconds(10);
+    const int c2 = TIM1->CNT, d2 = down();
+    const uint32_t t = now(); run(true); while (since(t) < 200) {}
+    const int c3 = TIM1->CNT, d3 = down();
+    say("UG stopped, counting %s at %d: CNT %d DIR %d, 10 us later %d DIR %d, 200 cycles after the restart %d DIR %d", up ? "up" : "down", c0, c1, d1, c2, d2, c3, d3);
+    stop(up);
+    const int e0 = TIM1->CNT; const uint32_t u = now(); TIM1->EGR = TIM_EGR_UG; while (since(u) < 200) {}
+    const int e1 = TIM1->CNT, e2 = down();
+    say("UG running, counting %s at %d: 200 cycles later CNT %d DIR %d", up ? "up" : "down", e0, e1, e2);
+  }
+  for (int c = (int)A - 1; c <= (int)A + 1; c++) {  // the count written at its top, timer stopped
+    setTimer(A, 0); TIM1->CNT = c;
+    const int c0 = TIM1->CNT, d0 = down();
+    const uint32_t t = now(); run(true); while (since(t) < 200) {}
+    const int c1 = TIM1->CNT, d1 = down(); while (since(t) < 1200) {}
+    const int c2 = TIM1->CNT, d2 = down();
+    say("CNT written %d: read %d DIR %d, 200 cycles after the start %d DIR %d, 1000 later %d DIR %d", c, c0, d0, c1, d1, c2, d2);
+  }
+  run(false);
 }
 
 static void all() {
   say("BEGIN fixcheck, library: none, ADC and timer of the chip, core %lu MHz", (unsigned long)(SystemCoreClock / 1000000));
-  conversions(); samplingEnd(); regularInterrupted(); interruptDelay(); ends(); udis(); starts(); overlap(); window();
+  conversions(); samplingEnd(); regularInterrupted(); interruptDelay(); ends(); udis(); starts(); overlap(); window(); more();
   triggered(false);
   say("DACLOOP END");
   fixcheck_magic = 0xF1C5C4ECu;
