@@ -592,7 +592,10 @@ static void doDeadtime(char* cmd) {
   }
 }
 
+static float startzero_s = 0;  // XZS: zero of the current sensors before each start, below
+static void startZero();
 static void doMotor(char* cmd) {
+  if (startzero_s > 0 && cmd[0] == 'E' && hasArg(cmd + 1) && atoi(cmd + 1) == 1 && !motor.enabled) startZero();
   command.motor(&motor, cmd);
 #ifdef BENCH_SIMULATOR
   if (cmd[0] == 'L' && cmd[1] == 'U' && hasArg(cmd + 2)) {  // MLU<V>: closed loop voltage limit (virtual bench only)
@@ -1001,6 +1004,49 @@ static void trimOffsets() {
   currentSense.offset_ib += sb / currentSense.gain_b;
   bench_io.print(F("offset error removed [A]: a ")); bench_io.print(sa, 4);
   bench_io.print(F(" b ")); bench_io.println(sb, 4);
+}
+
+// XZS<s>[,<max mA>[,<mode>]]: zero of the current sensors measured again just before each start (ME1 from a disabled
+// motor), over <s> seconds (0: off, the default), Candas1/simplefoc-work#98. The new zero is refused, and the old one
+// kept, if a hall edge came during the measurement (a turning wheel makes a real current: the three phases are tied
+// together) or if it moved by more than <max mA> (default 50). Mode 0: the three phases at 50 % (as the library at start-up), 1: low sides
+// always on (no switching, so no dead time difference between the legs), 2: 50 % corrected by the leg offsets (DS).
+static float startzero_max = 0.05f;
+static uint8_t startzero_mode = 0;
+static void startZero() {
+  const float half = driver.voltage_limit / 2;
+  float u[3] = {half, half, half};
+  if (startzero_mode == 1) u[0] = u[1] = u[2] = 0;
+#ifdef BENCH_LEG_COMP
+  if (startzero_mode == 2) for (int k = 0; k < 3; k++) u[k] += motor.leg_offset[k];
+#endif
+#ifdef HALL_A_PIN
+  const uint32_t edges = hall_edge_n;
+#endif
+  driver.enable();
+  driver.setPwm(u[0], u[1], u[2]);
+  _delay(10);  // first conversions with the driver on (#94), and the end of the current the driver found
+  const int n = max(1, (int)(startzero_s * 1000.0f));
+  float sa = 0, sb = 0, sc = 0;
+  for (int k = 0; k < n; k++) {
+    PhaseCurrent_s c = currentSense.getPhaseCurrents();
+    sa += c.a; sb += c.b; sc += c.c;  // c 0 with two sensors
+    _delay(1);
+  }
+  driver.setPwm(0, 0, 0);
+  driver.disable();
+  sa /= n; sb /= n; sc /= n;
+  bench_io.print(F("start zero, error found [A]: a ")); bench_io.print(sa, 4);
+  bench_io.print(F(" b ")); bench_io.print(sb, 4);
+  if (_isset(currentSense.pinC)) { bench_io.print(F(" c ")); bench_io.print(sc, 4); }
+#ifdef HALL_A_PIN
+  if (hall_edge_n != edges) { bench_io.println(F(" REFUSED, the wheel turns")); return; }
+#endif
+  if (!(fabsf(sa) <= startzero_max && fabsf(sb) <= startzero_max && fabsf(sc) <= startzero_max)) { bench_io.println(F(" REFUSED, too far")); return; }
+  currentSense.offset_ia += sa / currentSense.gain_a;
+  currentSense.offset_ib += sb / currentSense.gain_b;
+  if (_isset(currentSense.pinC)) currentSense.offset_ic += sc / currentSense.gain_c;
+  bench_io.println(F(" removed"));
 }
 
 // XZ: replay the library start-up calibration (LowsideCurrentSense::calibrateOffsets, private, copied here) with the
@@ -2064,7 +2110,18 @@ static void doSafety(char* cmd) {
 #if defined(STM32F1xx)
     case 'N': adcSettings(cmd + 1); return;  // XN<pre>,<smp>: ADC clock and injected sample time (F103), XN: print
 #endif
-    case 'Z': replayCalibration(cmd + 1); return;  // XZ / XZ1 / XZR: replay the start-up offset calibration (motor disabled)
+    case 'Z':
+      if (cmd[1] == 'S') {  // XZS<s>[,<max mA>[,<mode>]]: zero of the current sensors before each start
+        if (hasArg(cmd + 2)) startzero_s = _constrain((float)atof(cmd + 2), 0.0f, 5.0f);
+        const char* c2 = strchr(cmd + 2, ','); const char* c3 = c2 ? strchr(c2 + 1, ',') : nullptr;
+        if (c2) startzero_max = (float)atof(c2 + 1) * 1e-3f;
+        if (c3) startzero_mode = (uint8_t)atoi(c3 + 1);
+        bench_io.print(F("start zero [s]: ")); bench_io.print(startzero_s, 2);
+        bench_io.print(F(", max [A] ")); bench_io.print(startzero_max, 3);
+        bench_io.print(F(", mode ")); bench_io.println(startzero_mode);
+        return;
+      }
+      replayCalibration(cmd + 1); return;  // XZ / XZ1 / XZR: replay the start-up offset calibration (motor disabled)
 #ifdef BENCH_PROFILE
     case 'P': prof_print(bench_io); return;   // XP: loop profile
 #ifdef BENCH_MICROBENCH
