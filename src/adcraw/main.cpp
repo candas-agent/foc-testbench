@@ -22,7 +22,7 @@ static const int HALF_CYCLES[8] = {5, 13, 25, 49, 95, 185, 495, 1281};
 #endif
 extern "C" {  // read by tools/fixcheck.py
 volatile uint32_t fixcheck_magic = 0, fixcheck_len = 0;
-char fixcheck_log[6000];
+char fixcheck_log[10000];
 }
 static void say(const char* fmt, ...) {
   char b[200];
@@ -233,7 +233,7 @@ static void interruptDelay() {
     jitter();
     const uint32_t n = irqs, t = now();
     startInjected();
-    while (irqs == n) {}
+    while (irqs == n) (void)now();
     sum += (atIrq - t) & 0xffff;
   }
   HAL_NVIC_DisableIRQ(ADC1_2_IRQn); interrupt(false);
@@ -310,6 +310,21 @@ static void starts() {  // stopped timer: what can be written, and which end com
     run(false);
     say("DIR written %d, CNT 1500: read %d, %d; running: DIR %d, counts %s", dir, r, c, r1, c1 > 1500 ? "up" : "down");
   }
+  for (int dir = 0; dir < 2; dir++) {
+    setTimer(A, 0);
+    TIM1->CNT = 1500;
+    if (dir) TIM1->CR1 |= TIM_CR1_DIR;
+    const int r = down(), c = TIM1->CNT;
+    run(true);
+    const uint32_t t = now(); while (since(t) < 300) {}
+    const int c1 = TIM1->CNT, r1 = down();
+    run(false);
+    say("CNT 1500, then DIR written %d: read %d, %d; running: DIR %d, counts %s", dir, r, c, r1, c1 > 1500 ? "up" : "down");
+  }
+  setTimer(A, 1); clearAll(); triggered(true);
+  TIM1->EGR = TIM_EGR_UG;
+  delayMicroseconds(100);
+  say("UG makes a result: %d", (int)jeos());
   for (int rcr = 0; rcr <= 1; rcr++)
     for (int way = 0; way < 4; way++) {  // as the end of the current sense init of the library, and the two others
       triggered(false); setTimer(A, rcr); clearAll(); triggered(true);
