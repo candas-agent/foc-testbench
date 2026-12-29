@@ -6456,3 +6456,54 @@ d0f4aa3 + b691018, 195329a) and seeds, 64-bit builds.
 
 New keys: `esr` (series resistance of the bus capacitor; 0.04 on the F103: lowest bus voltage 25.989 -> 25.923 V, motor unchanged) and `adc_shunt` (ESC1: no
 difference in normal running), both 0 by default. `lsat` / `isat` follow the new definition (benchsim README). Not replayed: `dt_shape.py` (its experimental library build).
+
+## 2026-12-29: the 30 known SimpleFOC bugs not yet tried on a board, on two boards (USB alone, no motor, no issue)
+
+`src/fixcheck2`, envs `fixcheck2_*`, library dev ae7b3ad and all the fixes 8d97862 (candas-agent/Arduino-FOC), drivers library 1f67e02. Builds 52549227956
+(03161bd) and 52552634639 (f0e6e05, `_pins`: two tests corrected). ESC1 (STM32G431) and GD32F103 3946. List: docs/known-bugs.yaml of Arduino-FOC-sim
+(66 bugs): 30 already seen on a board, 30 tried here, 6 impossible (STM32 L4, F7, H7: no such board).
+Motors, currents and rotors are equations inside the chip; SPI and one I2C answer are given in place of the transfer. Real: processor, clock, interrupts,
+timer, pins, the I2C peripheral without a sensor. dev read twice on each board: same text (except the PWM speed below).
+
+**29 of 30 seen on both boards, 1 differs** (`MST`). dev -> all the fixes, "not fixed" = the fix is not in 8d97862:
+
+| Bug | dev | with the fixes |
+|---|---|---|
+| `dc_current`, q from 0.02 to -0.02 A with 1 A on d: jump | 1.93 A | not fixed (measuring iq is another branch) |
+| Phase C reads exactly 0 A, two sensors: beta current for -0.577 A | +0.577 | -0.577 |
+| BLDC, sensors A and B swapped: 1 A read after the alignment | -1.00 A | 1.00 |
+| Stepper, sensors swapped: same | -1.00 A | 1.00 |
+| Hybrid stepper, sensors swapped: same, success announced | 0.005 A | 1.00 |
+| Stepper, low side sensing, 0.5 A asked: current | 4.24 A | 0.50 |
+| Offsets, 1000 equal readings: error | 0.052 ADC step | not fixed |
+| `characteriseMotor()`, 1 ohm and 1 mH (ESC1 / 3946) | 1.35, 0.76 / 0.78 | 1.00, 1.00 / 1.01 |
+| Stepper, `MFP` against its own function | 0.67 | 1.00 |
+| `Trapezoid_150`: angle of the alignment | 30 deg off | 0 |
+| Second calibration (`MFR`): torque asked at rest, target 0 | 6 V (the limit) | not fixed; 0 after `ME0`, `ME1` |
+| `MFR` that fails answers `done` | yes | not fixed |
+| Open loop, 5 to 6 turns backward, then `MC2`: way to the target | 6 turns | not fixed |
+| Hybrid stepper: volts asked above a supply of 12 V | 2.49 | 0 |
+| PID and low-pass filter after one NaN | NaN for good | not fixed |
+| Reading that fails at power-up: position, first speed | 1 turn low, 111 / 119 rad/s | not fixed |
+| 21st command: of 3 first commands, answered | 1 | not fixed (PR 576) |
+| Example `open_loop_position`: `V9` | voltage limit 9, speed unchanged | right |
+| Observer, KV given after its constructor | no angle | not fixed (drivers PR 109) |
+| Observer, 90 degrees between two calls: speed for 680 rad/s | down to -2039 | not fixed |
+| Observer, 10 min at 7000 rpm, 7 pole pairs: drift | 5.7 deg | not fixed |
+| I2C sensor by its own values: angle 5481 | 5449 | 5481 |
+| I2C, nothing answers (real bus): jump of the angle | 1.25 rad | 0 |
+| SPI, 14-bit sensor after a 12-bit one: 0.75 turn | 0 | 0.75 |
+| Steps, interrupt at both edges (as PciManager on an Uno): 100 steps | 200 | not fixed |
+| Hall, 6 positions at power-up: one electrical turn off | 2 | 0 |
+| Hall, speed after 36 min at rest (**real wait**, and clock moved) | 6.98 rad/s | 0 (clock moved) |
+| PWM sensor at 115 Hz: wrong readings of 100 | 100 | 0 |
+| PWM sensor by interrupt, frequency within 0.1 %, at rest: worst mean speed of 30 situations | ESC1 1.87, 3946 10.8 and 10.2 rad/s | 0.07, 0.24 |
+
+- `MST` without a sensor (30th): **no stop on these chips**, with a read and with `MST0.01`. The null pointer falls near the address 0, which exists on an STM32: it
+  answers 0.000 and the value is lost. The stop seen on a PC does not happen here.
+- PWM sensor at rest: much more than the 0.1 rad/s of the simulator. The signal comes from the timer of the same chip, so its phase against the clock hardly
+  moves: a worst case; a sensor with its own clock was not tried. The rest with the fixes is above the threshold chosen (0.02) too, cause not looked for.
+- First build, two wrong tests: on the 3946 each change of a pin between output and pull-up made one more edge (200 steps for 100), and
+  enableInterrupt() had cut the PWM signal (speed 0, "ok"). The `_pins` results replace them.
+- Time of a reading of the I2C bus without a sensor: 0.2 ms (ESC1), 201 ms (3946, bus without pull-ups); 0.1 and 100 ms with the fixes.
+- Left on the boards: ESC1 `fixcheck2_esc1_dev_pins`, 3946 `fixcheck2_f103_dev_pins` (no motor console: flash before any session).
