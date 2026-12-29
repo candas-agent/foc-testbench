@@ -60,7 +60,7 @@ control algorithms in the library itself without the board; validate on the boar
 | tsim, ilim, vlim, bw | 3, 2, 4, 100 | duration [s], current limit, voltage limit, current bandwidth [Hz] |
 | R, tsw, coss, vf, vbus, noise, seed | model | plant parameters |
 | cbus, rsup, isink, isrc | 0, 0.1, 0, 0 | bus capacitor [F] (0: ideal bus at vbus), supply resistance, current the supply absorbs, supply limit (0: none) |
-| lsat, isat | 0, 10 | magnetic saturation: Ld and Lq drop by the fraction lsat at the current isat [A] (L / (1 + x lsat / (1 - lsat)), x = (\|i\| / isat)^2) |
+| lsat, isat | 0, 10 | magnetic saturation: at the current isat [A] the flux (inductance x current) is lower by the fraction lsat; the slope of the flux, which sets how fast the current changes, falls more: about (1 - lsat)^3 at isat; far above, 10 % of the inductance is left |
 | h5, h7 | 0, 0 | back-EMF harmonics 5 and 7 (fractions of the fundamental, in the phases): 6th harmonic ripple of the d/q back-EMF and torque |
 | tset | 0 | current sense settling time constant [s]: the reading starts from 0 when the low side turns on, sampled in the middle of the low-side window |
 | tl, tload | 0, 0 | load torque [Nm] (brake) from time [s] |

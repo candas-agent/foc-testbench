@@ -83,8 +83,10 @@ see `./simfw` source `cfg`), `loop_us`, `loop_obs_us`, `adc_mid`, `adc_off_shift
 Bus (`ext/arduino-foc-sim/sim/model/plant.h`): capacitor `cbus` [F] fed from the supply `vbus` through `rsup` [Ohm]; the supply sources up to
 `isrc` [A] (0: no limit) and absorbs at most `isink` [A] (a lab supply: 0, so braking energy charges the capacitor
 and the bus rises). Board profile: GD32 1000 uF, ESC1 100 uF (estimates, not measured), `rsup` 0.1, `isink` 0,
-`isrc` 0 (a lab supply; a battery: `rsup` 0.2, `isink` 50); `cbus=0`: ideal bus (benchsim default, results as before). Inverter input current: the phases tied to
+`isrc` 0 (a lab supply; a battery: `rsup` 0.2, `isink` 50); `cbus=0`: ideal bus (benchsim default, results as before); `esr`: series resistance
+of the capacitor [Ohm] (0; about 0.04 for one electrolytic capacitor, assumed). Inverter input current: the phases tied to
 the + rail (high side on, or the upper diode conducting during the dead time).
+`adc_shunt=1` (start-up only, default 0): the readings come from shunts under the low side MOSFETs (ESC1), settling time `tset`.
 `offa/offb/gaina/gainb` are applied after the start-up offset calibration (drift), the calibration itself is the
 real `LowsideCurrentSense::calibrateOffsets()` (driver enabled, `CS_CALIBRATE_DRIVER_ENABLED`).
 A read before the ADC's first conversion after `_configureADCLowSide` returns 0 V (`adc_empty=1`, default), as the
