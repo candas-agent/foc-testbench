@@ -6369,9 +6369,65 @@ Reading moved by one timer tick (15.6 ns), 4 readings per point, noise 3 LSB. Tr
   about 0.3 s per leg if one period out of two keeps the normal reading for the current loop (calculated). First check on a board: is there a dip.
   Scripts: project folder arbres-sindy/bras/haut-bas.
 
+## 2026-12-29: #139 compensation, the cases left: start without halls, other bus voltages, whole loss curve of each leg (simulation only, asked by Candas)
+`test_native/benchfw/start.py`, `compensate_all.py` (`--vbus --vmeas --vfw --scale`, cases all_curve / true_curve), `leg_vbus.py`, `motorid/selfcal curve=`. Boards 0-6 of the entry "all the compensations together" (6 ordinary, 1 with a MOSFET
+replaced), circuit=1 unless said, library 195329a + patches/deadtime-per-leg.patch (now also takes a curve per leg). Motor model: Arduino-FOC-sim `dev` 78a71c5 + the start angle fix below, so the numbers differ a little from that entry.
+
+**Start from standstill, no halls, MXLEMMING observer, limit 1.1 A.** Held = right speed for the last 2 s.
+
+| | no compensation | all compensations |
+|---|---|---|
+| observer in charge from the first instant, 1 rad/s (18 starts) | 0 | 5 |
+| same, 3 rad/s (18) | 10 | 10 |
+| wheel turned open loop, then the observer takes over at 0.65 / 1 rad/s (18 each) | 0 / 0 | 6 / 10 |
+| same at 2 rad/s (28) | 10 | 21 |
+| **same at 3 rad/s (28)** | **28** | **28** |
+
+- So: open loop up to 3 rad/s, then the observer, then slow down (0.4 rad/s reached that way in the earlier entry). Below, the wheel often stops at the handover (probably because the velocity PI starts from 0 while the friction stops the wheel; not checked).
+- Without compensation the wheel goes back by up to 150 electrical degrees at the handover, 0 with it (3 rad/s).
+- **Safety**: observer in charge at standstill without compensation: the true current reaches 9 to 10 A with a limit of 1.1 A, and the overcurrent cut (2.96 A, more than 10 loops in a row) tripped in 1 of these runs only. The estimated angle
+  jumps, the current changes sign all the time: at most 5 trace rows of 0.5 ms in a row above the threshold in the run looked at. Do not try this start on a board.
+
+**Other bus voltages.** Median of the 6 ordinary boards; current harmonics 1-8 [mA] / speed harmonics 1-12 [mrad/s].
+
+| | 20 V, 2 rad/s | 20 V, 10 | 36 V, 2 | 36 V, 10 | 42 V, 2 | 42 V, 10 |
+|---|---|---|---|---|---|---|
+| nothing | 53 / 57 | 86 / 15 | 55 / 66 | 93 / 20 | 59 / 67 | 93 / 21 |
+| all, measured at this voltage | 32 / 46 | 51 / 7 | 36 / 46 | 45 / 8 | 39 / 45 | 46 / 8 |
+| all, measured at 26 V, values x V / 26 | 33 / 43 | 50 / 8 | 34 / 44 | 39 / 7 | 38 / 46 | 36 / 7 |
+| all, measured at 26 V, values unchanged | 29 / 42 | 47 / 6 | 37 / 49 | 53 / 10 | 45 / 51 | 56 / 12 |
+| all, firmware still believes 26 V | 26 / 38 | 53 / 7 | 37 / 50 | 37 / 7 | 41 / 53 | 35 / 8 |
+
+- With halls: measure once, then scale by the bus voltage. Even a firmware that ignores the voltage keeps the ripple (the loss is a time, so a duty correction stays right), but its loop gain follows: sound +3 dB at 36 V, +4 dB at 42 V, 2 rad/s.
+- **Without halls the firmware must read the bus voltage.** Lowest speed held, observer driving, taking over at 3 rad/s: 42 V, all: 0.9 (1.5) rad/s, against 0.4 (0.65) at 26 V; 42 V, nothing: not even 2 rad/s, 7 boards of 7.
+  Firmware believing 26 V: at 42 V nothing holds even with all the compensations (7 of 7); at 20 V 0.65. The voltage that the observer integrates is then wrong by the ratio.
+
+**Whole loss curve of each leg, measured by the board**: 11 currents 0.09 to 3 A, both signs; one phase open (six ways), then i in one leg and i / 2 out of the two others (six ways), which gives the part common to the legs that the first six cannot see.
+About 20 s of model time with 0.1 s per current; four times shorter averages gave the same error on one board. Error 3-13 mV rms above 0.2 A, 24-26 mV below (worst point 64); ngspice leg table 3-20 / 16-33 (107). Not in src/motorid.
+
+| ripple, median | formula | curve measured | exact curve |
+|---|---|---|---|
+| 2 rad/s: current / speed | 31 / 43 | 26 / 40 | 26 / 46 |
+| 5 rad/s | 30 / 15 | 27 / 13 | 33 / 14 |
+| 10 rad/s | 46 / 7 | 48 / 7 | 57 / 7 |
+| ngspice leg table, 2 / 5 rad/s | 29 / 41, 33 / 14 | 26 / 36, 28 / 13 | |
+| sensor zeros perfect, 2 / 5 rad/s | 25 / 22, 27 / 10 | 16 / 24, 22 / 9 | 16 / 22, 30 / 9 |
+
+- Worth 10 to 15 % of the current ripple up to 5 rad/s, nothing at 10 rad/s, nothing on the lowest speed without halls (0.5 against 0.4 rad/s, within the spread). The zeros of the sensors come first. The formula is enough.
+- The exact curve is no better, and worse from 5 rad/s: the steep step near 0 A is applied late by the slow loop (likely, not isolated).
+- Same runs with one loop of shift differ by up to ~5 %: smaller differences mean nothing.
+
+**The simulator in these cases**
+- **Defect, fixed (Arduino-FOC-sim PR 72)**: with cogging the rotor was always put in the nearest detent at the start, even when the friction holds it. The F103 profile has one bump per turn, so all its runs started at the same angle and `th0` did nothing.
+  The direct start showed it: 0 of 24 held at 3 rad/s with all compensations before the fix, 10 of 18 after.
+- **Gap, closed (same PR)**: the energy check at the end of the runs was off as soon as the node capacitance is used, so never on for the F103. It now holds it: under 0.1 % missing, the model was right.
+- **Checked, no defect**: loss of a leg at 20 / 26 / 36 / 42 V and duty 0.3 to 0.85 against the ngspice leg (2 sets of parts): the part that follows the current sign is 5 to 11 % lower in the model, same dependence on voltage and duty.
+- Limits: loss of the ngspice leg at a constant current; MOSFET capacitance constant with the voltage in the model; battery voltage constant during a run.
+Raw results: project folder compensations-cas-restants.
+
 ## 2026-12-29: virtual bench on the latest simulator model, before / after (no board, asked by Candas before the simulator release)
 
-Submodule `ext/arduino-foc-sim`: 9acd037 -> @SIM@. All comparisons below: 9acd037 against 78a71c5, same firmware, libraries (d0f4aa3, 5cfdabf, ae7b3ad, b691018,
+Submodule `ext/arduino-foc-sim`: 9acd037 -> 6cf74fa. All comparisons below: 9acd037 against 78a71c5, same firmware, libraries (d0f4aa3, 5cfdabf, ae7b3ad, b691018,
 d0f4aa3 + b691018, 195329a) and seeds, 64-bit builds.
 
 **Defects found**
