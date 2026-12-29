@@ -116,6 +116,11 @@ volatile uint32_t dbg_snap_req = 0;
 float openloop_voltage = OPENLOOP_VOLTAGE;
 int equal_amplitude = 0;
 int observer_on = OBSERVER_DEFAULT_ON;
+#ifdef BENCH_SIMULATOR
+static bool obs_drive = false;  // DO2 (virtual bench): the observer is the motor's sensor
+static bool hall_err_table = false;
+static float hall_err[3] = {0, 0, 0};  // SE (virtual bench): placement error of the halls A, B, C [deg el.]
+#endif
 
 uint32_t run_timeout_s = RUN_TIMEOUT_S;
 float overcurrent_a = OVERCURRENT_A;
@@ -553,9 +558,27 @@ static void doDeadtime(char* cmd) {
     case 'O':  // MXLEMMING observer on/off (heavy on MCUs without FPU)
 #ifndef OBSERVER_LINKED  // linked: it is the motor's sensor, always on
       if (hasArg(cmd + 1)) observer_on = atoi(cmd + 1) ? 1 : 0;
+#ifdef BENCH_SIMULATOR
+      if (atoi(cmd + 1) == 2) {  // from a turning wheel: the observer takes over from the halls (back: reset)
+        obs_drive = true;
+        motor.linkSensor(&observer);
+        motor.zero_electric_angle = 0;
+        motor.sensor_direction = Direction::CW;
+      }
+#endif
 #endif
       bench_io.println(observer_on);
       break;
+#ifdef BENCH_LEG_COMP  // library with patches/deadtime-per-leg.patch: DL / DS<a>,<b>,<c> [mV]
+    case 'L': case 'S': {
+      float* v = cmd[0] == 'L' ? motor.deadtime_comp_leg : motor.leg_offset;
+      const char* c = cmd + 1;
+      for (int k = 0; k < 3 && c; k++) { v[k] = (float)atof(c) * 1e-3f; c = strchr(c, ','); if (c) c++; }
+      for (int k = 0; k < 3; k++) { bench_io.print(v[k], 4); bench_io.print(' '); }
+      bench_io.println();
+      break;
+    }
+#endif
     case 'C':  // calibration
       bench_calibrate((float)atof(cmd + 1));
       break;
@@ -671,6 +694,15 @@ static void doSensor(char* cmd) {
 #ifdef BENCH_HALL_TABLE_LOWER
   // ST1 measured hall table, ST2 ideal 60 deg grid (rotor frame, CW, zero 0); ST0 / ST5 below
   if (cmd[0] == 'V' && hasArg(cmd + 1)) hall_table.vel_mode = (uint8_t)atoi(cmd + 1);  // SV0..6 velocity estimate
+#ifdef BENCH_SIMULATOR
+  // SE<a>,<b>,<c>: table = ideal grid + these placement errors [deg el.] (motor_id gives them), then ST1
+  if (cmd[0] == 'E') {
+    const char* c = cmd + 1;
+    for (int k = 0; k < 3 && c; k++) { hall_err[k] = (float)atof(c); c = strchr(c, ','); if (c) c++; }
+    hall_err_table = true;
+    return;
+  }
+#endif
   // observer (SV5): SJ<J> inertia [kg m^2], SG<l1>,<l2>,<l3> edge gains, SU<s> longest border time scale;
   // SK<deg>,<sa>,<sd> Kalman filter (SV6); SJ / SG / SU / SK alone print the settings and the estimates (commands are limited to 20 characters)
   if (cmd[0] == 'J' || cmd[0] == 'G' || cmd[0] == 'U' || cmd[0] == 'K') {
@@ -716,6 +748,17 @@ static void doSensor(char* cmd) {
       // 1 measured table, 2 ideal grid; 3 / 4 kept as aliases of 2 / 1 (velocity estimate chosen with SV)
       bool table = (m == 1 || m == 4);
       hall_table.setTable(table ? hall_table_lower : hall_ideal_lower, table ? hall_table_width : hall_ideal_width);
+#ifdef BENCH_SIMULATOR
+      if (table && hall_err_table) {
+        static const uint8_t seq[6] = {6, 4, 5, 1, 3, 2}, edge[6] = {0, 1, 2, 0, 1, 2};  // states in the order of the angle, hall of the lower edge of each
+        float lo[8] = {0}, wi[8] = {0};
+        for (int k = 0; k < 6; k++) {
+          lo[seq[k]] = hall_ideal_lower[seq[k]] + hall_err[edge[k]];
+          wi[seq[k]] = 60.0f + hall_err[edge[(k + 1) % 6]] - hall_err[edge[k]];
+        }
+        hall_table.setTable(lo, wi);
+      }
+#endif
       hall_table.update();
       motor.linkSensor(&hall_table);
       motor.zero_electric_angle = 0;
@@ -2417,7 +2460,11 @@ static void bench_step_impl(bool profiled) {
 #endif
   // observer before loopFOC: it integrates the voltage applied during the last period (motor.Ualpha/Ubeta)
 #ifndef OBSERVER_LINKED  // linked: loopFOC updates it
+#ifdef BENCH_SIMULATOR
+  if (observer_on && !obs_drive) observerUpdate();  // DO2: loopFOC updates it
+#else
   if (observer_on) observerUpdate();
+#endif
 #endif
   LAP(P_OBS);
 #ifdef HALL_A_PIN

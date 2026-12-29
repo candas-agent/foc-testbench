@@ -333,7 +333,7 @@ static Cfg cfg = {
     {"loop_us", SIM_LOOP_US}, {"loop_obs_us", SIM_LOOP_OBS_US}, {"loop_comp_us", SIM_LOOP_COMP_US},
     // loop time jitter: each loop lasts loop_us x (1 + u), u uniform in +-loop_jit (0: exactly periodic; a loop time
     // that is a multiple of the PWM period then samples the same point of the period every loop, which no MCU does)
-    {"loop_jit", 0}, {"us_call", 0}, {"us0", 0},
+    {"loop_jit", 0}, {"us_call", 0}, {"calc_us", 0}, {"us0", 0},
     // R_ds_on boards (current read across the low side MOSFETs): 1 = the MOSFET resistance is the sense resistance of
     // the firmware, one value (board files: rds = CS_SHUNT; simulated board: the firmware is given rds); 0 = a shunt
     {"rds_sense", SIM_RDS_SENSE},
@@ -621,6 +621,8 @@ static const int sim_ph[3] = {0, 1, 2};
 void _writeDutyCycle6PWM(float dc_a, float dc_b, float dc_c, PhaseState* ps, void*) {
   float dc[3];
   dc[sim_ph[0]] = dc_a; dc[sim_ph[1]] = dc_b; dc[sim_ph[2]] = dc_c;
+  // calc_us: calculation between the reading of the currents and the write of the duty cycles, part of loop_us
+  if (g_in_loop && !g_in_isr && cfg["calc_us"] > 0) { g_plant->advance(cfg["calc_us"] * 1e-6); g_loop_used += cfg["calc_us"]; }
   g_plant->setDuty(dc[0], dc[1], dc[2]);
   int m = 0;
   for (int x = 0; x < 3; x++) if (ps[x] != PhaseState::PHASE_OFF) m |= 1 << sim_ph[x];  // HI / LO only: treated as ON
