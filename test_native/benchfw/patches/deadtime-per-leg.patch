@@ -1,30 +1,44 @@
 diff --git a/src/BLDCMotor.cpp b/src/BLDCMotor.cpp
-index 46ef229..76cefba 100644
+index 46ef229..53891db 100644
 --- a/src/BLDCMotor.cpp
 +++ b/src/BLDCMotor.cpp
-@@ -249,9 +249,9 @@ void BLDCMotor::setPhaseVoltage(float Uq, float Ud, float angle_el) {
+@@ -249,9 +249,21 @@ void BLDCMotor::setPhaseVoltage(float Uq, float Ud, float angle_el) {
            float Ibeta = _sa * deadtime_comp_current.d + _ca * deadtime_comp_current.q;
            float Ib = -0.5f * Ia + _SQRT3_2 * Ibeta;
            float Ic = -Ia - Ib;
 -          Ua += deadtime_compensation * Ia / (fabsf(Ia) + th);
 -          Ub += deadtime_compensation * Ib / (fabsf(Ib) + th);
 -          Uc += deadtime_compensation * Ic / (fabsf(Ic) + th);
-+          Ua += (deadtime_compensation + deadtime_comp_leg[0]) * Ia / (fabsf(Ia) + th) + leg_offset[0];
-+          Ub += (deadtime_compensation + deadtime_comp_leg[1]) * Ib / (fabsf(Ib) + th) + leg_offset[1];
-+          Uc += (deadtime_compensation + deadtime_comp_leg[2]) * Ic / (fabsf(Ic) + th) + leg_offset[2];
++          if (deadtime_curve_n > 1) {
++            const float I[3] = {Ia, Ib, Ic};
++            float* U[3] = {&Ua, &Ub, &Uc};
++            for (int x = 0; x < 3; x++) {
++              int k = 1;
++              while (k < deadtime_curve_n - 1 && deadtime_curve[k][0] < I[x]) k++;
++              const float *p = deadtime_curve[k - 1], *q = deadtime_curve[k];
++              const float w = _constrain((I[x] - p[0]) / (q[0] - p[0]), 0.0f, 1.0f);
++              *U[x] += p[x + 1] + w * (q[x + 1] - p[x + 1]);
++            }
++          } else {
++            Ua += (deadtime_compensation + deadtime_comp_leg[0]) * Ia / (fabsf(Ia) + th) + leg_offset[0];
++            Ub += (deadtime_compensation + deadtime_comp_leg[1]) * Ib / (fabsf(Ib) + th) + leg_offset[1];
++            Uc += (deadtime_compensation + deadtime_comp_leg[2]) * Ic / (fabsf(Ic) + th) + leg_offset[2];
++          }
          }
  
          // centering the voltages around either
 diff --git a/src/common/base_classes/FOCMotor.h b/src/common/base_classes/FOCMotor.h
-index 81a2f99..7d82bf0 100644
+index 81a2f99..114a4f6 100644
 --- a/src/common/base_classes/FOCMotor.h
 +++ b/src/common/base_classes/FOCMotor.h
-@@ -255,6 +255,8 @@ class FOCMotor
+@@ -255,6 +255,10 @@ class FOCMotor
      float deadtime_compensation = 0.0f; //!< voltage error compensated on each phase at high current [V] ~ Vdc*(t_dead + t_on - t_off)/T_pwm, 0 = disabled
      float deadtime_comp_threshold = 0.1f; //!< phase current [A] (or [V] in voltage mode without phase_resistance) at which half of the compensation is applied
      int8_t deadtime_comp_use_measured = 0; //!< foc_current only: 0 - use dq current setpoints, 1 - use filtered measured dq currents
 +    float deadtime_comp_leg[3] = {0, 0, 0}; //!< TRIAL: added to deadtime_compensation for the legs A, B, C [V]
 +    float leg_offset[3] = {0, 0, 0}; //!< TRIAL: constant voltage added to the legs A, B, C [V]
++    const float (*deadtime_curve)[4] = nullptr; //!< TRIAL: loss curve of each leg, rows {I, A, B, C} [A, V] by rising current, in place of the formula
++    int deadtime_curve_n = 0; //!< rows of deadtime_curve, 0 = formula
      DQCurrent_s deadtime_comp_current = {0, 0}; //!< dq current used to estimate the phase current directions (updated in loopFOC)
  
  
