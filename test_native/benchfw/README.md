@@ -42,8 +42,9 @@ simfw.cpp (all can be changed with `key=value`):
 
 `circuit=1` (F103 only, off by default): a second F103 power stage, the reduced form of a leg simulated in ngspice from the
 EFeru schematic: unequal dead times (`tasym`: 0.66 us before the high side, 1.27 us before the low side), charge of the bootstrap
-diode (`qboot`), R 0.172 Ohm. Current sense, halls and mechanics are those of the reference board. To run a test on both
-and see whether its result depends on the shape of the dead-time loss. Not measured on the gates yet (Candas1/simplefoc-work#138).
+diode (`qboot`), R 0.172 Ohm, and the measured back-EMF shape of the motor (`h5`, `h7`; `h5=0 h7=0` removes it). Current sense, halls and mechanics are those of the reference board. To run a test on both
+and see whether its result depends on the shape of the dead-time loss. The unequal dead
+times are seen on the board's phase currents (Candas1/simplefoc-work#77), not measured on the gates yet (Candas1/simplefoc-work#138).
 
 The library generic code is the same for both envs (test/gd32-deadtime = feat/deadtime-compensation + the GD32
 driver, which the simulation replaces): one checkout builds both.

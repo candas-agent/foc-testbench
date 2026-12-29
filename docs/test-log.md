@@ -6148,3 +6148,20 @@ The 5 rad/s capture (1.4 electrical turn) cannot be compared: the model scatters
 | formula U 0.38, a 0.09 | 3 / 4 | 11 / 8 |
 
 - Limits: one motor, one board, one capture at 11 rad/s; identical legs assumed; several settings fit almost as well (dead times, R and capacitance compensate each other). The simulator profiles are unchanged. Nothing tried on a board.
+
+## 2026-12-29: #138 `circuit=1` of the virtual bench: measured back-EMF shape added, refitted stage values rejected (simulation and recorded data, no board run)
+Before putting the stage refitted for the 6th harmonic of the current (#77, entry above) into the simulator, it was checked on data not used for that fit: static vectors of the board (8 points, 0.24-1.29 A) and R / dead-time step of charac_run (board R 0.197 Ohm, Ud 0.367 V, i0 0.126 A).
+
+| stage | static vectors, rms error | charac R | Ud | i0 |
+|---|---|---|---|---|
+| reference | 25 mV | 0.200 | 0.362 | 0.095 |
+| `circuit=1` | 15 mV | 0.200 | 0.380 | 0.119 |
+| refitted (R 0.29) | 34 mV | 0.349 | 0.277 | 0.086 |
+| refitted, R 0.25 | 25 mV | 0.300 | 0.283 | 0.090 |
+| refitted, R 0.21 | 51 mV | 0.252 | 0.288 | 0.093 |
+
+- **The refitted values are rejected**: they describe the current while turning a little better but the board at standstill clearly worse, whatever R. `circuit=1` keeps its values.
+- So the dead times read on the phase currents (0.42-0.55 / 1.25-1.35 us) confirm that they are unequal, not the exact values: the scope on the gates still decides.
+- **Added to `circuit=1`: h5 +0.55 %, h7 -0.14 %.** Distance of the 6th harmonic to the board: 11 rad/s 67 -> 43 of 108 mA (4 runs, scatter 8-14); +-2 rad/s 10.5 -> 9.6 of 30 mA (within the scatter).
+  Characterisation unchanged: R 0.201, Ud 0.379, KV 17.07 (16.83 and 17.34 without), tc 0.173, B 0.0031.
+- Checks: 11 s run (2, 15, -2 rad/s), traces identical byte for byte between main and this change without `circuit=1`, and with `circuit=1 h5=0 h7=0`. `circuit=1 h5=0 h7=0` gives back the results logged before this entry.

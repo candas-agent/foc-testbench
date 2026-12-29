@@ -123,9 +123,13 @@ void loop();
 // circuit=1: second power stage for the same board, off by default (Candas1/simplefoc-work#138, 2026-12-28). Reduced form
 // of the leg simulated in ngspice from the EFeru schematic 20150722 (gate drive, MOSFETs, bootstrap diode): dead time
 // 0.66 us before the high side turns on and 1.27 us before the low side, charge of the bootstrap diode, sharper knee.
-// Values fitted on the circuit, then on the board's static vectors and its +2 rad/s traces (id 0 and -0.5 A): not measured on the gates yet
-// (scope test planned in #138). Current sense, halls and mechanics are those of the reference board.
-#define SIM_CIRCUIT {"R", 0.172}, {"tsw", 0.34e-6}, {"tasym", 0.305e-6}, {"coss", 2.8e-9}, {"qboot", 0.09e-6}, {"vf", 0.33}
+// Values fitted on the circuit, then on the board's static vectors and its +2 rad/s traces (id 0 and -0.5 A). Unequal dead
+// times seen on the board's phase currents (#77, 2026-12-29: 0.42-0.55 / 1.25-1.35 us), not measured on the gates yet (scope
+// test planned in #138). Values refitted on those currents: rejected, static vectors and R characterisation get worse.
+// h5, h7: back-EMF shape of the 6427 motor (scope, wheel coasting, 2026-12-16); matters once the voltage limit is reached.
+// Current sense, halls and mechanics are those of the reference board.
+#define SIM_CIRCUIT {"R", 0.172}, {"tsw", 0.34e-6}, {"tasym", 0.305e-6}, {"coss", 2.8e-9}, {"qboot", 0.09e-6}, {"vf", 0.33}, \
+                    {"h5", 0.0055}, {"h7", -0.0014}
 #define SIM_VBUS 26.0
 // run time Vbus read of board 6427 (multimeter on the bus, 5 points 18-36 V, 2026-12-13): V_true = 1.0706 V_read
 // + 0.76 V with the firmware's BENCH_VBUS_RUNTIME_GAIN 29.3 (26 V reads 23.6 V; diode drop before the divider)
