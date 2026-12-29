@@ -176,6 +176,12 @@ flipped (`adc_rail` < 0).
 drive), error sources one at a time (noise, dead time, compensation, observer R, offsets, load); `XV<Ud>,<i0>` (virtual
 bench only) feeds the observer the voltage really applied. The trace CSV has an `obs_angle` column.
 
+`./compensate_all.py`: boards with random defects measure themselves (`../motorid/selfcal`), then run with the measured values:
+nothing, each compensation alone, all together (ripple, sound band, resistance, step response, lowest sensorless speed; #139). Builds in its header;
+library patch patches/deadtime-per-leg.patch, second power stage patches/plant-legtab.patch. Simulator-only commands it uses: `DO2` (the
+observer drives), `SE<a>,<b>,<c>` then `ST1` (hall table = ideal grid + these errors), `DL` / `DS<a>,<b>,<c>` (loss and offset of each leg [mV]);
+key `calc_us`: calculation time between the reading of the currents and the PWM write.
+
 `./audible_ripple.py`: torque ripple in the audible band (100 Hz - 10 kHz, and with the A weighting) on the F103 6427, 0 to 20 rad/s,
 before / after each improvement (loop rate, dead-time compensation, sensor gains, averaged readings, current filter). Uses the script
 line `rec <file> <us>`: true torque, id, iq and speed at a fixed step. Model only: no cogging, no sound transmission.

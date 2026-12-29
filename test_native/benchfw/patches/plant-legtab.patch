@@ -1,0 +1,33 @@
+--- a/sim/model/plant.cpp
++++ b/sim/model/plant.cpp
+@@ -1,4 +1,22 @@
+ #include "plant.h"
++#include <array>
++#include <cstdlib>
++#include <cstdio>
++static std::vector<std::array<double, 4>> legtab; static int legtab_on = -1;
++// loss table of the legs (file LEGTAB, lines "I ea eb ec" [A, V]) in place of the dead time: use with ideal switches
++static double legerr(int x, double i) {
++  if (legtab_on < 0) {
++    legtab_on = 0;
++    if (const char* f = getenv("LEGTAB")) if (FILE* q = fopen(f, "r")) {
++      double a[4]; while (fscanf(q, "%lf %lf %lf %lf", a, a + 1, a + 2, a + 3) == 4) legtab.push_back({a[0], a[1], a[2], a[3]});
++      fclose(q); legtab_on = legtab.size() > 1;
++    }
++  }
++  if (!legtab_on) return 0;
++  size_t k = 1; while (k + 1 < legtab.size() && legtab[k][0] < i) k++;
++  const auto &p = legtab[k - 1], &q = legtab[k];
++  return p[x + 1] + (q[x + 1] - p[x + 1]) * (i - p[0]) / (q[0] - p[0]);
++}
+ #include <cmath>
+ #include <algorithm>
+ 
+@@ -213,6 +231,7 @@
+   }
+   for (int x = 0; x < 3; x++) vsum[x] += vv[x] * h;
+   vsum_t += h;
++  for (int x = 0; x < 3; x++) if ((en >> x & 1) && D[x] > 0 && D[x] < 1) vv[x] += legerr(x, ii[x]);
+   double al = (2 * vv[0] - vv[1] - vv[2]) / 3, be = (vv[1] - vv[2]) / S3;
+   double vd = al * cs + be * sn, vq = -al * sn + be * cs;
+   double psi = 1 / (P.kv * S3 * 0.104719755) / P.pp, we = w * P.pp;
