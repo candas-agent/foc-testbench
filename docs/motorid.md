@@ -22,7 +22,7 @@ R, Ld, Lq and dead time given: the wheel is not held, 1.2 s in all.
 
 ## Limits
 - `mid_limit(&config, amps)`: jumps of 60 % of the current limit, stops above the limit. Set `volt_held` too (about twice the voltage of the test
-  current at rest): without it a dead current sensor is not seen and the current is not limited.
+  current at rest): without it a dead current sensor is only seen at the end and the current is not limited (68 A simulated).
 - A current sensor that reads x % wrong gives R, L, inertia and friction x % wrong. Nothing inside the test shows it if both are wrong alike.
 - Friction without a whole turn each way: the bump once per turn passes for friction. Heavy wheels stop at 1.5 s per way.
 - Checks for a fault: result code (`MID_TRIP`, `MID_FAILED`, `MID_BLIND`), `used` (phase opened while turning: low), `uneven` (tight spot, Hall out of
@@ -30,4 +30,14 @@ R, Ld, Lq and dead time given: the wheel is not held, 1.2 s in all.
 
 ## Size
 `MID_EVERY` (periods per sample kept, default 4), `MID_MECHANICS=0` (no inertia, no friction, nothing without phase currents), `MID_REAL=float`.
-SIZES
+
+Compiled by GCC for the F103 (build 52573308416), motor_id.c alone:
+
+| Build | flash | RAM |
+|---|---|---|
+| default | 11.0 KB | 2.9 KB |
+| `MID_REAL=float` | 10.6 KB | 2.5 KB |
+| `MID_MECHANICS=0` (R, L, flux, dead time, Halls) | 7.1 KB | 2.0 KB |
+
+Plus the compiler's arithmetic routines: `float` ones are already there with SimpleFOC; the default also brings the `double` ones, 2.4 KB more in the whole program
+than with `float`. The RAM is only needed during the measurement. No accuracy lost against the earlier 6 KB of RAM; `MID_EVERY=8` saves 0.5 KB more (KV 0.5 %, inertia 0.7 %).
