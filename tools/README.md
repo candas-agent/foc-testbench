@@ -16,6 +16,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `zero_count.py`: F103 mainboard, current reads that are exactly 0 per calibration, and cycles of getABCurrents before / after; --on-code moves the offsets onto an ADC code, outputs off (env zerocount_f103).
 - `fixcheck.py`: known SimpleFOC bugs checked on the microcontroller without power or motor (src/fixcheck, envs fixcheck_*): text left in RAM (SWD) or on the ESC1 serial port.
 - `pa0_check.py`: F103, env pa0check_f103, no peripheral: does the library return the ADC channel of PA0?
+- `fixcheck.py --end END --wait 3300` reads fixcheck2_* (src/fixcheck2: the other known bugs, 36 min of real wait at the end); `--end TOTAL` for the first part and for `_pins`.
 - `fixcheck.py --elf` also reads serialcost_* (src/serialcost: cost of the Arduino serial port on F103, bytes made inside the chip, no wire).
 - `dacloop.py`: ESC1 on USB with a simulated motor, no real one (envs dacloop_*): zero, gain and instant of the current sample, then closed loop. Also runs `focparts_esc1` (time of each step of loopFOC). And adcusb_* (src/adcusb: low-side current sense on TIM2, a DAC as the sensor). And adcraw_esc1 (src/adcraw: timer and ADC of the chip alone, no library; adcraw_f103 is read with fixcheck.py --elf).
   Envs dacloop_esc1_times* (_cordic*: sine by the CORDIC): time of loopFOC and move apart, with and without the observer (`--timeout 240`).

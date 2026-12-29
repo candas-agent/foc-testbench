@@ -30,3 +30,18 @@ item once its result is in docs/test-log.md.
 
 ## Gen 1 F103
 - Cost of the physical-shape compensation in the loop (perf_run).
+
+## Known library bugs, with a real motor (added 2026-12-29)
+All of them are shown on boards by the calculation alone (test log, 2026-12-26 and 2026-12-29: `fixcheck_*`, `fixcheck2_*`). What is left is their effect on a motor,
+dev against the fix, low limits, the overcurrent cut on. Simulate the whole sequence first.
+- Wheel turned by hand after `init()` and before the first enable: braked by the three low sides (6PWM).
+- Motor enabled again after a 0.4 s stop: current peak.
+- Torque mode that cannot run (current mode without a resistance): the last voltage stays.
+- Open loop with `estimated_current`, backward: the motor stalls.
+- `characteriseMotor()`: R and L against the LCR meter (blocking, no overcurrent cut: named in the go).
+- Second calibration by `MFR` with the speed control loaded: jolt. Open loop some turns, then position control: the turns are made again.
+- `dc_current`: jump of the current when its useful part changes sign. Last, the motor may run away.
+- `Trapezoid_150`: current for the same torque. Current sensors A and B swapped in the firmware: alignment, then current control at a low limit.
+- `monitor()` and `feed_forward_current` with a current control: voltage and current with and without.
+- Needs a stepper motor and its driver: sensors swapped, low side sensing, hybrid alignment and voltage limit.
+Not to be done with power: software 6PWM with a phase off (both transistors may be on).
