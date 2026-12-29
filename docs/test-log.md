@@ -6189,3 +6189,23 @@ Library dev ae7b3ad. Found by Arduino-FOC-sim PR 69 (the library's STM32 code on
 - Two attempts without a result before: floats not printed and a reset during the run (52467671415); PWM pins read as sensors, the ADC sees
   30 to 60 mV on a pin driven by the timer (52468688846, control wrong, so its zeros say nothing).
 - Left on the boards: ESC1 `adcusb_irq`, 3946 `pa0check_f103` (no motor console: flash before any session).
+
+## 2026-12-29: #102 the timer and the ADC of two chips measured by themselves, reference for the simulated STM32 (USB alone)
+
+Envs `adcraw_esc1` (STM32G431, 170 MHz) and `adcraw_f103` (GD32F103 3946, 64 MHz), `src/adcraw`: registers only, no library, TIM1 with its
+outputs off. Builds 52472099542, 52472764372, 52473484055 (commits cd11e7d, fcaff1c, b7df5ed). The same file runs on the simulator.
+- **Same on both chips and on the simulator**: end of the count that starts the ADC for RCR 0 to 3; 18 cases of UDIS held during 0 to 5 ends
+  with RCR 0 to 2 (the repetition counter goes on and starts again at an update held back); RCR used from the next update; UG;
+  a trigger during a sequence is lost; an injected sequence makes the regular one start again. ESC1: identical in 10 runs out of 10.
+- **Simulator wrong**: DIR of a stopped centre-aligned timer cannot be written on the chips. Corrected in the simulator.
+- Conversions (end of three, cycles): ESC1 228 / 772 / 7886 measured, sampling times 2.5 / 47.5 / 640.5; each more conversion as in the manual
+  within 10 cycles. The input is read 2568 to 2578 cycles after the start for 2562 of sampling (ESC1).
+- First instruction of the interrupt after the start of a conversion of 240 / 246 cycles: ESC1 292, 3946 286, simulator 330.
+- **GD32F103 only**: a count written at its top while stopped (or at 0 after counting down) makes this end of the count at once, not one slope later.
+- Three duty cycles written between UDIS on and off: ESC1 93 to 98 cycles, 245 with the caches of the flash emptied; 3946 94; simulator 119 (all with
+  the reading of the clock). Of a slope of 3400 cycles: 3 to 7 %, the 5.9 % of lost starts seen above is inside.
+- Not measured: instant of the reading on the 3946 (PA3 is loaded by the board, its pull-up moves it by 87 steps only), a real STM32F103.
+- Run 2 of the ESC1 stopped once and changed 3 lines of UDIS. Probable cause: interrupts of the serial port inside a measurement; since b7df5ed the text is
+  flushed first, 10 runs out of 10 complete.
+- F103: an interrupt that clears its flag as its last instruction is entered twice (400 for 200); reading the register again cures it.
+- Left on the boards: ESC1 `adcraw_esc1`, 3946 `adcraw_f103` (no motor console: flash before any session).
