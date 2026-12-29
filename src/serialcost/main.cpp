@@ -33,7 +33,6 @@ static uint32_t ms(uint32_t n) { return SystemCoreClock / 1000 * n; }
 struct Stat {
   uint32_t n = 0, lo = 0xFFFFFFFFu, hi = 0;
   uint64_t sum = 0;
-  double sq = 0;
   void add(uint32_t v) { n++; sum += v; if (v < lo) lo = v; if (v > hi) hi = v; }
   uint32_t mean() const { return n ? (uint32_t)(sum / n) : 0; }
 };
@@ -251,7 +250,6 @@ struct Counter : Print {
 
 static void set(unsigned downsample, VerboseMode verbose) {
   motor.monitor_downsample = downsample;   // 0: no monitoring
-  motor.monitor_cnt = 0;
   command.verbose = verbose;
 }
 static void loops(const char* name, uint32_t time_ms = 1000) {
@@ -270,10 +268,11 @@ static void loops(const char* name, uint32_t time_ms = 1000) {
     hall.electric_rotations = 40 + k / 6;
     for (int p = 0; p < 3; p++) adc[p + 1] = in_adc[k][p];
     hall.edge_ts = _micros();
-    const bool prints = motor.monitor_downsample && motor.monitor_cnt + 1 >= motor.monitor_downsample;
     motor.loopFOC();
     motor.move();
+    const uint32_t t1 = cycles();
     motor.monitor();
+    const bool prints = motor.monitor_downsample && cycles() - t1 > 5000;   // formatting 7 numbers takes far more
     command.run();
     const uint32_t t = cycles() - t0;
     if (i < 0) continue;
