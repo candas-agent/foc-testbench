@@ -1,7 +1,8 @@
 // The motor measured, then its velocity loop tuned from the values (trial, Candas1/simplefoc-work#139). Needs the library with tuneVelocityController().
-// SENSOR_KIND 0 Halls, 1 encoder, 2 magnetic SPI. TUNE 0: PID_velocity by default, 1: tuneVelocityController(inertia, BW).
+// SENSOR_KIND 0 Halls, 1 encoder, 2 magnetic SPI. TUNE 0: PID_velocity by default, 1: tuneVelocityController(BW).
 // From T0: target TARGET, at T0 + 3 s the opposite; the load of the simulator comes later.
 #include "../deadtime/MotorCharacteriser.h"
+#include "../deadtime/MotorCharacteriser.cpp"
 static float given(const char* name, float usual) { const char* v = getenv(name); return v ? atof(v) : usual; }
 const int PP = given("PP", 15); const float SUPPLY = given("SUPPLY", 26), LIMIT = given("LIMIT", 5);
 BLDCMotor motor = BLDCMotor(PP);
@@ -40,7 +41,7 @@ void loop() {
     motor.loopFOC(); motor.move(t < 0 ? 0 : t < 3 ? goal : -goal);
     if (stage == 1 && t > -.5f) {     // the loop time is known
       stage = 2; int code = -1;
-      if (given("TUNE", 0) > 0) code = motor.tuneVelocityController(meter.inertia, given("BW", 0));
+      if (given("TUNE", 0) > 0) code = motor.tuneVelocityController(given("BW", 0));
       Serial.print("result 0 "); Serial.print(code); Serial.print(" "); Serial.print(motor.PID_velocity.P, 6); Serial.print(" "); Serial.println(motor.PID_velocity.I, 6);
     }
     return;
