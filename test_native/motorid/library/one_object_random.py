@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MotorCharacteriser (trial, Candas1/simplefoc-work#139) on random motors of the simulator, with an encoder and without sensor: errors, and how often the
+"""MotorCharacteriser (trial, Candas1/simplefoc-work#139) on random motors of the simulator, with each sensor or none: errors, and how often the
 true value is inside the margin given.   python3 one_object_random.py --lib ../Arduino-FOC [--sim ../arduino-foc-sim] [--motors 0,60] [--kinds 1,4] [--periods 4]"""
 import argparse
 import math
@@ -18,6 +18,7 @@ p.add_argument("--sim", default=os.path.join(base.HERE, "../../../ext/arduino-fo
 p.add_argument("--motors", default="0,60")
 p.add_argument("--kinds", default="1,4")
 p.add_argument("--periods", type=int, default=4)
+p.add_argument("--check", action="store_true", help="leave the check of the current sensors to initFOC (refused under about 0.09 ohm)")
 p.add_argument("--show", action="store_true", help="one line per motor")
 a = p.parse_args()
 sys.path.insert(0, os.path.join(os.path.abspath(a.sim), "suite"))
@@ -27,6 +28,7 @@ objs, failed = build.build_library(os.path.abspath(a.lib), tmp, 4)
 if failed:
     sys.exit(str(failed))
 NAMES = ("R", "Lq", "Ld", "KV", "J", "dry", "viscous")
+KIND = {0: ("Halls", {}), 1: ("encoder", dict(pin_enc_a=2, pin_enc_b=3, ppr=2048)), 2: ("magnetic SPI, 1 deg off", dict(mag_ecc=.0175)), 3: ("magnetic I2C, 1 deg off", dict(mag_ecc=.0175, i2c_chip=1)), 4: ("no sensor", {})}
 
 
 def motor(n):
@@ -51,8 +53,8 @@ def run(job):
     if k:
         for q in ("pin_hall_a", "pin_hall_b", "pin_hall_c"):
             c.pop(q)
-    if k == 1:
-        c.update(pin_enc_a=2, pin_enc_b=3, ppr=2048)
+    c.update(KIND[k][1], pin_en_a=20, pin_en_b=21, pin_en_c=22)
+    env.update(SKIP=int(not a.check))
     d = tempfile.mkdtemp(dir=tmp)
     with open(d + "/c.cfg", "w") as f:
         f.writelines("%s=%r\n" % x for x in c.items())
@@ -66,7 +68,7 @@ def run(job):
 
 
 for k in map(int, a.kinds.split(",")):
-    err = build.build_example(os.path.abspath(a.lib), os.path.join(base.HERE, "one_object.ino"), objs, "%s/k%d" % (tmp, k), defines=dict(SENSOR_KIND=k, PERIODS=a.periods))
+    err = build.build_example(os.path.abspath(a.lib), os.path.join(base.HERE, "one_object.ino"), objs, "%s/k%d" % (tmp, k), defines=dict(SENSOR_KIND=k, PERIODS=a.periods, FAULTS=1))
     if err:
         sys.exit(err[:3000])
 first, last = map(int, a.motors.split(","))
@@ -78,12 +80,14 @@ for k in map(int, a.kinds.split(",")):
     codes = {}
     for q in part:
         codes[int(q[2][0])] = codes.get(int(q[2][0]), 0) + 1
-    print("%s, %.1f us: %d of %d measured, codes %s, time %.1f s median, %.1f max" % ("no sensor" if k == 4 else "encoder", 62.5 * a.periods, len(ok), len(part), codes, *((lambda t: (t[len(t) // 2], t[-1]))(sorted(q[2][11] for q in ok)))))
+    print("%s, %.1f us: %d of %d measured, codes %s, time %.1f s median, %.1f max" % (KIND[k][0], 62.5 * a.periods, len(ok), len(part), codes, *((lambda t: (t[len(t) // 2], t[-1]))(sorted(q[2][11] for q in ok)))))
     for v, name in enumerate(NAMES):
         gap = sorted(abs(100 * (q[2][v + 1] / q[3][v] - 1)) for q in ok)
         ratio = sorted(abs(q[2][v + 1] - q[3][v]) / max(q[2][15 + v], 1e-12) for q in ok)
         size = sorted(100 * q[2][15 + v] / (q[2][v + 1] or 1) for q in ok)
         print("  %-8s error median %.2f, 90 %% %.2f, max %.1f %%   margin median %.2f %%, holds %d of %d, error / margin 95 %% %.1f" % (name, gap[len(gap) // 2], gap[int(.9 * len(gap))], gap[-1], size[len(size) // 2], sum(z < 1 for z in ratio), len(ratio), ratio[int(.95 * len(ratio))]))
+    gap = sorted(abs(100 * ((q[2][6] + q[2][7] * w) / (q[3][5] + q[3][6] * w) - 1)) for q in ok for w in (.2 * motor(q[0])[0]["kv"] * motor(q[0])[0]["vbus"] * math.pi / 30,))
+    print("  friction in all, at 20 %% of the speed without load: error median %.1f, 90 %% %.1f, max %.1f %%" % (gap[len(gap) // 2], gap[int(.9 * len(gap))], gap[-1]))
     if a.show:
         for q in part:
             c, amps, _ = motor(q[0])

@@ -8,17 +8,22 @@
 static float given(const char* name, float usual) { const char* v = getenv(name); return v ? atof(v) : usual; }
 const int POLE_PAIRS = given("PP", 15); const float SUPPLY = given("SUPPLY", 26), LIMIT = given("LIMIT", 5), ALIGN = given("ALIGN", 1);
 BLDCMotor motor = BLDCMotor(POLE_PAIRS);
+#ifdef FAULTS
+#include "faults.h"
+#else
 BLDCDriver3PWM driver = BLDCDriver3PWM(9, 5, 6, 8);
 LowsideCurrentSense current_sense = LowsideCurrentSense(100.0f, A0, A2);
+#define FROZEN false
+#endif
 #if SENSOR_KIND == 0
 HallSensor sensor = HallSensor(2, 3, 4, POLE_PAIRS);
-void doA() { sensor.handleA(); }
-void doB() { sensor.handleB(); }
-void doC() { sensor.handleC(); }
+void doA() { if (!FROZEN) sensor.handleA(); }
+void doB() { if (!FROZEN) sensor.handleB(); }
+void doC() { if (!FROZEN) sensor.handleC(); }
 #elif SENSOR_KIND == 1
 Encoder sensor = Encoder(2, 3, 2048);
-void doA() { sensor.handleA(); }
-void doB() { sensor.handleB(); }
+void doA() { if (!FROZEN) sensor.handleA(); }
+void doB() { if (!FROZEN) sensor.handleB(); }
 #elif SENSOR_KIND == 2
 // -DLATE=n: a sensor that says what it saw n readings ago (test of sensor_lag)
 #ifndef LATE
@@ -53,7 +58,11 @@ void setup() {
 #endif
   driver.voltage_power_supply = SUPPLY; driver.pwm_frequency = 16000; driver.init(); motor.linkDriver(&driver);
   current_sense.linkDriver(&driver); current_sense.init(); motor.linkCurrentSense(&current_sense);
-  motor.voltage_sensor_align = ALIGN; motor.current_limit = LIMIT; motor.init(); motor.initFOC(); started = millis() / 1000.0f;
+  motor.voltage_sensor_align = ALIGN; motor.current_limit = LIMIT; motor.init();
+#ifdef FAULTS
+  current_sense.skip_align = given("SKIP", 0) > 0;
+#endif
+  motor.initFOC(); started = millis() / 1000.0f;
 #ifdef BLOCKING
   meter.run();
 #else
@@ -62,6 +71,9 @@ void setup() {
 }
 void loop() {
   static bool said = false;
+#ifdef FAULTS
+  fault_time += PERIODS / 16000.0f; open_phase();
+#endif
   if (meter.step() || said) return;
   said = true;
   const float x[] = {(float)meter.why, meter.R, meter.Lq * 1000, meter.Ld * 1000, motor.KV_rating, meter.inertia, meter.dry, meter.viscous, meter.dead_volts, meter.knee, meter.held_seconds, meter.seconds, (float)meter.tries, _isset(meter.zero_shift) ? meter.zero_shift * 57.29578f : 0, started,
