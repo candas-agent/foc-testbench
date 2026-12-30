@@ -26,6 +26,9 @@ void setup() {
   current_sense.linkDriver(&driver);
   current_sense.init();
   motor.linkCurrentSense(&current_sense);
+#ifdef MOTORCHAR_MONITOR
+  motor.useMonitoring(Serial);
+#endif
   motor.init();
   motor.initFOC();
 #ifndef MOTORCHAR_OFF
@@ -43,4 +46,7 @@ void loop() {
   if (!never) return;
   motor.loopFOC();
   motor.move();
+#ifdef MOTORCHAR_MONITOR
+  motor.monitor();
+#endif
 }
