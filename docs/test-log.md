@@ -7030,3 +7030,23 @@ Against the default gains of the library (P 0.5, I 10). Stable = back within 10 
 - **Load changed since the measurement** (`velocity_after.py --wrong`, inertia used / real, wheel + motors 300-306). Encoder: all stable from x 0.25 to x 4 (wheel: 0.32 s to the target at x 0.25, 0.10 at x 1, 0.06 at x 4).
   Halls, random motors stable: 6 of 7 at x 0.25, 7 at x 0.5, 6 at x 1, 5 at x 2, 2 at x 4 (the wheel shakes too, 26 % ripple). So with Halls, measure with the lightest load: too small a value is only slower.
 - Trial branch of the fork, 6ea4912: the precise `_sqrt` of upstream PR 623 added (asked by Candas), so the bench gets the library of the simulations. Checked with that branch itself (integer path, the one of the F103): KV -0.1 % on the wheel with Halls, encoder and no sensor; same velocity gains.
+
+## 2026-12-30: #139 cogging torque: how much of a turn is needed, waves chosen by SINDy (simulation only, asked by Candas)
+`library/cogging/cogging_slow.py`: 5065 model with the three waves measured on the Phoque2 (14, 28 and 12 per turn: 14, 9.6, 3.4 mN m), noise and flaws of a real board. The motor turns with the usual velocity loop
+of SimpleFOC (gains from tuneVelocityController()); torque = Kt iq - J acceleration - friction, fitted on 60 possible waves (12 on a part of a turn), the small ones dropped.
+Error = cogging left once the found waves are taken out, rms; 8 rad/s; 2 starts:
+
+| | time | encoder | magnetic, 1 deg off | waves kept (encoder) |
+|---|---|---|---|---|
+| whole turn, both ways | 1.5 s | 4 % | 14 % | 12 14 28 |
+| whole turn, one way | 0.8 s | 4 % | 14 % | 12 14 28 |
+| 1 electrical turn, both ways | 0.2 s | 25 % | 40 % | 14 28 |
+| same, motor without the 12 per turn | 0.2 s | 4 % | | 14 28 |
+
+- One electrical turn finds the 14 and 28 waves, never the 12 (not a whole number per electrical turn, 20 % by itself). A whole turn takes 0.8 s, so nothing to gain from less. At 2 and 4 rad/s: same errors.
+- One way is enough. At 16 rad/s (first version of the fit) one way fails, both ways 6-10 %.
+- Always the right waves: noise x3, current gain 4 % off, inertia 10 % off (error 7-10 %). No cogging: none found. Cogging 5 times weaker: 14 and 28 both ways (20 %), only 14 one way.
+- Off-centre magnetic sensor: 27 and 29 appear beside 28, the image of its error; correcting the sensor first should remove them (not tried).
+- The 14 to 26 s of 2026-12-29 came from dragging the rotor with a turning vector, which lets it swing. The velocity loop does not.
+- Acceleration through a second difference of the smoothing bump: with the formula sampled, fits above 4 rad/s were absurd.
+- Needs the configuration keys cogph, cog2, cog3 of Arduino-FOC-sim (PR of the same day). Not tried: compensation with the result, other motors, the calculation on the board (60 waves = 121 unknowns are too many for its memory), any board.
