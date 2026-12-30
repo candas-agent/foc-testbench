@@ -6856,3 +6856,19 @@ Commit d4930a1, build 52726522644, ESC1 read twice (same text), F103 once. `#if 
 | fork PR 19 | 55 / 31 | 348 / 295 |
 
 - Error with the FPU 0.0000 %. Size with the FPU 28 + 36 bytes. `sqrtf` compiles to a call of the C library (errno), not to the instruction alone.
+
+### Same day: final version of the library, 02b267b
+Commit 05e21bf, build 52730315003, one reading per board, no motor. Integers without FPU, `vsqrt.f32` with an FPU, `sqrtf()` on AVR. AVR: `test_native/sqrt_avr/run.sh` (simavr, simulated ATmega328P, no board).
+
+| Mean cycles | F103 (3946) | ESC1 | ATmega328P (simavr) |
+|---|---|---|---|
+| _sqrtApprox dev / new / sqrtf | 62 / 54 / 643 | 21 / 28 / 57 | 171 / 555 / 483 |
+| _invSqrtApprox new / 1 / sqrtf | 59 / 804 | 43 / 77 | 1035 / 963 |
+| error of _sqrtApprox new [%] | -0.112 .. +0.115 | 0.0000 | 0.0000 |
+| error of _invSqrtApprox new [%] | -0.090 .. +0.005 | 0.0000 | 0.0000 |
+
+- The integers on the ATmega328P: 1052 / 1346 cycles, slower than `sqrtf()` of avr-libc: hence the AVR branch.
+- F103, fixcheck dev / new: loopFOC dc_current 7111 / 7086 cycles, other modes identical, firmware +80 bytes.
+- Special values, dev -> new: -1: 3.3e38 -> 0; -infinity: +infinity -> 0; 0, +infinity and NaN: unchanged. Inverse of 0: 0. Denormals: right with FPU and on AVR, not with the integers (1e-40 -> 1e-40, inverse infinite).
+- `__ARM_FP` alone is not enough: the old gcc of the Arduino Due defines it on a Cortex-M3, `__SOFTFP__` tells them apart.
+- The 3946 keeps fixcheck_f103_sqrt and the ESC1 sqrtcost_esc1: flash a motor firmware before any motor test.
