@@ -44,12 +44,17 @@ class CoggingMeter {
     current_sum = 0;
     readings = 0;
     last_us = _micros();
+    turned = false;
     running = true;
   }
 
   /** After loopFOC() and move(). */
   void update() {
     if (!running) return;
+    if (turned) {
+      solve();
+      return;
+    }
     current_sum += motor.current.q;
     readings++;
     if (_micros() - last_us < period_us) return;
@@ -65,8 +70,8 @@ class CoggingMeter {
     }
     addTorque(now);
     if (fabsf(angle[now] - first_angle) > _2PI * 1.02f) {
-      solve();
-      running = false;
+      finishTurn();
+      turned = true;
     }
   }
 
@@ -114,43 +119,53 @@ class CoggingMeter {
     count[part]++;
   }
 
-  void solve() {
+  void finishTurn() {
     float mean = 0;
     for (int p = 0; p < PARTS; p++) {
       sum[p] = count[p] ? sum[p] / count[p] : sum[(p + PARTS - 1) % PARTS];  // an empty part: as the one before
       mean += sum[p] / PARTS;
     }
     friction = -mean;
+    memset(best, 0, sizeof best);
+    noise = 0;
+    trial = {1, 0, 0};
+    part_done = 0;
+  }
 
-    // the waves, largest first; 0 when what is left is noise
-    float noise = 0, largest = 0;
-    Wave best[6] = {};
-    for (int k = 1; k <= MOST; k++) {
-      Wave w = {k, 0, 0};
-      for (int p = 0; p < PARTS; p++) {
-        const float a = _normalizeAngle(k * (p + .5f) * _2PI / PARTS);
-        w.cosine += 2 * sum[p] * _cos(a) / PARTS;
-        w.sine += 2 * sum[p] * _sin(a) / PARTS;
-      }
-      float passed = 0;  // part of the wave that the filter let through, then the mean over a part of the turn
-      for (int h = -HALF; h <= HALF; h++) passed += smoothing(h) * _cos(_normalizeAngle(k * h * STEP_ANGLE + _2PI));
-      const float x = k * _PI / PARTS;
-      passed *= 1 - x * x / 6 * (1 - x * x / 20);
-      w.cosine /= passed;
-      w.sine /= passed;
-      noise += size2(w);
-      for (int i = 0; i < 6; i++)
-        if (size2(w) > size2(best[i])) {
-          Wave other = best[i];
-          best[i] = w;
-          w = other;
-        }
+  // The motor still turns meanwhile: only 8 parts of the turn per call, so that loopFOC() is not kept waiting
+  void solve() {
+    for (int i = 0; i < 8; i++, part_done++) {
+      const float a = _normalizeAngle(trial.per_turn * (part_done + .5f) * _2PI / PARTS);
+      trial.cosine += 2 * sum[part_done] * _cos(a) / PARTS;
+      trial.sine += 2 * sum[part_done] * _sin(a) / PARTS;
     }
-    largest = size2(best[0]);
+    if (part_done < PARTS) return;
+
+    // part of the wave that the filter let through, then the mean over a part of the turn
+    const int k = trial.per_turn;
+    float passed = 0;
+    for (int h = -HALF; h <= HALF; h++) passed += smoothing(h) * _cos(_normalizeAngle(k * h * STEP_ANGLE + _2PI));
+    const float x = k * _PI / PARTS;
+    passed *= 1 - x * x / 6 * (1 - x * x / 20);
+    trial.cosine /= passed;
+    trial.sine /= passed;
+    noise += size2(trial);
+    for (Wave& w : best)  // the 6 largest, in order
+      if (size2(trial) > size2(w)) {
+        const Wave other = w;
+        w = trial;
+        trial = other;
+      }
+    trial = {k + 1, 0, 0};
+    part_done = 0;
+    if (k < MOST) return;
+
+    // the waves that count: neither much smaller than the largest, nor of the size of those left out
     for (const Wave& w : best) noise -= size2(w);
-    noise = max(noise, 0.f) / (MOST - 6);  // mean square of the waves that are not among the 6 largest
+    noise = max(noise, 0.f) / (MOST - 6);
     for (const Wave& w : best)
-      if (size2(w) > .12f * .12f * largest && size2(w) > 16 * noise) wave[found++] = w;
+      if (size2(w) > .12f * .12f * size2(best[0]) && size2(w) > 16 * noise) wave[found++] = w;
+    running = false;
   }
 
   static float size2(const Wave& w) { return w.cosine * w.cosine + w.sine * w.sine; }
@@ -165,4 +180,8 @@ class CoggingMeter {
   float angle[TAPS], current[TAPS];
   float sum[PARTS];
   uint8_t count[PARTS];
+  bool turned;       // the turn is done, the waves are being calculated
+  Wave trial, best[6];
+  float noise;
+  int part_done;
 };
