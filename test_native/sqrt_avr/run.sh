@@ -6,4 +6,4 @@ lib=$(realpath "$1"); cd "$(dirname "$0")"; out=$(mktemp -d)
 { printf '#include <stdint.h>\n#include <math.h>\nfloat _invSqrtApprox(float);\nfloat _sqrtApprox(float);\n'
   sed -n '/^#if (defined(__ARM_FP)/,$p' "$lib/src/common/foc_utils.cpp"; } > "$out/lib.cpp"
 avr-g++ -mmcu=atmega328p -DF_CPU=16000000UL -Os -Wall "$out/lib.cpp" main.cpp variants.cpp -o "$out/a.elf" -lm
-timeout 60 simavr -m atmega328p -f 16000000 "$out/a.elf" 2>&1 | grep -E 'mean|err'
+timeout 60 simavr -m atmega328p -f 16000000 "$out/a.elf" 2>&1 | grep -E 'mean|err|special'
