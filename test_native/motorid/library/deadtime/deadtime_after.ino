@@ -1,6 +1,7 @@
 // The motor measured, then turned slowly with the dead-time compensation set by the measurement (trial, #7 and #139). Encoder.
 // Needs the library with _deadTimeLoss(). COMP 0 none, 1 values of the measurement, 2 U and HALF; TARGET [rad/s]; SCALE on U.
 #include "MotorCharacteriser.h"
+#include "MotorCharacteriser.cpp"
 static float given(const char* name, float usual) { const char* v = getenv(name); return v ? atof(v) : usual; }
 BLDCMotor motor = BLDCMotor(15);
 BLDCDriver3PWM driver = BLDCDriver3PWM(9, 5, 6, 8);

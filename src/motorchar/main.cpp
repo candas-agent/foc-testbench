@@ -4,6 +4,7 @@
 #include <SimpleFOC.h>
 #ifdef MOTORCHAR_SHARED_LOSS
 #include "../../test_native/motorid/library/deadtime/MotorCharacteriser.h"
+#include "../../test_native/motorid/library/deadtime/MotorCharacteriser.cpp"
 #else
 #include "utilities/motorcharacteriser/MotorCharacteriser.h"
 #endif

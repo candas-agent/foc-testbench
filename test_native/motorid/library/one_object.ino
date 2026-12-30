@@ -4,6 +4,7 @@
 #define PERIODS 1
 #endif
 #include "MotorCharacteriser.h"
+#include "MotorCharacteriser.cpp"
 // the simulated motor of the run (PC only): pole pairs, supply, current limit, alignment voltage
 static float given(const char* name, float usual) { const char* v = getenv(name); return v ? atof(v) : usual; }
 const int POLE_PAIRS = given("PP", 15); const float SUPPLY = given("SUPPLY", 26), LIMIT = given("LIMIT", 5), ALIGN = given("ALIGN", 1);
