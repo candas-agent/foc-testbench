@@ -20,7 +20,13 @@ Encoder sensor = Encoder(2, 3, 2048);
 void doA() { sensor.handleA(); }
 void doB() { sensor.handleB(); }
 #elif SENSOR_KIND == 2
-MagneticSensorSPI sensor = MagneticSensorSPI(AS5147_SPI, 10);
+// -DLATE=n: a sensor that says what it saw n readings ago (test of sensor_lag)
+#ifndef LATE
+#define LATE 0
+#endif
+int late = LATE;
+struct LateSensor : MagneticSensorSPI { using MagneticSensorSPI::MagneticSensorSPI; float seen[LATE + 1] = {}; int n = 0; float getSensorAngle() override { const float now = MagneticSensorSPI::getSensorAngle(); if (!late) return now; seen[n % (LATE + 1)] = now; n++; return n <= LATE ? now : seen[n % (LATE + 1)]; } };
+LateSensor sensor = LateSensor(AS5147_SPI, 10);
 #elif SENSOR_KIND == 3
 MagneticSensorI2C sensor = MagneticSensorI2C(AS5600_I2C);
 #endif
@@ -61,5 +67,19 @@ void loop() {
   const float x[] = {(float)meter.why, meter.R, meter.Lq * 1000, meter.Ld * 1000, motor.KV_rating, meter.inertia, meter.dry, meter.viscous, meter.dead_volts, meter.knee, meter.held_seconds, meter.seconds, (float)meter.tries, _isset(meter.zero_shift) ? meter.zero_shift * 57.29578f : 0, started,
     meter.R_margin, meter.Lq_margin * 1000, meter.Ld_margin * 1000, meter.flux_margin / meter.flux * motor.KV_rating, meter.inertia_margin, meter.dry_margin, meter.viscous_margin, meter.delay, (float)sizeof meter};
   Serial.print("result"); for (float v : x) { Serial.print(" "); Serial.print(v, 10); } Serial.println();
+#if defined(CHECK_ZERO) && SENSOR_KIND < 4
+  // is the zero right? the wheel is turned slowly by more than one turn; the simulator knows the real angle at each of these times
+#if SENSOR_KIND == 2
+  late = 0;
+#endif
+  motor.enable(); Serial.print("lag "); Serial.println(meter.sensor_lag * 1e6f, 1);
+  const uint32_t from = _micros(); uint32_t told = 0;
+  while (_micros() - from < 4500000) {
+    const uint32_t t = _micros() - from; motor.setPhaseVoltage(0, 1.2f, _normalizeAngle(t * 30e-6f)); sensor.update();
+    if (t - told > 2000) { told = t; Serial.print("angle "); Serial.print(_micros() * 1e-6, 6); Serial.print(" "); Serial.println(motor.electricalAngle(), 5); }
+    delayMicroseconds(100);
+  }
+  motor.disable();
+#endif
   if (getenv("PP")) exit(0);     // one of many motors: no need to go on
 }

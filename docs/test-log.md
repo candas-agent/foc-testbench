@@ -6757,6 +6757,16 @@ perhaps the alignment voltage of this test). Of the 50 that start, 43 to 46 are 
 - Dry and viscous friction are hardly told apart: use the total at the working speed.
 - Light rotors were the main cause of the refusals: a run up lasted 5 ms. Now each run uses more voltage, the current falls if that is not enough, and the acceleration per ampere is learnt on the way.
 - Not done: time per step and flash size on the F103, eddy currents in the simulated motor, any board.
+- **Correction, same day (asked by Candas: why is the friction worse with an encoder?)**: the table above was taken before it. With an encoder the total friction was 7 to 11 % too low for every noise and start angle
+  (3 to 12 of each). Cause: the first 60 ms of turning were in the sums, while the back-EMF is weak and its angle uncertain. Left out, friction at 7 rad/s on the wheel, worst of 3 starts, 62.5 to 500 us: encoder 2.7 %, SPI 2.8 %,
+  Halls 2.7 %, no sensor 4.2 %, I2C 20 % (cause not proven, probably its late reading). Halls suffered less: supposed, they start the tracking later. The other values are the same.
+  The 60 motors again (no longer unseen): 178 measurements, margin right for dry friction 164, KV 165, J 173, R 176, Ld 178, Lq 170.
+- **Zero of the angle sensor, slow sensors, lag of the sensor (same day, asked by Candas)**, wheel, 125 us, `one_object_zero.py`. Error of the electrical zero against the simulator, mean on one turn, frictions x 0.3 / x 1 / x 2:
+  encoder, SPI and I2C (magnet 1 deg off centre) 2.6 / 8.4 / 16.9 deg at worst with `initFOC` aligned at 1 V, 0.2 / 0.1 / 0.5 deg after the measurement. Halls: about 1 deg before, no better after.
+  `motor.zero_electric_angle` is corrected when the difference is over 2 deg. (The `zero_shift` printed in the runs above was 6 deg off: half a block of time.)
+- Lag of the sensor found by the same fit (error against the back-EMF = zero - speed x lag + once per turn): 250 us added: 238 to 254 us found; 1000 us: 989 to 1010 us. Halls: within 80 us only. Given in `sensor_lag`, not used by SimpleFOC.
+- I2C: the friction error did not come from a late angle but from the reading itself, which made the new voltage late. Sensor read after the voltage: 20 % -> 0.3 % at 125 and 250 us, 3.7 % at 500 us; 62.5 us still refused.
+  Other sensors 2.9 % at worst, no sensor 4.2 %. The 60 motors at 250 us: encoder 42 and no sensor 44 measured, same precision.
 
 ## 2026-12-30: do eddy currents bring the F103 6427 model closer to the board? (recorded data and simulation, no board run, asked by Candas, no issue)
 
