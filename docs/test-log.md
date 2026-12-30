@@ -6655,3 +6655,17 @@ Three small defects found, none reachable in normal use, not fixed:
 - `bad_run_` overflows after 37 h with a hall wire off (the fault is already set);
 - `setSpeed_mrad_s()` above about 857000 rad/s gives a negative target;
 - `configure()` accepts any `angle_lead_x16` (seen by reading while writing the ranges, checked by a run; the proof of `configure()` itself gave no answer in 100 s).
+
+## 2026-12-30: #141 Current sensor on PA0: master, dev and dev with the fix, on the GD32F103 3946
+
+USB only, no motor, nothing driven. Envs `pa0check_f103_master` (b3d8f39), `pa0check_f103` (dev ae7b3ad), `pa0check_f103_fix`
+(candas-agent df85614, one line), commit da7f99c, build 52695123525, `tools/pa0_check.py`, read 1, 3 and 8 s after the reset.
+
+| order | library | channel of PA1 | channel of PA0 |
+|---|---|---|---|
+| 1 | master | 1 | 0 |
+| 2, 4 | dev | 1 | never returns |
+| 3, 5 | dev with the fix | 1 | 0 |
+
+`dev` broke it, the fix cures it. Only the search of the channel is tested, not a current reading (right on the simulator).
+Left on the 3946: `pa0check_f103_fix` (no motor console: flash before any session).
