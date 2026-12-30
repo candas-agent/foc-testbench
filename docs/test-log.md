@@ -6954,3 +6954,18 @@ Commit 20d8966, build 52741690716, one reading per board, no motor. No internal 
 
 - F103: loopFOC dc_current 7086 cycles, firmware +88 bytes against dev. The other values are those of 02b267b.
 - The 3946 keeps fixcheck_f103_sqrt and the ESC1 sqrtcost_esc1: flash a motor firmware before any motor test.
+
+## 2026-12-30: #139 where the flash of the motor measurement goes (compilation only, asked by Candas)
+
+Added to the same SimpleFOC program without it (envs `motorchar_*`, core 2.12, runs 52748058183 before and 52751612148 after):
+
+| | F103 (no FPU) | G431 (FPU) |
+|---|---|---|
+| before | 15.8 KB | 15.1 KB |
+| after | 15.0 KB | 14.1 KB |
+| after, without `print()` | 14.1 KB | |
+
+- The floating point done by software is a small part: the functions of the class take 12.0 KB on the F103 and 11.1 KB on the G431, so about 0.9 KB. Its routines are already in any SimpleFOC program.
+- Largest: turning (`turn` 4.1, `save` 1.1, `finish` 0.9, `fit` 0.5), held (`step` 3.2, inductance 0.7, resistance 0.4), atan2 0.8.
+- Saved: one linear solver instead of 3, one copy of the small repeated calculations, large tables at the end of the class. Results identical digit for digit
+  (wheel with all sensors and rates, 20 random motors with encoder and without sensor, all the faults while turning).

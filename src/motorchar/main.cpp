@@ -26,7 +26,9 @@ void setup() {
   motor.initFOC();
 #ifndef MOTORCHAR_OFF
   meter.run();
+#ifndef MOTORCHAR_QUIET
   meter.print(Serial);
+#endif
 #endif
   motor.tuneCurrentController(200);
 }
