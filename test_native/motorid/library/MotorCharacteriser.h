@@ -843,10 +843,10 @@ class MotorCharacteriser {
     // torque = 3/2 pp (flux iq + (Ld - Lq) id iq): both columns become one, then 5 unknowns
     const float a = 1.5f * motor.pole_pairs * out[0], b = 1.5f * motor.pole_pairs * (Ld - Lq);
     float g[N - 1][N - 1], x[5];
-    const auto col = [&](int p, int q) { return a * m[0][q] + b * m[1][q]; };
+    const auto col = [&](int q) { return a * m[0][q] + b * m[1][q]; };
     g[0][0] = a * a * m[0][0] + 2 * a * b * m[0][1] + b * b * m[1][1];
     for (int p = 1; p < N - 1; p++) {
-      g[0][p] = g[p][0] = col(0, p + 1);
+      g[0][p] = g[p][0] = col(p + 1);
       for (int q = 1; q < N - 1; q++) g[p][q] = m[p + 1][q + 1];
     }
     if (!solve(g, 5, x) || x[0] <= 0) return false;
