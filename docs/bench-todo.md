@@ -34,6 +34,10 @@ item once its result is in docs/test-log.md.
 ## Gen 1 F103
 - Cost of the physical-shape compensation in the loop (perf_run).
 
+## Motor measured by the board (#139)
+- ESC1 and wheel 6427: ready, one flash, one go, 80 s: docs/motor-session.md.
+- Then: time of a step on the F103 (USB only), a board with an encoder and a light motor (cogging, dead-time compensation), a second supply voltage.
+
 ## Known library bugs, with a real motor (added 2026-12-29)
 All of them are shown on boards by the calculation alone (test log, 2026-12-26 and 2026-12-29: `fixcheck_*`, `fixcheck2_*`). What is left is their effect on a motor,
 dev against the fix, low limits, the overcurrent cut on. Simulate the whole sequence first.

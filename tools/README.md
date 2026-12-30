@@ -65,6 +65,8 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `common_tests.py` ⚡: the same tests on the board and on the virtual bench with the same criteria (`common_tests.yaml`: speed step,
   current limit, stop), `--compare` for two result files. Hall boards; on the board only with `--go` after the owner's go (#135).
   Phoque2 (USB, encoder): `--file tools/common_tests_phoque2.yaml --vbus <V>`, link in `common_tests_usb.py`.
+- `motor_session.py` ⚡: ESC1 and wheel 6427, env esc1_motorsession: the motor measured by MotorCharacteriser (#139), the old measurement of the
+  library, then with Halls slow turns and a speed step; one go for all (docs/motor-session.md). Without `--go`: no motor, prints the go question.
 - `campaign.py` ⚡: open loop campaign over modes / speeds / compensation values.
 - `lowspeed_campaign.py` ⚡: low speed comparison (velocity estimates, position ramp, dead-time A/B).
 - `sensorless_steps.py` ⚡: sensorless floor, descending speed steps spoken by the PC, observer velocity logged over SWD (#110).

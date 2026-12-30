@@ -178,7 +178,7 @@ class MotorCharacteriser {
   // ---- State of the whole measurement ----
   BLDCMotor& motor;
   PIDController saved_pid_d{0, 0, 0, 0, 0}, saved_pid_q{0, 0, 0, 0, 0};  // current loop of the program, given back
-  float saved_filter_d, saved_filter_q, saved_compensation;  // at the end
+  float saved_filter_d, saved_filter_q, saved_compensation;                                  // at the end
   float current_max;                                                     // above it: stop [A]
   float test_current;                                                    // [A]
   float current_noise;                                                   // standard deviation of a reading [A]
