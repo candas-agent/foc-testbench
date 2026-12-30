@@ -7067,3 +7067,18 @@ used through `motor.feed_forward_current.q`. Added to a program on the F103: 1.9
 - **tuneVelocityController() is worse than the default gains against cogging** on this light motor (P 0.21 against 0.5): its delay counts the filters at full price, so the "fastest" bandwidth is careful. To review.
 - Encoder without index: its zero changes at each power up, the waves must be measured again. A magnetic sensor keeps them.
 - Not tried: holding a position, torque mode, other motors, light or heavy load, any board, calculation time.
+
+## 2026-12-30: #139 tuneVelocityController() made firmer (simulation only, asked by Candas)
+Trial branch of the fork 27268f7. Before, all the delays were added as if they were pure delays: too careful. Now each filter counts for its real phase, margin of 35 degrees, and the integral acts 7 times
+below the bandwidth (2.5 before). Six variants tried (ratio 4 to 10, margin 25 to 46). `velocity_after.py`, wheel + motors 300-307 (encoder, magnetic, Halls), default / before / now:
+
+| | encoder | magnetic | Halls |
+|---|---|---|---|
+| random motors stable | 8 / 8 / 8 of 8 | 7 / 7 / 7 of 7 | 4 / 6 / 6 of 7 |
+| median time to the target [ms] | 105 / 138 / 75 | 139 / 123 / 69 | 219 / 138 / 125 |
+| median overshoot [%] | 22 / 14 / 9 | 26 / 15 / 11 | 29 / 34 / 14 |
+| wheel, overshoot [%] | 28 / 41 / 27 | 21 / 38 / 25 | 61 / 50 / 34 |
+
+- (encoder and magnetic, now: from the variant with the same settings.)
+- Load changed since the measurement, inertia used / real. Encoder, 5 motors + wheel: all stable from x 0.25 to x 4. Halls: 7 of 7 at x 0.5, 5 of 7 at x 2 (as before).
+- Cogging of the 5065, encoder, speed ripple at 0.5 / 1 / 2 / 4 rad/s: 98 / 77 / 59 / 35 % (before 187 / 135 / 97 / 70, default gains 99 / 73 / 52 / 34); with the compensation 39 / 25 / 21 / 15 %.
