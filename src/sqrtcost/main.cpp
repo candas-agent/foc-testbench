@@ -1,6 +1,6 @@
 /**
- * Candas1/simplefoc-work#11: cost and accuracy on the target of the square root of SimpleFOC, dev / with one Newton step
- * (_sqrtApprox and _invSqrtApprox of the library under test) / sqrtf. Calculation only, NO PERIPHERAL: nothing can move.
+ * Candas1/simplefoc-work#11: cost and accuracy on the target of the square root of SimpleFOC, dev /
+ * library under test (_sqrtApprox, _invSqrtApprox) / sqrtf, and the special values (0, negative, infinity, NaN, denormal). Calculation only, NO PERIPHERAL: nothing can move.
  * Results: text in fixcheck_log, read by SWD with tools/fixcheck.py --end END; also on Serial with -D FIXCHECK_SERIAL.
  */
 #include <Arduino.h>
@@ -65,6 +65,18 @@ static void error1(const char* name, F1 fn, bool inverse) {
   logp.print("error "); logp.print(name); logp.print(" [%]: "); logp.print(100 * lo, 4); logp.print(" .. "); logp.println(100 * hi, 4);
 }
 
+static void hex(const char* name, float y) {
+  uint32_t b; memcpy(&b, &y, 4);
+  logp.print(" "); logp.print(name); logp.print(" "); logp.print(b, HEX);
+}
+// bits of the results: 0 = 0, 80000000 = -0, 7F800000 = infinity, 7FC00000 = NaN
+static void special(const char* name, uint32_t bits) {
+  float x; memcpy(&x, &bits, 4);
+  logp.print("special "); logp.print(name); logp.print(":");
+  hex("dev", sqrt_dev(x)); hex("new", _sqrtApprox(x)); hex("inv", _invSqrtApprox(x)); hex("sqrtf", sqrt_libm(x)); hex("1/sqrtf", inv_sqrt_libm(x));
+  logp.println();
+}
+
 void setup() {
   delay(2000);  // the probe disconnects after the flash
   logp.print("fixcheck, library "); logp.print(FIXCHECK_LIB); logp.print(", "); logp.print(SystemCoreClock / 1000000); logp.println(" MHz");
@@ -79,7 +91,15 @@ void setup() {
   error1("_sqrtApprox dev", sqrt_dev, false);
   error1("_sqrtApprox new", _sqrtApprox, false);
   error1("_invSqrtApprox new", _invSqrtApprox, true);
-  logp.print("_sqrtApprox new of 0, -1: "); logp.print(_sqrtApprox(0.0f)); logp.print(" "); logp.println(_sqrtApprox(-1.0f));
+  special("0", 0);
+  special("-0", 0x80000000u);
+  special("-1", 0xBF800000u);
+  special("-infinity", 0xFF800000u);
+  special("+infinity", 0x7F800000u);
+  special("NaN", 0x7FC00000u);
+  special("1e-40 (denormal)", 71362);
+  special("smallest normal", 0x00800000u);
+  special("largest", 0x7F7FFFFFu);
   logp.println("END");
   fixcheck_magic = 0xF1C5C4ECu;
 #ifdef FIXCHECK_SERIAL
