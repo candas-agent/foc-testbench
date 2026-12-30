@@ -18,3 +18,4 @@ gcc -O2 -Wall -Wextra -DANGLE_WAVES=8 -fsanitize=signed-integer-overflow -c -o a
 g++ -O2 -std=c++17 -Wall -DANGLE_WAVES=8 -fsanitize=signed-integer-overflow -o cogging angles.cpp angle_id8.o motor_id.o
 gcc -O2 -Wall -Wextra -fsanitize=signed-integer-overflow -c -o pulse_id.o ../../src/motorid/pulse_id.c
 g++ -O2 -std=c++17 -Wall -fsanitize=signed-integer-overflow -o pulses pulses.cpp pulse_id.o
+g++ -O2 -std=c++17 -Wall -Wno-misleading-indentation -fsanitize=signed-integer-overflow -I $M -o openloop openloop.cpp motor_id.o $M/plant.cpp

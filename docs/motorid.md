@@ -35,6 +35,8 @@ R, Ld, Lq and dead time given: the wheel is not held, 1.2 s in all.
   then more current (friction above 35 % of the torque of the test current).
   Cogging torque: same step built with `ANGLE_WAVES=8`, the waves of the motor in `.order` and a turn of 4 to 8 s; do not use the sensor curve of that run.
 - `pulse_id`: inductance at several currents (saturation) and delay between a duty cycle and the current read. 1.1 s.
+- Without any angle sensor: `test_native/motorid/openloop.cpp`, a study on the PC in floating point, not code for the board yet. Flux, inertia and total friction.
+- With the sensor classes of SimpleFOC (Halls, encoder, magnetic): `test_native/motorid/library/SensorMotorCharacteriser.h`, a trial, `sensors.py` runs it on the simulator.
 - `tune`: gains of the SimpleFOC current and speed loops from the constants above.
 
 ## Size

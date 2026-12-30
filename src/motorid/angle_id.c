@@ -11,7 +11,7 @@
 typedef int32_t i32; typedef int64_t i64;
 enum { UP, START, FORWARD, STOP, BACK, END };
 static angle_config cfg;
-static i32 state, t, step, speed, low, integ_d, integ_q, travel, base, bad, blind, tries, poles, dir, e0, slow, lead; static uint32_t last, skew;
+static i32 state, t, step, speed, low, integ_d, integ_q, travel, base, bad, blind, tries, poles, dir, e0, slow, lead, widest; static uint32_t last, skew;
 static i64 total;                                                  // angle of the vector / pole pairs, 2^32 per turn of the rotor
 static struct { i64 sum, c[ANGLE_WAVES], s[ANGLE_WAVES]; } acc[2];
 static i32 clamp(i32 x, i32 m) { return x > m ? m : x < -m ? -m : x; }
@@ -21,7 +21,7 @@ void angle_start(const angle_config *c) {
   cfg = *c; if (cfg.turn < 1024) cfg.turn = 8192;
   cfg.turn &= -SPARSE; step = (i32)(0x100000000ll / cfg.turn);
   for (int h = 0; h < ANGLE_WAVES; h++) if (cfg.order[h] <= 0) cfg.order[h] = h + 1;
-  state = UP; t = speed = low = integ_d = integ_q = travel = base = bad = blind = tries = e0 = slow = lead = dir = 0; skew = 0xEAAAAAAAu;   // at -30 degrees the current goes through A and B: a dead sensor shows while the current is small
+  state = UP; t = speed = low = integ_d = integ_q = travel = base = bad = blind = tries = e0 = slow = lead = dir = widest = 0; skew = 0xEAAAAAAAu;   // at -30 degrees the current goes through A and B: a dead sensor shows while the current is small
   total = 0;
   poles = cfg.pole_pairs > 0 ? cfg.pole_pairs : 7; clear(0); clear(1);
 }
@@ -30,6 +30,7 @@ int angle_period(const i32 i[3], uint32_t raw, i32 duty[3]) {
   for (int p = 0; p < 3; p++) if (i[p] > cfg.trip || i[p] < -cfg.trip) return ANGLE_TRIP;
   if (state == END) return bad ? ANGLE_FAILED : ANGLE_DONE;
   if (state == UP && t == 0) travel = last = raw;
+  if (!dir && state != UP) { i32 j = (int16_t)(raw - last); if (j < 0) j = -j; if (j > widest) widest = j; }   // Halls: steps too large to see a swing, no damping
   travel += (int16_t)(raw - last); last = raw;                       // sensor, all turns counted
   i32 level = cfg.level, went = (i32)(total >> 16), e = dir * travel - went - e0; 
   if (state == UP) {
@@ -50,7 +51,7 @@ int angle_period(const i32 i[3], uint32_t raw, i32 duty[3]) {
     if (++t == cfg.turn) {
       i32 gone = 65536 + (w ? base - e : e - base), gap = gone < 65536 ? 65536 - gone : gone - 65536;      // travel of the sensor for one turn asked
       t = 0; state = w ? END : STOP;
-      if (gap > 65536 / 4 / poles) {                                 // not one turn: other pole pairs, or a rotor that slips
+      if (gap > 65536 / (widest * poles < 8000 ? 4 : 2) / poles) {                                 // not one turn: other pole pairs, or a rotor that slips
         i32 p = gone > 1024 ? (65536 * poles + gone / 2) / gone : 0;
         if (w || cfg.pole_pairs > 0 || ++tries >= TRIES || p < 1 || p > 63) { bad = 1; state = END; }
         else {                                                       // again at the same speed of the rotor; the vector does not jump
@@ -59,7 +60,7 @@ int angle_period(const i32 i[3], uint32_t raw, i32 duty[3]) {
       }
     }
   }
-  if (dir) { lead = clamp(-DAMP * poles * (e - (slow >> 8)), 65536 / 6); slow += (e << 4) - (slow >> 4); }
+  if (dir && widest * poles < 8000) { lead = clamp(-DAMP * poles * (e - (slow >> 8)), 65536 / 6); slow += (e << 4) - (slow >> 4); }
   total += (i64)step * speed >> 12;
   uint32_t th = ((uint32_t)total * (uint32_t)poles + skew + ((uint32_t)lead << 16)) >> 16;
   level -= (level >> 1) * low >> 12;
