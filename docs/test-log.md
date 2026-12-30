@@ -7110,7 +7110,7 @@ MotorCharacteriser (drivers branch claude/project-thread-05r2np), 125 us, refere
 - Tried and dropped: tighter limit of the current loop output (hides the fault: 28 A for 66 ms), tighter "current not where asked" threshold (loses 5 motors of low resistance).
 - Supply that falls to 18 V: seen before each new launch, the held voltage must give the same current as before.
 - All faults: same answers as before on the 45 faults x 3 sensors. The wheel alone: 62.5 to 500 us, encoder / Halls / none, all measured (one version refused everything except at 125 us: check all the steps).
-- Program on the F103: +0.7 KB.
+- Program on the F103: +0.8 KB (65288 bytes with SimpleFOC: 248 bytes left on 64 KB).
 
 ## 2026-12-30: #139 cogging on other motors, and while holding a position (simulation only, asked by Candas)
 `library/cogging/cogging_motors.py`, CoggingMeter with 48 or 96 waves per turn (`COGGING_WAVES`). Cogging sizes assumed, waves = slots, poles and their common multiple. Speed ripple at 2 rad/s, encoder, without -> with, 2 starts:
