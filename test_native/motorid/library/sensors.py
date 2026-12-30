@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""SensorMotorCharacteriser (trial, Candas1/simplefoc-work#139): the motor measured with the sensor classes of SimpleFOC, on the simulated board of
+Arduino-FOC-sim (F103 board and its wheel). One line per sensor and per time between two steps, worst of a few start angles.
+  python3 test_native/motorid/library/sensors.py --lib ../Arduino-FOC [--sim ../arduino-foc-sim]"""
+import argparse
+import csv
+import os
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import run as base  # noqa: E402
+p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+p.add_argument("--lib", required=True)
+p.add_argument("--sim", default=os.path.join(base.HERE, "../../../ext/arduino-foc-sim"))
+p.add_argument("--starts", type=int, default=4)
+p.add_argument("--steps", default="1,2,4,8")
+p.add_argument("--kinds", default="0,1,2,3")
+a = p.parse_args()
+sys.path.insert(0, os.path.join(os.path.abspath(a.sim), "suite"))
+import build  # noqa: E402
+KIND = {0: ("HallSensor", {}), 1: ("Encoder, 8192 counts", dict(pin_enc_a=2, pin_enc_b=3, ppr=2048)),
+        2: ("MagneticSensorSPI, 1 deg off", dict(mag_ecc=.0175)), 3: ("MagneticSensorI2C 400 kHz, 1 deg off", dict(mag_ecc=.0175, i2c_chip=1))}
+tmp = tempfile.mkdtemp()
+objs, failed = build.build_library(os.path.abspath(a.lib), tmp, 4)
+if failed:
+    sys.exit(str(failed))
+cases = [(k, n) for k in map(int, a.kinds.split(",")) for n in map(int, a.steps.split(","))]
+
+
+def make(c):
+    return build.build_example(os.path.abspath(a.lib), os.path.join(base.HERE, "any_sensor.ino"), objs, "%s/k%d_%d" % (tmp, *c), defines=dict(SENSOR_KIND=c[0], PERIODS=c[1]))
+
+
+def run(job):
+    (k, n), start = job
+    d = tempfile.mkdtemp(dir=tmp)
+    cfg = dict(base.BOARD, loop_us=62.5 * n, tsim=30 + 5 * n, th0=1 + 2.3 * start, seed=5 + start, **KIND[k][1])
+    if k:
+        for q in ("pin_hall_a", "pin_hall_b", "pin_hall_c"):
+            cfg.pop(q)
+    with open(d + "/c.cfg", "w") as f:
+        f.writelines("%s=%r\n" % x for x in cfg.items())
+    r = subprocess.run(["%s/k%d_%d" % (tmp, k, n), d + "/c.cfg", d], capture_output=True, text=True)
+    with open(d + "/serial.log") as f:
+        line = next((ln.split()[1:] for ln in f if ln.startswith("result")), None)
+    with open(d + "/trace.csv") as f:
+        peak = max((abs(float(q[i])) for q in csv.DictReader(f) if q["en"] == "1" for i in ("ia", "ib", "ic")), default=0)
+    return ([float(x) for x in line], peak) if line else (None, r.stderr[-200:])
+
+
+with ThreadPoolExecutor(os.cpu_count()) as ex:
+    for err in ex.map(make, cases):
+        if err:
+            sys.exit(err[:3000])
+    b = base.BOARD
+    true = (b["R"] + b["rds"], b["Lq"] * 1e3, b["Ld"] * 1e3, b["kv"], b["J"], b["tc"], b["B"])
+    out = list(ex.map(run, [(c, s) for c in cases for s in range(a.starts)]))
+for m, (k, n) in enumerate(cases):
+    part = out[m * a.starts:(m + 1) * a.starts]
+    ok = [x for x in part if x[0] and x[0][0] == 0]
+    text = "%-38s %5.1f us  %d/%d" % (KIND[k][0], 62.5 * n, len(ok), len(part))
+    bad = [x[0][0] if x[0] else "no result " + str(x[1]) for x in part if x not in ok]
+    if bad:
+        text += " codes %s" % bad
+    if ok:
+        worst = [max((100 * (x[0][q + 1] / true[q] - 1) for x in ok), key=abs) for q in range(7)]
+        text += "  R %+.1f Lq %+.1f Ld %+.1f KV %+.1f J %+.1f dry %+.1f viscous %+.0f %%" % tuple(worst)
+        text += "  time %.1f + %.1f + %.1f s, peak %.1f A" % (*(max(x[0][q] for x in ok) for q in (9, 10, 11)), max(x[1] for x in ok))
+    print(text, flush=True)

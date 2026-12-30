@@ -6678,3 +6678,41 @@ Left on the 3946: `pa0check_f103_fix` (no motor console: flash before any sessio
 - Same with the ratio forced to 1, 1.03, 1.67, 2.5: same errors. At 1.03 the larger one is wrong on 11 of 184 motors.
 - Time of the pulses, `PULSE` in periods per axis (maximum error Ld / Lq on the 199 motors): 1000: 5.0 / 4.9 %; 2000: 4.9 / 4.6; 4000 (default): 3.8 / 4.0; 8000: 4.0 / 3.9. More time gives nothing.
 - Current and voltage scale errors of the board are not included: they go straight into both values. To compare with the DE-5000 on the real wheel.
+
+## 2026-12-30: #139 the motor measured without any angle sensor, and with the sensor classes of SimpleFOC (simulation only)
+
+**Without any angle sensor** (`test_native/motorid/openloop.cpp`, study in floating point). Wheel held as before (R, L, dead time); then the current vector turns by
+itself, faster and faster. The voltage left once R, L and the dead time are removed is the back-EMF: size = flux x speed, angle = position of the rotor.
+
+| | first version: open loop all along | second version |
+|---|---|---|
+| idea | up to speed, plateau, slower plateau, stop; the vector moves against the swing of the rotor | once the back-EMF is seen, the vector is placed 75 deg ahead of / behind the rotor: no slipping possible, 3 pushes and brakes |
+| wheel 6427, 3 A, 6 runs, worst | KV 0.2 %, J 2.9 %, total friction 2.9 %; 3.7 s in all | KV 0.3 %, J 0.6 %, total friction 1.9 %; 7.1 s (4 s of it waiting for the rotor to stand still) |
+| inertia x3, worst | KV 8 %, J 37 %, no warning | KV 0.1 %, J 1.2 %, friction 5 %; 13 s |
+| random motors (pp 4-20, R 0.03-3 ohm) | 70 measured of 90; KV 0.28 % median, 2.0 at 90 %, 11 max; J 3.9, 27, 79 | 79 measured of 100; KV 0.09, 0.48, 1.8; J 0.5, 1.7, 5.7; time 5.5 s median, 33 max |
+
+- The first half and the second half of the test are calculated apart; J more than 8 % apart or KV more than 2.5 %: refused. It caught the 2 wrong results of the 100 (J 22 and 53 % off).
+- Not measured, second version: 2 disagreeing halves, 6 rotor not followed, 2 overcurrent cut (2.7 x the test current), 6 already refused by the held test, 5 stopped by the 25 s time limit of the script.
+- Dry and viscous friction are not told apart (viscous up to 105 % off on the wheel), only their sum. Motors with little friction: the sum can still be up to 39 % off, not detected.
+- Sensor B reading 3 % more: J +5 %, friction -6 %. Bus voltage read 2 % high: KV 2 % off, J +3 %.
+- Pole pairs must be given for J and friction (not for the flux).
+
+**With the sensor classes** (`library/SensorMotorCharacteriser.h`, `sensors.py --lib <Arduino-FOC>`, library 0edb85c): only `BLDCDriver`, `CurrentSense`, `Sensor` of the BLDCMotor.
+The sensor gives an angle, `angle_id` finds direction, zero and error, then the free wheel test of `motor_id`. Wheel 6427, 3 A, 3 start angles, worst error in %:
+
+| sensor | step | R | Lq, Ld | KV | J | dry friction | time |
+|---|---|---|---|---|---|---|---|
+| HallSensor | 62.5 us | 0.5 | 0.4 | 0.2 | 0.5 | 0.3 | 9.6 s |
+| HallSensor | 125 us | 0.3 | 0.2 | 0.6 | 0.7 | 0.7 | 17 s |
+| Encoder 8192 counts, MagneticSensorSPI 1 deg off | 62.5 us | 0.5 | 0.4 | 0.4 | 0.3 | 0.7 | 5.6 s |
+| same | 125 us | 0.3 | 0.2 | 0.7 | 1.3 | 5.6 | 6.9 s |
+| same | 250 us | 0.1 | 0.6 | 1.1 | 1.5 | 2.7 | 14 s |
+| MagneticSensorI2C 400 kHz 1 deg off | 125 us | 0.3 | 6 | 0.7 | 1.6 | 7.4 | 6.9 s |
+| same | 250 us | 0.1 | 7 | 0.9 | 1.3 | 1.1 | 14 s |
+
+- Refused: HallSensor at 250 us, HallSensor and Encoder at 500 us (I2C at 62.5 us too: the reading does not fit). HallMotorCharacteriser (28/12, Halls only, fixed rate) still works at 500 us: L -10 %, KV +1.7 %.
+- The error comes from the time between two steps and from a late reading (I2C), not from the class of the sensor: a lighter Hall class gives the same angle, only faster.
+- F103: `loopFOC()` (about 500 us) does not run during the test. The Hall class took 49 us per step on the GD32F103 (28/12): 125 us should fit with the normal
+  library classes. This class itself is not timed on a board.
+- `angle_id`: no damping for a sensor with large steps (Halls), and a wider test of one turn; 200 random motors unchanged. `motor_id`: `MID_STEP` shortens the waits of a slow loop, 1 by default (same code).
+- Limits of the trial: rough R and L must be given for the current loop (HallMotorCharacteriser finds its gains alone); the delay between duty cycle and current is assumed.

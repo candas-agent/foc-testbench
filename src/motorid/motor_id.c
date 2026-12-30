@@ -13,15 +13,18 @@ typedef MID_REAL real;
 #define RING (512 / MID_EVERY)
 #define SLOW 400            // a longer time between two edges is not used
 #define BLOCK 8             // periods per line of the regression
-#define FIRST 3200          // still test: first another angle, 0.2 s, else a wheel just opposite to phase A can stay there and jump later
-#define SETTLE 16000        // the wheel stops swinging, 1 s with the line above
+#ifndef MID_STEP
+#define MID_STEP 1          // PWM periods between two calls: shorter waits for a slow loop (trial, test_native/motorid/library)
+#endif
+#define FIRST (3200 / MID_STEP)          // still test: first another angle, 0.2 s, else a wheel just opposite to phase A can stay there and jump later
+#define SETTLE (16000 / MID_STEP)        // the wheel stops swinging, 1 s with the line above
 #define STILL 10240         // still test: current goes down and up by steps, 0.64 s
 #define LEVELS 5            // its currents: 1, 2/3, 1/2, 1/3 and 1/4 of the level asked
 #define PULSE 4000          // small pulses, wheel still held: 0.25 s across (lq), then as long along the current (ld)
 #define HALF 20             // time between two pulses, 1.25 ms
 #ifndef WAY_MIN             // free wheel test, one way then the other. Each: at least 0.5 s and one turn of the wheel (else the bump once
-#define WAY_MIN 8000        // per turn passes for friction), at most 1.5 s (heavy wheel)
-#define WAY_MAX 24000
+#define WAY_MIN (8000 / MID_STEP)        // per turn passes for friction), at most 1.5 s (heavy wheel)
+#define WAY_MAX (24000 / MID_STEP)
 #endif
 #define TERMS 9             // iq, change of iq, speed, speed x id, dead time of phases A, B, C, placement of Halls A, B (C: reference)
 #define SMALL 102           // 0.2 A: below, the effect of the dead time is not known well
