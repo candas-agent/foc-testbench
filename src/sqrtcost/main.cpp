@@ -1,6 +1,6 @@
 /**
  * Candas1/simplefoc-work#11: cost and accuracy on the target of the square root of SimpleFOC, dev / with one Newton step
- * (_sqrtApprox and _invSqrtApprox of the library under test) / sqrtf. Calculation only, NO PERIPHERAL: nothing can move.
+ * (_sqrtApprox and _invSqrtApprox of the library under test) / sqrtf / trials: integers only, or a Newton step with other constants. Calculation only, NO PERIPHERAL: nothing can move.
  * Results: text in fixcheck_log, read by SWD with tools/fixcheck.py --end END; also on Serial with -D FIXCHECK_SERIAL.
  */
 #include <Arduino.h>
@@ -10,6 +10,9 @@
 float sqrt_dev(float x);
 float sqrt_libm(float x);
 float inv_sqrt_libm(float x);
+float sqrt_int(float x);
+float inv_sqrt_int(float x);
+float sqrt_tuned(float x);
 
 extern "C" {
 volatile uint32_t fixcheck_magic = 0;
@@ -75,10 +78,16 @@ void setup() {
     time1("sqrtf", sqrt_libm);
     time1("_invSqrtApprox new", _invSqrtApprox);
     time1("1 / sqrtf", inv_sqrt_libm);
+    time1("sqrt integers", sqrt_int);
+    time1("1 / sqrt integers", inv_sqrt_int);
+    time1("sqrt float, other constants", sqrt_tuned);
   }
   error1("_sqrtApprox dev", sqrt_dev, false);
   error1("_sqrtApprox new", _sqrtApprox, false);
   error1("_invSqrtApprox new", _invSqrtApprox, true);
+  error1("sqrt integers", sqrt_int, false);
+  error1("1 / sqrt integers", inv_sqrt_int, true);
+  error1("sqrt float, other constants", sqrt_tuned, false);
   logp.print("_sqrtApprox new of 0, -1: "); logp.print(_sqrtApprox(0.0f)); logp.print(" "); logp.println(_sqrtApprox(-1.0f));
   logp.println("END");
   fixcheck_magic = 0xF1C5C4ECu;
