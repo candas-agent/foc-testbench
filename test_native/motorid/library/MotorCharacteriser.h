@@ -176,7 +176,7 @@ class MotorCharacteriser {
         else if (w >= most || (with_sensor && since * T > 2)) return again();
       } else {
         lost = !by_sensor && (gap2 > .15f || size < seen / 2) ? lost + 1 : 0; if (lost > 8) return again();
-        const DQCurrent_s r = motor.current_sense->getDQCurrents(y, _normalizeAngle(pos)); save(r, size, pos);
+        const DQCurrent_s r = motor.current_sense->getDQCurrents(y, _normalizeAngle(pos)); if (since * T > .06f) save(r, size, pos);      // not the start: the back-EMF is weak, its angle uncertain, and the friction took the error (-7 % with an encoder)
         // light rotor: each run up or down must last long enough to be followed. First more speed, then less current
         const float rise = slow * fabsf(acc) * SWING; if (since > 8 && rise > emf_top) peak = max(.15f * amps, .95f * peak);
         const float soon = size * max(0.f, 1 + acc * .011f / max(speed, 1.f));     // the torque needs time to change side

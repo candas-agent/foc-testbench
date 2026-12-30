@@ -6757,6 +6757,10 @@ perhaps the alignment voltage of this test). Of the 50 that start, 43 to 46 are 
 - Dry and viscous friction are hardly told apart: use the total at the working speed.
 - Light rotors were the main cause of the refusals: a run up lasted 5 ms. Now each run uses more voltage, the current falls if that is not enough, and the acceleration per ampere is learnt on the way.
 - Not done: time per step and flash size on the F103, eddy currents in the simulated motor, any board.
+- **Correction, same day (asked by Candas: why is the friction worse with an encoder?)**: the table above was taken before it. With an encoder the total friction was 7 to 11 % too low for every noise and start angle
+  (3 to 12 of each). Cause: the first 60 ms of turning were in the sums, while the back-EMF is weak and its angle uncertain. Left out, friction at 7 rad/s on the wheel, worst of 3 starts, 62.5 to 500 us: encoder 2.7 %, SPI 2.8 %,
+  Halls 2.7 %, no sensor 4.2 %, I2C 20 % (cause not proven, probably its late reading). Halls suffered less: supposed, they start the tracking later. The other values are the same.
+  The 60 motors again (no longer unseen): 178 measurements, margin right for dry friction 164, KV 165, J 173, R 176, Ld 178, Lq 170.
 
 ## 2026-12-30: do eddy currents bring the F103 6427 model closer to the board? (recorded data and simulation, no board run, asked by Candas, no issue)
 
