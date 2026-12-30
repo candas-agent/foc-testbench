@@ -2,7 +2,11 @@
 // the pins are those of no board, so nothing is started. MOTORCHAR_OFF: the same program without the measurement, for the difference.
 #include <Arduino.h>
 #include <SimpleFOC.h>
+#ifdef MOTORCHAR_SHARED_LOSS
+#include "../../test_native/motorid/library/deadtime/MotorCharacteriser.h"
+#else
 #include "utilities/motorcharacteriser/MotorCharacteriser.h"
+#endif
 
 volatile bool never = false;
 BLDCMotor motor = BLDCMotor(15);
@@ -29,6 +33,9 @@ void setup() {
 #ifndef MOTORCHAR_QUIET
   meter.print(Serial);
 #endif
+#endif
+#ifdef MOTORCHAR_COMPENSATION
+  motor.deadtime_compensation = .4f;
 #endif
   motor.tuneCurrentController(200);
 }
