@@ -22,6 +22,7 @@ p.add_argument("--sim", default=os.path.join(HERE, "../../../../ext/arduino-foc-
 p.add_argument("--motors", default="400,412", help="random motors; the wheel is always there")
 p.add_argument("--kinds", default="0,1,2")
 p.add_argument("--part", type=float, default=.2, help="target, part of the speed without load")
+p.add_argument("--wrong", default="", help="inertia used / real, e.g. .5,2: the load changed since the measurement")
 p.add_argument("--show", action="store_true")
 a = p.parse_args()
 sys.path.insert(0, os.path.join(os.path.abspath(a.sim), "suite"))
@@ -90,7 +91,7 @@ def one(job):
 
 if __name__ == "__main__":
     first, last = map(int, a.motors.split(","))
-    CASES = [("default", {}), ("tuned", dict(TUNE=1))]
+    CASES = [("default", {}), ("tuned", dict(TUNE=1))] + [("J x %s" % x, dict(TUNE=1, WRONG=x)) for x in a.wrong.split(",") if x]
     jobs = [(n, k, i) for k in KINDS for n in [-1] + list(range(first, last)) for i in range(len(CASES))]
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         out = dict(zip(jobs, ex.map(lambda j: one((j[0], j[1], CASES[j[2]][1])), jobs)))

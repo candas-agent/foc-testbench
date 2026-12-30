@@ -41,6 +41,7 @@ void loop() {
     motor.loopFOC(); motor.move(t < 0 ? 0 : t < 3 ? goal : -goal);
     if (stage == 1 && t > -.5f) {     // the loop time is known
       stage = 2; int code = -1;
+      motor.inertia *= given("WRONG", 1);  // as if the load had changed since the measurement
       if (given("TUNE", 0) > 0) code = motor.tuneVelocityController(given("BW", 0));
       Serial.print("result 0 "); Serial.print(code); Serial.print(" "); Serial.print(motor.PID_velocity.P, 6); Serial.print(" "); Serial.println(motor.PID_velocity.I, 6);
     }

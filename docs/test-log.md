@@ -7020,3 +7020,12 @@ Against the default gains of the library (P 0.5, I 10). Stable = back within 10 
 - Halls: bandwidth = 6 pp x half of the target / 40. The one that fails (304) loses its speed when the load comes.
 - Overshoot of 15 to 40 % (50 % and more on Halls): normal for a step with this method, a ramp on the target removes it. Not tried: slow loop, voltage mode, any board.
 - **More unseen motors for the measurement itself**, encoder, 125 us: 89 of 100 measured on 400-499, against 97 of 100 on 300-399. So 93 % over 200 motors: the 94-97 given before was on a kinder draw.
+
+## 2026-12-30: #139 the motor measurement made readable, motor.inertia (simulation only, asked by Candas)
+`MotorCharacteriser` is now a header (what the program calls, the results) and a source (how it works: one commented function per stage with its formula, thresholds at the top, full names with units).
+- Same results digit for digit: wheel with every sensor at 62.5 to 500 us, 24 random motors x 4 sensors (every value at full precision), all the faults.
+- Size, whole program (runs 52827593613, then 52828340411 with the functions used once marked `inline`): F103 64000 -> 64752 -> 64496 bytes, without debug 57488 -> 58244 -> 57988, G431 65376 -> 66300 -> 65868.
+  So 0.5 KB more, the compiler merges separate functions less well. Still under 65536.
+- Trial branch of the fork, 52d04a9: `motor.inertia` next to KV and the resistance (of what turns, load included), `tuneVelocityController(bandwidth)` reads it. The trial copy in library/deadtime sets it. Wheel: same gains and same steps as before.
+- **Load changed since the measurement** (`velocity_after.py --wrong`, inertia used / real, wheel + motors 300-306). Encoder: all stable from x 0.25 to x 4 (wheel: 0.32 s to the target at x 0.25, 0.10 at x 1, 0.06 at x 4).
+  Halls, random motors stable: 6 of 7 at x 0.25, 7 at x 0.5, 6 at x 1, 5 at x 2, 2 at x 4 (the wheel shakes too, 26 % ripple). So with Halls, measure with the lightest load: too small a value is only slower.
