@@ -7050,3 +7050,20 @@ Error = cogging left once the found waves are taken out, rms; 8 rad/s; 2 starts:
 - The 14 to 26 s of 2026-12-29 came from dragging the rotor with a turning vector, which lets it swing. The velocity loop does not.
 - Acceleration through a second difference of the smoothing bump: with the formula sampled, fits above 4 rad/s were absurd.
 - Needs the configuration keys cogph, cog2, cog3 of Arduino-FOC-sim (PR of the same day). Not tried: compensation with the result, other motors, the calculation on the board (60 waves = 121 unknowns are too many for its memory), any board.
+
+### Same day: light calculation for the board, and the compensation (Candas: "Ok")
+`library/cogging/CoggingMeter.h` + `cogging_board.py`. One turn at 8 rad/s, mean torque in 128 parts of the turn, then each wave alone by a sum (over a whole turn they do not mix, no matrix), at most 6 kept;
+used through `motor.feed_forward_current.q`. Added to a program on the F103: 1.9 KB of flash, 0.9 KB of RAM (runs 52834778123, 52835056777). Calculated in small pieces so that loopFOC() goes on (0.8 s here).
+- Same waves as the full fit: 14, 28, 12, 4 % off (7 % with the default gains; encoder); same cases right (noise, gain, inertia, no 12). With no cogging a false wave of 0.8 mN m at 42 per turn (6 per electrical turn), harmless.
+- True speed ripple, rms / speed, without -> with, one start each:
+
+| | 0.5 rad/s | 1 | 2 | 4 |
+|---|---|---|---|---|
+| encoder, default speed gains | 99 -> 37 % | 73 -> 25 | 52 -> 19 | 34 -> 15 |
+| encoder, tuneVelocityController() | 187 -> 44 % | 135 -> 37 | 97 -> 24 | 70 -> 10 |
+| magnetic, 1 deg off, default gains | 98 -> 30 % | 72 -> 26 | 51 -> 20 | 33 -> 16 |
+
+- What is left is mostly the delay of the current loop. At 2 rad/s, default gains, current loop at 200 / 400 / 800 Hz: 19 / 12 / 7 % left.
+- **tuneVelocityController() is worse than the default gains against cogging** on this light motor (P 0.21 against 0.5): its delay counts the filters at full price, so the "fastest" bandwidth is careful. To review.
+- Encoder without index: its zero changes at each power up, the waves must be measured again. A magnetic sensor keeps them.
+- Not tried: holding a position, torque mode, other motors, light or heavy load, any board, calculation time.
