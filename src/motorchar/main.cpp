@@ -31,7 +31,7 @@ void setup() {
 #ifndef MOTORCHAR_OFF
   meter.run();
 #ifndef MOTORCHAR_QUIET
-  meter.print(Serial);
+  meter.print();
 #endif
 #endif
 #ifdef MOTORCHAR_COMPENSATION
