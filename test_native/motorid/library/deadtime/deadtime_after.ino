@@ -1,18 +1,17 @@
-// The motor measured, then turned slowly with the dead-time compensation set by the measurement (trial, #7 and #139). Halls.
+// The motor measured, then turned slowly with the dead-time compensation set by the measurement (trial, #7 and #139). Encoder.
 // Needs the library with _deadTimeLoss(). COMP 0 none, 1 values of the measurement, 2 U and HALF; TARGET [rad/s]; SCALE on U.
 #include "MotorCharacteriser.h"
 static float given(const char* name, float usual) { const char* v = getenv(name); return v ? atof(v) : usual; }
 BLDCMotor motor = BLDCMotor(15);
 BLDCDriver3PWM driver = BLDCDriver3PWM(9, 5, 6, 8);
 LowsideCurrentSense current_sense = LowsideCurrentSense(100.0f, A0, A2);
-HallSensor sensor = HallSensor(2, 3, 4, 15);
+Encoder sensor = Encoder(2, 3, 2048);
 void doA() { sensor.handleA(); }
 void doB() { sensor.handleB(); }
-void doC() { sensor.handleC(); }
 MotorCharacteriser meter(motor);
 void setup() {
   Serial.begin(115200);
-  sensor.init(); sensor.enableInterrupts(doA, doB, doC); motor.linkSensor(&sensor);
+  sensor.init(); sensor.enableInterrupts(doA, doB); motor.linkSensor(&sensor);
   driver.voltage_power_supply = 26; driver.pwm_frequency = 16000; driver.init(); motor.linkDriver(&driver);
   current_sense.linkDriver(&driver); current_sense.init(); motor.linkCurrentSense(&current_sense);
   motor.voltage_sensor_align = 1; motor.current_limit = 5; motor.init(); motor.initFOC();
