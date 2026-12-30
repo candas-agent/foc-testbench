@@ -6717,6 +6717,86 @@ The sensor gives an angle, `angle_id` finds direction, zero and error, then the 
 - `angle_id`: no damping for a sensor with large steps (Halls), and a wider test of one turn; 200 random motors unchanged. `motor_id`: `MID_STEP` shortens the waits of a slow loop, 1 by default (same code).
 - Limits of the trial: rough R and L must be given for the current loop (HallMotorCharacteriser finds its gains alone); the delay between duty cycle and current is assumed.
 
+## 2026-12-30: #139 one object with the parts of SimpleFOC, sensor or not, a margin for each value (simulation only)
+
+`test_native/motorid/library/MotorCharacteriser.h` (trial, float): `MotorCharacteriser meter(motor); meter.run();` after `initFOC()`. Pole pairs, limits, driver, current sense and sensor are read
+in the motor; no sensor (`velocity_openloop`): a vector that turns slowly faster, then the back-EMF. Test current 60 % of `motor.current_limit`, stop above the limit; `run(5)` for another limit.
+No board and no real motor. Library: Arduino-FOC 0edb85c + `_sqrt` fix of `fix/sqrt-accuracy` (0274c5a). Simulator: the F103 board of Arduino-FOC-sim, without eddy currents.
+
+- From the library: sensor classes and `electricalAngle`, readings, Clarke and Park, `PID_current_d/q` with `tuneCurrentController`, `setPhaseVoltage`, `initFOC`, `_sin/_cos/_sqrt`.
+  Only in the object: which voltages to apply and when, the dead time loss, the back-EMF tracking, the sums and the fits. One work area for all the steps, object of about 2 KB (64 bit PC).
+- `_sqrt` as it is in dev (up to 3.4 % off): KV -1.4 %. With the fix: +0.2 % / 0.0 %.
+
+**Wheel 6427**, limit 5 A (test at 3 A), 3 start angles, worst error in % (`one_object.py`). Total 4.4 to 5.1 s, first try, peak 3.1 to 4.5 A:
+
+| angle from | time per step | R | Lq | Ld | KV | J | friction at 7 rad/s |
+|---|---|---|---|---|---|---|---|
+| no sensor | 62.5 to 500 us | 0.2 | 4.2 | 1.6 | 0.1 | 0.9 | 4.9 |
+| HallSensor | 62.5 to 500 us | 0.2 | 4.2 | 1.6 | 0.1 | 0.9 | 3.2 |
+| Encoder 8192 counts, MagneticSensorSPI 1 deg off | 62.5 to 500 us | 0.2 | 4.2 | 1.6 | 0.1 | 0.9 | 11.1 |
+| MagneticSensorI2C 400 kHz, 1 deg off | 125 to 500 us | 0.2 | 4.2 | 1.6 | 0.4 | 2.2 | 29 |
+
+- I2C at 62.5 us does not fit: KV came out twice too high, with a small margin. Now refused (`TOO_SLOW`: real time compared with the time announced). `run()` chooses its own rhythm.
+- Limit 2 A (SimpleFOC default, test at 1.2 A): refused, `OVERCURRENT`, the swing of the rotor while held goes over the limit. Limit 3 A: measured (KV checked without the `_sqrt` fix, -2 %).
+
+**60 random motors** never used for the settings (500 to 559), encoder or no sensor, 62.5 and 250 us (`one_object_random.py`): 10 are refused by `initFOC` itself (all under 0.09 ohm; cause not looked at,
+perhaps the alignment voltage of this test). Of the 50 that start, 43 to 46 are measured in about 4.6 s; the others are refused (overcurrent, no current, bad fit, halves that differ).
+177 measurements in all:
+
+| value | median error | worst | typical margin given | right within the margin |
+|---|---|---|---|---|
+| R | 0.2 to 0.3 % | 0.7 % | 0.5 to 1 % | 175 of 177 |
+| Ld | 0.4 to 1.2 % | 2.9 % | 3 % | 177 of 177 |
+| Lq | 0.8 to 1.2 % | 5.5 % | 3.5 to 3.8 % | 169 of 177 |
+| KV | 0.1 % | 3.5 % | 0.9 % | 166 of 177 |
+| inertia | 0.5 to 0.9 % | 6.3 % | 2.6 to 3 % | 174 of 177 |
+| dry friction | 7 to 10 % | 171 % | 18 to 28 % | 169 of 177 |
+
+- The margin is the spread between parts of the test plus a floor set on this simulator (R 0.4 %, Ld and Lq 2.5 %, KV 0.4 % + 5 % of the dead time loss over the back-EMF, J 1.2 % + 1.5 x KV). It does not see a wrong
+  gain of the current sensors, a wrong bus voltage, or what the simulator does not have. To check again on a board.
+- Dry and viscous friction are hardly told apart: use the total at the working speed.
+- Light rotors were the main cause of the refusals: a run up lasted 5 ms. Now each run uses more voltage, the current falls if that is not enough, and the acceleration per ampere is learnt on the way.
+- Not done: time per step and flash size on the F103, eddy currents in the simulated motor, any board.
+
+## 2026-12-30: do eddy currents bring the F103 6427 model closer to the board? (recorded data and simulation, no board run, asked by Candas, no issue)
+
+Model: Arduino-FOC-sim 6cf74fa, `simfw_f103_cal`. Second eddy branch added in a local copy only (not pushed, no default changed): project files `foucault-6427` (patches, scripts, figure).
+
+**Values from the DE-5000** (per phase; L wheel locked; R at 1 and 10 kHz from the extrema found by hand on 21/12):
+
+- One branch per axis (the existing option, ESC1 values): L right at 100 Hz, 1 kHz and 10 kHz, but line to line resistance at 10 kHz 1.8 / 2.1 ohm, meter 9.5 / 12.4.
+- Two branches: d 0.357 mH, 3.8 % at 628 Hz + 46.8 % at 17.3 kHz (exact: as many values as points); q 0.557 mH, 23.4 % at 101 Hz + 35.4 % at 13.9 kHz (L within 4 %, R(1 kHz) +11 %).
+
+**Phase current within the PWM period**, AMC1301 captures of 17/12 (120 ms, 0.4 us). Main pattern of all the periods, same calculation on board and model. The captures were not used to choose the values:
+
+| | 5 rad/s: rms / pk-pk mA | peak above the later straight line, at 0 / 2 / 4 / 6 us | 11 rad/s: rms / pk-pk mA |
+|---|---|---|---|
+| board | 32.8 / 129 | 42 / 19 / 9 / 5 | 57.1 / 200 |
+| no eddy currents | 20.4 / 69 | -1 / 0 / 0 / 0 | 41.1 / 141 |
+| one branch | 24.9 / 84 | 0 / 1 / 1 / 1 | 50.2 / 172 |
+| two branches | 33.5 / 118 | 31 / 23 / 14 / 8 | 66.3 / 232 |
+
+- **The real current jumps at each commutation and falls back within about 5 us. Constant inductance cannot do that, nor can one branch; two branches give it.** 16 % too much ripple is left at 11 rad/s.
+- Same with `circuit=1`; four times finer steps change the rms by 1 %; two seeds: +-1 %. Not excluded by itself: an overshoot of the module. The LCR meter, another instrument, predicts the same size.
+
+**Known gaps** (2 seeds; h6 of id in mA at +2 rad/s with id 0 / +0.5 / -0.5 A):
+
+| | id h6 | 2x speed line, mrad/s, +2 / -2 | static vectors, rms | charac R, knee |
+|---|---|---|---|---|
+| board | 43 / 22 / 32 | 38 / 37 | | 0.197, 0.126 |
+| reference | 24 / 18 / 29 | 24 / 27 | 24.6 mV | 0.200, 0.096 |
+| + one branch | 25 / 17 / 28 | 26 / 26 | 24.6 mV | 0.199, 0.096 |
+| + two branches | 34 / 14 / 22 | 27 / 26 | 24.5 mV | 0.200, 0.096 |
+| `circuit=1` | 34 / 22 / 34 | 29 / 28 | 14.5 mV | 0.200, 0.120 |
+| `circuit=1` + two | 38 / 17 / 29 | 26 / 30 | 15.0 mV | 0.196, 0.121 |
+
+- Two branches: h6 closer at id 0, further away at id +-0.5 A. Speed ripple, static vectors, resistance: nothing. **They do not explain the known low speed gaps.**
+- Friction: true iq at 5 and 10 rad/s the same with and without (0.398, 0.428 A). The model puts the branches in the rotor frame, so a steady rotation makes no loss there. The iron drag of the
+  real motor is already in the measured viscous friction B.
+
+**Check at the bench, motor alone, no power**: DE-5000 at 100 kHz, wheel locked, line to line. Two branches predict 0.36 (d) / 0.47 mH (q) and about 35 ohm; one branch 0.60 / 0.70 mH and 2 ohm.
+Read R at 1 and 10 kHz again too, with the wheel locked. Above ~20 kHz the prediction is an extrapolation.
+
 ## 2026-12-30: more accurate _sqrtApprox and _invSqrtApprox, cost on F103 and ESC1 (simplefoc-work#11)
 candas-agent/Arduino-FOC 2d251ca (one Newton step, 0 if x <= 0) against dev ae7b3ad. Envs sqrtcost_f103 / _esc1 and fixcheck_*_dev / _sqrt, build 52712547968.
 GD32F103 3946 (64 MHz) and ESC1 (170 MHz, FPU), USB only, no motor. Mean cycles per call over 512 inputs (0.0001 to 100), measurement subtracted.
