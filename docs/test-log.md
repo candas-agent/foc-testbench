@@ -6716,3 +6716,42 @@ The sensor gives an angle, `angle_id` finds direction, zero and error, then the 
   library classes. This class itself is not timed on a board.
 - `angle_id`: no damping for a sensor with large steps (Halls), and a wider test of one turn; 200 random motors unchanged. `motor_id`: `MID_STEP` shortens the waits of a slow loop, 1 by default (same code).
 - Limits of the trial: rough R and L must be given for the current loop (HallMotorCharacteriser finds its gains alone); the delay between duty cycle and current is assumed.
+
+## 2026-12-30: do eddy currents bring the F103 6427 model closer to the board? (recorded data and simulation, no board run, asked by Candas, no issue)
+
+Model: Arduino-FOC-sim 6cf74fa, `simfw_f103_cal`. Second eddy branch added in a local copy only (not pushed, no default changed): project files `foucault-6427` (patches, scripts, figure).
+
+**Values from the DE-5000** (per phase; L wheel locked; R at 1 and 10 kHz from the extrema found by hand on 21/12):
+
+- One branch per axis (the existing option, ESC1 values): L right at 100 Hz, 1 kHz and 10 kHz, but line to line resistance at 10 kHz 1.8 / 2.1 ohm, meter 9.5 / 12.4.
+- Two branches: d 0.357 mH, 3.8 % at 628 Hz + 46.8 % at 17.3 kHz (exact: as many values as points); q 0.557 mH, 23.4 % at 101 Hz + 35.4 % at 13.9 kHz (L within 4 %, R(1 kHz) +11 %).
+
+**Phase current within the PWM period**, AMC1301 captures of 17/12 (120 ms, 0.4 us). Main pattern of all the periods, same calculation on board and model. The captures were not used to choose the values:
+
+| | 5 rad/s: rms / pk-pk mA | peak above the later straight line, at 0 / 2 / 4 / 6 us | 11 rad/s: rms / pk-pk mA |
+|---|---|---|---|
+| board | 32.8 / 129 | 42 / 19 / 9 / 5 | 57.1 / 200 |
+| no eddy currents | 20.4 / 69 | -1 / 0 / 0 / 0 | 41.1 / 141 |
+| one branch | 24.9 / 84 | 0 / 1 / 1 / 1 | 50.2 / 172 |
+| two branches | 33.5 / 118 | 31 / 23 / 14 / 8 | 66.3 / 232 |
+
+- **The real current jumps at each commutation and falls back within about 5 us. Constant inductance cannot do that, nor can one branch; two branches give it.** 16 % too much ripple is left at 11 rad/s.
+- Same with `circuit=1`; four times finer steps change the rms by 1 %; two seeds: +-1 %. Not excluded by itself: an overshoot of the module. The LCR meter, another instrument, predicts the same size.
+
+**Known gaps** (2 seeds; h6 of id in mA at +2 rad/s with id 0 / +0.5 / -0.5 A):
+
+| | id h6 | 2x speed line, mrad/s, +2 / -2 | static vectors, rms | charac R, knee |
+|---|---|---|---|---|
+| board | 43 / 22 / 32 | 38 / 37 | | 0.197, 0.126 |
+| reference | 24 / 18 / 29 | 24 / 27 | 24.6 mV | 0.200, 0.096 |
+| + one branch | 25 / 17 / 28 | 26 / 26 | 24.6 mV | 0.199, 0.096 |
+| + two branches | 34 / 14 / 22 | 27 / 26 | 24.5 mV | 0.200, 0.096 |
+| `circuit=1` | 34 / 22 / 34 | 29 / 28 | 14.5 mV | 0.200, 0.120 |
+| `circuit=1` + two | 38 / 17 / 29 | 26 / 30 | 15.0 mV | 0.196, 0.121 |
+
+- Two branches: h6 closer at id 0, further away at id +-0.5 A. Speed ripple, static vectors, resistance: nothing. **They do not explain the known low speed gaps.**
+- Friction: true iq at 5 and 10 rad/s the same with and without (0.398, 0.428 A). The model puts the branches in the rotor frame, so a steady rotation makes no loss there. The iron drag of the
+  real motor is already in the measured viscous friction B.
+
+**Check at the bench, motor alone, no power**: DE-5000 at 100 kHz, wheel locked, line to line. Two branches predict 0.36 (d) / 0.47 mH (q) and about 35 ohm; one branch 0.60 / 0.70 mH and 2 ohm.
+Read R at 1 and 10 kHz again too, with the wheel locked. Above ~20 kHz the prediction is an extrapolation.

@@ -28,6 +28,9 @@ item once its result is in docs/test-log.md.
   test_native/benchfw/patches/dt-physical-shape.patch): current quality and observer in parallel (DO1) vs the halls.
 - Current offsets and the sampling sweep with raw reads; PWM centre from the compare registers.
 
+## Motor alone, no power
+- Eddy currents of the 6427 wheel: DE-5000 at 1, 10 and 100 kHz (L and R), wheel locked at the d then q position (test log 2026-12-30: predictions).
+
 ## Gen 1 F103
 - Cost of the physical-shape compensation in the loop (perf_run).
 
