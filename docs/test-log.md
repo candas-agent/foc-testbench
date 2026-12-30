@@ -7082,3 +7082,49 @@ below the bandwidth (2.5 before). Six variants tried (ratio 4 to 10, margin 25 t
 - (encoder and magnetic, now: from the variant with the same settings.)
 - Load changed since the measurement, inertia used / real. Encoder, 5 motors + wheel: all stable from x 0.25 to x 4. Halls: 7 of 7 at x 0.5, 5 of 7 at x 2 (as before).
 - Cogging of the 5065, encoder, speed ripple at 0.5 / 1 / 2 / 4 rad/s: 98 / 77 / 59 / 35 % (before 187 / 135 / 97 / 70, default gains 99 / 73 / 52 / 34); with the compensation 39 / 25 / 21 / 15 %.
+
+## 2026-12-30: #139 fewer motors refused by the measurement (simulation only, asked by Candas)
+MotorCharacteriser (drivers branch claude/project-thread-05r2np), 125 us, reference library = dev + precise _sqrt. Each refused motor of the sets 300-399 and 400-499 looked at one by one. Causes and corrections:
+
+| Cause | Correction |
+|---|---|
+| lowest voltage level taken during the ramp, while the rotor still swings (very low resistance) | taken on the way down, rotor in place |
+| launch at low speed: back-EMF given in advance = back-EMF constant x a speed not known well enough, wrong by 0.2 V = 4 A under 0.05 ohm | the back-EMF itself for the first 50 blocks |
+| less and less current after each failure, until friction wins | x 0.6 after an overcurrent, x 1.3 if the rotor did not start; during the test, more again if it no longer speeds up |
+| absurd speeds from Encoder::getVelocity() when it trembles on an edge | bounded by the back-EMF |
+| test too short to separate inertia from friction | done again for 4 s if the halves or the margins are not good enough |
+| flux = sum(emf x speed) / sum(speed squared): noise of the speed counted twice | two speeds with separate noises |
+| Lq 5 to 19 % too low under 0.1 mH: the rotor trembles during the pulses | corrected with flux and inertia at the end |
+
+| measured of 100 | before | now |
+|---|---|---|
+| 300-399 encoder / Halls / SPI / I2C / none (used for the settings) | 97 / 96 / 95 / 96 / 94 | 100 / 99 / 99 / 100 / 98 (version before the last safety changes) |
+| 400-499 encoder (used for the settings) | 89 | 95 |
+| **500-599, never used**: encoder / Halls / SPI / I2C / none | 93 / - / - / - / 95 | **98 / 97 / 97 / 98 / 99** |
+
+- Errors on 500-599, encoder, median / 9 of 10: R 0.1 / 0.4 %, Ld 0.5 / 2.0, Lq 0.7 / 1.6, KV 0.2 / 0.9, inertia 0.9 / 2.0, total friction 1.3 / 7.9. At 62.5 us 40 of 40 motors, at 250 us 40 of 40 (39 before).
+- One motor (572) has its inertia 14-17 % too high with every sensor, outside its margin (7 % before): not explained.
+- Still refused: inductance x current more than twice the flux (402, 420, 541), light rotor with strong friction (401, 439), 449, 554 (very low resistance), 550 and 597 with some sensors.
+- **Current sensor that dies while the motor turns: the "11 A at most" written before was one single moment.** 14 moments tried now (limit 5 A), old version: 94 A for 23 ms just before the launch, 31 A for 14 ms while turning.
+  New: a check before each launch that the sensors still see the current (3 A then), 21 A / 6 ms at worst while turning. A first version of the corrections was much worse (84 A): only seen by moving the moment of the fault.
+- Tried and dropped: tighter limit of the current loop output (hides the fault: 28 A for 66 ms), tighter "current not where asked" threshold (loses 5 motors of low resistance).
+- Supply that falls to 18 V: seen before each new launch, the held voltage must give the same current as before.
+- All faults: same answers as before on the 45 faults x 3 sensors. The wheel alone: 62.5 to 500 us, encoder / Halls / none, all measured (one version refused everything except at 125 us: check all the steps).
+- Program on the F103: +0.8 KB (65288 bytes with SimpleFOC: 248 bytes left on 64 KB).
+
+## 2026-12-30: #139 cogging on other motors, and while holding a position (simulation only, asked by Candas)
+`library/cogging/cogging_motors.py`, CoggingMeter with 48 or 96 waves per turn (`COGGING_WAVES`). Cogging sizes assumed, waves = slots, poles and their common multiple. Speed ripple at 2 rad/s, encoder, without -> with, 2 starts:
+
+| motor | waves put in | 48 waves | 96 waves |
+|---|---|---|---|
+| 5065 (12N14P) | 14, 28, 12 | 59 -> 24 % | 57 -> 22 % |
+| gimbal, 5.6 ohm | 84, 14, 12 | 39 -> 39 % | 39 -> 8 % |
+| small drone, 920 KV | 84, 14, 12 | 98 -> 101 % | 97 -> 49 % |
+| robot 36N42P | 36, 42, 252 | 84 -> 36 % | 82 -> 35 % |
+| hub wheel | 30, 27, 270 | 3.1 -> 1.3 % | 3.0 -> 4.0 % |
+
+- 84 per turn is over 48: it folds back to 44 (128 parts per turn), a wrong wave, no gain. 96 waves (256 parts, finer steps) finds it. On the heavy wheel, 96 finds false waves: its large inertia multiplies the noise of the acceleration.
+- Magnetic sensor 1 deg off, 96 waves: 84 is seen as 83, 84, 85, 86 and the compensation works as well (gimbal 37 -> 10 %).
+- **Holding a position** (angle control, P 15, steps of 0.1 rad, 0.4 s each, 46 positions, encoder), rms error from 0.2 to 0.4 s, without -> with [mrad]: 5065 13.2 -> 4.7, gimbal 15.7 -> 5.4, drone 19.9 -> 12.9, robot 26.1 -> 15.8, wheel 4.5 -> 4.2.
+  Current while holding: 0.69 -> 0.59 A on the 5065. It does not show the cogging well: the dry friction holds a part of it.
+- Not tried: any board, several angle gains, loads.

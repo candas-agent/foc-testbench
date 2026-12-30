@@ -152,8 +152,9 @@ class MotorCharacteriser {
   inline void addWindow();
   inline void mergeBins();
   bool fitMotion(int from, int to, float (&result)[4], int without = -1) const;
+  int stepsOfHalfPulse(int axis) const;
   inline bool finish();
-  inline void addMargins(const float (&all)[4]);
+  inline bool addMargins(const float (&all)[4]);
 
   // ---- Tools ----
   void next(Step stage);
@@ -191,7 +192,6 @@ class MotorCharacteriser {
   // ---- Rotor held ----
   float held_voltage;     // [V]
   float low_voltage = 0;  // gives a quarter of the test current [V]
-  bool low_voltage_found;
   bool rotor_placed;                                // false: vector still 120 degrees away
   float time_at_limit = 0;                          // of the voltage, during the ramp [s]
   int axis;                                         // of the pulses: 0 along the magnets, 1 across
@@ -231,8 +231,10 @@ class MotorCharacteriser {
   float emf_per_speed;                     // smoothed [V.s/rad]
   float emf_forward, emf_forward_angle;    // back-EMF given in advance to the current loop
   float voltage_room, voltage_size;        // available, used [V]
+  float launch_part;                       // of the test current: less after an overcurrent, more if stuck
+  bool longer;                             // turning test done again, for longer
   float time_not_following;                // the current does not go where it is asked [s]
-  uint8_t weaker;                          // launches with half of the current, twice at most
+  uint8_t weaker;                          // launches with less current after an overcurrent, three at most
 
   // ---- Rotor turning: sums ----
   long rows;
