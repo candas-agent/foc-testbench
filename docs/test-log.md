@@ -7128,3 +7128,26 @@ MotorCharacteriser (drivers branch claude/project-thread-05r2np), 125 us, refere
 - **Holding a position** (angle control, P 15, steps of 0.1 rad, 0.4 s each, 46 positions, encoder), rms error from 0.2 to 0.4 s, without -> with [mrad]: 5065 13.2 -> 4.7, gimbal 15.7 -> 5.4, drone 19.9 -> 12.9, robot 26.1 -> 15.8, wheel 4.5 -> 4.2.
   Current while holding: 0.69 -> 0.59 A on the 5065. It does not show the cogging well: the dry friction holds a part of it.
 - Not tried: any board, several angle gains, loads.
+
+## 2026-12-30: #139 bench session prepared (simulation only), and energy sent back to the supply by the measurement
+Session: docs/motor-session.md. Firmware env esc1_motorsession (build 52852467589, 78.6 KB of flash, 5.5 KB of RAM), Arduino-FOC trial branch 27268f7, drivers 698263b. Nothing flashed.
+Found by playing it on a simulated ESC1 with a supply that takes no energy back (all the earlier simulations had an ideal supply):
+- **The measurement raised the bus voltage**: it brakes the rotor at 60 % of the current limit. Wheel at 12 V: above 18 V with 100 uF to 1000 uF (session cut). Random motors 500-529, 470 uF, bus voltage / supply:
+
+| 30 motors, encoder | before | now |
+|---|---|---|
+| highest bus / supply, median / 9 of 10 / worst | 1.59 / 2.12 / 2.31 | 1.01 / 1.05 / 1.21 |
+| measured | 21 | 30 |
+| KV error, median / worst [%] | 8.9 / 27.9 | 0.5 / 2.4 |
+| inertia error, median / worst [%] | 9.8 / 31.9 | 0.9 / 4.0 |
+
+  Without sensor: 21 -> 30 measured. The wrong values were given without a refusal: the voltage of a duty cycle follows the bus, and the measurement does not know the bus voltage.
+  Correction: the rotor slows down by itself until its back-EMF is under R x I + dead-time loss, then it is pushed back. 500-599 with that supply: encoder 97, no sensor 98 of 100; Halls, SPI, I2C 40 of 40 (500-539).
+  Worst bus x 1.60 (581, refused after 4 launches). The wheel is also a little more precise (inertia 0.5 % instead of 3.4 %).
+- A wheel still turning when the measurement starts gives wrong values (friction, 5.4 A): the session waits 1.5 s, motor off. Not corrected in the class.
+- `tuneVelocityController()` without a bandwidth is too fast for Halls at 2 to 4 rad/s: the speed swings by 3 rad/s. 3 Hz given: 0.06 rad/s, 9 % of overshoot. The default gains (0.5 / 10) overshoot by 70 %, the wheel is braked and the bus rises: not in the session.
+- After an `initFOC()` without sensor, the direction stays set: a sensor linked later is then not checked, and the wheel stalls at the current limit. `sensor_direction = UNKNOWN` and `zero_electric_angle = NOT_SET` first.
+- characteriseMotor(0.8 V) on this stage: R 0.35 for 0.166, Ld 0.36 to 0.38, Lq 0.52 to 0.54.
+- 11 faults that must stop it: all stopped, motor off. 5.4 A real at most (current sensor dead from the start). Tool checked against a fake serial port: whole session, Ctrl+C, go question.
+- Needs Arduino-FOC-sim with `pin_vbus`.
+

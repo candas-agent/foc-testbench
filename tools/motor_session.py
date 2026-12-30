@@ -34,7 +34,7 @@ QUESTION = """Question for the owner, to be typed back as one line:
 Covers this sequence only, 1 min 30 at most, stopped with the motor off at the first problem:
   {steps}
 Limits: 5 A set, 3 A used by the measurement (peak about 3.2 A), cut at 5 A during a measurement and 6.5 A elsewhere, 18 V on the bus, 15 rad/s with the
-Halls (5 rad/s expected at most). Two steps cannot be stopped, their voltage limits them to 0.8 V, about 3.1 A: the old measurement of the library (about 5 s){halls}."""
+Halls (5 rad/s expected at most). Two steps cannot be stopped, their voltage limits them to 0.8 V, about 3.1 A: the old measurement of the library (2 s){halls}."""
 
 
 def values(line):
@@ -123,7 +123,7 @@ def main():
         print("Halls: %s" % ("wired" if halls else "not seen: the steps with the Halls are left out"))
         if not a.go:
             names = [n for n in STEPS if halls or n not in ("align_halls", "measure_halls", "slow_plain", "slow_compensated", "speed")]
-            print(QUESTION.format(steps=", ".join(names), halls=", the search of the Halls (about 5 s)" if halls else ""))
+            print(QUESTION.format(steps=", ".join(names), halls=", the search of the Halls (15 s)" if halls else ""))
             if not 11 <= now["bus"] <= 13:
                 print("The supply reads %.1f V: 12 V needed before the go." % now["bus"])
             return 0
