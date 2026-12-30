@@ -1,6 +1,7 @@
 #pragma once
 
 #include <SimpleFOC.h>
+#include "communication/SimpleFOCDebug.h"
 
 /**
  * Motor characteriser
@@ -73,20 +74,23 @@ class MotorCharacteriser {
     }
     return "";
   }
-  // results with their margins
-  void print(Print& out) const {
+  // results with their margins, on the debug output of the library: SimpleFOCDebug::enable(), and nothing at all with
+  // SIMPLEFOC_DISABLE_DEBUG. Small units: it prints two decimals
+  void print() const {
+#ifndef SIMPLEFOC_DISABLE_DEBUG
     if (at != DONE) {
-      out.print("Refused: ");
-      out.println(reason());
+      SimpleFOCDebug::print(F("CHAR: Refused: "));
+      SimpleFOCDebug::println(reason());
       return;
     }
-    line(out, "R [ohm]", R, R_margin, 1);
-    line(out, "Ld [mH]", Ld, Ld_margin, 1000);
-    line(out, "Lq [mH]", Lq, Lq_margin, 1000);
-    line(out, "KV [rpm/V]", motor.KV_rating, flux_margin / flux * motor.KV_rating, 1);
-    line(out, "inertia [g.m2]", inertia, inertia_margin, 1000);
-    line(out, "dry friction [mN.m]", dry, dry_margin, 1000);
-    line(out, "viscous friction [mN.m.s]", viscous, viscous_margin, 1000);
+    line(F("CHAR: R [mOhm]: "), R, R_margin, 1e3f);
+    line(F("CHAR: Ld [uH]: "), Ld, Ld_margin, 1e6f);
+    line(F("CHAR: Lq [uH]: "), Lq, Lq_margin, 1e6f);
+    line(F("CHAR: KV [rpm/V]: "), motor.KV_rating, flux_margin / flux * motor.KV_rating, 1);
+    line(F("CHAR: Inertia [mg.m2]: "), inertia, inertia_margin, 1e6f);
+    line(F("CHAR: Dry friction [mN.m]: "), dry, dry_margin, 1e3f);
+    line(F("CHAR: Viscous friction [uN.m.s]: "), viscous, viscous_margin, 1e6f);
+#endif
   }
 
   // blocking, about 5 s. limit: current limit for the measurement only [A], instead of motor.current_limit; periods:
@@ -360,13 +364,13 @@ class MotorCharacteriser {
     Sums bin[BINS];
   } work;
 
-  static void line(Print& out, const char* name, float value, float margin, float unit) {
-    out.print(name);
-    out.print(": ");
-    out.print(value * unit, 4);
-    out.print(" +- ");
-    out.println(margin * unit, 4);
+#ifndef SIMPLEFOC_DISABLE_DEBUG
+  static void line(const __FlashStringHelper* name, float value, float margin, float unit) {
+    SimpleFOCDebug::print(name);
+    SimpleFOCDebug::print(value * unit);
+    SimpleFOCDebug::println(F(" +- "), margin * unit);
   }
+#endif
   struct Direction {
     float c, s;
   };

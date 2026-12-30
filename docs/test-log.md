@@ -6977,3 +6977,29 @@ G431 66060 -> 65376. Added by the measurement: 14.3 KB on the F103, 13.4 without
   KV, 90 % of the motors: 1.0-1.2 % -> 1.1-1.2 %; J 2.3-2.8 -> 2.3-2.7 %. All the faults: same verdicts, dead current sensor 10.6 A at most (10.7).
 - `_atan2(0, 0)` can be NaN in SimpleFOC dev (#56): guarded in the class.
 - The whole program fits in 65536 bytes, 1.5 KB left: an F103 with 64 KB of flash takes it only without anything else.
+
+## 2026-12-30: #7 #139 one dead-time loss function for the compensation and the motor measurement (simulation only, asked by Candas)
+Trial branch of the fork claude/project-thread-05r2np, 7608995 (on 195329a, the formula U i / (|i| + a)): `_deadTimeLoss()` in foc_utils, called by `setPhaseVoltage`. Trial copy of the
+MotorCharacteriser in test_native/motorid/library/deadtime: calls it too, turns the compensation off while it measures, then sets its two values. The drivers branch does not depend on it.
+`deadtime_after.py`: measurement, then encoder, foc_current 60 Hz, 250 us per step. True current ripple, harmonics 2-8 [mA], without -> with the measured values:
+
+| power stage | measured U, a | 0.5 rad/s | 1 | 2 | 5 |
+|---|---|---|---|---|---|
+| ideal edges | 0.364 V, 0.009 A | 51 -> 11 | 76 -> 18 | 89 -> 26 | 97 -> 27 |
+| circuit | 0.407 V, 0.089 A | 21 -> 13 | 33 -> 19 | 42 -> 22 | 45 -> 26 |
+
+- Same as 195329a within 0.5 mA (2 rad/s, 6 cases), identical without compensation. -2 rad/s: same as +2. Values fitted by hand on the circuit stage (0.43 V, 0.13 A): 24 mA, no better.
+- Measured U 15 % wrong either way: 22-23 mA instead of 22. Current loop at 200 Hz: 21 -> 11; at 20 Hz: 50 -> 30.
+- Total speed ripple hardly moves (33 -> 35 mrad/s on the circuit stage at 2 rad/s, harmonics 1-8 11 -> 15; ideal edges 20 -> 4). With Halls the current ripple is that of their steps (124-199 mA), the compensation changes nothing there.
+- Not done: calculation time, any board, `estimated_current` and the observer with the measured values.
+
+Size, F103, whole program in bytes (runs 52821590387 and 52822141717):
+
+| | with debug | SIMPLEFOC_DISABLE_DEBUG |
+|---|---|---|
+| without the measurement | 49644 | 44072 |
+| with the measurement and its `print()` | 64000 | 57488 |
+| without the measurement, `monitor()` called | 50248 | 45112, and 44108 with upstream PR 613 |
+
+- The texts of SimpleFOC take 5.6 KB, 6.5 with those of the measurement. PR 613 (KY-google, SIMPLEFOC_DISABLE_MONITOR) removes 1.0 KB more, only when the program calls `monitor()`.
+- `print()` of the measurement now writes through SimpleFOCDebug (drivers f390a1f): 63984 -> 64000, no gain by itself. Shared loss function: 64536 -> 64416.
