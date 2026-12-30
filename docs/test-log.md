@@ -6840,6 +6840,67 @@ GD32F103 3946 (64 MHz) and ESC1 (170 MHz, FPU), USB only, no motor. Mean cycles 
   the same as 0.966 A in the tuning phase). 1 = gimbal_light, hall_smooth, a known bug of dc_current: unstable run, with 4 tiny changes of the start or inertia dev
   fails 3 times (another step) and the new one 2 times.
 
+## 2026-12-30: #139 faults on purpose, cause of the refusals, and the version for the drivers repository (simulation only)
+
+`test_native/motorid/library/MotorCharacteriser.h`, simulator Arduino-FOC-sim, library with the more accurate `_sqrt` (fork PR 19). No board, no motor.
+
+**Faults** (`one_object_faults.py`, 45 faults x Halls / encoder / no sensor x 4 start angles, wheel 6427, limit 5 A, step of 125 us). Real current of the
+motor, before the changes of the day and after:
+
+| Fault | before | after |
+|---|---|---|
+| current sensor(s) dead while turning | 24-79 A, up to 813 ms over 6.5 A | refused, 8.2 A at most with a position sensor, 10.7 A without, 3 ms over 6.5 A |
+| current sensor(s) dead while held | 37-52 A (B, at the start of the turn) | refused, 3.0 A |
+| dead from power up, no check by `initFOC()` | 21.5 A for 117 ms | refused, 5.2 A |
+| phase open while held / turning | 63 A (B, no sensor) | refused, 3.0 / 3.8 A |
+| wheel held or stopped, no sensor | no end (over 4 min) | refused after about 45 s at most |
+| supply falls from 26 to 18 V while turning | KV -32 %, J +54..60 %, nothing said | refused (halves differ) |
+| sensor A 20 % low | refused | refused |
+| program held up once by 5 ms while turning | overcurrent, refused | measured, but 20 A for 4 ms: nothing can react meanwhile |
+
+Still **wrong without a word**: both current sensors 20 % low (R, L +25 %, J -20 %), one 5 % low (R +5 %, friction up to -12 %), offset of 0.3 A that
+appears while turning (friction -21..-31 %), bad contact +0.1 ohm (R +6 %), supply told wrong (22 V for 26: R +18, KV -15 %; 36 V: KV +38 %), 14 pole pairs for 15
+(KV +7, J -12 %), extra constant load (counted as friction). Not a problem: motor wires, Halls or encoder swapped, one Hall cut.
+
+**Causes of the refusals**, found one by one. Of the program, corrected:
+
+1. After an overcurrent the relaunch at half current never turned the vector without sensor (it waited for the full current): 5 of 100 motors never finished.
+2. The rotor still turned when the driver came back on: with a low resistance its back-EMF alone made an overcurrent. Now waits longer and tries again.
+3. The angle between sensor and back-EMF was learnt from the current that sets in, rotor stopped: vector up to 100 degrees off.
+4. Halls give no speed before their second step: the vector jumped by 60 degrees, overcurrent under 0.06 ohm. The back-EMF gives the speed meanwhile.
+5. The voltage of a quarter of the test current, used for the levels, was taken while the rotor swung.
+
+Of SimpleFOC: the current sensor check in `initFOC()` applies `voltage_sensor_align` on one phase; under about 0.1 ohm the dead time takes nearly all
+of it ("Err too low current"). `skip_align = true` avoids it; the measurement does its own ramp and its own check of the sensors (dead or inverted).
+More alignment voltage recovered 2 of 8 such motors only, with up to 7.1 A for 3.6 wanted.
+
+Of the motor, left refused: inductance of about 0.02 mH (261, 31: passes with a step of 62.5 us for 31), L x current about 5 times the flux (10, 230: the inductance takes all the
+voltage before the back-EMF is seen), resistance high for the voltage limit (221), 0.03-0.045 ohm (356, 34: overcurrent).
+
+**100 motors never used for the changes** (`one_object_random.py --motors 300,400 --periods 2`), `skip_align` on:
+
+| | measured | R | Ld | Lq | KV | J | total friction |
+|---|---|---|---|---|---|---|---|
+| Halls | 95 | .17 / .36 | .5 / 1.5 | .9 / 2.8 | .26 / 1.0 | 1.0 / 2.5 | 1.5 / 7.3 |
+| encoder | 97 | .18 / .41 | .5 / 1.5 | .9 / 2.8 | .25 / 1.2 | 1.1 / 2.8 | 1.6 / 8.1 |
+| magnetic SPI, 1 deg off | 96 | .18 / .41 | .5 / 1.5 | 1.0 / 2.8 | .27 / 1.2 | 1.1 / 2.7 | 1.6 / 9.6 |
+| magnetic I2C, 1 deg off | 96 | .18 / .38 | .6 / 1.5 | .9 / 2.8 | .27 / 1.2 | 1.1 / 2.6 | 1.7 / 6.9 |
+| no sensor | 94 | .18 / .38 | .5 / 1.7 | .9 / 2.3 | .26 / 1.0 | .9 / 2.3 | 1.4 / 7.8 |
+
+Error in %, median / 90 % of the motors. Goal (KV 1, R 2, J 3, Ld and Lq 5, friction 5 %, at least 95 measured): reached for R, Ld, Lq, J; KV just over (1.0-1.2),
+friction not (7-10), 94 instead of 95 without sensor. Margins right 84 to 100 % of the time (KV about 91 %, friction about 90 %).
+Motors 200-299, used to find the causes: 88 to 95 of 100 before the corrections 1 to 4, 93 to 97 before the last one (4, Halls).
+
+**Rough KV given at the start** (asked by Candas), motors 0-59, encoder, before the corrections 1 to 4: 49 of 60 measured with the exact KV, 49 with -20 %, 48 with +20 %, against 55
+without: worse, removed (final version on the same 60: 55). KV, R, L typed in the motor object are not used, and replaced.
+
+**Wheel 6427**, every sensor and none, 62.5 to 500 us: 4/4 starts each (I2C refused at 62.5 us, too slow), KV .2 %, J 1.3 % at worst up to 250 us, R .2 %, Lq -6.2 % at 250 us.
+
+**Drivers repository**: the same file, laid out for reading (results identical digit for digit), README and example: branch `claude/project-thread-05r2np` of candas-agent/Arduino-FOC-drivers,
+`src/utilities/motorcharacteriser` (b309630). No PR to SimpleFOC. Compiled with core 2.12 (run 52748058183, envs `motorchar_*`): 15.8 KB of flash and 2.1 KB of RAM more on the F103
+(65.4 and 4.9 KB in all), 15.1 and 2.1 KB on the G431. The compilation test of the drivers repository itself fails on STM32 with its newer core, before and after, because of
+`STM32HWEncoder.cpp:73` (not our file). Not done: time per step on the F103, any real board.
+
 ## 2026-12-30: faster square root, integers only or other constants (trials, simplefoc-work#11)
 Same firmware, boards and method as the entry on `_sqrtApprox` of the same day, commit 5cdda61, build 52722743143. F103 read twice (two flashes, same text), ESC1 once.
 Size: function alone, gcc -Os for Cortex-M3 / M4F on the PC. Not timed inside loopFOC, not tried on AVR, ESP32 or Cortex-M0.
