@@ -6734,3 +6734,8 @@ GD32F103 3946 (64 MHz) and ESC1 (170 MHz, FPU), USB only, no motor. Mean cycles 
 - Error on both boards: dev -3.44 .. +3.40 %, new -0.18 .. 0 % (also over all normal floats on the PC). F103 other modes of loopFOC: same time within 0.1 cycle.
 - Edge cases (PC): 0 gives 0, a negative number 0 (dev -1 -> 3e38), NaN stays NaN, +infinity gives -infinity (dev +infinity), denormals wrong as on dev.
 - The 3946 keeps sqrtcost_f103 and the ESC1 fixcheck_esc1_sqrt: flash a motor firmware before any motor test.
+- Arduino-FOC-sim (dev 82bd9e2) with 2d251ca: examples (878) and targeted (1189 cases) no new failure (runs 52712551083, 52712554202). End-to-end (run 52712557407, 1837): 120
+  new failures, all in dc_current. 118 = overshoot of iq, 2.3 % at most: with dev the reading error keeps the current under the target (nema17, 0.3 A: 0.2939 A,
+  new 0.3013 A), so the overshoot does not show. 1 = hub with sensor errors: dev's -3.4 % at 1 A cancels by chance the error of the sensors (dev 0.989 A, new 0.968 A,
+  the same as 0.966 A in the tuning phase). 1 = gimbal_light, hall_smooth, a known bug of dc_current: unstable run, with 4 tiny changes of the start or inertia dev
+  fails 3 times (another step) and the new one 2 times.
