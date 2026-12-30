@@ -6767,6 +6767,16 @@ perhaps the alignment voltage of this test). Of the 50 that start, 43 to 46 are 
 - Lag of the sensor found by the same fit (error against the back-EMF = zero - speed x lag + once per turn): 250 us added: 238 to 254 us found; 1000 us: 989 to 1010 us. Halls: within 80 us only. Given in `sensor_lag`, not used by SimpleFOC.
 - I2C: the friction error did not come from a late angle but from the reading itself, which made the new voltage late. Sensor read after the voltage: 20 % -> 0.3 % at 125 and 250 us, 3.7 % at 500 us; 62.5 us still refused.
   Other sensors 2.9 % at worst, no sensor 4.2 %. The 60 motors at 250 us: encoder 42 and no sensor 44 measured, same precision.
+- **With the new `_sqrt` of the fork** (PR 19, 02b267b on top of 0edb85c, asked by Candas), wheel with Halls, encoder and no sensor at 62.5 / 125 / 250 us, worst of 3 starts, then the same 60 motors at 250 us (encoder / no sensor):
+
+| `_sqrt` | KV, wheel | J, wheel | KV, 60 motors, median | margin of KV right |
+|---|---|---|---|---|
+| dev (up to 3.4 % off) | 2.0 % | 3.0 % | 1.53 / 1.63 % | 27 of 85 |
+| one Newton step (0274c5a) | 0.1 % | 1.0 % | 0.14 / 0.14 % | 79 of 86 |
+| PR 19, integers (no FPU, F1) | 0.1 % | 1.1 % | 0.18 / 0.20 % | 80 of 89 |
+| PR 19, exact (`sqrtf` on the PC in place of the FPU instruction) | 0.1 % | 1.0 % | 0.16 / 0.19 % | 81 of 89 |
+
+  R, Ld, Lq the same, friction 4.2 % at worst. PR 19 is enough, `fix/sqrt-accuracy` no longer needed. `src/motorid` (integers) does not use `_sqrt`. Time and size on a board not measured.
 
 ## 2026-12-30: do eddy currents bring the F103 6427 model closer to the board? (recorded data and simulation, no board run, asked by Candas, no issue)
 

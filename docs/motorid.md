@@ -37,7 +37,7 @@ R, Ld, Lq and dead time given: the wheel is not held, 1.2 s in all.
 - `pulse_id`: inductance at several currents (saturation) and delay between a duty cycle and the current read. 1.1 s.
 - Without any angle sensor: `test_native/motorid/openloop.cpp`, a study on the PC in floating point, not code for the board yet. Flux, inertia and total friction.
 - With the sensor classes of SimpleFOC (Halls, encoder, magnetic): `test_native/motorid/library/SensorMotorCharacteriser.h`, a trial, `sensors.py` runs it on the simulator.
-- With everything SimpleFOC already has, sensor or not, and nothing to give but the motor: `test_native/motorid/library/MotorCharacteriser.h`, a trial (`meter.run()` after `initFOC()`). Each value comes with its margin. Needs the `_sqrt` fix (Arduino-FOC branch `fix/sqrt-accuracy`), else KV is about 1.5 % off. `one_object.py` and `one_object_random.py` run it on the simulator.
+- With everything SimpleFOC already has, sensor or not, and nothing to give but the motor: `test_native/motorid/library/MotorCharacteriser.h`, a trial (`meter.run()` after `initFOC()`). Each value comes with its margin. Needs a precise `_sqrt` (candas-agent/Arduino-FOC PR 19), else KV is about 1.5 % off. `one_object.py` and `one_object_random.py` run it on the simulator.
 - `tune`: gains of the SimpleFOC current and speed loops from the constants above.
 
 ## Size
