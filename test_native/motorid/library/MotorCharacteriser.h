@@ -145,8 +145,7 @@ class MotorCharacteriser {
         motor.enable();
         motor.setPhaseVoltage(0, 0, 0);
         v1 = v2 = last = {0, 0};
-        volts = .002f * motor.driver->voltage_power_supply;
-        next(RAMP);
+        ramp();
       }
       return true;
     }
@@ -164,9 +163,8 @@ class MotorCharacteriser {
         zero.beta /= k;
         noise = _sqrt(noise / (2 * k));
         last = {0, 0};
-        volts = .002f * motor.driver->voltage_power_supply;
         placed = low_seen = false;
-        next(RAMP);
+        ramp();
       }
       return true;
     }
@@ -228,8 +226,7 @@ class MotorCharacteriser {
           else {
             placed = true;
             low_seen = false;
-            volts = .002f * motor.driver->voltage_power_supply;
-            next(RAMP);
+            ramp();
           }
         }
         break;
@@ -310,8 +307,8 @@ class MotorCharacteriser {
     if (at == RAMP || at == HOLD || at == STILL) {
       const float size = _sqrt(size2), most = (at == RAMP || placed ? 1 : .5f) * amps;
       if (size > most) {
-        const float back = .5f * volts / amps * (1 - most / size), c = _cos(_normalizeAngle(th)),
-                    s = _sin(_normalizeAngle(th));
+        const Direction dir = direction(th);
+        const float back = .5f * volts / amps * (1 - most / size), c = dir.c, s = dir.s;
         ud -= back * (c * i.alpha + s * i.beta);
         uq -= back * (c * i.beta - s * i.alpha);
         if (at != STILL) volts *= 1 - (size / most - 1) * ts / .02f;
@@ -340,15 +337,8 @@ class MotorCharacteriser {
   int block, axis;
   bool with_sensor, placed, low_seen;
   ABCurrent_s zero, last, v1, v2;
-  Row row[HIST];
   int bins, per_bin;
   long rows;
-  // sums of the step in progress: one step at a time, the same memory for all
-  union {
-    float level[4][4][4];
-    float pulse[2][PARTS][6];
-    Sums bin[BINS];
-  } work;
   PIDController pid_d{0, 0, 0, 0, 0}, pid_q{0, 0, 0, 0, 0};
   float tf_d, tf_q;
   // turning
@@ -361,6 +351,14 @@ class MotorCharacteriser {
   uint8_t escaped = 0, waits = 0;
   float reading, zfrom, zsum[5][5];
   long zn;
+  // the large tables last: the variables before them are then reached with shorter instructions
+  Row row[HIST];
+  // sums of the step in progress: one step at a time, the same memory for all
+  union {
+    float level[4][4][4];
+    float pulse[2][PARTS][6];
+    Sums bin[BINS];
+  } work;
 
   static void line(Print& out, const char* name, float value, float margin, float unit) {
     out.print(name);
@@ -368,6 +366,17 @@ class MotorCharacteriser {
     out.print(value * unit, 4);
     out.print(" +- ");
     out.println(margin * unit, 4);
+  }
+  struct Direction {
+    float c, s;
+  };
+  __attribute__((noinline)) static Direction direction(float angle) {
+    angle = _normalizeAngle(angle);
+    return {_cos(angle), _sin(angle)};
+  }
+  __attribute__((noinline)) void ramp() {  // from nothing
+    volts = .002f * motor.driver->voltage_power_supply;
+    next(RAMP);
   }
   void next(Step s) {
     at = s;
@@ -387,9 +396,10 @@ class MotorCharacteriser {
     motor.LPF_current_d.Tf = tf_d;
     motor.LPF_current_q.Tf = tf_q;
   }  // the gains of the program come back
-  static float both(float a, float b) { return _sqrt(a * a + b * b); }
-  static float wrap(float x) { return x - _2PI * floorf(x / _2PI + .5f); }
-  void apply(float uq, float ud, float angle) {
+  // noinline: these are used in many places, one copy of each keeps the program small
+  __attribute__((noinline)) static float both(float a, float b) { return _sqrt(a * a + b * b); }
+  __attribute__((noinline)) static float wrap(float x) { return x - _2PI * floorf(x / _2PI + .5f); }
+  __attribute__((noinline)) void apply(float uq, float ud, float angle) {
     motor.setPhaseVoltage(uq, ud, angle);
     v2 = v1;
     v1 = {motor.Ualpha, motor.Ubeta};
@@ -400,33 +410,40 @@ class MotorCharacteriser {
     for (int p = 0; p < 4; p++)
       for (int q = 0; q < 4; q++) g[p][q] += x[p] * x[q];
   }
-  ABCurrent_s loss(ABCurrent_s i) const {  // what the dead time takes, phase by phase
+  __attribute__((noinline)) ABCurrent_s loss(ABCurrent_s i) const {  // what the dead time takes, phase by phase
     const float h = _SQRT3_2 * i.beta, a = i.alpha, b = h - a / 2, c = -h - a / 2, x = a / (fabsf(a) + knee),
                 y = b / (fabsf(b) + knee), z = c / (fabsf(c) + knee);
     return {dead_volts * (2 * x - y - z) / 3, dead_volts * (y - z) * _1_SQRT3};
   }
   // least squares: m = symmetric sums (n unknowns, last column = right side), solved in place, scaled
+  // S: size of a row
   template <int S>
   static bool solve(float (&m)[S][S], int n, float* x) {
-    float z[S];
-    for (int p = 0; p < n; p++) {
-      if (m[p][p] <= 0) return false;
-      z[p] = 1 / _sqrt(m[p][p]);
+    return solve(m[0], S, n, x);
+  }
+  __attribute__((noinline)) static bool solve(float* m, int S, int n, float* x) {
+    for (int p = 0; p < n; p++) {  // x: first the scales
+      const float square = m[p * S + p];
+      if (square <= 0) return false;
+      x[p] = 1 / _sqrt(square);
     }
     for (int p = 0; p < n; p++) {
-      for (int q = 0; q < n; q++) m[p][q] *= z[p] * z[q];
-      m[p][S - 1] *= z[p];
+      float* row = m + p * S;
+      for (int q = 0; q < n; q++) row[q] *= x[p] * x[q];
+      row[S - 1] *= x[p];
     }
     for (int p = 0; p < n; p++) {
-      if (m[p][p] < 1e-5f) return false;
-      for (int q = 0; q < n; q++)
-        if (q != p) {
-          const float f = m[q][p] / m[p][p];
-          for (int c = p; c < n; c++) m[q][c] -= f * m[p][c];
-          m[q][S - 1] -= f * m[p][S - 1];
-        }
+      const float* from = m + p * S;
+      if (from[p] < 1e-5f) return false;
+      for (int q = 0; q < n; q++) {
+        if (q == p) continue;
+        float* row = m + q * S;
+        const float f = row[p] / from[p];
+        for (int c = p; c < n; c++) row[c] -= f * from[c];
+        row[S - 1] -= f * from[S - 1];
+      }
     }
-    for (int p = 0; p < n; p++) x[p] = m[p][S - 1] / m[p][p] * z[p];
+    for (int p = 0; p < n; p++) x[p] = m[p * S + S - 1] / m[p * S + p] * x[p];
     return true;
   }
   // voltage = R i + 4/3 dead_volts (1 - 3/2 knee / i): phase A carries all the current, B and C half of it. x: 4/3
@@ -642,8 +659,9 @@ class MotorCharacteriser {
           since = 0;
           beta = with_sensor ? 0 : wrap(th - pos);
           if (!with_sensor) {
-            id_ref = level * _cos(_normalizeAngle(beta));
-            iq_ref = level * _sin(_normalizeAngle(beta));
+            const Direction dir = direction(beta);
+            id_ref = level * dir.c;
+            iq_ref = level * dir.s;
           }
           want = 1;
           emf_max = min(emf_top, max(emf_max, 1.5f * size));
@@ -713,7 +731,8 @@ class MotorCharacteriser {
     // all along d of its own frame
     DQCurrent_s ask = {level, 0};
     if (closed || with_sensor) {
-      const float most_change = amps * ts / .004f, cb = _cos(_normalizeAngle(beta)), sb = _sin(_normalizeAngle(beta));
+      const Direction dir = direction(beta);
+      const float most_change = amps * ts / .004f, cb = dir.c, sb = dir.s;
       id_ref += _constrain(.3f * level - id_ref, -most_change, most_change);
       iq_ref += _constrain(.95f * want * level - iq_ref, -most_change, most_change);
       ask = {cb * id_ref + sb * iq_ref, cb * iq_ref - sb * id_ref};
@@ -724,11 +743,11 @@ class MotorCharacteriser {
     ud -= lw * ask.q;
     uq += lw * ask.d;
     if (emf > seen / 3) {
-      const float a =
-          _normalizeAngle(emf_at + _PI_2 + (closed ? speed : w) * (cnt + block * .5f + 1.5f) * ts - th - w * ts * 1.5f);
-      ud += emf * _cos(a);
-      uq += emf * _sin(a);
-    }                     // the back-EMF just seen is given in advance
+      const Direction dir =
+          direction(emf_at + _PI_2 + (closed ? speed : w) * (cnt + block * .5f + 1.5f) * ts - th - w * ts * 1.5f);
+      ud += emf * dir.c;
+      uq += emf * dir.s;
+    }  // the back-EMF just seen is given in advance
     full = both(ud, uq);  // a large inductance takes more voltage than the back-EMF at speed
     // the current no longer follows what is asked: a sensor that died or a phase that opened. Nothing else would stop
     // the voltage from rising, the overcurrent stop reads the same sensors
@@ -744,8 +763,8 @@ class MotorCharacteriser {
       if (closed && since * T > .06f && emf > 1.5f * seen) {
         const float a = reading - (est - speed * T / 2 + speed * cnt * ts);
         if (!zn) zfrom = a;
-        const float m = _normalizeAngle(motor.sensor->getMechanicalAngle()),
-                    x[5] = {1, speed / 256, _cos(m), _sin(m), wrap(a - zfrom)};
+        const Direction dir = direction(motor.sensor->getMechanicalAngle());
+        const float x[5] = {1, speed / 256, dir.c, dir.s, wrap(a - zfrom)};
         zn++;
         for (int p = 0; p < 5; p++)
           for (int q = 0; q < 5; q++) zsum[p][q] += x[p] * x[q];
@@ -795,9 +814,9 @@ class MotorCharacteriser {
       x[0] += a.q * share;
       x[1] += a.d * a.q * share;
       moved_all += (a.turned + at_(H - 2 + h).turned) / 2 * share / T;
-      const float m = _normalizeAngle(a.me);
-      x[4] += _cos(m) * share;
-      x[5] += _sin(m) * share;
+      const Direction dir = direction(a.me);
+      x[4] += dir.c * share;
+      x[5] += dir.s * share;
     }
     x[3] = moved_all / motor.pole_pairs;
     if (bins == BINS) {
