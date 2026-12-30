@@ -6845,3 +6845,14 @@ Size: function alone, gcc -Os for Cortex-M3 / M4F on the PC. Not timed inside lo
 
 - The integers work on the bits of the float (exponent apart, mantissa in a polynomial): any normal float (one in 97 checked on the PC), NaN stays NaN, +infinity stays +infinity, 0 and negatives give 0.
 - Both boards keep sqrtcost_*: flash a motor firmware before any motor test.
+
+### Same day: square root of the FPU when the chip has one, integers otherwise (sqrt_auto.cpp)
+Commit d4930a1, build 52726522644, ESC1 read twice (same text), F103 once. `#if __ARM_FP & 4`: instruction `vsqrt.f32`; else the integers above.
+
+| cycles, mean | ESC1 (G431, FPU) | F103 |
+|---|---|---|
+| sqrt / 1 / sqrt, chosen by the compiler | 28 / 43 | 54 / 59 |
+| `sqrtf` / `1 / sqrtf` | 57 / 77 | 643 / 804 |
+| fork PR 19 | 55 / 31 | 348 / 295 |
+
+- Error with the FPU 0.0000 %. Size with the FPU 28 + 36 bytes. `sqrtf` compiles to a call of the C library (errno), not to the instruction alone.
