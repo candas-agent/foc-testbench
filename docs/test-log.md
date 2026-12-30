@@ -6796,3 +6796,26 @@ Model: Arduino-FOC-sim 6cf74fa, `simfw_f103_cal`. Second eddy branch added in a 
 
 **Check at the bench, motor alone, no power**: DE-5000 at 100 kHz, wheel locked, line to line. Two branches predict 0.36 (d) / 0.47 mH (q) and about 35 ohm; one branch 0.60 / 0.70 mH and 2 ohm.
 Read R at 1 and 10 kHz again too, with the wheel locked. Above ~20 kHz the prediction is an extrapolation.
+
+## 2026-12-30: more accurate _sqrtApprox and _invSqrtApprox, cost on F103 and ESC1 (simplefoc-work#11)
+candas-agent/Arduino-FOC 2d251ca (one Newton step, 0 if x <= 0) against dev ae7b3ad. Envs sqrtcost_f103 / _esc1 and fixcheck_*_dev / _sqrt, build 52712547968.
+GD32F103 3946 (64 MHz) and ESC1 (170 MHz, FPU), USB only, no motor. Mean cycles per call over 512 inputs (0.0001 to 100), measurement subtracted.
+
+| | F103 | ESC1 |
+|---|---|---|
+| _sqrtApprox dev | 62 | 21 |
+| _sqrtApprox new | 348 | 55 |
+| sqrtf | 643 | 57 |
+| _invSqrtApprox new | 295 | 31 |
+| 1 / sqrtf | 804 | 77 |
+| loopFOC dc_current, dev -> new | 7111 -> 7429 (+4.5 %, +5.0 us) | 4121 -> 4171 (other modes move by 13 to 23 cycles too: not significant) |
+| size of the fixcheck program | 71596 -> 71660 bytes (+64) | 74876 -> 74932 (+56) |
+
+- Error on both boards: dev -3.44 .. +3.40 %, new -0.18 .. 0 % (also over all normal floats on the PC). F103 other modes of loopFOC: same time within 0.1 cycle.
+- Edge cases (PC): 0 gives 0, a negative number 0 (dev -1 -> 3e38), NaN stays NaN, +infinity gives -infinity (dev +infinity), denormals wrong as on dev.
+- The 3946 keeps sqrtcost_f103 and the ESC1 fixcheck_esc1_sqrt: flash a motor firmware before any motor test.
+- Arduino-FOC-sim (dev 82bd9e2) with 2d251ca: examples (878) and targeted (1189 cases) no new failure (runs 52712551083, 52712554202). End-to-end (run 52712557407, 1837): 120
+  new failures, all in dc_current. 118 = overshoot of iq, 2.3 % at most: with dev the reading error keeps the current under the target (nema17, 0.3 A: 0.2939 A,
+  new 0.3013 A), so the overshoot does not show. 1 = hub with sensor errors: dev's -3.4 % at 1 A cancels by chance the error of the sensors (dev 0.989 A, new 0.968 A,
+  the same as 0.966 A in the tuning phase). 1 = gimbal_light, hall_smooth, a known bug of dc_current: unstable run, with 4 tiny changes of the start or inertia dev
+  fails 3 times (another step) and the new one 2 times.
