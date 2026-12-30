@@ -6829,3 +6829,19 @@ GD32F103 3946 (64 MHz) and ESC1 (170 MHz, FPU), USB only, no motor. Mean cycles 
   new 0.3013 A), so the overshoot does not show. 1 = hub with sensor errors: dev's -3.4 % at 1 A cancels by chance the error of the sensors (dev 0.989 A, new 0.968 A,
   the same as 0.966 A in the tuning phase). 1 = gimbal_light, hall_smooth, a known bug of dc_current: unstable run, with 4 tiny changes of the start or inertia dev
   fails 3 times (another step) and the new one 2 times.
+
+## 2026-12-30: faster square root, integers only or other constants (trials, simplefoc-work#11)
+Same firmware, boards and method as the entry on `_sqrtApprox` of the same day, commit 5cdda61, build 52722743143. F103 read twice (two flashes, same text), ESC1 once.
+Size: function alone, gcc -Os for Cortex-M3 / M4F on the PC. Not timed inside loopFOC, not tried on AVR, ESP32 or Cortex-M0.
+
+| | F103, 64 MHz [cycles] | ESC1, 170 MHz [cycles] | error [%] | size [bytes] |
+|---|---|---|---|---|
+| dev | 62 | 21 | -3.44 .. +3.40 | |
+| Arduino-FOC fork PR 19 (`_sqrtApprox` + `_invSqrtApprox`) | 348 | 55 | -0.18 .. 0 | 86 / 88 |
+| sqrt, integers (sqrt_int.cpp) | 54 | 45 | -0.11 .. +0.12 | 104 / 116 |
+| sqrt, float, one Newton step with other constants (sqrt_tuned.cpp) | 267 | 29 | -0.09 .. +0.09 | 64 / 60 |
+| 1 / sqrt, PR 19 | 295 | 31 | -0.18 .. 0 | |
+| 1 / sqrt, integers (inv_sqrt_int.cpp) | 59 | 50 | -0.09 .. +0.01 | 124 / 140 |
+
+- The integers work on the bits of the float (exponent apart, mantissa in a polynomial): any normal float (one in 97 checked on the PC), NaN stays NaN, +infinity stays +infinity, 0 and negatives give 0.
+- Both boards keep sqrtcost_*: flash a motor firmware before any motor test.
