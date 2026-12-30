@@ -2,6 +2,12 @@
 
 #include <SimpleFOC.h>
 
+// Highest number of waves per turn looked for. 48 is enough for uneven teeth or magnets (waves = slots, poles).
+// The regular cogging comes slots x poles / common divisor times per turn (12N14P: 84). 96 costs 0.6 kB of RAM more
+#ifndef COGGING_WAVES
+#define COGGING_WAVES 48
+#endif
+
 /**
  * Cogging torque of a motor with an angle sensor (encoder or magnetic), found in one slow turn, then compensated.
  * Trial, simulation only (Candas1/simplefoc-work#139).
@@ -17,8 +23,8 @@
  *   1. Torque that the current does not explain:   inertia x acceleration - torque per ampere x iq = cogging - friction.
  *      Every signal goes through the same short smoothing filter, and the acceleration is the second difference of the
  *      angle, included in the filter.
- *   2. Its mean in each of 128 parts of the turn. Friction is then the mean of the 128 values.
- *   3. Size of each possible wave, 1 to 48 per turn. Over a whole turn the waves do not influence each other, so each one
+ *   2. Its mean in each of 128 (or 256) parts of the turn. Friction is then the mean of these values.
+ *   3. Size of each possible wave, 1 to COGGING_WAVES per turn. Over a whole turn the waves do not influence each other, so each one
  *      is a simple sum: no matrix. What the smoothing took from it is known and given back.
  *   4. Only the waves that count are kept (sparse, as SINDy).
  */
@@ -90,11 +96,11 @@ class CoggingMeter {
   float compensation() const { return found ? -torque() / per_amp : 0; }
 
  private:
-  static const int PARTS = 128;     // of the turn
-  static const int MOST = 48;       // waves per turn looked for
+  static const int MOST = COGGING_WAVES;           // waves per turn looked for
+  static const int PARTS = MOST > 48 ? 256 : 128;  // of the turn
   static const int HALF = 5;        // the filter covers +- 5 samples
   static const int TAPS = 2 * HALF + 1;
-  static constexpr float STEP_ANGLE = .008f;  // angle between two samples: the filter covers 0.08 rad at any speed
+  static constexpr float STEP_ANGLE = .384f / MOST;  // angle between two samples: the filter covers 0.08 rad at any speed for 48 waves
 
   // Smoothing filter (1 - (h / 5)^2)^4, sum 1, and its second difference
   static float smoothing(int h) {

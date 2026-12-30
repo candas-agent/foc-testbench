@@ -29,11 +29,32 @@ void setup() {
   motor.init(); motor.tuneCurrentController(given("CBW", 200)); motor.LPF_velocity.Tf = given("TF", .005f); motor.initFOC();
   motor.updateCurrentLimit(given("LIMIT", 5));
 }
+// HOLD: goes from one position to another, HOLD rad further each time, and stays 0.4 s at each: 24 without the compensation, then the same with it
+void hold(int& stage, uint32_t& start) {
+  static int n = -1; static uint32_t since = 0; static float first = 0, error = 0, worst = 0, amps = 0, moved = 0, last = 0; static long count = 0;
+  const float t = (millis() - start) * 1e-3f, now = motor.shaft_angle;
+  if (!stage && t > .5f) {
+    stage = 1; motor.tuneVelocityController(given("BW", 0)); cogging.speed = given("MEASURE", 8); cogging.start();
+  } else if (stage == 1 && !cogging.running) {
+    stage = 2; first = motor.shaft_angle; motor.P_angle.P = given("PA", 15); motor.velocity_limit = 20; motor.PID_velocity.reset();
+    motor.controller = MotionControlType::angle; n = 0; since = millis(); motor.target = first;
+  }
+  if (stage < 2) return;
+  if (n >= 24) motor.feed_forward_current.q = cogging.compensation();
+  const uint32_t here = millis() - since; const int step = n % 24;
+  motor.target = first + given("HOLD", .1) * step;
+  if (here > 60) { const float e = fabsf(motor.target - now); if (here > 200) { error += e * e; amps += fabsf(motor.current.q); moved += fabsf(motor.shaft_velocity); count++; } worst = max(worst, e); }
+  if (here < 400) return;
+  if (step) { Serial.print("hold "); Serial.print(n >= 24); Serial.print(" "); Serial.print(worst * 1e3f, 3); Serial.print(" "); Serial.print(sqrtf(error / count) * 1e3f, 3); Serial.print(" "); Serial.print(amps / count, 4); Serial.print(" "); Serial.println(moved / count, 4); }
+  worst = error = amps = moved = 0; count = 0; since = millis();
+  if (++n >= 48) exit(0);
+}
 void loop() {
   static uint32_t start = millis(); static int stage = 0;
   motor.loopFOC();
-  motor.move(!stage ? 0 : cogging.running ? cogging.speed : SPEED);
+  if (given("HOLD", 0) > 0 && stage >= 2) motor.move(); else motor.move(!stage ? 0 : cogging.running ? cogging.speed : SPEED);
   cogging.update();
+  if (given("HOLD", 0) > 0) { hold(stage, start); return; }
   if (stage == 3) motor.feed_forward_current.q = cogging.compensation();
   const float t = (millis() - start) * 1e-3f;
   if (!stage && t > .5f) {
