@@ -607,7 +607,7 @@ class MotorCharacteriser {
                   eb = sv.beta * scale - Lq * (i.beta - i0.beta) / (T * sinc);
       const ABCurrent_s y = {si.alpha * scale, si.beta * scale};
       const float size = _sqrt(ea * ea + eb * eb),
-                  pos = atan2f(-ea, eb);  // the rotor is 90 degrees behind its back-EMF
+                  pos = size > 0 ? _atan2(-ea, eb) : 0;  // the rotor is 90 degrees behind its back-EMF; _atan2(0, 0) can be NaN
       sv = si = {0, 0};
       i0 = i;
       cnt = 0;
