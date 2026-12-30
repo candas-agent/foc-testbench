@@ -6747,7 +6747,7 @@ perhaps the alignment voltage of this test). Of the 50 that start, 43 to 46 are 
 |---|---|---|---|---|
 | R | 0.2 to 0.3 % | 0.7 % | 0.5 to 1 % | 175 of 177 |
 | Ld | 0.4 to 1.2 % | 2.9 % | 3 % | 177 of 177 |
-| Lq | 0.8 to 1.2 % | 5.5 % | 3.5 to 3.8 % | 170 of 177 |
+| Lq | 0.8 to 1.2 % | 5.5 % | 3.5 to 3.8 % | 169 of 177 |
 | KV | 0.1 % | 3.5 % | 0.9 % | 166 of 177 |
 | inertia | 0.5 to 0.9 % | 6.3 % | 2.6 to 3 % | 174 of 177 |
 | dry friction | 7 to 10 % | 171 % | 18 to 28 % | 169 of 177 |
