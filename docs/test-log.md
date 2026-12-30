@@ -6897,7 +6897,9 @@ without: worse, removed (final version on the same 60: 55). KV, R, L typed in th
 **Wheel 6427**, every sensor and none, 62.5 to 500 us: 4/4 starts each (I2C refused at 62.5 us, too slow), KV .2 %, J 1.3 % at worst up to 250 us, R .2 %, Lq -6.2 % at 250 us.
 
 **Drivers repository**: the same file, laid out for reading (results identical digit for digit), README and example: branch `claude/project-thread-05r2np` of candas-agent/Arduino-FOC-drivers,
-`src/utilities/motorcharacteriser`. No PR to SimpleFOC. Not done: time per step on the F103, any real board.
+`src/utilities/motorcharacteriser` (b309630). No PR to SimpleFOC. Compiled with core 2.12 (run 52748058183, envs `motorchar_*`): 15.8 KB of flash and 2.1 KB of RAM more on the F103
+(65.4 and 4.9 KB in all), 15.1 and 2.1 KB on the G431. The compilation test of the drivers repository itself fails on STM32 with its newer core, before and after, because of
+`STM32HWEncoder.cpp:73` (not our file). Not done: time per step on the F103, any real board.
 
 ## 2026-12-30: faster square root, integers only or other constants (trials, simplefoc-work#11)
 Same firmware, boards and method as the entry on `_sqrtApprox` of the same day, commit 5cdda61, build 52722743143. F103 read twice (two flashes, same text), ESC1 once.
