@@ -7003,3 +7003,20 @@ Size, F103, whole program in bytes (runs 52821590387 and 52822141717):
 
 - The texts of SimpleFOC take 5.6 KB, 6.5 with those of the measurement. PR 613 (KY-google, SIMPLEFOC_DISABLE_MONITOR) removes 1.0 KB more, only when the program calls `monitor()`.
 - `print()` of the measurement now writes through SimpleFOCDebug (drivers f390a1f): 63984 -> 64000, no gain by itself. Shared loss function: 64536 -> 64416.
+
+## 2026-12-30: #139 velocity gains from the measured inertia and KV (simulation only, asked by Candas)
+Trial branch of the fork claude/project-thread-05r2np: `tuneVelocityController(inertia, bandwidth)`, symmetrical optimum (a = 2.5) on the sum of the delays, bandwidth 0 = as fast as the delays allow.
+`library/velocity/velocity_after.py`: the board measures the motor, then foc_current (200 Hz) and velocity, 125 us per step, target 20 % of the speed without load, reversal, load of 30 % of the torque.
+Against the default gains of the library (P 0.5, I 10). Stable = back within 10 % after each of the three, ripple under 10 %. Wheel + random motors 300-313 (0 or 1 refused by the measurement):
+
+| | random motors stable, default -> tuned | median time to the target | median dip under the load |
+|---|---|---|---|
+| Halls | 8 of 13 -> 12 of 13 | 0.16 -> 0.13 s | 17 -> 14 % |
+| encoder | 13 of 14 -> 14 of 14 | 0.07 -> 0.11 s | 10 -> 12 % |
+| magnetic SPI | 12 of 13 -> 13 of 13 | 0.08 -> 0.12 s | 10 -> 12 % |
+
+- Wheel: P 0.79 I 21. Time to the target 0.14 -> 0.08 s with Halls (overshoot 61 -> 50 %), 0.13 -> 0.10 s with an encoder (28 -> 41 %).
+- With a good sensor the default gains happen to suit most of these motors: the gain is not having to tune, not a better loop. With Halls it avoids an unstable loop on light motors.
+- Halls: bandwidth = 6 pp x half of the target / 40. The one that fails (304) loses its speed when the load comes.
+- Overshoot of 15 to 40 % (50 % and more on Halls): normal for a step with this method, a ramp on the target removes it. Not tried: slow loop, voltage mode, any board.
+- **More unseen motors for the measurement itself**, encoder, 125 us: 89 of 100 measured on 400-499, against 97 of 100 on 300-399. So 93 % over 200 motors: the 94-97 given before was on a kinder draw.
