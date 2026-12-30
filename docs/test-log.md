@@ -6882,3 +6882,14 @@ Commit 05e21bf, build 52730315003, one reading per board, no motor. Integers wit
 - Special values, dev -> new: -1: 3.3e38 -> 0; -infinity: +infinity -> 0; 0, +infinity and NaN: unchanged. Inverse of 0: 0. Denormals: right with FPU and on AVR, not with the integers (1e-40 -> 1e-40, inverse infinite).
 - `__ARM_FP` alone is not enough: the old gcc of the Arduino Due defines it on a Cortex-M3, `__SOFTFP__` tells them apart.
 - The 3946 keeps fixcheck_f103_sqrt and the ESC1 sqrtcost_esc1: flash a motor firmware before any motor test.
+
+### Same day: shorter code of the library, 61ce8a1
+Commit 20d8966, build 52741690716, one reading per board, no motor. No internal functions any more; with an FPU and on AVR the inverse is `1 / _sqrtApprox()`. Results identical to 02b267b bit for bit on a PC: all the floats for the integers, one in seven for the FPU (qemu).
+
+| Mean cycles | F103 (3946) | ESC1 | ATmega328P (simavr) |
+|---|---|---|---|
+| _sqrtApprox new | 54 | 28 | 555 |
+| _invSqrtApprox new | 55 | 61 | 1110 |
+
+- F103: loopFOC dc_current 7086 cycles, firmware +88 bytes against dev. The other values are those of 02b267b.
+- The 3946 keeps fixcheck_f103_sqrt and the ESC1 sqrtcost_esc1: flash a motor firmware before any motor test.
