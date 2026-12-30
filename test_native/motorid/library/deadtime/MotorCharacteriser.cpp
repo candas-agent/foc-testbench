@@ -651,12 +651,16 @@ void MotorCharacteriser::updateVector() {
 
 // Current to ask for, in the frame of the vector. Vector that turns alone: all along it. Rotor known: across the
 // magnets, one way then the other, and a little along them, which makes Ld - Lq act.
+// Pushed back at speed, the rotor would send its energy to the supply, and a lab supply does not take it: the bus voltage
+// rises. So it only slows down by itself, until its back-EMF is less than what the resistance and the dead time take.
 DQCurrent_s MotorCharacteriser::wantedCurrent() {
   if (!following && !with_sensor) return {current_level, 0};
   const Direction dir = direction(lead_angle);
   const float most_change = test_current * step_time / .004f;
   id_wanted += _constrain(.3f * current_level - id_wanted, -most_change, most_change);
-  iq_wanted += _constrain(.95f * push_direction * current_level - iq_wanted, -most_change, most_change);
+  const bool gives_back = push_direction < 0 && emf_forward > R * current_level + dead_volts;
+  const float iq_level = gives_back ? 0 : .95f * push_direction * current_level;
+  iq_wanted += _constrain(iq_level - iq_wanted, -most_change, most_change);
   return {dir.cosine * id_wanted + dir.sine * iq_wanted, dir.cosine * iq_wanted - dir.sine * id_wanted};
 }
 
