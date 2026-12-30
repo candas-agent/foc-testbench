@@ -6716,3 +6716,21 @@ The sensor gives an angle, `angle_id` finds direction, zero and error, then the 
   library classes. This class itself is not timed on a board.
 - `angle_id`: no damping for a sensor with large steps (Halls), and a wider test of one turn; 200 random motors unchanged. `motor_id`: `MID_STEP` shortens the waits of a slow loop, 1 by default (same code).
 - Limits of the trial: rough R and L must be given for the current loop (HallMotorCharacteriser finds its gains alone); the delay between duty cycle and current is assumed.
+
+## 2026-12-30: more accurate _sqrtApprox and _invSqrtApprox, cost on F103 and ESC1 (simplefoc-work#11)
+candas-agent/Arduino-FOC 2d251ca (one Newton step, 0 if x <= 0) against dev ae7b3ad. Envs sqrtcost_f103 / _esc1 and fixcheck_*_dev / _sqrt, build 52712547968.
+GD32F103 3946 (64 MHz) and ESC1 (170 MHz, FPU), USB only, no motor. Mean cycles per call over 512 inputs (0.0001 to 100), measurement subtracted.
+
+| | F103 | ESC1 |
+|---|---|---|
+| _sqrtApprox dev | 62 | 21 |
+| _sqrtApprox new | 348 | 55 |
+| sqrtf | 643 | 57 |
+| _invSqrtApprox new | 295 | 31 |
+| 1 / sqrtf | 804 | 77 |
+| loopFOC dc_current, dev -> new | 7111 -> 7429 (+4.5 %, +5.0 us) | 4121 -> 4171 (other modes move by 13 to 23 cycles too: not significant) |
+| size of the fixcheck program | 71596 -> 71660 bytes (+64) | 74876 -> 74932 (+56) |
+
+- Error on both boards: dev -3.44 .. +3.40 %, new -0.18 .. 0 % (also over all normal floats on the PC). F103 other modes of loopFOC: same time within 0.1 cycle.
+- Edge cases (PC): 0 gives 0, a negative number 0 (dev -1 -> 3e38), NaN stays NaN, +infinity gives -infinity (dev +infinity), denormals wrong as on dev.
+- The 3946 keeps sqrtcost_f103 and the ESC1 fixcheck_esc1_sqrt: flash a motor firmware before any motor test.
