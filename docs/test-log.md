@@ -6839,3 +6839,46 @@ GD32F103 3946 (64 MHz) and ESC1 (170 MHz, FPU), USB only, no motor. Mean cycles 
   new 0.3013 A), so the overshoot does not show. 1 = hub with sensor errors: dev's -3.4 % at 1 A cancels by chance the error of the sensors (dev 0.989 A, new 0.968 A,
   the same as 0.966 A in the tuning phase). 1 = gimbal_light, hall_smooth, a known bug of dc_current: unstable run, with 4 tiny changes of the start or inertia dev
   fails 3 times (another step) and the new one 2 times.
+
+## 2026-12-30: faster square root, integers only or other constants (trials, simplefoc-work#11)
+Same firmware, boards and method as the entry on `_sqrtApprox` of the same day, commit 5cdda61, build 52722743143. F103 read twice (two flashes, same text), ESC1 once.
+Size: function alone, gcc -Os for Cortex-M3 / M4F on the PC. Not timed inside loopFOC, not tried on AVR, ESP32 or Cortex-M0.
+
+| | F103, 64 MHz [cycles] | ESC1, 170 MHz [cycles] | error [%] | size [bytes] |
+|---|---|---|---|---|
+| dev | 62 | 21 | -3.44 .. +3.40 | |
+| Arduino-FOC fork PR 19 (`_sqrtApprox` + `_invSqrtApprox`) | 348 | 55 | -0.18 .. 0 | 86 / 88 |
+| sqrt, integers (sqrt_int.cpp) | 54 | 45 | -0.11 .. +0.12 | 104 / 116 |
+| sqrt, float, one Newton step with other constants (sqrt_tuned.cpp) | 267 | 29 | -0.09 .. +0.09 | 64 / 60 |
+| 1 / sqrt, PR 19 | 295 | 31 | -0.18 .. 0 | |
+| 1 / sqrt, integers (inv_sqrt_int.cpp) | 59 | 50 | -0.09 .. +0.01 | 124 / 140 |
+
+- The integers work on the bits of the float (exponent apart, mantissa in a polynomial): any normal float (one in 97 checked on the PC), NaN stays NaN, +infinity stays +infinity, 0 and negatives give 0.
+- Both boards keep sqrtcost_*: flash a motor firmware before any motor test.
+
+### Same day: square root of the FPU when the chip has one, integers otherwise (sqrt_auto.cpp)
+Commit d4930a1, build 52726522644, ESC1 read twice (same text), F103 once. `#if __ARM_FP & 4`: instruction `vsqrt.f32`; else the integers above.
+
+| cycles, mean | ESC1 (G431, FPU) | F103 |
+|---|---|---|
+| sqrt / 1 / sqrt, chosen by the compiler | 28 / 43 | 54 / 59 |
+| `sqrtf` / `1 / sqrtf` | 57 / 77 | 643 / 804 |
+| fork PR 19 | 55 / 31 | 348 / 295 |
+
+- Error with the FPU 0.0000 %. Size with the FPU 28 + 36 bytes. `sqrtf` compiles to a call of the C library (errno), not to the instruction alone.
+
+### Same day: final version of the library, 02b267b
+Commit 05e21bf, build 52730315003, one reading per board, no motor. Integers without FPU, `vsqrt.f32` with an FPU, `sqrtf()` on AVR. AVR: `test_native/sqrt_avr/run.sh` (simavr, simulated ATmega328P, no board).
+
+| Mean cycles | F103 (3946) | ESC1 | ATmega328P (simavr) |
+|---|---|---|---|
+| _sqrtApprox dev / new / sqrtf | 62 / 54 / 643 | 21 / 28 / 57 | 171 / 555 / 483 |
+| _invSqrtApprox new / 1 / sqrtf | 59 / 804 | 43 / 77 | 1035 / 963 |
+| error of _sqrtApprox new [%] | -0.112 .. +0.115 | 0.0000 | 0.0000 |
+| error of _invSqrtApprox new [%] | -0.090 .. +0.005 | 0.0000 | 0.0000 |
+
+- The integers on the ATmega328P: 1052 / 1346 cycles, slower than `sqrtf()` of avr-libc: hence the AVR branch.
+- F103, fixcheck dev / new: loopFOC dc_current 7111 / 7086 cycles, other modes identical, firmware +80 bytes.
+- Special values, dev -> new: -1: 3.3e38 -> 0; -infinity: +infinity -> 0; 0, +infinity and NaN: unchanged. Inverse of 0: 0. Denormals: right with FPU and on AVR, not with the integers (1e-40 -> 1e-40, inverse infinite).
+- `__ARM_FP` alone is not enough: the old gcc of the Arduino Due defines it on a Cortex-M3, `__SOFTFP__` tells them apart.
+- The 3946 keeps fixcheck_f103_sqrt and the ESC1 sqrtcost_esc1: flash a motor firmware before any motor test.
