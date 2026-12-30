@@ -6669,3 +6669,12 @@ USB only, no motor, nothing driven. Envs `pa0check_f103_master` (b3d8f39), `pa0c
 
 `dev` broke it, the fix cures it. Only the search of the channel is tested, not a current reading (right on the simulator).
 Left on the 3946: `pa0check_f103_fix` (no motor console: flash before any session).
+
+## 2026-12-30: #139 Ld and Lq apart in the 3.4 s measurement (simulation only)
+`motor_id.c` of main (8181a60), wheel held at 3 A: small pulses across the magnets (Lq) then along them (Ld), 0.25 s each. Question: precise enough, more time needed?
+
+- Wheel 6427 (true 0.358 / 0.430 mH), `./bench`, 22 cases (noise, dead times, start angle, 2 to 4 A, eddy currents): Ld -0.6..+0.8 %, Lq -2.3..+0.8 %.
+- 199 random motors, `./motors motors.bin 1 .02 3 .02 - 0 0` (true Lq/Ld 1.11 to 1.28): Ld median 1.2 %, 90 % under 2.7, max 3.8; Lq 1.3, 2.8, 4.0; ratio Lq/Ld 1.3, 3.2, 4.4.
+- Same with the ratio forced to 1, 1.03, 1.67, 2.5: same errors. At 1.03 the larger one is wrong on 11 of 184 motors.
+- Time of the pulses, `PULSE` in periods per axis (maximum error Ld / Lq on the 199 motors): 1000: 5.0 / 4.9 %; 2000: 4.9 / 4.6; 4000 (default): 3.8 / 4.0; 8000: 4.0 / 3.9. More time gives nothing.
+- Current and voltage scale errors of the board are not included: they go straight into both values. To compare with the DE-5000 on the real wheel.
