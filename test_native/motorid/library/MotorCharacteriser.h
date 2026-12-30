@@ -121,37 +121,39 @@ class MotorCharacteriser {
     int windows;
   };
 
-  // ---- Stages, in MotorCharacteriser.cpp. bool: false when the measurement is refused ----
-  void rest(const ABCurrent_s& raw);
-  bool ramp(const Reading& reading, Command& command);
-  bool hold(const Reading& reading, Command& command);
-  bool levels(const Reading& reading, Command& command);
-  bool pulses(const Reading& reading, Command& command);
-  void damp(const Reading& reading, Command& command);
-  bool turn(const Reading& reading);
+  // All in MotorCharacteriser.cpp. inline: called from one place only, which makes the program smaller.
+
+  // ---- Stages. bool: false when the measurement is refused ----
+  inline void rest(const ABCurrent_s& raw);
+  inline bool ramp(const Reading& reading, Command& command);
+  inline bool hold(const Reading& reading, Command& command);
+  inline bool levels(const Reading& reading, Command& command);
+  inline bool pulses(const Reading& reading, Command& command);
+  inline void damp(const Reading& reading, Command& command);
+  inline bool turn(const Reading& reading);
 
   // ---- Calculations with the rotor held ----
-  bool solveResistance();
-  bool solveInductance();
+  inline bool solveResistance();
+  inline bool solveInductance();
   static bool solveLevels(const float (&sums)[4][4], float (&x)[3]);
   static bool solvePulses(const float* sums, float& late);
 
   // ---- Rotor turning ----
-  void launch();
-  void endOfBlock(const Reading& reading);
-  void trackRotor(const ABCurrent_s& mean_current, float emf_size, float emf_angle, bool by_sensor);
-  void waitForEmf(float emf_size, float emf_angle);
-  void chooseDirection(const ABCurrent_s& mean_current, float emf_size, float emf_angle, bool by_sensor);
-  void updateFeedForward(float emf_size);
-  void updateVector();
-  DQCurrent_s wantedCurrent();
-  void readSensor();
-  void saveBlock(const DQCurrent_s& current, float emf_size, float emf_angle);
-  void addWindow();
-  void mergeBins();
+  inline void launch();
+  inline void endOfBlock(const Reading& reading);
+  inline void trackRotor(const ABCurrent_s& mean_current, float emf_size, float emf_angle, bool by_sensor);
+  inline void waitForEmf(float emf_size, float emf_angle);
+  inline void chooseDirection(const ABCurrent_s& mean_current, float emf_size, float emf_angle, bool by_sensor);
+  inline void updateFeedForward(float emf_size);
+  inline void updateVector();
+  inline DQCurrent_s wantedCurrent();
+  inline void readSensor();
+  inline void saveBlock(const DQCurrent_s& current, float emf_size, float emf_angle);
+  inline void addWindow();
+  inline void mergeBins();
   bool fitMotion(int from, int to, float (&result)[4], int without = -1) const;
-  bool finish();
-  void addMargins(const float (&all)[4]);
+  inline bool finish();
+  inline void addMargins(const float (&all)[4]);
 
   // ---- Tools ----
   void next(Step stage);
