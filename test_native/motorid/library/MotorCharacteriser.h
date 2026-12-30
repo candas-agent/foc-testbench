@@ -3,7 +3,7 @@
 //   MotorCharacteriser meter(motor); meter.run();    // nothing to give: pole pairs, limits, driver, current sense and sensor are read in the motor
 //   // blocking; or start(seconds per step), then step() at a fixed rate locked to the PWM. run(5): current limit of 5 A for the measurement only
 // The current is 60 % of the limit, and the measurement stops above the limit.
-// Then motor.phase_resistance, axis_inductance and KV_rating are set and motor.tuneCurrentController() has what it needs; inertia, friction and dead time are in the meter.
+// Then motor.phase_resistance, axis_inductance, KV_rating and zero_electric_angle are set and motor.tuneCurrentController() has what it needs; inertia, friction and dead time are in the meter.
 // Taken from the library: Sensor (electricalAngle), CurrentSense (readings, Clarke, Park), PID_current_d / q with tuneCurrentController, setPhaseVoltage (inverse Park,
 // modulation, driver), alignment and its checks (initFOC). Only here: which voltages to apply, when, and the sums that give the constants.
 // 1. held: voltage ramp up to the test current, six voltages -> R and what the switching loses; then voltage steps on each axis -> Ld, Lq, delay of a new voltage
@@ -20,7 +20,8 @@ class MotorCharacteriser {
   // right within this, about 95 % of the times, from the spread between parts of the test. Not seen: gain of the current sensors, bus voltage
   float R_margin = 0, Ld_margin = 0, Lq_margin = 0, flux_margin = 0, inertia_margin = 0, dry_margin = 0, viscous_margin = 0;
   float delay = 0;                      // steps between a new voltage and the reading that shows it, less one
-  float zero_shift = NOT_SET;           // to add to motor.zero_electric_angle [rad]
+  float sensor_lag = 0;                 // what the sensor says is this much late [s], counted from the reading of the currents
+  float zero_shift = NOT_SET;           // error of the zero found by initFOC [rad, electrical]; added to motor.zero_electric_angle over 2 degrees
   float seconds = 0, held_seconds = 0; uint8_t tries = 0;
   explicit MotorCharacteriser(BLDCMotor& m) : motor(m) {}
 
@@ -84,14 +85,14 @@ class MotorCharacteriser {
  private:
   static const int N = 7, HIST = 24, BINS = 8, W = 12, H = 3, PARTS = 8, PULSE = 168; static constexpr float SWING = .04f, SPEED_GAIN = .07f;      // N: iq, id x iq, 1, speed, cos, sin | change of speed
   struct Row { float d, q, e, turned, me; };
-  struct Sums { float m[N * (N + 1) / 2], num, den, zc, zs; int n; };
+  struct Sums { float m[N * (N + 1) / 2], num, den; int n; };
   BLDCMotor& motor; float top, amps, ts, T, from_s, volts, low = 0, noise, mu, mi, mn; uint32_t from_us; long k; int block, axis; bool with_sensor, placed;
   ABCurrent_s zero, last, v1, v2; Row row[HIST]; int bins, per_bin; long rows;
   // sums of the step in progress: one step at a time, the same memory for all
   union { float level[4][4][4]; float pulse[2][PARTS][6]; Sums bin[BINS]; } work;
   PIDController pid_d{0, 0, 0, 0, 0}, pid_q{0, 0, 0, 0, 0}; float tf_d, tf_q;
   // turning
-  float shifted, id_ref, iq_ref, level, peak, push, low_emf, w, th, est, speed, acc, gap2, beta, want, emf_max, emf_top, emf, emf_at, slow, shift, seen, accel, me, turned; int cnt, sure, lost, turns; long since, flipped; bool closed, going; ABCurrent_s sv, si, i0; float zc, zs;
+  float shifted, id_ref, iq_ref, level, peak, push, low_emf, w, th, est, speed, acc, gap2, beta, want, emf_max, emf_top, emf, emf_at, slow, shift, seen, accel, me, turned; int cnt, sure, lost, turns; long since, flipped; bool closed, going; ABCurrent_s sv, si, i0; float reading, zfrom, zsum[5][5]; long zn;
 
   void next(Step s) { at = s; k = 0; }
   bool stop(Why w) { why = w; at = REFUSED; finished(); return false; }
@@ -147,16 +148,14 @@ class MotorCharacteriser {
   }
   void begin() {
     from_us = _micros(); from_s = seconds; tries++; if (tries > 7) { stop(NOT_FOLLOWED); return; }
-    shifted = id_ref = iq_ref = slow = shift = 0; accel = 2400.f / (1 << tries); w = th = est = speed = acc = beta = want = emf = emf_at = me = turned = level = zc = zs = 0; gap2 = 1; cnt = sure = lost = turns = 0; want = 1; since = rows = 0; peak = amps; push = 0; closed = false; going = false; sv = si = {0, 0}; i0 = last;
+    shifted = id_ref = iq_ref = slow = shift = 0; accel = 2400.f / (1 << tries); w = th = est = speed = acc = beta = want = emf = emf_at = me = turned = level = zfrom = 0; zn = 0; memset(zsum, 0, sizeof zsum); if (with_sensor) { motor.sensor->update(); reading = motor.electricalAngle(); } gap2 = 1; cnt = sure = lost = turns = 0; want = 1; since = rows = 0; peak = amps; push = 0; closed = false; going = false; sv = si = {0, 0}; i0 = last;
     seen = 3 * (.05f * dead_volts + .02f * R * amps + .03f + 1.4f * Lq * noise / T); emf_top = max(1.5f * seen, .65f * min(motor.voltage_limit, motor.driver->voltage_limit / 2) - R * amps - dead_volts); emf_max = min(emf_top, .12f * motor.driver->voltage_power_supply); bins = 0; per_bin = 32; memset(work.bin, 0, sizeof work.bin);
     motor.PID_current_d.reset(); motor.PID_current_q.reset(); next(TURN);
   }
   bool again() { motor.disable(); next(COAST); return true; }      // the rotor may still turn fast: no voltage at all until it slows down
   bool turn(const ABCurrent_s& i, const ABCurrent_s& mid, const ABCurrent_s& was) {
-    const float most = min(2400.f, .35f / ts); float reading = 0;
-    if (with_sensor) { motor.sensor->update(); reading = motor.electricalAngle(); }
+    const float most = min(2400.f, .35f / ts);
     { const ABCurrent_s lost_v = loss(mid); sv.alpha += was.alpha - lost_v.alpha - R * mid.alpha; sv.beta += was.beta - lost_v.beta - R * mid.beta; si.alpha += mid.alpha; si.beta += mid.beta; cnt++; }
-    if (with_sensor && closed) { const float a = reading - (est - speed * T + speed * cnt * ts); zc += _cos(_normalizeAngle(a)); zs += _sin(_normalizeAngle(a)); }   // est: one block after the middle of the last one, so at the middle of this one
     if (cnt == block) {
       const float half = fabsf(w) * T / 2, sinc = 1 - half * half / 6, scale = 1 / (block * sinc);
       const float ea = sv.alpha * scale - Lq * (i.alpha - i0.alpha) / (T * sinc), eb = sv.beta * scale - Lq * (i.beta - i0.beta) / (T * sinc); const ABCurrent_s y = {si.alpha * scale, si.beta * scale};
@@ -200,6 +199,12 @@ class MotorCharacteriser {
     const float lw = (Ld + Lq) / 2 * w; float ud = motor.PID_current_d(ask.d - c.d) - lw * ask.q, uq = motor.PID_current_q(ask.q - c.q) + lw * ask.d;
     if (emf > seen / 3) { const float a = _normalizeAngle(emf_at + _PI_2 + (closed ? speed : w) * (cnt + block * .5f + 1.5f) * ts - th - w * ts * 1.5f); ud += emf * _cos(a); uq += emf * _sin(a); }   // the back-EMF just seen is given in advance
     last = i; apply(uq, ud, _normalizeAngle(th + w * ts * 1.5f));
+    if (with_sensor) {                                               // read after the new voltage: a slow sensor (I2C) must not make it late
+      motor.sensor->update(); reading = motor.electricalAngle();
+      // against the back-EMF, est being the middle of the block in progress: error = zero - speed x lag + once per turn (magnet or disc off centre)
+      if (closed && since * T > .06f && emf > 1.5f * seen) { const float a = reading - (est - speed * T / 2 + speed * cnt * ts); if (!zn) zfrom = a; const float m = _normalizeAngle(motor.sensor->getMechanicalAngle()), x[5] = {1, speed / 256, _cos(m), _sin(m), wrap(a - zfrom)}; zn++;
+        for (int p = 0; p < 5; p++) for (int q = 0; q < 5; q++) zsum[p][q] += x[p] * x[q]; }
+    }
     return true;
   }
   // one block: its row, then the sums of the window of W blocks that ends H + 1 blocks ago
@@ -242,8 +247,9 @@ class MotorCharacteriser {
     // what the spread cannot show, same error in all the parts: a rest of dead time in the voltage, against the back-EMF, and the lag of the angle. Sizes set on the simulator
     { float den = 0; long n = 0; for (int b = 0; b < bins; b++) { den += work.bin[b].den; n += work.bin[b].n; } const float share = .004f + .05f * dead_volts / (flux * _sqrt(den / n));
       flux_margin = both(flux_margin, share * flux); inertia_margin = both(inertia_margin, (.012f + 1.5f * share) * inertia); }
-    if (with_sensor) zero_shift = atan2f(zs, zc);
+    float z[4]; if (zn > 0 && solve(zsum, 4, z)) { sensor_lag = -z[1] / 256; zero_shift = wrap(zfrom + z[0]); }
     if (fabsf(b[1] / c[1] - 1) > .08f || fabsf(b[0] / c[0] - 1) > .025f) return stop(HALVES_DIFFER);
+    if (_isset(zero_shift) && fabsf(zero_shift) > .035f) motor.zero_electric_angle = _normalizeAngle(motor.zero_electric_angle + zero_shift);      // under 2 degrees: the one of initFOC stays
     motor.KV_rating = 60 / (_2PI * _SQRT3 * flux * motor.pole_pairs); finished(); at = DONE; return false;
   }
 };
