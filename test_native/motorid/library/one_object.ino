@@ -1,0 +1,65 @@
+// MotorCharacteriser (trial, Candas1/simplefoc-work#139): the setup() of a usual SimpleFOC program, then one line.
+// -DSENSOR_KIND 0 Halls, 1 encoder, 2 magnetic SPI, 3 magnetic I2C, 4 no sensor; -DPERIODS PWM periods per step; -DBLOCKING: run() instead of step() in loop()
+#ifndef PERIODS
+#define PERIODS 1
+#endif
+#include "MotorCharacteriser.h"
+// the simulated motor of the run (PC only): pole pairs, supply, current limit, alignment voltage
+static float given(const char* name, float usual) { const char* v = getenv(name); return v ? atof(v) : usual; }
+const int POLE_PAIRS = given("PP", 15); const float SUPPLY = given("SUPPLY", 26), LIMIT = given("LIMIT", 5), ALIGN = given("ALIGN", 1);
+BLDCMotor motor = BLDCMotor(POLE_PAIRS);
+BLDCDriver3PWM driver = BLDCDriver3PWM(9, 5, 6, 8);
+LowsideCurrentSense current_sense = LowsideCurrentSense(100.0f, A0, A2);
+#if SENSOR_KIND == 0
+HallSensor sensor = HallSensor(2, 3, 4, POLE_PAIRS);
+void doA() { sensor.handleA(); }
+void doB() { sensor.handleB(); }
+void doC() { sensor.handleC(); }
+#elif SENSOR_KIND == 1
+Encoder sensor = Encoder(2, 3, 2048);
+void doA() { sensor.handleA(); }
+void doB() { sensor.handleB(); }
+#elif SENSOR_KIND == 2
+MagneticSensorSPI sensor = MagneticSensorSPI(AS5147_SPI, 10);
+#elif SENSOR_KIND == 3
+MagneticSensorI2C sensor = MagneticSensorI2C(AS5600_I2C);
+#endif
+MotorCharacteriser meter(motor);
+float started;
+
+void setup() {
+  Serial.begin(115200);
+#if SENSOR_KIND == 3
+  Wire.setClock(400000);
+#endif
+#if SENSOR_KIND < 4
+  sensor.init();
+#endif
+#if SENSOR_KIND == 0
+  sensor.enableInterrupts(doA, doB, doC);
+#elif SENSOR_KIND == 1
+  sensor.enableInterrupts(doA, doB);
+#endif
+#if SENSOR_KIND < 4
+  motor.linkSensor(&sensor);
+#else
+  motor.controller = MotionControlType::velocity_openloop;
+#endif
+  driver.voltage_power_supply = SUPPLY; driver.pwm_frequency = 16000; driver.init(); motor.linkDriver(&driver);
+  current_sense.linkDriver(&driver); current_sense.init(); motor.linkCurrentSense(&current_sense);
+  motor.voltage_sensor_align = ALIGN; motor.current_limit = LIMIT; motor.init(); motor.initFOC(); started = millis() / 1000.0f;
+#ifdef BLOCKING
+  meter.run();
+#else
+  meter.start(PERIODS / 16000.0f);
+#endif
+}
+void loop() {
+  static bool said = false;
+  if (meter.step() || said) return;
+  said = true;
+  const float x[] = {(float)meter.why, meter.R, meter.Lq * 1000, meter.Ld * 1000, motor.KV_rating, meter.inertia, meter.dry, meter.viscous, meter.dead_volts, meter.knee, meter.held_seconds, meter.seconds, (float)meter.tries, _isset(meter.zero_shift) ? meter.zero_shift * 57.29578f : 0, started,
+    meter.R_margin, meter.Lq_margin * 1000, meter.Ld_margin * 1000, meter.flux_margin / meter.flux * motor.KV_rating, meter.inertia_margin, meter.dry_margin, meter.viscous_margin, meter.delay, (float)sizeof meter};
+  Serial.print("result"); for (float v : x) { Serial.print(" "); Serial.print(v, 10); } Serial.println();
+  if (getenv("PP")) exit(0);     // one of many motors: no need to go on
+}

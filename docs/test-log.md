@@ -6717,6 +6717,47 @@ The sensor gives an angle, `angle_id` finds direction, zero and error, then the 
 - `angle_id`: no damping for a sensor with large steps (Halls), and a wider test of one turn; 200 random motors unchanged. `motor_id`: `MID_STEP` shortens the waits of a slow loop, 1 by default (same code).
 - Limits of the trial: rough R and L must be given for the current loop (HallMotorCharacteriser finds its gains alone); the delay between duty cycle and current is assumed.
 
+## 2026-12-30: #139 one object with the parts of SimpleFOC, sensor or not, a margin for each value (simulation only)
+
+`test_native/motorid/library/MotorCharacteriser.h` (trial, float): `MotorCharacteriser meter(motor); meter.run();` after `initFOC()`. Pole pairs, limits, driver, current sense and sensor are read
+in the motor; no sensor (`velocity_openloop`): a vector that turns slowly faster, then the back-EMF. Test current 60 % of `motor.current_limit`, stop above the limit; `run(5)` for another limit.
+No board and no real motor. Library: Arduino-FOC 0edb85c + `_sqrt` fix of `fix/sqrt-accuracy` (0274c5a). Simulator: the F103 board of Arduino-FOC-sim, without eddy currents.
+
+- From the library: sensor classes and `electricalAngle`, readings, Clarke and Park, `PID_current_d/q` with `tuneCurrentController`, `setPhaseVoltage`, `initFOC`, `_sin/_cos/_sqrt`.
+  Only in the object: which voltages to apply and when, the dead time loss, the back-EMF tracking, the sums and the fits. One work area for all the steps, object of about 2 KB (64 bit PC).
+- `_sqrt` as it is in dev (up to 3.4 % off): KV -1.4 %. With the fix: +0.2 % / 0.0 %.
+
+**Wheel 6427**, limit 5 A (test at 3 A), 3 start angles, worst error in % (`one_object.py`). Total 4.4 to 5.1 s, first try, peak 3.1 to 4.5 A:
+
+| angle from | time per step | R | Lq | Ld | KV | J | friction at 7 rad/s |
+|---|---|---|---|---|---|---|---|
+| no sensor | 62.5 to 500 us | 0.2 | 4.2 | 1.6 | 0.1 | 0.9 | 4.9 |
+| HallSensor | 62.5 to 500 us | 0.2 | 4.2 | 1.6 | 0.1 | 0.9 | 3.2 |
+| Encoder 8192 counts, MagneticSensorSPI 1 deg off | 62.5 to 500 us | 0.2 | 4.2 | 1.6 | 0.1 | 0.9 | 11.1 |
+| MagneticSensorI2C 400 kHz, 1 deg off | 125 to 500 us | 0.2 | 4.2 | 1.6 | 0.4 | 2.2 | 29 |
+
+- I2C at 62.5 us does not fit: KV came out twice too high, with a small margin. Now refused (`TOO_SLOW`: real time compared with the time announced). `run()` chooses its own rhythm.
+- Limit 2 A (SimpleFOC default, test at 1.2 A): refused, `OVERCURRENT`, the swing of the rotor while held goes over the limit. Limit 3 A: measured (KV checked without the `_sqrt` fix, -2 %).
+
+**60 random motors** never used for the settings (500 to 559), encoder or no sensor, 62.5 and 250 us (`one_object_random.py`): 10 are refused by `initFOC` itself (all under 0.09 ohm; cause not looked at,
+perhaps the alignment voltage of this test). Of the 50 that start, 43 to 46 are measured in about 4.6 s; the others are refused (overcurrent, no current, bad fit, halves that differ).
+177 measurements in all:
+
+| value | median error | worst | typical margin given | right within the margin |
+|---|---|---|---|---|
+| R | 0.2 to 0.3 % | 0.7 % | 0.5 to 1 % | 175 of 177 |
+| Ld | 0.4 to 1.2 % | 2.9 % | 3 % | 177 of 177 |
+| Lq | 0.8 to 1.2 % | 5.5 % | 3.5 to 3.8 % | 169 of 177 |
+| KV | 0.1 % | 3.5 % | 0.9 % | 166 of 177 |
+| inertia | 0.5 to 0.9 % | 6.3 % | 2.6 to 3 % | 174 of 177 |
+| dry friction | 7 to 10 % | 171 % | 18 to 28 % | 169 of 177 |
+
+- The margin is the spread between parts of the test plus a floor set on this simulator (R 0.4 %, Ld and Lq 2.5 %, KV 0.4 % + 5 % of the dead time loss over the back-EMF, J 1.2 % + 1.5 x KV). It does not see a wrong
+  gain of the current sensors, a wrong bus voltage, or what the simulator does not have. To check again on a board.
+- Dry and viscous friction are hardly told apart: use the total at the working speed.
+- Light rotors were the main cause of the refusals: a run up lasted 5 ms. Now each run uses more voltage, the current falls if that is not enough, and the acceleration per ampere is learnt on the way.
+- Not done: time per step and flash size on the F103, eddy currents in the simulated motor, any board.
+
 ## 2026-12-30: do eddy currents bring the F103 6427 model closer to the board? (recorded data and simulation, no board run, asked by Candas, no issue)
 
 Model: Arduino-FOC-sim 6cf74fa, `simfw_f103_cal`. Second eddy branch added in a local copy only (not pushed, no default changed): project files `foucault-6427` (patches, scripts, figure).
