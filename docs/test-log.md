@@ -6969,3 +6969,11 @@ Added to the same SimpleFOC program without it (envs `motorchar_*`, core 2.12, r
 - Largest: turning (`turn` 4.1, `save` 1.1, `finish` 0.9, `fit` 0.5), held (`step` 3.2, inductance 0.7, resistance 0.4), atan2 0.8.
 - Saved: one linear solver instead of 3, one copy of the small repeated calculations, large tables at the end of the class. Results identical digit for digit
   (wheel with all sensors and rates, 20 random motors with encoder and without sensor, all the faults while turning).
+
+### Same day: atan2 of SimpleFOC instead of the one of the compiler (Candas: "Ok on peut essayer le numéro 1")
+`_atan2` (at most 0.0002 rad off), drivers 85ed7e1, run 52816819832. Before -> after, whole program in bytes: F103 64640 -> 63984, F103 without `print()` 63716 -> 63060,
+G431 66060 -> 65376. Added by the measurement: 14.3 KB on the F103, 13.4 without `print()`, 13.4 on the G431 (1 KB = 1000 bytes).
+- Simulator, no longer digit for digit but equivalent. 100 motors (300 to 399, 125 us) measured: Halls 95 -> 96, encoder 97 -> 97, SPI 96 -> 95, I2C 96 -> 96, no sensor 94 -> 94.
+  KV, 90 % of the motors: 1.0-1.2 % -> 1.1-1.2 %; J 2.3-2.8 -> 2.3-2.7 %. All the faults: same verdicts, dead current sensor 10.6 A at most (10.7).
+- `_atan2(0, 0)` can be NaN in SimpleFOC dev (#56): guarded in the class.
+- The whole program fits in 65536 bytes, 1.5 KB left: an F103 with 64 KB of flash takes it only without anything else.
