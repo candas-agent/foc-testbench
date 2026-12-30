@@ -183,6 +183,12 @@ bool MotorCharacteriser::step() {
         if (reading.time < 2) break;
         return stop(SENSE_WRONG);
       }
+      // launched before: the same voltage must still give the same current, else the supply changed
+      const float expected = R * reading.now.alpha + deadTimeLoss(reading.now).alpha;
+      if (tries && fabsf(expected - held_voltage) > .12f * held_voltage) {
+        if (reading.time < 2) break;
+        return stop(HALVES_DIFFER);
+      }
       launch();
   }
   if (at == RAMP || at == HOLD || at == STILL) damp(reading, command);
@@ -228,6 +234,7 @@ void MotorCharacteriser::rest(const ABCurrent_s& raw) {
     current_noise = _sqrt(current_noise / (2 * step_count));
     last_current = {0, 0};
     rotor_placed = false;
+    low_voltage = 0;  // not known yet
     startRamp();
   }
 }
@@ -273,7 +280,8 @@ bool MotorCharacteriser::hold(const Reading& reading, Command& command) {
 
   // rotor in place: the current must be along the voltage, else a sensor is dead, swapped or inverted
   // (looked at before the way down below: small currents are full of noise)
-  if (rotor_placed && (tries || reading.time < HOLD_TIME + 2 * step_time) &&
+  const bool way_down = rotor_placed && !tries && low_voltage > 0;
+  if (rotor_placed && !way_down &&
       reading.now.alpha < .92f * _sqrt(reading.size_squared)) {
     if (tries && reading.time < 2) return true;  // launched before, it may swing for longer
     return stop(SENSE_WRONG);
@@ -283,7 +291,7 @@ bool MotorCharacteriser::hold(const Reading& reading, Command& command) {
   } else if (rotor_placed) {
     // Down to a quarter of the current: under it, the dead time takes nearly everything. Lowest level of LEVELS. On the
     // way down, in place: a rotor that swings, during the ramp, would give another voltage
-    if (reading.time <= HOLD_TIME + step_time) low_voltage = held_voltage;
+    if (!way_down) low_voltage = held_voltage;
     low_voltage *= 1 - step_time / RAMP_TIME;
     command.d = low_voltage;
     if (low_voltage < .01f * held_voltage) return stop(SENSE_WRONG);  // a current without voltage: stuck reading
