@@ -13,6 +13,8 @@ float inv_sqrt_libm(float x);
 float sqrt_int(float x);
 float inv_sqrt_int(float x);
 float sqrt_tuned(float x);
+float sqrt_auto(float x);
+float inv_sqrt_auto(float x);
 
 extern "C" {
 volatile uint32_t fixcheck_magic = 0;
@@ -81,6 +83,8 @@ void setup() {
     time1("sqrt integers", sqrt_int);
     time1("1 / sqrt integers", inv_sqrt_int);
     time1("sqrt float, other constants", sqrt_tuned);
+    time1("sqrt, FPU or integers", sqrt_auto);
+    time1("1 / sqrt, FPU or integers", inv_sqrt_auto);
   }
   error1("_sqrtApprox dev", sqrt_dev, false);
   error1("_sqrtApprox new", _sqrtApprox, false);
@@ -88,6 +92,8 @@ void setup() {
   error1("sqrt integers", sqrt_int, false);
   error1("1 / sqrt integers", inv_sqrt_int, true);
   error1("sqrt float, other constants", sqrt_tuned, false);
+  error1("sqrt, FPU or integers", sqrt_auto, false);
+  error1("1 / sqrt, FPU or integers", inv_sqrt_auto, true);
   logp.print("_sqrtApprox new of 0, -1: "); logp.print(_sqrtApprox(0.0f)); logp.print(" "); logp.println(_sqrtApprox(-1.0f));
   logp.println("END");
   fixcheck_magic = 0xF1C5C4ECu;
