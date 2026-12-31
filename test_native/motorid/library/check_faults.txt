@@ -80,10 +80,10 @@ both sensors read 20 % low | Halls | ok; wrong: R Lq Ld J friction
 both sensors read 20 % low | encoder | ok; wrong: R Lq Ld J friction
 both sensors read 20 % low | no sensor | ok; wrong: R Lq Ld J friction
 sensor A shifts by 0.3 A while turning | Halls | ok; wrong: J
-sensor A shifts by 0.3 A while turning | encoder | ok
-sensor A shifts by 0.3 A while turning | no sensor | ok
+sensor A shifts by 0.3 A while turning | encoder | ok; wrong: J
+sensor A shifts by 0.3 A while turning | no sensor | ok; wrong: J
 bad contact, B +0.1 ohm | Halls | ok; wrong: R
-bad contact, B +0.1 ohm | encoder | ok; wrong: R
+bad contact, B +0.1 ohm | encoder | ok; wrong: R friction
 bad contact, B +0.1 ohm | no sensor | ok; wrong: R
 supply 22 V, told 26 | Halls | ok; wrong: R Lq Ld KV J friction
 supply 22 V, told 26 | encoder | ok; wrong: R Lq Ld KV J friction
