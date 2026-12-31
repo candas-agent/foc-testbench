@@ -7482,3 +7482,24 @@ Simulator (dev 3df6a6f): 70 targeted cases (I2C and SPI readings, sensor mounted
 every printed number identical before and after.
 Compile workflows of the library: STM32 (8 boards), AVR, RP2040, SAMD, MBED, Silabs, Zephyr pass. ESP32 (2 of 4 boards) and Teensy fail exactly
 as before the change. Not run on a board.
+
+## 2026-12-31 - Current sense alignment: only the one of the motor in the program (Candas1/simplefoc-work#139)
+
+Trial, nothing proposed to SimpleFOC. Arduino-FOC branch claude/project-thread-05r2np, 3a04e62 against ec0aee7. `CurrentSense::linkDriver()` has one
+version for a `BLDCDriver` and one for a `StepperDriver`; each keeps its alignment function (`align_function`), which `driverAlign()` calls instead of
+choosing with the driver type at run time. `HybridStepperMotor::linkCurrentSense()` puts its own. The alignment calculations do not change.
+`linkDriver(FOCDriver*)` stays for a driver whose type is only known at run time. A program that writes `driver_type` by hand and expects another
+alignment must now also set `align_function`. Compiled only, flash [bytes], F103, trial envs `al_*`:
+
+| Motor | before | after |
+|---|---|---|
+| three phase, 3PWM, low-side sense | 42984 | **41076** (-1908) |
+| stepper, 4PWM, in-line sense | 39692 | **37116** (-2576) |
+| stepper on a three phase driver | 43404 | 43020 (-384: it also links the three phase version, through `linkDriver()`) |
+
+RAM +8 bytes. With the I2C / SPI and the `getPreciseAngle()` trials, the first program goes from 50260 to 41076 bytes (-9184).
+
+Simulator (dev 3df6a6f), before and after identical on every printed number: 424 targeted cases (three motor types, two or three sensors, phases
+exchanged, gains inverted, noise, 6PWM, trapezoid), 89 cases on the simulated STM32, 6 end-to-end runs (hub, Nema 17 on two bridges and on a
+three phase driver). Compile workflows of the library: same result as before the change on every board (ESP32: 2 of 4 fail, Teensy fails, as before).
+Not run on a board.
