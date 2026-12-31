@@ -39,12 +39,12 @@ bridges, phase A open, while turning | no sensor | sense wrong
 bridges, phase B open, while turning | encoder | sense wrong
 bridges, phase B open, while turning | no sensor | sense wrong
 bridges, sensor A reads 20 % low | encoder | ok; wrong: R Lq Ld J
-bridges, sensor A reads 20 % low | no sensor | ok; wrong: R Lq Ld J friction
+bridges, sensor A reads 20 % low | no sensor | ok; wrong: R Lq Ld J
 bridges, sensor A reads 5 % low | encoder | ok; wrong: J
 bridges, sensor A reads 5 % low | no sensor | ok; wrong: J
 bridges, both sensors read 20 % low | encoder | ok; wrong: R Lq Ld J friction
 bridges, both sensors read 20 % low | no sensor | ok; wrong: R Lq Ld J friction
-bridges, sensor A shifts by 0.3 A while turning | encoder | ok; wrong: KV J friction
+bridges, sensor A shifts by 0.3 A while turning | encoder | halves differ
 bridges, sensor A shifts by 0.3 A while turning | no sensor | ok; wrong: KV friction
 bridges, wheel held | encoder | not ready
 bridges, wheel held | no sensor | not followed
@@ -64,7 +64,7 @@ bridges, 49 pole pairs told, 50 real | encoder | sensor differs
 bridges, 49 pole pairs told, 50 real | no sensor | ok; wrong: KV J
 bridges, 100 pole pairs told, 50 real | encoder | sensor differs
 bridges, 100 pole pairs told, 50 real | no sensor | ok; wrong: KV J friction
-bridges, 25 pole pairs told, 50 real | encoder | sensor differs
+bridges, 25 pole pairs told, 50 real | encoder | not followed
 bridges, 25 pole pairs told, 50 real | no sensor | ok; wrong: KV J friction
 bridges, rotor already turning, 2 rad/s | encoder | ok
 bridges, rotor already turning, 2 rad/s | no sensor | ok
@@ -84,7 +84,7 @@ bridges, R and KV given, supply 20 V, told 24 | encoder | ok, CHECK supply; wron
 bridges, R and KV given, supply 20 V, told 24 | no sensor | ok, CHECK supply; wrong: R Lq Ld KV J friction
 bridges, R and KV given, both sensors read 30 % high | encoder | ok, CHECK current; wrong: R Lq Ld J friction
 bridges, R and KV given, both sensors read 30 % high | no sensor | ok, CHECK current; wrong: R Lq Ld J friction
-bridges, R and KV given, 25 pole pairs told, 50 real | encoder | sensor differs
+bridges, R and KV given, 25 pole pairs told, 50 real | encoder | not followed
 bridges, R and KV given, 25 pole pairs told, 50 real | no sensor | ok, CHECK supply; wrong: KV J friction
 hybrid, healthy | encoder | ok
 hybrid, healthy | no sensor | ok
@@ -148,7 +148,7 @@ hybrid, supply 30 V, told 24 | encoder | ok; wrong: R Lq Ld KV J friction
 hybrid, supply 30 V, told 24 | no sensor | ok; wrong: R Lq Ld KV J friction
 hybrid, supply falls to 18 V while turning | encoder | halves differ
 hybrid, supply falls to 18 V while turning | no sensor | ok; wrong: KV J friction
-hybrid, 49 pole pairs told, 50 real | encoder | sensor differs
+hybrid, 49 pole pairs told, 50 real | encoder | sense wrong
 hybrid, 49 pole pairs told, 50 real | no sensor | ok; wrong: KV J
 hybrid, 100 pole pairs told, 50 real | encoder | sensor differs
 hybrid, 100 pole pairs told, 50 real | no sensor | ok; wrong: KV J friction

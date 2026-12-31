@@ -7382,3 +7382,31 @@ Bench: selfcal `loss=1`, compensate_all.py case `all_board`. Wheel with the corr
   Kept: real current of each leg, 2.12 A added, 0.09 A only through two legs (0.045 A in a leg does not follow the formula). To be checked again on a real board before trusting it.
 - The voltage error at 0.38 A does not predict the ripple (56 mV in the bad variant, but 35 mV for the good PC fit and 24 mV for a mediocre one): judge on the wheel.
 - F103 (env `motorid_cost_loss_f103`, compiled only): 2.1 KB of flash (without the math functions shared with motor_id) and 0.9 KB of RAM during the test. Calculation time not measured: needs a board, USB only (`loss_cost` in cost_main.cpp).
+
+## 2026-12-31 - Motor measurement made simpler: shared calculations, stepper code only for steppers (Candas1/simplefoc-work#139)
+
+Simulation only, no board. Drivers 2688122 (was 61962ba). Calculations written several times now exist once: ramp (`moveTo`),
+smoothing (`smooth`), sum of the parts of a test with or without one of them (`addParts`), one row of a least squares (`addRow`),
+standard error from the parts (`spread`), current seen in a turned frame (`seenFrom`), relative gap (`difference`). What depends
+on the type of motor is in one table per type (`Wiring`), named by its constructor only, so the linker drops the other two.
+
+Added by the measurement to a program, build 52966764615 (before: 52954233558) [bytes]:
+
+| | flash before | flash now | RAM now |
+|---|---|---|---|
+| F103, BLDC | 19200 | **17572** | 2140 |
+| G431, BLDC | - | 16924 | 2140 |
+| G431, stepper | - | 16836 | 2140 |
+| F103, BLDC, without debug texts | - | 16308 | 2140 |
+
+Same calculations, but not the same roundings: with the rotor held the results are the same to the digit shown; turning, they move
+by a few tenths of a percent (friction: a few percent), as they do with the old code when one rounding is changed.
+
+- 100 random motors, encoder: 99 measured before, 96 now, same errors (KV 90 % 1.23 -> 1.13, J 2.58 -> 2.70). The three
+  motors lost are at the limit: each replayed 12 times with a tiny change of the back-EMF sum (2e-7 to 24e-7), they are refused
+  17 times of 36 with the old code, 11 of 36 with the new one.
+- check.py random now plays 100 motors instead of 24 (92 needed, was 22): 24 were too few, 3 unlucky motors made it fail.
+- Answers to the faults: 3 of 169 changed (J or friction just over the threshold), 5 of 176 for the stepper (still refused, with
+  another reason, or another list of wrong values). The old code with the same tiny change gives 7 to 11 changes. Accepted.
+- Nema 17, healthy, three phase driver: outside the goal in 1 of 4 replays with the old code, 2 of 4 with the new one.
+  Too few to tell a difference; the check itself passes.

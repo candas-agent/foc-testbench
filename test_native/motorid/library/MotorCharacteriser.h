@@ -37,9 +37,9 @@ class MotorCharacteriser {
     SENSOR_DIFFERS
   } why = OK;
 
-  explicit MotorCharacteriser(BLDCMotor& motor) : motor(motor), kind(THREE_PHASES) {}
-  explicit MotorCharacteriser(StepperMotor& motor) : motor(motor), kind(TWO_COILS) {}        // two H-bridges
-  explicit MotorCharacteriser(HybridStepperMotor& motor) : motor(motor), kind(SHARED_LEG) {}  // stepper, three phase driver
+  explicit MotorCharacteriser(BLDCMotor& motor) : motor(motor), wiring(three_phases) {}
+  explicit MotorCharacteriser(StepperMotor& motor) : motor(motor), wiring(two_coils) {}        // two H-bridges
+  explicit MotorCharacteriser(HybridStepperMotor& motor) : motor(motor), wiring(shared_leg) {}  // stepper, three phase driver
 
   /**
    * The whole measurement, blocking.
@@ -100,6 +100,23 @@ class MotorCharacteriser {
   static const int BINS = 8;         // the turning test in 8 parts at most
   static const int HISTORY = 24;     // blocks kept, for the slopes and the windows
 
+  /**
+   * What depends on the type of motor. One table per type, named by its constructor only: the linker leaves the code of
+   * the other types out of the program.
+   */
+  struct Wiring {
+    FOCDriver* (*driver)(FOCMotor& motor);
+    void (*voltages)(FOCMotor& motor, float (&legs)[3]);             // of the legs of the driver [V]
+    void (*currents)(const ABCurrent_s& current, float (&legs)[3]);  // in the legs, from alpha beta [A]
+    ABVoltage_s (*fromLegs)(const float (&legs)[3]);                 // the other way
+    float (*moved)(const float (&duty)[3], int leg);                 // see updateEdgeRipple()
+    bool stepper;
+    float phases;              // half of their number, two for a stepper motor
+    float supply_part;         // highest voltage on each side of 0: a coil in its own H-bridge has the whole supply
+    float one_leg, knee_seen;  // see solveResistance()
+  };
+  static const Wiring three_phases, two_coils, shared_leg;
+
   /** One current reading, and the voltage that led to it. */
   struct Reading {
     ABCurrent_s now;      // current, offset removed [A]
@@ -126,8 +143,9 @@ class MotorCharacteriser {
   struct Sums {
     float products[UNKNOWNS * (UNKNOWNS + 1) / 2];  // upper triangle
     float emf_speed, speed_squared;                 // flux = emf_speed / speed_squared
-    int windows;
+    float windows;
   };
+  static const int SUMS = sizeof(Sums) / sizeof(float);
 
   // All in MotorCharacteriser.cpp. inline: called from one place only, which makes the program smaller.
 
@@ -172,17 +190,28 @@ class MotorCharacteriser {
   bool stop(Why cause);
   bool launchWeaker(Why cause);
   bool launchAgain();
+  void switchOn();
   void restoreMotor();
   int fastestPeriods();
   void apply(const Command& command);
-  inline void updateEdgeRipple();
-  static ABCurrent_s fromCoils(float a, float b);
-  FOCDriver* linkedDriver() const;
-  float pace() const { return kind == THREE_PHASES ? 1 : .5f; }
-  float fluxPerKV() const;
+  inline void updateEdgeRipple(const float (&legs)[3]);
+  float pace() const { return wiring.stepper ? .5f : 1; }
+  float angleOfSensor() const;
   ABVoltage_s deadTimeLoss(const ABCurrent_s& current) const;
   static Direction direction(float angle);
+  DQCurrent_s seenFrom(float angle, const ABCurrent_s& current) const;
   static float length(float a, float b);
+  static void moveTo(float& value, float target, float most);
+  static void smooth(float& value, float now, float share);
+  static float difference(float a, float b);
+  static void add(float* sum, float factor, const float* vector);
+  template <class Sum, class Vector>
+  static void add(Sum& sum, float factor, const Vector& vector) {
+    add(&sum.alpha, factor, &vector.alpha);
+  }
+  static void addRow(float* sums, const float* x, int n);
+  static void addParts(const float* parts, int size, int from, int to, float* sums, int without = -1);
+  static float spread(const float* without, int n, int stride = 1);
   static float wrap(float angle);
   static bool solve(float* m, int row_size, int n, float* x);
   template <int S>
@@ -192,7 +221,7 @@ class MotorCharacteriser {
 
   // ---- State of the whole measurement ----
   FOCMotor& motor;
-  const enum Kind : uint8_t { THREE_PHASES, TWO_COILS, SHARED_LEG } kind;
+  const Wiring& wiring;
   FOCDriver* driver = nullptr;
   PIDController saved_pid_d{0, 0, 0, 0, 0}, saved_pid_q{0, 0, 0, 0, 0};  // current loop of the program, given back
   float saved_filter_d, saved_filter_q;                                  // at the end

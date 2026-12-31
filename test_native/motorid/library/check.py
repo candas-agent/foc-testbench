@@ -73,14 +73,14 @@ elif a.part == "stepper":
             bad.append("the stepper motor refused or outside the goal, " + w)
     compare({w + ", ": tool("one_object_faults.py", "--starts", "1", "--kinds", "1,4", "--stepper", w).stdout for w in runs}, "check_faults_stepper.txt", 1.7, 5.1)
 elif a.part == "random":
-    r = tool("one_object_random.py", "--motors", "700,724", "--kinds", "1,4", "--periods", "2")
+    r = tool("one_object_random.py", "--motors", "700,800", "--kinds", "1,4", "--periods", "2")
     LIMITS = dict(R=.8, Lq=5, Ld=3, KV=2.5, J=4)  # [%], 9 motors of 10
     blocks = r.stdout.split(" measured, codes")
     if len(blocks) != 3:
         bad.append("no result")
-    for n in re.findall(r"(\d+) of 24 measured", r.stdout):
-        if int(n) < 22:
-            bad.append("%s of 24 measured, 22 needed" % n)
+    for n in re.findall(r"(\d+) of 100 measured", r.stdout):
+        if int(n) < 92:
+            bad.append("%s of 100 measured, 92 needed" % n)
     for name, v in re.findall(r"^  (\w+) +error median [\d.]+, 90 % ([\d.]+)", r.stdout, re.M):
         if float(v) > LIMITS.get(name, 1e9):
             bad.append("%s: %s %% for 9 motors of 10, %s allowed" % (name, v, LIMITS[name]))
