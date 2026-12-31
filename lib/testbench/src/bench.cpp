@@ -578,6 +578,15 @@ static void doDeadtime(char* cmd) {
       bench_io.println(driver.voltage_power_supply, 2);
       break;
 #ifdef BENCH_SIMULATOR
+    case 'G': {  // DG<file>: loss with one shape per current sign: i+ i-, then U+ U- shift of each leg [A, V]
+      cmd[1 + strcspn(cmd + 1, "\r\n")] = 0; float v[11]; int n = 0; FILE* f = fopen(cmd + 1, "r");
+      if (f) { while (n < 11 && fscanf(f, "%f", v + n) == 1) n++; fclose(f); }
+      motor.deadtime_sign_on = n == 11;
+      if (n == 11) { motor.deadtime_sign_i[0] = v[0]; motor.deadtime_sign_i[1] = v[1];
+        for (int x = 0; x < 3; x++) { motor.deadtime_sign_u[x][0] = v[2 + 3 * x]; motor.deadtime_sign_u[x][1] = v[3 + 3 * x]; motor.leg_offset[x] = v[4 + 3 * x]; } }
+      bench_io.print(F("curve rows ")); bench_io.println(n);
+      break;
+    }
     case 'F': {  // DF<file>: loss curve of each leg, lines "I A B C" [A, V]; DF0 off
       static float curve[64][4];
       int n = 0;

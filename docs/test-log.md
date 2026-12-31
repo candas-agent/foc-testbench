@@ -7258,3 +7258,24 @@ slow speed = harmonics 1-12 of the electrical turn, all speed = sd [mrad/s]; sou
 - `SV3` (average of 6 sectors) doubles the speed wander: no.
 - Limits: model only, assumed defects. An ideal board gives 0.2 mA, so nothing is unexplained in the model; it cannot show a source it does not contain. On the board ~8 mA of 6th harmonic had no cause (29/12), and the true current while turning was never recorded for long enough.
   Scripts and raw results: project folder ondulation-historique/reste.
+
+## 2026-12-31: loss of a leg with one shape per current sign, and the speed from the true Hall sector widths (simulation only, asked by Candas, no issue)
+Follows "current ripple left once every fix is in" above. The loss differs between the two current signs; today's formula has the same shape for both. New: U i / (i + i1) for i > 0, r U i / (|i| + i2) for i < 0 (U, r, i1, i2), plus a height
+and a shift per leg as before. The board measures the loss curve (wheel still, 11 currents, both signs, `selfcal curve=`) and the values are fitted on it: `compensate_all.py` cases `all_sign` / `all_sign5` (fit in Python, not on the board),
+firmware command `DG`, library patch deadtime-per-leg.patch. Typical `circuit=1`: i1 0.05 A, i2 0.4 to 0.5 A, r 0.86, U 0.45 V.
+
+Median true current ripple, harmonics 1-8 [mA], all runs completed:
+
+| | `circuit=1`, 2 rad/s, 8 boards | ngspice leg table, 2 rad/s, 6 | `circuit=1`, 5 rad/s, 6 |
+|---|---|---|---|
+| all fixes up to 29/12 | 19.2 | 21.5 | 24.9 |
+| + one shape per sign + `SV2`, 11 currents | 12.9 | 10.3 | 20.1 |
+| same, 5 currents (1.06, 0.53, 0.27, 0.13, 0.09 A) | 13.2 | 9.1 | 23.1 |
+
+- As good as the whole curve + `SV2` (12 boards 10.3, ngspice 12.0, 5 rad/s 18.2), within the spread. Same U on both signs (3 values): 15.0 / 19.0, not enough on the ngspice stage. Same shape fitted on the curve (2 values), without `SV2`: 20.4, no gain: the
+  difference between the signs is what counts, not the finer measurement.
+- **5 currents only if the smallest, 0.09 A, is one of them**: 2.1 / 1.06 / 0.53 / 0.27 / 0.13 A gives 29.5 mA, worse than no change (the fit goes wrong). These are 5 of the 11 levels solved together: a measurement with 5 levels only was not run.
+- Speed: no change beyond the scatter (total 45 -> 44 mrad/s).
+- Cost: same operations per leg as today's formula, one comparison more; not timed on the F103.
+- `SV2` (bench firmware, needs the measured hall table) ran on the real wheel at +-1 rad/s on 16/12 without stalls; its effect on the ripple was never measured. Not in SimpleFOC. The sign formula never ran on a board.
+- Video with these two steps added (virtual board 2, 143 -> 22 -> 18 -> 12 mA): project folder ondulation-historique/video.
