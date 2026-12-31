@@ -7187,3 +7187,4 @@ Motors and sensors that Candas owns: GM5208-12 with AS5048A, MKS YT2804 with AS5
 - Bench session replayed: 24 cases of 24 as expected, bus 13.4 V when healthy.
 - Projecting the current on the estimated rotor angle instead of the back-EMF angle: worse, not kept.
 - Not tried: any real board, steppers (three-phase motors only).
+- Size (build 52931196853): F103 67068 bytes with `print()`, 65992 without, 60432 with SIMPLEFOC_DISABLE_DEBUG (the only one for a 64 KB chip); G431 68204; bench session 80156 bytes on the ESC1. About 1.2 KB more than before.
