@@ -13,7 +13,8 @@ bench firmware runs on the same board with the MEASURED values.
 Remaining cases (2026-12-29): start.py for the start from standstill without halls. Other bus voltages: --vbus V (true voltage of
 the runs) --vmeas V (during the self measurement) --vfw V (what the firmware assumes, default vbus) --scale (formula and leg
 values x vbus / vmeas). Case all_sign (2026-12-31): one loss shape per current sign, fitted on that curve (sign_fit), and the
-speed from the measured sector widths (SV2); all_sign5: only 5 of the 11 currents. Case all_curve: the whole loss curve of each leg, measured by the board (selfcal curve=); true_curve:
+speed from the measured sector widths (SV2); all_sign5: only 5 of the 11 currents;
+all_board: the same formula, measured and calculated by the board code alone (src/motorid/leg_loss, selfcal loss=1). Case all_curve: the whole loss curve of each leg, measured by the board (selfcal curve=); true_curve:
 the exact curve and the exact gains (stage cir).
 
 Tests: a speed [rad/s], on the halls (ripple of the true current and of the speed, audible torque); still: resistance
@@ -37,7 +38,7 @@ STAGE = {"cir": dict(keys=dict(R=.172, tsw=.34e-6, tasym=.305e-6, coss=2.8e-9, q
          "ng": dict(keys=dict(R=.155, tsw=-.625e-6, tasym=0, coss=0, qboot=0, vf=.8), best=(.4502, .1203))}
 LADDER = (2, 1.5, 1, .8, .65, .5, .4, .3)
 VTS = 26 * 16000                       # [V per s of dead time]
-CASES = ["none", "gains", "formula", "halls", "lpf1", "all", "all_lpf1", "all_noleg", "all_nohall", "true", "all_shift"]   # on request: all_curve, true_curve, all_sign, all_sign5
+CASES = ["none", "gains", "formula", "halls", "lpf1", "all", "all_lpf1", "all_noleg", "all_nohall", "true", "all_shift"]   # on request: all_curve, true_curve, all_sign, all_sign5, all_board
 
 
 def board(n):
@@ -104,7 +105,7 @@ def measure(n, a, raw):
     b = board(n)
     with tempfile.TemporaryDirectory() as d:
         env = dict(os.environ, LEGTAB=leg_file(b, a, d)) if a.stage == "ng" else None
-        o = subprocess.run([os.path.join(a.root, "test_native/motorid/selfcal"), "curve=" + os.path.join(d, "c") if a.curve and not raw else "raw=0", f"vbus={a.vmeas}", f"ga={b['g'][0]}", f"gb={b['g'][1]}", f"seed={n + 50}", f"th={1 + n % 6}", f"raw={raw}"]
+        o = subprocess.run([os.path.join(a.root, "test_native/motorid/selfcal"), "curve=" + os.path.join(d, "c") if a.curve and not raw else "raw=0", f"vbus={a.vmeas}", f"ga={b['g'][0]}", f"gb={b['g'][1]}", f"seed={n + 50}", f"th={1 + n % 6}", f"raw={raw}", f"loss={int(a.loss and not raw)}"]
                            + [f"{k}={v}" for k, v in keys(n, a, b).items()], capture_output=True, text=True, env=env).stdout
         curve = np.loadtxt(os.path.join(d, "c")).tolist() if a.curve and not raw else None
     m = {k: float(v) for k, v in (x.split("=") for x in o.split())}
@@ -156,6 +157,8 @@ def setup(case, n, a, m, mraw):
         c.append(("curve", np.c_[t[:, 0], (t[:, 1:] - t[:, 1:].mean()) * q]))
     if case in ("all_sign", "all_sign5"):
         v = sign_fit(m["curve"], (3, 5, 7, 9, 10) if case == "all_sign5" else range(11)); v[2:] *= q; c += [("curve", v), "SV2"]
+    if case == "all_board":
+        v = np.array([m[f"V{i}"] for i in range(11)]); v[2:] *= q; c += [("curve", v), "SV2"]
     if "lpf1" in case:
         c.append("XL0.001")
     return g, know + c
@@ -278,7 +281,7 @@ def table(a):
                 R = [x for x in S if x.get("test") == t and x["board"] in B]
                 col = ["R", "over", "under", "settle"] if t == "still" else ["floor"] if t == "obs" else ["cur", "cur28", "curall", "spd", "spdsd", "A"]
                 print(f"{t:>6s}      " + "".join(f"{c:>17s}" for c in col))
-                for c in CASES + ["all_curve", "true_curve", "all_sign", "all_sign5"]:
+                for c in CASES + ["all_curve", "true_curve", "all_sign", "all_sign5", "all_board"]:
                     r = [x for x in R if x["case"] == c]
                     if r:
                         good = [x for x in r if "bad" not in x]; s = ""
@@ -302,5 +305,5 @@ if __name__ == "__main__":
     t = s.add_parser("table"); t.add_argument("files", nargs="+"); t.add_argument("--legtab")
     a = p.parse_args()
     if a.cmd == "run":
-        a.vfw, a.curve, a.root = a.vfw or a.vbus, bool({"all_curve", "all_sign", "all_sign5"} & set(a.cases)), os.path.abspath(a.root)
+        a.vfw, a.curve, a.loss, a.root = a.vfw or a.vbus, bool({"all_curve", "all_sign", "all_sign5"} & set(a.cases)), "all_board" in a.cases, os.path.abspath(a.root)
     run(a) if a.cmd == "run" else table(a)
