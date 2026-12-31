@@ -2,7 +2,8 @@
 """Start-up mistakes of a SimpleFOC program, with the plain library and with FocSystem on top (Candas1/simplefoc-work#147).
 Simulation only. Prints one block per mistake: what the motor really does, what the program printed.
   python3 test_native/focsystem/run.py --lib ../Arduino-FOC [--sim ../arduino-foc-sim] [--out DIR] [--only trap,trap] [--boards] [--setups a,b]
---boards: also on the simulated STM32F103 and STM32G431 with the low-side current sense (the library's own STM32 code; slower).
+--boards: also on the simulated STM32F103 and STM32G431 with the low-side current sense (the library's own STM32 code; slower), and on the
+simulated B-G431B-ESC1 with the object of this board (src/focsystem/Esc1Board.h).
 Exit code 1: a right program does not run the same, to the bit, with and without the object, or an expected answer changed."""
 import argparse
 import csv
@@ -21,7 +22,7 @@ p.add_argument("--sim", default=os.path.join(HERE, "../../../arduino-foc-sim"))
 p.add_argument("--out", default="/tmp/focsystem")
 p.add_argument("--only", default="")
 p.add_argument("--boards", action="store_true")
-p.add_argument("--setups", default="", help="only these: gimbal,hub,stepper,hybrid,f103,g431")
+p.add_argument("--setups", default="", help="only these: gimbal,hub,stepper,hybrid,f103,g431,esc1")
 a = p.parse_args()
 sys.path.insert(0, os.path.join(a.sim, "suite"))
 import build  # noqa: E402
@@ -46,6 +47,9 @@ SETUPS = {
 if a.boards:
     for b in ("f103", "g431"):
         SETUPS[b] = (b, {"KIND": 0, "PP": 11, "LOW_SIDE": 1, "SIM_BOARD": 1}, dict(GIMBAL, **BOARD))
+    # hub motor at 24 V and 25 rad/s: more than a limit of 12 V allows. The op-amps of the board read with the other sign (sketches/phased)
+    SETUPS["esc1"] = ("esc1", {"KIND": 0, "PP": 15, "HALLS": 1, "SIM_BOARD": 1, "BOARD_ESC1": 1},
+                      dict(HUB, vbus=24, voltage_limit=23, speed=25, align_v=1.2, cs_vref=3.3, cs_gain=-0.003 * 64 / 7, cs_mid=16 * 3.3 / 22 / (1 / 1.5 + 1 / 22 + 1 / 2.2)))
 WHERE = {t: ["gimbal"] for t in TRAPS}  # the setups that play each mistake
 WHERE["none"] = list(SETUPS)
 WHERE["align_voltage_high"] = WHERE["supply_after_init"] = WHERE["current_gain_wrong"] = ["hub"]
@@ -54,12 +58,19 @@ WHERE["cs_driver_link_missing"] = ["gimbal", "stepper"]
 if a.boards:
     for t in ("driver_init_missing", "cs_before_driver", "motor_before_driver", "cs_driver_link_missing", "cs_init_missing", "sensor_init_missing"):
         WHERE[t] = WHERE[t] + ["f103", "g431"]
+    for t in ("driver_init_missing", "cs_before_driver", "motor_before_driver", "cs_driver_link_missing", "cs_init_missing", "cs_motor_link_missing", "wrong_pole_pairs",
+              "supply_wrong", "supply_after_init", "current_gain_wrong"):
+        WHERE[t] = WHERE[t] + ["esc1"]
+WHERE["supply_absent"] = ["esc1"] if a.boards else []
 # what the object answers: "runs" (the mistake cannot be written, or is harmless), "refused" (nothing was powered, or nothing after the
 # failed alignment), "corrected" / "stopped" while running, "missed" (the motor does the same as without the object)
 EXPECT = dict(dict.fromkeys(TRAPS, "runs"), **dict.fromkeys(
     ["cs_motor_link_missing", "one_current_pin", "sensor_init_missing", "sensor_link_missing", "init_foc_missing", "enable_after_failure", "resistance_missing"], "refused"),
     mode_changed_running="stopped", limit_changed_running="corrected", negative_limit_running="corrected", zero_limit_running="stopped",
     **dict.fromkeys(["supply_after_init", "wrong_pole_pairs", "magnets_for_pole_pairs", "align_voltage_high", "supply_wrong", "current_gain_wrong", "pid_limit_replaced"], "missed"))
+EXPECT["supply_absent"] = "refused"
+# with the object of the board: exactly the same as a right program, to the bit, for every mistake but this one
+EXPECT_ESC1 = dict(dict.fromkeys(TRAPS, "right"), none="runs", wrong_pole_pairs="missed", supply_absent="refused")
 NOISE = re.compile(r"^$|^\[sim|Monitor enabled|^MOT: ?(Init|Enable driver|Align|sensor dir|PP check: OK|Zero elec|Success|Ready|BLDCDriver linked)"
                    r"|^CS: (Switch|Inv)|FOC: alignment current|^Skip dir|^STM32-DRV|^TIM\d.*score|^STM32-CS: (Using|ADC|timer)", re.I)
 
@@ -73,7 +84,8 @@ def make(name):
     os.makedirs(os.path.dirname(ino), exist_ok=True)
     with open(ino, "w") as f:  # the object is in another folder
         f.write('#include "%s"\n#line 1 "focsystem.ino"\n' % os.path.abspath(os.path.join(SRC, "FocSystem.h")))
-        f.write(open(os.path.join(HERE, "focsystem.ino")).read().replace('#include "FocSystem.h"\n', "\n"))
+        text = open(os.path.join(HERE, "focsystem.ino")).read().replace('#include "FocSystem.h"\n', "\n")
+        f.write(text.replace('"Esc1Board.h"', '"%s"' % os.path.abspath(os.path.join(SRC, "Esc1Board.h"))))
     err = build.build_example(a.lib, ino, objs, exe, arch, defines=defs)
     if err:
         sys.exit("%s: %s" % (name, (str(next(iter(failed.values()), {}).get("line", "")) + "\n" + err)[:1500]))
@@ -87,6 +99,8 @@ def play(job):
     for f in os.listdir(d):
         os.remove(os.path.join(d, f))
     cfg = dict(SETUPS[setup][2], trap=TRAPS.index(trap), object=obj, quiet=quiet, tsim=3, setup_max=20, model_div=12, th0=20)
+    if trap == "supply_absent":  # the board on its USB cable, the program made for the main supply
+        cfg.update(vbus_said=cfg["vbus"], vbus=4)
     with open(os.path.join(d, "scenario.cfg"), "w") as f:
         f.writelines("%s=%r\n" % (k, float(v)) for k, v in sorted(cfg.items()))
     try:
@@ -127,19 +141,20 @@ for r in results:
     what = "%.1f rad/s for %g; A: start-up %.1f, then %.1f, end %.1f" % (r["speed"], r["target"], r["amps_start"], r["amps_run"], r["amps_end"]) if r["code"] == 0 \
         else "CRASH or stop, code %s" % r["code"]
     print("%-24s %-8s %s  %s\n%s" % (r["trap"], r["setup"], how, what, "".join("%37s | %s\n" % ("", s) for s in r["said"][:8])), end="")
+trace = lambda s, t, k: open(os.path.join(a.out, "runs", "%s-%s-%s" % (s, t, k), "trace.csv")).read()  # noqa: E731
 plain = {(r["setup"], r["trap"]): r for r in results if not r["object"] and not r["quiet"]}
 for r in results:
     if r["object"]:
-        want, near = EXPECT[r["trap"]], abs(r.get("speed", 0) - r["target"]) < 0.02 * r["target"]
+        want, near = (EXPECT_ESC1 if r["setup"] == "esc1" else EXPECT)[r["trap"]], abs(r.get("speed", 0) - r["target"]) < 0.02 * r["target"]
         ok = r["code"] == 0 and {
-            "runs": lambda: near, "refused": lambda: r["amps_run"] < 0.01, "stopped": lambda: r["amps_end"] < 0.01 and abs(r["speed"]) < 0.1,
+            "runs": lambda: near, "right": lambda: trace(r["setup"], r["trap"], "10") == trace(r["setup"], "none", "10"), "refused": lambda: r["amps_run"] < 0.01, "stopped": lambda: r["amps_end"] < 0.01 and abs(r["speed"]) < 0.1,
             "corrected": lambda: abs(r["speed"] - plain[r["setup"], r["trap"]]["speed"]) > 1,
             "missed": lambda: abs(r["speed"] - plain[r["setup"], r["trap"]]["speed"]) < 0.1}[want]()
         if not ok:
             print("CHANGED: %s on %s should be: %s" % (r["trap"], r["setup"], want))
             bad += 1
 for s in sorted({j[0] for j in jobs}):  # right program: every recorded value identical
-    t = [open(os.path.join(a.out, "runs", "%s-none-%s" % (s, k), "trace.csv")).read() for k in ("00", "10")]
+    t = [trace(s, "none", k) for k in ("00", "10")]
     print("right program, %-8s with and without the object: %s (%d lines)" % (s, "identical" if t[0] == t[1] else "DIFFERENT", t[0].count("\n")))
     bad += t[0] != t[1]
 sys.exit(1 if bad else 0)
