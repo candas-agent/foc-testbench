@@ -1480,6 +1480,7 @@ const char* MotorCharacteriser::reason() const {
 
 #ifndef SIMPLEFOC_DISABLE_DEBUG
 static void printLine(const __FlashStringHelper* name, float value, float margin, float unit) {
+  SimpleFOCDebug::print(F("CHAR: "));
   SimpleFOCDebug::print(name);
   SimpleFOCDebug::print(value * unit);
   SimpleFOCDebug::println(F(" +- "), margin * unit);
@@ -1494,16 +1495,16 @@ void MotorCharacteriser::print() const {
     SimpleFOCDebug::println(reason());
     return;
   }
-  printLine(F("CHAR: R [mOhm]: "), phase_resistance, phase_resistance_margin, 1e3f);
-  printLine(F("CHAR: Ld [uH]: "), axis_inductance.d, axis_inductance_margin.d, 1e6f);
-  printLine(F("CHAR: Lq [uH]: "), axis_inductance.q, axis_inductance_margin.q, 1e6f);
-  printLine(F("CHAR: KV [rpm/V]: "), motor.KV_rating, flux_linkage_margin / flux_linkage * motor.KV_rating, 1);
+  printLine(F("R [mOhm]: "), phase_resistance, phase_resistance_margin, 1e3f);
+  printLine(F("Ld [uH]: "), axis_inductance.d, axis_inductance_margin.d, 1e6f);
+  printLine(F("Lq [uH]: "), axis_inductance.q, axis_inductance_margin.q, 1e6f);
+  printLine(F("KV [rpm/V]: "), motor.KV_rating, flux_linkage_margin / flux_linkage * motor.KV_rating, 1);
   if (_isset(supply_scale) && relativeError(supply_scale, 1) > SUPPLY_DOUBT)
     SimpleFOCDebug::println(F("CHAR: CHECK supply voltage, pole pairs: KV / given = "), supply_scale);
   else if (_isset(sense_scale) && relativeError(sense_scale, 1) > SENSE_DOUBT)
     SimpleFOCDebug::println(F("CHAR: CHECK current sense gain: read / real = "), sense_scale);
-  printLine(F("CHAR: Inertia [mg.m2]: "), inertia, inertia_margin, 1e6f);
-  printLine(F("CHAR: Dry friction [mN.m]: "), dry_friction, dry_friction_margin, 1e3f);
-  printLine(F("CHAR: Viscous friction [uN.m.s]: "), viscous_friction, viscous_friction_margin, 1e6f);
+  printLine(F("Inertia [mg.m2]: "), inertia, inertia_margin, 1e6f);
+  printLine(F("Dry friction [mN.m]: "), dry_friction, dry_friction_margin, 1e3f);
+  printLine(F("Viscous friction [uN.m.s]: "), viscous_friction, viscous_friction_margin, 1e6f);
 #endif
 }

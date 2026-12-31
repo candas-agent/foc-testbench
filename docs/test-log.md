@@ -7413,7 +7413,14 @@ by a few tenths of a percent (friction: a few percent), as they do with the old 
 
 ## 2026-12-31 - Motor measurement: names as in SimpleFOC (Candas1/simplefoc-work#139)
 
-Drivers a593dae. Names only, taken from the library: a quantity that exists in `FOCMotor` has the same name (`phase_resistance`,
+Drivers 934815a. Names only, taken from the library: a quantity that exists in `FOCMotor` has the same name (`phase_resistance`,
 `axis_inductance.d`), functions are verbs in camelCase, variables snake_case, `_prev` for the value before, `_s` for the structs.
 Own struct `Direction` renamed: the library has an enum of that name. Simulation, 11 measurements (wheel, 5065, YT2804 with Halls,
 encoder, no sensor; Nema 17 with encoder, no sensor): output identical to the character before and after.
+
+Texts of `print()` and `reason()`: about 0.8 kB of characters, plus the code. GNU ld (checked on PC) stores once a text that is the same as another or
+its end, not a word repeated in the middle. Cut into shared pieces [bytes, clang for Cortex-M3, whole class 21000]: prefix `CHAR: ` in one place
+-45 (done); the causes in a table of pointers -29 more; packed in a single string -91 more (order of the enum must be kept, not done);
+causes said in two or three words -236 more (less clear, not done).
+
+The bench session firmware (`esc1_motorsession`) now uses this version too; replayed in full on the simulator.
