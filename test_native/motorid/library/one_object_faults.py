@@ -35,11 +35,16 @@ for when, t in (("from power up", -1), ("from power up, no check by initFOC", -1
 CASES += [("sensor A reads 20 % low", dict(GAIN_A=.8), {}, []), ("sensor A reads 5 % low", dict(GAIN_A=.95), {}, []), ("both sensors read 20 % low", dict(GAIN_A=.8, GAIN_B=.8), {}, []),
           ("sensor A shifts by 0.3 A while turning", dict(OFFSET_A=.3, FROM=TURN), {}, []), ("bad contact, B +0.1 ohm", dict(CONTACT_B=.1), {}, []),
           ("supply 22 V, told 26", {}, dict(vbus=22), []), ("supply 36 V, told 26", {}, dict(vbus=36), []), ("supply falls to 18 V while turning", {}, {}, [(TURN, "!vbus=18")]),
-          ("14 pole pairs told, 15 real", dict(PP=14), {}, []), ("rotor already turning, 2 rad/s", dict(SPIN=2), {}, []), ("rotor already turning, 10 rad/s", dict(SPIN=10), {}, []), ("16 pole pairs told, 15 real", dict(PP=16), {}, []), ("7 pole pairs told, 15 real", dict(PP=7), {}, []), ("motor wires A and B swapped", {}, dict(wire_a=1, wire_b=0), []), ("wheel held", {}, dict(tc=50, ts=50), []),
+          ("14 pole pairs told, 15 real", dict(PP=14), {}, []), ("rotor already turning, 2 rad/s", dict(SPIN=2), {}, []), ("rotor already turning, 10 rad/s", dict(SPIN=10), {}, []), ("rotor already turning, 20 rad/s", dict(SPIN=20), {}, []), ("heavy rotor already turning, 5 rad/s", dict(SPIN=5), dict(J=.0171), []), ("heavy rotor already turning, 10 rad/s", dict(SPIN=10), dict(J=.0171), []), ("16 pole pairs told, 15 real", dict(PP=16), {}, []), ("7 pole pairs told, 15 real", dict(PP=7), {}, []), ("motor wires A and B swapped", {}, dict(wire_a=1, wire_b=0), []), ("wheel held", {}, dict(tc=50, ts=50), []),
           ("wheel stopped while turning", {}, {}, [(TURN, "!load=30")]), ("extra load 0.3 N.m while turning", {}, {}, [(TURN, "!load=0.3")]),
           ("angle sensor frozen from power up", dict(FREEZE=1), {}, []), ("angle sensor frozen while turning", dict(FREEZE=1, FROM=TURN), {}, []), ("angle sensor frozen while held", dict(FREEZE=1, FROM=HELD), {}, []),
           ("Hall A cut", {}, {}, [(0, "!hall_open=a")]), ("Hall A cut while turning", {}, {}, [(TURN, "!hall_open=a")]), ("Halls A and B swapped", {}, dict(hall_swap0=1), []), ("encoder mounted the other way", {}, dict(sensor_rev=1), []),
           ("program late once by 5 ms while turning", {}, {}, [(TURN, "!loop_pause=0.005")])]
+KNOWN = dict(GIVEN_R=.198, GIVEN_KV=17.17)      # R and KV given by the program: the measurement can then doubt the supply voltage and the current sensors
+CASES += [("R and KV given, healthy", KNOWN, {}, []), ("R and KV given, 8 % off", dict(GIVEN_R=.18, GIVEN_KV=18.5), {}, []), ("KV given, supply 22 V, told 26", dict(GIVEN_KV=17.17), dict(vbus=22), []),
+          ("R and KV given, supply 22 V, told 26", KNOWN, dict(vbus=22), []), ("R and KV given, supply 36 V, told 26", KNOWN, dict(vbus=36), []),
+          ("R and KV given, both sensors read 20 % low", dict(KNOWN, GAIN_A=.8, GAIN_B=.8), {}, []), ("R and KV given, both sensors read 30 % high", dict(KNOWN, GAIN_A=1.3, GAIN_B=1.3), {}, []),
+          ("R and KV given, 7 pole pairs told, 15 real", dict(KNOWN, PP=7), {}, [])]
 CASES = [c for c in CASES if a.filter in c[0]]
 tmp = tempfile.mkdtemp()
 objs, failed = build.build_library(os.path.abspath(a.lib), tmp, 4)
@@ -62,7 +67,9 @@ def run(job):
         f.writelines("@%s %s\n" % x for x in lines)
     r = subprocess.run(["%s/k%d" % (tmp, k), d + "/c.cfg", d], capture_output=True, text=True, env=dict(os.environ, **{"PP": "15", **{q: str(v) for q, v in env.items()}}))
     with open(d + "/serial.log") as f:
-        x = next((list(map(float, ln.split()[1:])) for ln in f if ln.startswith("result")), None)
+        text = f.read().splitlines()
+    x = next((list(map(float, ln.split()[1:])) for ln in text if ln.startswith("result")), None)
+    doubt = "".join(", CHECK " + ("supply" if "supply" in ln else "current") + ln.split("=")[1].rstrip() for ln in text if "CHAR: CHECK" in ln)
     peak = [0, 0]
     over, before = 0, None                # charge that heats: time over 1.3 times the limit
     end = x[14] if x else 0
@@ -79,10 +86,11 @@ def run(job):
     wrong = {}
     if x[0] == 0:
         got = (*x[1:6], x[6] + 7 * x[7])
-        for n, v, tr, mg, most in zip(NAMES, got, TRUE, (*x[15:20], x[20] + 7 * x[21]), MOST):
+        true = [*TRUE[:4], cfg["J"], TRUE[5]]
+        for n, v, tr, mg, most in zip(NAMES, got, true, (*x[15:20], x[20] + 7 * x[21]), MOST):
             if abs(v - tr) > max(mg if n != "friction" else 0, most * tr):
                 wrong[n] = 100 * (v / tr - 1)
-    return WHY[int(x[0])], peak, over, wrong
+    return WHY[int(x[0])] + doubt, peak, over, wrong
 
 
 kinds = list(map(int, a.kinds.split(",")))
@@ -103,4 +111,4 @@ for c in CASES:
             said[o[0]] = said.get(o[0], 0) + 1
         bad = {n: max((o[3][n] for o in part if o[3] and n in o[3]), key=abs) for n in NAMES if any(o[3] and n in o[3] for o in part)}
         print("%-56s %-9s %-34s peak %5.1f A in initFOC, %5.1f A after, over 6.5 A for %4.0f ms%s" % (c[0], KIND[k][0], ", ".join("%s %d" % x for x in said.items()), max(o[1][0] for o in part), max(o[1][1] for o in part),
-              1e3 * max(o[2] for o in part), "   WRONG WITHOUT A WORD: " + " ".join("%s %+.0f %%" % x for x in bad.items()) if bad else ""), flush=True)
+              1e3 * max(o[2] for o in part), "   WRONG%s: " % ("" if any("CHECK" in q for q in said) else " WITHOUT A WORD") + " ".join("%s %+.0f %%" % x for x in bad.items()) if bad else ""), flush=True)

@@ -1,0 +1,169 @@
+healthy | Halls | ok
+healthy | encoder | ok
+healthy | no sensor | ok
+healthy, no check by initFOC | Halls | ok
+healthy, no check by initFOC | encoder | ok
+healthy, no check by initFOC | no sensor | ok
+current sensors inverted, no check by initFOC | Halls | sense wrong
+current sensors inverted, no check by initFOC | encoder | sense wrong
+current sensors inverted, no check by initFOC | no sensor | sense wrong
+current sensor A dead, from power up | Halls | sense wrong
+current sensor A dead, from power up | encoder | sense wrong
+current sensor A dead, from power up | no sensor | sense wrong
+current sensor B dead, from power up | Halls | not ready
+current sensor B dead, from power up | encoder | not ready
+current sensor B dead, from power up | no sensor | not ready
+both current sensors dead, from power up | Halls | not ready
+both current sensors dead, from power up | encoder | not ready
+both current sensors dead, from power up | no sensor | not ready
+phase A open, from power up | Halls | not ready
+phase A open, from power up | encoder | not ready
+phase A open, from power up | no sensor | not ready
+phase B open, from power up | Halls | not ready
+phase B open, from power up | encoder | not ready
+phase B open, from power up | no sensor | not ready
+phase C open, from power up | Halls | not ready
+phase C open, from power up | encoder | not ready
+phase C open, from power up | no sensor | not ready
+phase A open, from power up, no check by initFOC | Halls | not ready
+phase A open, from power up, no check by initFOC | encoder | not ready
+phase A open, from power up, no check by initFOC | no sensor | no current
+phase B open, from power up, no check by initFOC | Halls | not ready
+phase B open, from power up, no check by initFOC | encoder | not ready
+phase B open, from power up, no check by initFOC | no sensor | sense wrong
+phase C open, from power up, no check by initFOC | Halls | not ready
+phase C open, from power up, no check by initFOC | encoder | not ready
+phase C open, from power up, no check by initFOC | no sensor | sense wrong
+current sensor A dead, while held | Halls | no current
+current sensor A dead, while held | encoder | no current
+current sensor A dead, while held | no sensor | no current
+current sensor B dead, while held | Halls | bad fit
+current sensor B dead, while held | encoder | bad fit
+current sensor B dead, while held | no sensor | bad fit
+both current sensors dead, while held | Halls | no current
+both current sensors dead, while held | encoder | no current
+both current sensors dead, while held | no sensor | no current
+phase A open, while held | Halls | no current
+phase A open, while held | encoder | no current
+phase A open, while held | no sensor | no current
+phase B open, while held | Halls | sense wrong
+phase B open, while held | encoder | sense wrong
+phase B open, while held | no sensor | sense wrong
+phase C open, while held | Halls | sense wrong
+phase C open, while held | encoder | sense wrong
+phase C open, while held | no sensor | sense wrong
+current sensor A dead, while turning | Halls | sense wrong
+current sensor A dead, while turning | encoder | sense wrong
+current sensor A dead, while turning | no sensor | sense wrong
+current sensor B dead, while turning | Halls | sense wrong
+current sensor B dead, while turning | encoder | sense wrong
+current sensor B dead, while turning | no sensor | sense wrong
+both current sensors dead, while turning | Halls | no current
+both current sensors dead, while turning | encoder | no current
+both current sensors dead, while turning | no sensor | no current
+phase A open, while turning | Halls | no current
+phase A open, while turning | encoder | no current
+phase A open, while turning | no sensor | no current
+phase B open, while turning | Halls | sense wrong
+phase B open, while turning | encoder | sense wrong
+phase B open, while turning | no sensor | sense wrong
+phase C open, while turning | Halls | sense wrong
+phase C open, while turning | encoder | sense wrong
+phase C open, while turning | no sensor | sense wrong
+sensor A reads 20 % low | Halls | sense wrong
+sensor A reads 20 % low | encoder | sense wrong
+sensor A reads 20 % low | no sensor | sense wrong
+sensor A reads 5 % low | Halls | ok; wrong: R
+sensor A reads 5 % low | encoder | ok; wrong: R
+sensor A reads 5 % low | no sensor | ok; wrong: R
+both sensors read 20 % low | Halls | ok; wrong: R Lq Ld J friction
+both sensors read 20 % low | encoder | ok; wrong: R Lq Ld J friction
+both sensors read 20 % low | no sensor | ok; wrong: R Lq Ld J friction
+sensor A shifts by 0.3 A while turning | Halls | ok; wrong: J
+sensor A shifts by 0.3 A while turning | encoder | ok
+sensor A shifts by 0.3 A while turning | no sensor | ok
+bad contact, B +0.1 ohm | Halls | ok; wrong: R
+bad contact, B +0.1 ohm | encoder | ok; wrong: R
+bad contact, B +0.1 ohm | no sensor | ok; wrong: R
+supply 22 V, told 26 | Halls | ok; wrong: R Lq Ld KV J friction
+supply 22 V, told 26 | encoder | ok; wrong: R Lq Ld KV J friction
+supply 22 V, told 26 | no sensor | ok; wrong: R Lq Ld KV J friction
+supply 36 V, told 26 | Halls | ok; wrong: R Lq Ld KV J friction
+supply 36 V, told 26 | encoder | ok; wrong: R Lq Ld KV J friction
+supply 36 V, told 26 | no sensor | ok; wrong: R Lq Ld KV J friction
+supply falls to 18 V while turning | Halls | halves differ
+supply falls to 18 V while turning | encoder | halves differ
+supply falls to 18 V while turning | no sensor | halves differ
+14 pole pairs told, 15 real | Halls | ok; wrong: KV J
+14 pole pairs told, 15 real | encoder | sensor differs
+14 pole pairs told, 15 real | no sensor | ok; wrong: KV J
+rotor already turning, 2 rad/s | Halls | ok
+rotor already turning, 2 rad/s | encoder | ok
+rotor already turning, 2 rad/s | no sensor | ok
+rotor already turning, 10 rad/s | Halls | ok
+rotor already turning, 10 rad/s | encoder | ok
+rotor already turning, 10 rad/s | no sensor | ok
+rotor already turning, 20 rad/s | Halls | ok
+rotor already turning, 20 rad/s | encoder | ok
+rotor already turning, 20 rad/s | no sensor | ok
+heavy rotor already turning, 5 rad/s | Halls | ok
+heavy rotor already turning, 5 rad/s | encoder | ok
+heavy rotor already turning, 5 rad/s | no sensor | ok
+heavy rotor already turning, 10 rad/s | Halls | ok
+heavy rotor already turning, 10 rad/s | encoder | ok
+heavy rotor already turning, 10 rad/s | no sensor | ok
+16 pole pairs told, 15 real | Halls | ok; wrong: KV J
+16 pole pairs told, 15 real | encoder | sensor differs
+16 pole pairs told, 15 real | no sensor | ok; wrong: KV J
+7 pole pairs told, 15 real | Halls | ok; wrong: KV J friction
+7 pole pairs told, 15 real | encoder | sensor differs
+7 pole pairs told, 15 real | no sensor | ok; wrong: KV J friction
+motor wires A and B swapped | Halls | ok
+motor wires A and B swapped | encoder | ok
+motor wires A and B swapped | no sensor | ok
+wheel held | Halls | not ready
+wheel held | encoder | not ready
+wheel held | no sensor | not followed
+wheel stopped while turning | Halls | not followed
+wheel stopped while turning | encoder | not followed
+wheel stopped while turning | no sensor | not followed
+extra load 0.3 N.m while turning | Halls | ok; wrong: friction
+extra load 0.3 N.m while turning | encoder | ok; wrong: friction
+extra load 0.3 N.m while turning | no sensor | ok; wrong: friction
+angle sensor frozen from power up | Halls | not ready
+angle sensor frozen from power up | encoder | not ready
+angle sensor frozen while turning | Halls | sensor differs
+angle sensor frozen while turning | encoder | sensor differs
+angle sensor frozen while held | Halls | sensor differs
+angle sensor frozen while held | encoder | sensor differs
+Hall A cut | Halls | ok
+Hall A cut while turning | Halls | ok
+Halls A and B swapped | Halls | ok
+encoder mounted the other way | encoder | ok
+program late once by 5 ms while turning | Halls | ok
+program late once by 5 ms while turning | encoder | ok
+program late once by 5 ms while turning | no sensor | ok
+R and KV given, healthy | Halls | ok
+R and KV given, healthy | encoder | ok
+R and KV given, healthy | no sensor | ok
+R and KV given, 8 % off | Halls | ok
+R and KV given, 8 % off | encoder | ok
+R and KV given, 8 % off | no sensor | ok
+KV given, supply 22 V, told 26 | Halls | ok, CHECK supply; wrong: R Lq Ld KV J friction
+KV given, supply 22 V, told 26 | encoder | ok, CHECK supply; wrong: R Lq Ld KV J friction
+KV given, supply 22 V, told 26 | no sensor | ok, CHECK supply; wrong: R Lq Ld KV J friction
+R and KV given, supply 22 V, told 26 | Halls | ok, CHECK supply; wrong: R Lq Ld KV J friction
+R and KV given, supply 22 V, told 26 | encoder | ok, CHECK supply; wrong: R Lq Ld KV J friction
+R and KV given, supply 22 V, told 26 | no sensor | ok, CHECK supply; wrong: R Lq Ld KV J friction
+R and KV given, supply 36 V, told 26 | Halls | ok, CHECK supply; wrong: R Lq Ld KV J friction
+R and KV given, supply 36 V, told 26 | encoder | ok, CHECK supply; wrong: R Lq Ld KV J friction
+R and KV given, supply 36 V, told 26 | no sensor | ok, CHECK supply; wrong: R Lq Ld KV J friction
+R and KV given, both sensors read 20 % low | Halls | ok, CHECK current; wrong: R Lq Ld J friction
+R and KV given, both sensors read 20 % low | encoder | ok, CHECK current; wrong: R Lq Ld J friction
+R and KV given, both sensors read 20 % low | no sensor | ok, CHECK current; wrong: R Lq Ld J friction
+R and KV given, both sensors read 30 % high | Halls | ok, CHECK current; wrong: R Lq Ld J friction
+R and KV given, both sensors read 30 % high | encoder | ok, CHECK current; wrong: R Lq Ld J friction
+R and KV given, both sensors read 30 % high | no sensor | ok, CHECK current; wrong: R Lq Ld J friction
+R and KV given, 7 pole pairs told, 15 real | Halls | ok, CHECK supply; wrong: KV J friction
+R and KV given, 7 pole pairs told, 15 real | encoder | sensor differs
+R and KV given, 7 pole pairs told, 15 real | no sensor | ok, CHECK supply; wrong: KV J friction
