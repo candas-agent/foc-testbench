@@ -7217,7 +7217,7 @@ Off by default: it does not explain the low speed gaps to the board (2026-12-30)
 
 ## 2026-12-31: current ripple left once every fix is in, source by source (simulation only, asked by Candas, no issue)
 Last step of the 2026-12-29 entry "each improvement added" (per leg values, gains, hall table, zero before the start with the low sides on). Each defect of the model made ideal one at a time, then left alone on an ideal board.
-`circuit=1`, 12 ordinary boards x 2 seeds, 2 rad/s, 24/24 runs completed in every case; foc-testbench 764b293 or later main, Arduino-FOC-sim b6a4e05, library 195329a + patches/deadtime-per-leg.patch. Medians. Current = true dq current, harmonics 1-8 [mA];
+`circuit=1`, 12 ordinary boards x 2 seeds, 2 rad/s, 24/24 runs completed in every case; foc-testbench 0c420f0, Arduino-FOC-sim b6a4e05, library 195329a + patches/deadtime-per-leg.patch. Medians. Current = true dq current, harmonics 1-8 [mA];
 slow speed = harmonics 1-12 of the electrical turn, all speed = sd [mrad/s]; sound = A-weighted torque.
 
 | | current | slow speed | all speed | sound |
