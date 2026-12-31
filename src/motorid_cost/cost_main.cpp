@@ -7,6 +7,7 @@
  * The same file built on a PC (MID_COST_HOST, test_native/motorid/build.sh) prints the check sum and the values found.
  */
 #include "../motorid/motor_id.h"
+#include "../motorid/leg_loss.h"
 #ifdef MID_COST_HOST
 #include <cstdio>
 static inline uint32_t cycles() { return 0; }
@@ -56,6 +57,27 @@ static void wheel(const int32_t duty[3]) {
   turn += we * TS * .15915494f; if (turn >= 1.f) turn -= 1.f; if (turn < 0) turn += 1.f;
 }
 
+#ifdef MID_COST_LOSS
+struct { uint32_t state, mean, max, finish; loss_result found; } loss_cost;   // state 5: done; loss_period and loss_finish [cycles]
+static float lost(float i) { return i > 0 ? .6f * i / (i + .06f) : .4f * i / (.4f - i); }
+static void lossCost(uint32_t empty) {        // wheel held still: each leg is a resistance and the loss above
+  loss_config c = {}; c.kp = 20270; c.ki = 491; c.level = 1536; c.trip = 4096; c.sensed = 3; c.r[0] = c.r[1] = c.r[2] = R;
+  loss_start(&c); int32_t duty[3] = {16384, 16384, 16384}; int open = -1, st; float a = 0, b = 0; uint64_t total = 0; uint32_t n = 0;
+  for (;; n++) {
+    int32_t i[3] = {(int32_t)(a * 512.f) + noise(), (int32_t)(b * 512.f) + noise(), 0};
+    irqOff(); const uint32_t t0 = cycles(); st = loss_period(i, duty, &open); const uint32_t t = cycles() - t0 - empty; irqOn();
+    if (st != LOSS_BUSY) break;
+    total += t; if (t > loss_cost.max) loss_cost.max = t;
+    const float cc = -a - b; float u[3] = {VBUS * duty[0] / 32768.f - R * a - lost(a), VBUS * duty[1] / 32768.f - R * b - lost(b), VBUS * duty[2] / 32768.f - R * cc - lost(cc)};
+    if (open == 0) a = 0, b += TS / L * (u[1] - u[2]) / 2; else if (open == 1) b = 0, a += TS / L * (u[0] - u[2]) / 2;
+    else if (open == 2) a += TS / L * (u[0] - u[1]) / 2, b = -a; else { const float m = (u[0] + u[1] + u[2]) / 3; a += TS / L * (u[0] - m); b += TS / L * (u[1] - m); }
+  }
+  if (n) loss_cost.mean = (uint32_t)(total / n);
+  if (st == LOSS_DONE) { irqOff(); const uint32_t t0 = cycles(); st = loss_finish(VBUS, &loss_cost.found); loss_cost.finish = cycles() - t0 - empty; irqOn(); }
+  loss_cost.state = st == LOSS_DONE ? 5 : 100 + st;
+}
+#endif
+
 void setup() {
 #ifndef MID_COST_HOST
   *(volatile uint32_t*)0xE000EDFC |= (1u << 24);  // DEMCR.TRCENA
@@ -90,6 +112,9 @@ void setup() {
   r.still_mean = (uint32_t)(still / N_STILL);
   if (n > N_STILL) { r.free_mean = (uint32_t)(turning / (n - N_STILL)); r.poll_mean = (uint32_t)(poll / (n - N_STILL)); }
   if (st == MID_DONE) { irqOff(); const uint32_t t0 = cycles(); st = mid_finish(TS, &r.found); r.finish = cycles() - t0 - empty; irqOn(); }
+#ifdef MID_COST_LOSS
+  lossCost(empty);
+#endif
   r.end = (uint32_t)st; r.state = 5;
 }
 void loop() {}
@@ -99,6 +124,9 @@ int main() {
   setup(); const mid_result& f = mid_cost.found;
   std::printf("0x%08x end %u R %.5f Lq %.4f Ld %.4f mH flux %.5f dead %.3f us (A %.3f B %.3f C %.3f) Halls %.2f %.2f %.2f\n", (unsigned)mid_cost.sum, (unsigned)mid_cost.end, f.r, f.lq * 1e3, f.ld * 1e3,
               f.flux, f.dead * 1e6, f.phase[0] * 1e6, f.phase[1] * 1e6, f.phase[2] * 1e6, f.hall[0], f.hall[1], f.hall[2]);
+#ifdef MID_COST_LOSS
+  const loss_result& q = loss_cost.found; std::printf("loss: state %u, half %.3f %.3f A (true 0.060 0.400), height %.3f %.3f %.3f V (0.600), ratio %.3f (0.667), rms %.1f mV\n", (unsigned)loss_cost.state, q.half[0], q.half[1], q.height[0], q.height[1], q.height[2], q.ratio, 1e3 * q.rms);
+#endif
   return mid_cost.end == MID_DONE ? 0 : 1;
 }
 #endif

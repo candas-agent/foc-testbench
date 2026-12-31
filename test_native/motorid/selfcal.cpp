@@ -3,6 +3,8 @@
 //   ./selfcal key=value ...   model keys below; ga gb: true gains of the two sensors; raw=1: motor_id without the gains
 //   vbus=<V>; curve=<file>: also the whole loss curve of each leg, 11 currents, both signs (leg_curve below), as lines
 //   "I A B C" [A, V] for the DF command of the bench firmware (Candas1/simplefoc-work#139, trial, not in src/motorid)
+//   loss=1: src/motorid/leg_loss, the same loss as a formula calculated by the board code (V0..V10: the values of the DG command);
+//   pwm=<n>: steps of the timer per duty cycle 0..1 (F103 at 64 MHz: 2000), 0 = no rounding
 // Used by test_native/benchfw/compensate_all.py, which then runs the bench firmware on the same board.
 #include <cmath>
 #include <cstdio>
@@ -12,6 +14,7 @@
 #include <vector>
 #include "plant.h"
 #include "../../src/motorid/leg_id.h"
+#include "../../src/motorid/leg_loss.h"
 #include "../../src/motorid/motor_id.h"
 // Loss of each leg against its current, wheel still, after leg_id. Commanded voltage of leg x = node voltage + L_x(i_x).
 //   one phase open, i through two legs, the six ways: R i of the pair + L_p(i) - L_n(-i): gives all the L but for a part common to the
@@ -69,7 +72,7 @@ static bool leg_curve(const PlantParams& p, const std::map<std::string, double>&
 int main(int argc, char** argv) {
   std::map<std::string, double> k = {{"R", .172}, {"tsw", .34e-6}, {"tasym", .305e-6}, {"coss", 2.8e-9}, {"qboot", .09e-6}, {"vf", .33}, {"h5", .0055}, {"h7", -.0014},   // circuit=1
     {"dta", 0}, {"dtb", 0}, {"dtc", 0}, {"dsa", 0}, {"dsb", 0}, {"dsc", 0}, {"hoff", -1.1}, {"hea", .5}, {"heb", -.4}, {"hec", -.4}, {"hda", .3}, {"hdb", .25}, {"hdc", .05},
-    {"ga", 1}, {"gb", 1}, {"noise", .063}, {"seed", 1}, {"th", 1}, {"raw", 0}, {"kv", 17.17}, {"vbus", 26}, {"avg", 1600}, {"za", 0}, {"zb", 0}};
+    {"ga", 1}, {"gb", 1}, {"noise", .063}, {"seed", 1}, {"th", 1}, {"raw", 0}, {"kv", 17.17}, {"vbus", 26}, {"avg", 1600}, {"loss", 0}, {"pwm", 2000}, {"za", 0}, {"zb", 0}};
   const char* curve = nullptr;
   for (int a = 1; a < argc; a++) { std::string s = argv[a]; auto e = s.find('='); if (s.rfind("curve=", 0) == 0) { curve = argv[a] + 6; continue; } if (e == s.npos || !k.count(s.substr(0, e))) { std::fprintf(stderr, "unknown %s\n", argv[a]); return 2; } k[s.substr(0, e)] = atof(s.c_str() + e + 1); }
   PlantParams p; p.vbus = k["vbus"]; p.fpwm = 16000; p.td = 0.625e-6; p.rds = 0.008; p.Ld = 0.358e-3; p.Lq = 0.430e-3;   // inductances as the bench firmware's model: no eddy currents
@@ -107,5 +110,19 @@ int main(int argc, char** argv) {
   std::printf("failed=0 ga=%.5f gb=%.5f U=%.5f a=%.5f R=%.5f Lq=%.6g Ld=%.6g KV=%.4f", l.gain[0], l.gain[1], u, r.q / (2 * u), r.r, r.lq, r.ld, psi / r.flux);   // loss along phase A: 4/3 U - 2 U a / i
   const double m = (l.dead[0] + l.dead[1] + l.dead[2]) / 3;
   for (int x = 0; x < 3; x++) std::printf(" L%c=%.5f S%c=%.5f h%c=%.3f p%c=%.5f", "abc"[x], (l.dead[x] - m) * p.vbus / ts, "abc"[x], l.shift[x] * p.vbus / ts, "abc"[x], r.hall[x], "abc"[x], r.phase[x] * p.vbus / ts);
+  if (k["loss"]) {
+    PlantParams q = p; q.adc3 = true; Plant plant(q); plant.th = k["th"]; loss_config c = {kp, ki, 3 * 512, 8 * 512, 3, {l.r[0], l.r[1], l.r[2]}}; int open; loss_result o;
+    plant.setEnabled(true); plant.setDuty(.5, .5, .5); loss_start(&c); double top = 0; long n = 0;
+    auto step = [&](int32_t d) { return k["pwm"] > 0 ? std::round(d / 32768. * k["pwm"]) / k["pwm"] : d / 32768.; };
+    for (;; n++) {
+      plant.advance(ts); int32_t i[3] = {(int32_t)std::lround(read(plant.adc_a, 0) / l.gain[0] * 512), (int32_t)std::lround(read(plant.adc_b, 1) / l.gain[1] * 512), 0}, d[3];
+      st = loss_period(i, d, &open); if (st != LOSS_BUSY) break;
+      plant.setPhaseEnable(open < 0 ? 7 : 7 & ~(1 << open)); plant.setDuty(step(d[0]), step(d[1]), step(d[2]));
+      double a, b, z; plant.phaseCurrents(a, b, z); top = std::max({top, std::fabs(a), std::fabs(b), std::fabs(z)});
+    }
+    if (st != LOSS_DONE || loss_finish(p.vbus, &o) != LOSS_DONE) { std::printf(" failed=3\n"); return 1; }
+    std::printf(" V0=%.5f V1=%.5f", o.half[0], o.half[1]); for (int x = 0; x < 3; x++) std::printf(" V%d=%.5f V%d=%.5f V%d=%.5f", 2 + 3 * x, o.height[x], 3 + 3 * x, o.height[x] * o.ratio, 4 + 3 * x, o.shift[x]);
+    std::printf(" Vrms=%.5f Vtime=%.2f Vtop=%.2f", o.rms, n * ts, top);
+  }
   std::printf("\n"); if (curve && !leg_curve(p, k, l, curve)) { std::fprintf(stderr, "curve failed\n"); return 1; } return 0;
 }
