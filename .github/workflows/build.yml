@@ -42,16 +42,6 @@ jobs:
           "$bin/arm-none-eabi-objdump" -d -C .pio/build/${{ matrix.env }}/firmware.elf | awk '
             /^[0-9a-f]+ </ { f = $0; sub(/^[0-9a-f]+ </, "", f); sub(/>:$/, "", f) }
             /\tbl?(\.w)?\t.*<(__(aeabi_)?(d(add|sub|mul|div|cmp[a-z]*|2[a-z]+|rsub)|f2d|u?i2d|u?l2d|(add|sub|mul|div)df3)|(__ieee754_)?logf?|_?malloc(_r)?)>/ { t = $0; sub(/.*</, "", t); sub(/>.*/, "", t); print t "  <-  " f }' | sort | uniq -c
-      - name: All the symbols and all the calls
-        run: |
-          bin=$(dirname "$(find ~/.platformio/packages -name arm-none-eabi-nm | head -1)")
-          elf=.pio/build/${{ matrix.env }}/firmware.elf
-          "$bin/arm-none-eabi-nm" -S -C -t d "$elf" | sed 's/^/SYM /'
-          "$bin/arm-none-eabi-objdump" -d -C "$elf" | awk '
-            /^[0-9a-f]+ </ { f = $0; sub(/^[0-9a-f]+ </, "", f); sub(/>:$/, "", f) }
-            /\tbl?(\.w)?\t.*<[^+]*>$/ { t = $0; sub(/^[^<]*</, "", t); sub(/>$/, "", t); if (t != f) print "CALL " f " -> " t }' | sort | uniq -c
-          "$bin/arm-none-eabi-size" -A "$elf" | head -20
-          "$bin/arm-none-eabi-objdump" -s -j .rodata "$elf" | cut -c45- | tr -d '\n' | sed 's/^/RODATA /'
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.env }}
