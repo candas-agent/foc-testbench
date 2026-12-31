@@ -36,6 +36,12 @@ jobs:
           bin=$(dirname "$(find ~/.platformio/packages -name arm-none-eabi-nm | head -1)")
           find .pio/build/${{ matrix.env }}/src -name '*.o' -exec "$bin/arm-none-eabi-size" {} +
           "$bin/arm-none-eabi-nm" --size-sort -S -r -t d .pio/build/${{ matrix.env }}/firmware.elf | head -80
+      - name: Which functions use floating point in double, logf or malloc
+        run: |
+          bin=$(dirname "$(find ~/.platformio/packages -name arm-none-eabi-nm | head -1)")
+          "$bin/arm-none-eabi-objdump" -d -C .pio/build/${{ matrix.env }}/firmware.elf | awk '
+            /^[0-9a-f]+ </ { f = $0; sub(/^[0-9a-f]+ </, "", f); sub(/>:$/, "", f) }
+            /\tbl?(\.w)?\t.*<(__(aeabi_)?(d(add|sub|mul|div|cmp[a-z]*|2[a-z]+|rsub)|f2d|u?i2d|u?l2d|(add|sub|mul|div)df3)|(__ieee754_)?logf?|_?malloc(_r)?)>/ { t = $0; sub(/.*</, "", t); sub(/>.*/, "", t); print t "  <-  " f }' | sort | uniq -c
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.env }}

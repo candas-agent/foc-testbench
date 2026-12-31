@@ -7410,3 +7410,29 @@ by a few tenths of a percent (friction: a few percent), as they do with the old 
   another reason, or another list of wrong values). The old code with the same tiny change gives 7 to 11 changes. Accepted.
 - Nema 17, healthy, three phase driver: outside the goal in 1 of 4 replays with the old code, 2 of 4 with the new one.
   Too few to tell a difference; the check itself passes.
+
+## 2026-12-31 - Motor measurement: names as in SimpleFOC (Candas1/simplefoc-work#139)
+
+Drivers 1b1b5cd. Names only, taken from the library: a quantity that exists in `FOCMotor` has the same name (`phase_resistance`,
+`axis_inductance.d`), functions are verbs in camelCase, variables snake_case, `_prev` for the value before, `_s` for the structs.
+Own struct `Direction` renamed: the library has an enum of that name. Simulation, 11 measurements (wheel, 5065, YT2804 with Halls,
+encoder, no sensor; Nema 17 with encoder, no sensor): output identical to the character before and after.
+
+Texts of `print()` and `reason()`: about 0.8 kB of characters, plus the code. GNU ld (checked on PC) stores once a text that is the same as another or
+its end, not a word repeated in the middle. Cut into shared pieces [bytes, clang for Cortex-M3, whole class 21000]: prefix `CHAR: ` in one place
+-45 (done); the causes in a table of pointers -29 more; packed in a single string -91 more (order of the enum must be kept, not done);
+causes said in two or three words -236 more (less clear, not done).
+
+The bench session firmware (`esc1_motorsession`) now uses this version too; replayed in full on the simulator.
+
+Repetitions in the compiled code (clang, Cortex-M3, -Os): longest repeated sequence = the speed of a block, inlined twice in `addWindow`;
+now one function, and one product less in `findPeriods`: 20955 -> 20815 bytes, output still identical on the 11 measurements. The automatic
+outliner of LLVM, which moves every repeated sequence into a function, would only take 1.3 % more. The bulk is not repetition: about 780 calls
+for the floating point operations (no FPU on the F103).
+Real builds, F103: 67224 -> 67204 (prefix of the texts) -> 67168 bytes (speed of a block).
+
+Double arithmetic (Candas' idea). `build.yml` now lists which functions of the firmware use `double`, `logf` or `malloc` (calls found in the
+disassembled program). Neither the measurement nor its test program uses `double`; the only user is `Sensor::getPreciseAngle()` of the library, which
+nobody calls, in the library or in the drivers, but which is virtual, so always linked. Without the word `virtual` (trial, Arduino-FOC branch
+claude/project-thread-05r2np), the same F103 program goes from 67784 to 65776 bytes: **2008 bytes less**, for every SimpleFOC program on a chip that
+has no hardware for doubles. A sensor class of a user that overrides it would no longer be called through `Sensor*`. Build 52972352971, compiled only.

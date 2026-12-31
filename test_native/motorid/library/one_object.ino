@@ -97,8 +97,8 @@ void loop() {
 #endif
   if (meter.step() || said) return;
   said = true;
-  const float x[] = {(float)meter.why, meter.R, meter.Lq * 1000, meter.Ld * 1000, motor.KV_rating, meter.inertia, meter.dry, meter.viscous, meter.dead_volts, meter.knee, meter.held_seconds, meter.seconds, (float)meter.tries, _isset(meter.zero_shift) ? meter.zero_shift * 57.29578f : 0, started,
-    meter.R_margin, meter.Lq_margin * 1000, meter.Ld_margin * 1000, meter.flux_margin / meter.flux * motor.KV_rating, meter.inertia_margin, meter.dry_margin, meter.viscous_margin, meter.delay, (float)sizeof meter, meter.supply_scale, meter.sense_scale};
+  const float x[] = {(float)meter.refusal_cause, meter.phase_resistance, meter.axis_inductance.q * 1000, meter.axis_inductance.d * 1000, motor.KV_rating, meter.inertia, meter.dry_friction, meter.viscous_friction, meter.deadtime_voltage, meter.deadtime_threshold, meter.held_seconds, meter.seconds, (float)meter.tries, _isset(meter.zero_shift) ? meter.zero_shift * 57.29578f : 0, started,
+    meter.phase_resistance_margin, meter.axis_inductance_margin.q * 1000, meter.axis_inductance_margin.d * 1000, meter.flux_linkage_margin / meter.flux_linkage * motor.KV_rating, meter.inertia_margin, meter.dry_friction_margin, meter.viscous_friction_margin, meter.sensing_delay, (float)sizeof meter, meter.supply_scale, meter.sense_scale};
   SimpleFOCDebug::enable(&Serial); meter.print();
   Serial.print("result"); for (float v : x) { Serial.print(" "); Serial.print(v, 10); } Serial.println();
 #if defined(CHECK_ZERO) && SENSOR_KIND < 4

@@ -87,19 +87,19 @@ void measure(float limit) {
     meter.start(PERIODS / (float)motor.driver->pwm_frequency, limit);
   }
   if (meter.step()) return;
-  if (meter.at != MotorCharacteriser::DONE) {
+  if (meter.stage != MotorCharacteriser::DONE) {
     Serial.print("REASON "); Serial.println(meter.reason());
     return stopAll("refused");
   }
   done();
-  value("R", meter.R); value("R_margin", meter.R_margin); value("Ld", meter.Ld * 1e3f); value("Ld_margin", meter.Ld_margin * 1e3f);
-  value("Lq", meter.Lq * 1e3f); value("Lq_margin", meter.Lq_margin * 1e3f); value("KV", motor.KV_rating, 3);
-  value("KV_margin", meter.flux_margin / meter.flux * motor.KV_rating, 3); value("J", meter.inertia, 6); value("J_margin", meter.inertia_margin, 6);
-  value("dry", meter.dry, 4); value("dry_margin", meter.dry_margin, 4); value("viscous", meter.viscous, 5); value("viscous_margin", meter.viscous_margin, 5);
-  value("dead", meter.dead_volts, 4); value("knee", meter.knee, 3); value("seconds", meter.seconds, 2); value("tries", meter.tries, 0);
+  value("R", meter.phase_resistance); value("R_margin", meter.phase_resistance_margin); value("Ld", meter.axis_inductance.d * 1e3f); value("Ld_margin", meter.axis_inductance_margin.d * 1e3f);
+  value("Lq", meter.axis_inductance.q * 1e3f); value("Lq_margin", meter.axis_inductance_margin.q * 1e3f); value("KV", motor.KV_rating, 3);
+  value("KV_margin", meter.flux_linkage_margin / meter.flux_linkage * motor.KV_rating, 3); value("J", meter.inertia, 6); value("J_margin", meter.inertia_margin, 6);
+  value("dry", meter.dry_friction, 4); value("dry_margin", meter.dry_friction_margin, 4); value("viscous", meter.viscous_friction, 5); value("viscous_margin", meter.viscous_friction_margin, 5);
+  value("dead", meter.deadtime_voltage, 4); value("knee", meter.deadtime_threshold, 3); value("seconds", meter.seconds, 2); value("tries", meter.tries, 0);
   if (_isset(meter.zero_shift)) { value("zero_deg", meter.zero_shift * 57.29578f, 2); value("sensor_us", meter.sensor_lag * 1e6f, 0); }
   timing();
-  if (!(meter.R > R_LOW && meter.R < R_HIGH && motor.KV_rating > KV_LOW && motor.KV_rating < KV_HIGH)) {
+  if (!(meter.phase_resistance > R_LOW && meter.phase_resistance < R_HIGH && motor.KV_rating > KV_LOW && motor.KV_rating < KV_HIGH)) {
     Serial.println();
     return stopAll("values_far_from_this_wheel");
   }
@@ -116,8 +116,8 @@ void startSpeedControl(bool compensated) {
   motor.LPF_velocity.Tf = .005f;
   motor.tuneCurrentController(200);
   motor.updateCurrentLimit(SPEED_AMPS);
-  motor.deadtime_compensation = compensated ? meter.dead_volts : 0;
-  motor.deadtime_comp_threshold = meter.knee;
+  motor.deadtime_compensation = compensated ? meter.deadtime_voltage : 0;
+  motor.deadtime_comp_threshold = meter.deadtime_threshold;
   // the Halls give one angle per 4 degrees of the wheel: at 2 rad/s, 28 times per second. The gains must stay far below that
   motor.tuneVelocityController(HALLS_BANDWIDTH);
   motor.target = 0;
@@ -210,7 +210,7 @@ void work() {
       motor.enable();
       const int code = motor.characteriseMotor(ALIGN_VOLTS);
       done(); value("code", code, 0); value("R", motor.phase_resistance); value("Ld", motor.axis_inductance.d * 1e3f); value("Lq", motor.axis_inductance.q * 1e3f);
-      motor.phase_resistance = meter.R; motor.axis_inductance = {meter.Ld, meter.Lq};  // the next steps use the values of the meter
+      motor.phase_resistance = meter.phase_resistance; motor.axis_inductance = meter.axis_inductance;  // the next steps use the values of the meter
       return nextTask();
     }
     default: return;
