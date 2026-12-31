@@ -89,7 +89,7 @@ void measure(float limit) {
   done();
   value("R", meter.phase_resistance); value("R_margin", meter.phase_resistance_margin); value("Ld", meter.axis_inductance.d * 1e3f); value("Ld_margin", meter.axis_inductance_margin.d * 1e3f);
   value("Lq", meter.axis_inductance.q * 1e3f); value("Lq_margin", meter.axis_inductance_margin.q * 1e3f); value("KV", motor.KV_rating, 3);
-  value("KV_margin", meter.flux_linkage_margin / meter.flux_linkage * motor.KV_rating, 3); value("J", meter.inertia, 6); value("J_margin", meter.inertia_margin, 6);
+  value("KV_margin", meter.flux_linkage_margin / meter.flux_linkage * motor.KV_rating, 3); value("J", meter.inertia, 8); value("J_margin", meter.inertia_margin, 8);
   value("dry", meter.dry_friction, 4); value("dry_margin", meter.dry_friction_margin, 4); value("viscous", meter.viscous_friction, 5); value("viscous_margin", meter.viscous_friction_margin, 5);
   value("dead", meter.deadtime_voltage, 4); value("knee", meter.deadtime_threshold, 3); value("seconds", meter.seconds, 2); value("tries", meter.tries, 0);
   if (_isset(meter.zero_shift)) { value("zero_deg", meter.zero_shift * 57.29578f, 2); value("sensor_us", meter.sensor_lag * 1e6f, 0); }
@@ -226,9 +226,12 @@ bool blocking() { return task == ALIGN_HALLS || task == OLD_MEASURE; }
 float encoderSpeed() {
   static uint32_t from_us = 0;
   static float angle_before = 0, speed = 0;
-  const float seconds = (_micros() - from_us) * 1e-6f, angle = motor.sensor->getAngle();
+  const float seconds = (_micros() - from_us) * 1e-6f;
   if (seconds < .01f) return speed;
-  speed = seconds < .02f ? (angle - angle_before) / seconds : 0;  // longer: first call of the step
+  const bool first = seconds > .02f;  // of the step. The sensor was not read while the motor was off: its last angle is old
+  if (first) motor.sensor->update();
+  const float angle = motor.sensor->getAngle();
+  speed = first ? 0 : (angle - angle_before) / seconds;
   angle_before = angle;
   from_us = _micros();
   return speed;

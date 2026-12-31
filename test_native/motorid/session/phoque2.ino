@@ -26,7 +26,7 @@ void useSensor() {
   motor.linkSensor(&sensor);
   motor.controller = MotionControlType::torque;
   motor.sensor_direction = setting("DIRECTION", -1) > 0 ? Direction::CW : Direction::CCW;
-  motor.zero_electric_angle = setting("ZERO", 0);
+  motor.zero_electric_angle = setting("ZERO", .33f);  // the right one is 0: 19 degrees wrong
   motor.torque_controller = TorqueControlType::voltage;
 }
 #include "../../../src/motorsession/limits_phoque2.h"

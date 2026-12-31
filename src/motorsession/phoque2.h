@@ -47,8 +47,17 @@ void prepareBoard() {
 
 // The bus voltage is on ADC1, the currents on ADC2. Not analogRead(): at its end it resets both. The library sets ADC1 up at the first
 // reading, then each call gives the conversion started by the one before, with a longer sampling (247.5 cycles: 6 us)
+float _readRegularADCVoltage(const int pin);  // of the library, not in SimpleFOC.h
 void prepareReadings() {
   _readRegularADCVoltage(BUS_PIN);
+  LL_ADC_Disable(ADC1);  // its zero is not calibrated by the library: 10 steps are 0.2 V of the bus
+  while (LL_ADC_IsEnabled(ADC1)) {}
+  LL_ADC_StartCalibration(ADC1, LL_ADC_SINGLE_ENDED);
+  while (LL_ADC_IsCalibrationOnGoing(ADC1)) {}
+  delay(1);
+  LL_ADC_ClearFlag_ADRDY(ADC1);
+  LL_ADC_Enable(ADC1);
+  while (!LL_ADC_IsActiveFlag_ADRDY(ADC1)) {}
   LL_ADC_SetChannelSamplingTime(ADC1, LL_ADC_CHANNEL_15, LL_ADC_SAMPLINGTIME_247CYCLES_5);
   LL_ADC_REG_StartConversion(ADC1);
   delay(1);

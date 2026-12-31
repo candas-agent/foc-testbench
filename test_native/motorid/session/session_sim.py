@@ -45,7 +45,7 @@ CASES_PHOQUE2 = dict({"start %.1f" % x: dict(th0=x) for x in (0, .8, 1.6, 2.4, 3
     "stop: PC silent while turning": dict(silent=8.5), "stop: X while turning": F((8.5, "X")), "stop: supply off while turning": F((8.5, "!battery_open=1")),
     "stop: supply 24 V": dict(vbus=24), "stop: supply 9 V": dict(vbus=9), "stop: motor blocked": dict(ts=5, tc=5),
     "stop: current V dead": dict(pin_cs_b=99), "stop: current V inverted": dict(cs_inv_b=1), "stop: V and W swapped": dict(pin_cs_b=16, pin_cs_c=15),
-    "stop: other motor, wheel 6427": dict(WHEEL), "stop: gate driver fault": E(DRIVER_FAULT=8.5), "loop held up 20 ms": F((8.4, "!loop_pause=.02")),
+    "stop: other motor, wheel 6427": dict(WHEEL), "stop: gate driver fault": E(DRIVER_FAULT=13), "loop held up 20 ms": F((8.4, "!loop_pause=.02")),
     "encoder stops while turning": E(ENCODER_STOPS=45), "encoder stopped from the start": E(ENCODER_STOPS=1), "encoder direction wrong": E(DIRECTION=1),
     "bus 470 uF": dict(cbus=470e-6), "bus 220 uF": dict(cbus=220e-6), "supply that absorbs": dict(isink=1000), "noise x2": dict(cs_noise=.1),
     "friction x2": dict(tc=.0324), "cogging x2": dict(cog=.028)})
