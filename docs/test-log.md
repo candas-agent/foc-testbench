@@ -7463,3 +7463,22 @@ G431: 51952, without I2C 47296 (-4656), without all four 42908 (-9044).
 - `characteriseMotor()` + `logf` are really used here (`tuneCurrentController()` calls them).
 - Leaving out the two sensor files needs no change of the library: `env.AddBuildMiddleware(lambda node: None, "*MagneticSensorI2C.cpp")` in a
   script, as scripts/skip_hwencoder.py does.
+
+## 2026-12-31 - I2C and SPI sensors with inline functions: Wire and SPI only linked when used (Candas1/simplefoc-work#139)
+
+Trial, nothing proposed to SimpleFOC. Arduino-FOC branch claude/project-thread-05r2np, ec0aee7 against c9ffdbc: the functions of `MagneticSensorI2C` and
+`MagneticSensorSPI` move unchanged from the .cpp to the .h, with `inline`; only the chip configurations stay in the .cpp. No option, nothing to
+change in a sketch. Same program as above (`getPreciseAngle()` already not virtual), foc-testbench trial envs `inl_*`, compiled only, flash [bytes]:
+
+| Program | before | after |
+|---|---|---|
+| F103, Halls | 48252 | **42984** (-5268, RAM -352) |
+| F103, AS5600 on I2C | 51152 | 50788 (-364) |
+| F103, AS5048 on SPI | 49888 | 44856 (-5032) |
+| F103, Halls, core main d6e6a0a | 50616 | **41768** (-8848) |
+| G431, Halls | 50328 | 45348 (-4980) |
+
+Simulator (dev 3df6a6f): 70 targeted cases (I2C and SPI readings, sensor mounted either way, AS5047 / MA730 / AS5600 on the six simulated STM32):
+every printed number identical before and after.
+Compile workflows of the library: STM32 (8 boards), AVR, RP2040, SAMD, MBED, Silabs, Zephyr pass. ESP32 (2 of 4 boards) and Teensy fail exactly
+as before the change. Not run on a board.
