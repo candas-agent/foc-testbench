@@ -7365,3 +7365,20 @@ MotorCharacteriser takes a `StepperMotor` (two H-bridges) or a `HybridStepperMot
 - Library: `initFOC()` refuses 100 pole pairs (it wants 1/101 of a turn, the motor makes 1/100 less what friction holds back); `motor.sensor_direction` given skips it.
 - Not modelled: energy sent back to the supply by a stepper, Ld different from Lq, ripple of the coil currents (averaged in the dead time only).
 - Size (build 52954233558): added by the measurement on the F103 19.2 kB of flash, 2.1 kB of RAM (68844 against 49644 bytes); 17.8 kB before the stepper motors (67472, build 52936077099): +1.4 kB, also for a three phase motor. The goal was +0.3 kB: missed, left so (program removed once the values are copied). G431: 17.9 kB, 17.9 with a StepperMotor.
+
+## 2026-12-31: the 4 values of the leg loss calculated by the board itself (simulation only, no issue)
+`src/motorid/leg_loss.c`: board code (C, called in the PWM interrupt, then one calculation). Wheel aligned at 3 A in 12 directions (two legs with the third open, or one leg against the two others), 7 currents each: 2.12 1.06 0.53 0.27 0.19 0.13 0.09 A;
+then least squares on one loss shape per current sign, a height and a shift per leg: the 11 numbers of `DG`. 16.3 s of test, peak true current 3.3-4.0 A (12 boards, both stages, no failure). Uses the current gains and the resistances of leg_id.
+Bench: selfcal `loss=1`, compensate_all.py case `all_board`. Wheel with the correction, everything measured by the board + `SV2`, true current ripple (harmonics 1-8), median (worst) [mA]:
+
+| | boards | before (one loss per leg) | formula fitted by the PC | formula from the board code |
+|---|---|---|---|---|
+| `circuit=1`, 2 rad/s | 8 | 19.2 (28.1) | 12.9 (14.9) | 13.4 (15.8) |
+| same, boards not used to choose the currents | 4 | 19.4 (23.3) | 13.3 (14.6) | 13.1 (16.2) |
+| ngspice legs, 2 rad/s | 6 | 21.5 (25.7) | 10.3 (11.5) | 9.3 (10.8) |
+| `circuit=1`, 5 rad/s | 4 | 23.8 (31.3) | 20.1 (20.8) | 24.8 (25.8): **no gain** |
+
+- The result depends a lot on the measurements below 0.1 A. Taking two legs side by side as sharing the current in equal halves, with currents down to 0.06 A: 16 mA. Leaving out every measurement with a leg under 0.08 A: 20-23 mA, worse than nothing.
+  Kept: real current of each leg, 2.12 A added, 0.09 A only through two legs (0.045 A in a leg does not follow the formula). To be checked again on a real board before trusting it.
+- The voltage error at 0.38 A does not predict the ripple (56 mV in the bad variant, but 35 mV for the good PC fit and 24 mV for a mediocre one): judge on the wheel.
+- F103 (env `motorid_cost_loss_f103`, compiled only): 2.1 KB of flash (without the math functions shared with motor_id) and 0.9 KB of RAM during the test. Calculation time not measured: needs a board, USB only (`loss_cost` in cost_main.cpp).
