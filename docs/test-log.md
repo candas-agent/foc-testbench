@@ -7510,7 +7510,7 @@ Simulated and compiled only, nothing flashed. docs/motor-session.md: the motor m
 (`src/motorsession/session.h`) now serve both boards; pins and limits are in one file per board. Env `phoque2_motorsession` (build 53025274649, 96.8 KB of flash, 9.2 KB of RAM),
 Arduino-FOC 2d71039 (27268f7 + the sampling time of 479ff25), drivers 1b1b5cd; `esc1_motorsession` 80.9 KB.
 
-- Phoque2: 29 cases, 14 to the end within 2 % (friction 13 %), 15 faults stopped with the motor off. The bell reaches 175 rad/s.
+- Phoque2: 31 cases, 14 to the end within 2 % (friction 13 %), 17 faults stopped with the motor off. The bell reaches 175 rad/s.
 - `motor.voltage_limit` of 1, 1.5 or 2 V to turn slower: refused; 3 V: measured at the second try, 76 rad/s, but 8.0 A and 15.7 V on the bus. Left at 12 V.
 - Found on the way: a speed cut computed from the first encoder angle after a pause stopped good sessions (the angle was old). Fixed, replayed.
 - ESC1: the 24 cases give the same lines as before the change (calculation times and the added decimals of the inertia left out).

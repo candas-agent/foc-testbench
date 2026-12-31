@@ -117,9 +117,9 @@ Success: the measurements agree within their margins, with and without the encod
 within 10 %, inertia and friction within 10 %.
 
 ### Played on the simulator
-`session_sim.py --board phoque2`: 29 cases. 14 sessions reach the end (6 starting angles, no encoder, program held up 20 ms, bus of 470 and 220 uF, supply that
+`session_sim.py --board phoque2`: 31 cases. 14 sessions reach the end (6 starting angles, no encoder, program held up 20 ms, bus of 470 and 220 uF, supply that
 absorbs, noise x2, friction x2, cogging x2): R within 1 %, Ld, Lq, KV, J within 2 %, friction within 13 %. An encoder zero wrong by 19 degrees is found within 2 degrees, then
-0.1. Highest current 7.3 A and bus 14.7 V, with the cogging doubled; 6.8 A and 12.2 V otherwise. 15 faults all end with the motor off: PC silent, stop asked, supply cut (also at
+0.1. Highest current 7.3 A and bus 14.7 V, with the cogging doubled; 6.8 A and 12.2 V otherwise. The 17 faults all end with the motor off: PC silent, stop asked, supply cut (also at
 full speed), fault of the DRV8323, 24 V, 9 V, motor blocked, current sensor dead, inverted or swapped, other motor, encoder that stops or is reversed.
 
 Not covered: the code of the STM32G431 (ADC, SPI, DRV8323, bus voltage: compiled only), the SC60228 itself (a 12-bit SPI encoder stands for it), the gain errors of the
