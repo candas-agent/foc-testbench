@@ -165,6 +165,7 @@ class MotorCharacteriser {
   void restoreMotor();
   int fastestPeriods();
   void apply(const Command& command);
+  inline void updateEdgeRipple();
   ABVoltage_s deadTimeLoss(const ABCurrent_s& current) const;
   static Direction direction(float angle);
   static float length(float a, float b);
@@ -188,6 +189,10 @@ class MotorCharacteriser {
   uint8_t ramp_waits;                                          // longer and longer pauses before the ramp
   ABCurrent_s current_offset, last_current;                    // [A]
   ABVoltage_s voltage_sent = {0, 0}, voltage_before = {0, 0};  // the last two [V]
+
+  float edge_ripple[3] = {0, 0, 0};  // of the current of each phase when it switches, see updateEdgeRipple() [A]
+
+  float dead_ripple = 0;             // move of the current during the dead time [A]
 
   // ---- Rotor held ----
   float held_voltage;     // [V]

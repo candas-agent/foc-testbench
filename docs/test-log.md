@@ -7151,3 +7151,24 @@ Found by playing it on a simulated ESC1 with a supply that takes no energy back 
 - 11 faults that must stop it: all stopped, motor off. 5.4 A real at most (current sensor dead from the start). Tool checked against a fake serial port: whole session, Ctrl+C, go question.
 - Needs Arduino-FOC-sim with `pin_vbus`.
 
+## 2026-12-31: #139 the motor measurement on very low resistances, the 5065 (simulation only, asked by Candas)
+Drivers 9295683, `test_native/motorid/library/low_resistance.py`: 5065 of the Phoque2 (0.031 ohm, 11 / 16.5 uH, 12 V) and random motors of 0.015 to 0.06 ohm, supply that takes no energy back, sensor noise 0.05 A. The test uses 60 % of the limit. Nothing flashed. Goal fixed first: 95 of 100 at 20 A, R 2, KV 2, L 5, inertia 5, friction 10 %.
+- Before, encoder: 14 / 21 / 21 of 24 measured with a limit of 5 / 10 / 20 A. 5065: always measured, friction -19 / -6 / -4 %.
+- Cause: the current ripple in one PWM period is as large as the current itself, so the dead time takes less voltage than the formula (which used the mean current). Now each phase is calculated at its two switching instants. More current helps too.
+- The rotor slowed down by itself before being pushed back: more than 6 s with little friction, then a new launch on a turning rotor. Now it is braked, never more than the resistance can turn into heat. A first try that counted the dead time as heat raised the bus 2 to 4 times: it takes voltage, not energy.
+
+| limit 20 A, 125 us | measured | R | Ld | Lq | KV | inertia | friction |
+|---|---|---|---|---|---|---|---|
+| 5065, encoder, error [%] | 4 of 4 | 0.4 | 1.4 | 0.9 | 0.8 | 1.1 | 1.1 |
+| random 200-299, never used, 9 of 10 within [%] | 100 | 0.2 | 4.5 | 3.9 | 2.2 | 3.0 | 14.4 |
+| the same, worst [%] | | 1.0 | 7.7 | 23.4 | 3.8 | 5.7 | 54.5 |
+
+  Random 100-199 (used for the braking): 98. Halls, SPI, none (200-229): 30, 30, 29 of 30. Limit 5 / 10 A: 23 / 29 of 30; 5065 friction 1.3 / 0.7 %. 250 us per step: 20 of 20 but KV 4.7 and friction 37 %, bus x 2.2 once. 5065 at 250 us: friction 8.6 %.
+  Goal reached for the number, R, L and inertia; KV just missed, friction missed.
+- KV margin too small there (right 54 times of 100): widened, 84 of 100. On usual motors it is now wider than needed (median 1.7 % instead of 0.9, right 97 of 98).
+- Usual motors 500-599, encoder: 98 measured (97 before), KV 0.95 %, inertia 1.8, friction 7.4 % for 9 of 10; bus x 1.04 for 9 of 10, 1.45 at worst.
+- 45 faults, encoder and no sensor: same answers as before. Current sensor dead while turning, 6 moments: 11 A at worst for the wheel (23 before), 45 A for the 5065 with a limit of 20 A (the same before).
+- Bench session replayed (session_sim.py): 24 cases of 24 end as expected, bus 13.4 V at most when healthy.
+- **loopFOC() with velocity_openloop to turn the rotor** (Candas' question; drivers 405bdd4, not kept): works, same precision with encoder, Halls and SPI, but 80 bytes more of flash and 20 of RAM on F103 (65916 against 65836), and wrong with I2C (KV 3.7 %, inertia 12.6 % for 9 of 10): loopFOC() reads the sensor before it sends the voltage. The measurement already uses the PIDs, Park, and setPhaseVoltage() of the library; velocity_openloop alone imposes the movement, so it shows neither inertia nor friction.
+- Size on F103: 65836 bytes for the whole program, 550 more than before; a C8 (64 KB) needs it without print() or without the debug texts. The copy in library/deadtime now has its own dead-time calculation again (the ripple is not in `_deadTimeLoss()`); compensation as good as before.
+- Not tried: any real board, the Phoque2 stage (DRV8323), 0.02 mH with a PWM other than 16 kHz.

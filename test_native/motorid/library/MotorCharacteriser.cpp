@@ -200,6 +200,7 @@ bool MotorCharacteriser::step() {
 void MotorCharacteriser::next(Step stage) {
   at = stage;
   step_count = 0;
+  edge_ripple[0] = edge_ripple[1] = edge_ripple[2] = dead_ripple = 0;
   time_at_limit = 0;
 }
 
@@ -649,14 +650,19 @@ void MotorCharacteriser::updateVector() {
 // Current to ask for, in the frame of the vector. Vector that turns alone: all along it. Rotor known: across the
 // magnets, one way then the other, and a little along them, which makes Ld - Lq act.
 // Pushed back at speed, the rotor would send its energy to the supply, and a lab supply does not take it: the bus voltage
-// rises. So it only slows down by itself, until its back-EMF is less than what the resistance and the dead time take.
+// rises. So it is braked only as much as the resistance can take:  back-EMF x iq < R x current^2,  with the rest of the
+// current along the magnets, where it makes heat and no torque. (The dead time takes voltage, but no energy.)
 DQCurrent_s MotorCharacteriser::wantedCurrent() {
   if (!following && !with_sensor) return {current_level, 0};
   const Direction dir = direction(lead_angle);
   const float most_change = test_current * step_time / .004f;
-  id_wanted += _constrain(.3f * current_level - id_wanted, -most_change, most_change);
-  const bool gives_back = push_direction < 0 && emf_forward > R * current_level + dead_volts;
-  const float iq_level = gives_back ? 0 : .95f * push_direction * current_level;
+  float iq_part = .95f, id_part = .3f;
+  if (push_direction < 0) {
+    iq_part = min(iq_part, .65f * R * current_level / max(emf_forward, emf_visible));
+    id_part = max(id_part, .9f * (1 - iq_part * iq_part));
+  }
+  id_wanted += _constrain(id_part * current_level - id_wanted, -most_change, most_change);
+  const float iq_level = push_direction * iq_part * current_level;
   iq_wanted += _constrain(iq_level - iq_wanted, -most_change, most_change);
   return {dir.cosine * id_wanted + dir.sine * iq_wanted, dir.cosine * iq_wanted - dir.sine * id_wanted};
 }
@@ -1053,7 +1059,7 @@ bool MotorCharacteriser::addMargins(const float (&all)[4]) {
     speed_squared_sum += work.bins[b].speed_squared;
     windows += work.bins[b].windows;
   }
-  const float common = .004f + .05f * dead_volts / (flux * _sqrt(speed_squared_sum / windows));
+  const float common = .004f + .12f * dead_volts / (flux * _sqrt(speed_squared_sum / windows));
   flux_margin = length(flux_margin, common * flux);
   inertia_margin = length(inertia_margin, (.012f + 1.5f * common) * inertia);
   return true;
@@ -1067,15 +1073,40 @@ __attribute__((noinline)) void MotorCharacteriser::apply(const Command& command)
   motor.setPhaseVoltage(command.q, command.d, command.angle);
   voltage_before = voltage_sent;
   voltage_sent = {motor.Ualpha, motor.Ubeta};
+  if (at == TURN) updateEdgeRipple();
 }
 
-// Voltage lost in the dead time: each phase loses dead_volts x i / (|i| + knee). The part common to the three phases
-// does nothing to the motor.
+// Voltage lost in the dead time: each phase loses dead_volts x i / (|i| + knee), i being the current at its two switching
+// instants: a little above the mean current at one, a little below at the other (edge_ripple). The part common to the
+// three phases does nothing to the motor.
 __attribute__((noinline)) ABVoltage_s MotorCharacteriser::deadTimeLoss(const ABCurrent_s& current) const {
   const float beta_part = _SQRT3_2 * current.beta;
-  const float a = current.alpha, b = beta_part - a / 2, c = -beta_part - a / 2;
-  const float lost_a = a / (fabsf(a) + knee), lost_b = b / (fabsf(b) + knee), lost_c = c / (fabsf(c) + knee);
-  return {dead_volts * (2 * lost_a - lost_b - lost_c) / 3, dead_volts * (lost_b - lost_c) * _1_SQRT3};
+  const float mean[3] = {current.alpha, beta_part - current.alpha / 2, -beta_part - current.alpha / 2};
+  float lost[3];
+  for (int p = 0; p < 3; p++) {
+    const float low = mean[p] - edge_ripple[p], high = mean[p] + edge_ripple[p];
+    lost[p] = .5f * dead_volts *
+              (low / max(fabsf(low) + knee, dead_ripple) + high / max(fabsf(high) + knee, dead_ripple));
+  }
+  return {(2 * lost[0] - lost[1] - lost[2]) / 3, (lost[1] - lost[2]) * _1_SQRT3};
+}
+
+// How far the current of each phase is from its mean when this phase switches. The PWM is centred: from the middle of
+// the period, phase x is high for the time t = duty x period / 2, and its current moves by
+//   (time that x is high - mean of the times that the three phases are high - what the mean voltage gives) x supply / L.
+// Small on a wheel, as large as the current itself with 20 uH: the dead time then takes much less.
+void MotorCharacteriser::updateEdgeRipple() {
+  const float supply = motor.driver->voltage_power_supply;
+  const float duty[3] = {motor.Ua / supply, motor.Ub / supply, motor.Uc / supply};
+  const float mean = (duty[0] + duty[1] + duty[2]) / 3;
+  // the current also moves during the dead time itself, and stops at 0 there: a phase near 0 loses only a part
+  dead_ripple = dead_volts / (1.5f * motor.driver->pwm_frequency * (Ld + Lq));
+  const float scale = supply / (motor.driver->pwm_frequency * (Ld + Lq));
+  for (int p = 0; p < 3; p++) {
+    float together = 0;
+    for (float other : duty) together += min(duty[p], other) / 3;
+    edge_ripple[p] = max(0.f, scale * (duty[p] - together - duty[p] * (duty[p] - mean)) - .75f * dead_ripple);
+  }
 }
 
 __attribute__((noinline)) MotorCharacteriser::Direction MotorCharacteriser::direction(float angle) {
