@@ -7535,7 +7535,7 @@ brackets the share of the time stopped:
 
 **Behind the MXLEMMING observer** (it drives the motor): angle ripple [deg el. sd], PI 0.6/3, observer Tf 20 ms / filter 50 rad/s damping 1:
 8.0 / 9.1 at 5 rad/s, 4.6 / 0.7 at 10, 2.1 / 0.5 at 20; true speed sd 0.35 / 0.37, 0.12 / 0.04, 0.05 / 0.05; drop at the load step (0.5 Nm)
-1.7 / 2.8, 2.0 / 3.1, 2.1 / 3.2 rad/s. It does not remove the constant angle error (dead time, R). On fast motors (Arduino-FOC-sim, `drivers_top_speed`, wheel,
+1.7 / 2.8, 2.0 / 3.1, 2.1 / 3.2 rad/s. With PI 0.6/3 at 5 and 20 rad/s some runs, with and without the filter, end with a protection cut. It does not remove the constant angle error (dead time, R). On fast motors (Arduino-FOC-sim, `drivers_top_speed`, wheel,
 outrunner, drone, both ways, also with noise and 5 % gain error) the observer alone is already at 0.1-1.7 deg sd: nothing to gain, and a
 bandwidth of 0.1-0.2 x the electrical speed loses the rotor of the drone motor while it speeds up.
 
