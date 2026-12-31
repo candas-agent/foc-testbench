@@ -7318,6 +7318,27 @@ Median true current ripple, harmonics 1-8 [mA], all runs completed:
   the text goes to the serial port only); parts that cannot be called around the object. `linkCurrentSense()` is not virtual: through a `FOCMotor*` a hybrid motor is forgotten, the object keeps the right type.
 - A limit of 0 is accepted: it is a way to stop the motor.
 
+### #147 with an object for the B-G431B-ESC1 board (simulation only, Candas "Ok pour tout")
+`src/focsystem/Esc1Board.h`, given to `FocSystem` in place of the driver and of the current sense: pins, current gain, supply voltage measured (`A_VBUS`, 187/18). Arduino-FOC-sim 7216525, library dev ae7b3ad unchanged, simulated
+STM32G431 with the library's own code for this board, 6PWM, hub motor + halls, 24 V, 25 rad/s; `run.py --boards --setups esc1`. No real board.
+
+- Of the 4 mistakes missed before, 3 are now corrected: the run is **identical to the bit** to the one of the right program. The number of pole pairs is still missed.
+
+| mistake | plain library | FocSystem + Esc1Board |
+|---|---|---|
+| supply given twice too high | alignment fails, does not turn | measured one used, warning |
+| supply set after the start | 20 rad/s for 25 | measured before the start; written later: put back, message |
+| current gain 3 times too low | 8.5 A peak after the start, 5.9 A for the right program | gain of the board put back, warning |
+| 16 pole pairs for 15 | 7.3 A peak, does not turn, no message | **missed**, the same |
+| board on USB only (4 V), program made for 24 V | alignment fails, 0.4 A | refused, nothing powered (range 8 to 28 V, our choice) |
+
+- The 6 start-up mistakes (order, missing init, missing link) also give the right run to the bit; plain library: does not turn, or the program stops (2 of 6).
+- A gain up to 20 % away from the board's is kept: it can be a calibration. `skip_align` is set, as in the example of the library: phases and signs are known.
+- The voltage reads right while the motor runs too (from the conversions of the current sense, `analogRead()` would stop them); nothing watches it then. The simulated divider and ADC are perfect; real board 14/12: 12.10 V read for 12.04 V.
+- The other setups (gimbal, hub, stepper, hybrid, F103, G431): answers unchanged.
+- Size on this board (build 52952368667): plain library 76632 bytes of flash, 4068 of RAM; FocSystem 79360 / 4128; FocSystem + Esc1Board 81464 / 4140: +4.8 kB (+6.3 %), +72 bytes of RAM in all. A program without a board object also grows: F103 73024
+  bytes (build 52951540052) for 72432 before.
+
 ## 2026-12-31: what is left of the current ripple near zero current (simulation only, seen by Candas in the video, no issue)
 Follows "loss of a leg with one shape per current sign". `circuit=1`, 4 boards, 2 rad/s, all runs completed. Error of the phase currents A and B against the ideal sine, averaged over the turns, rms within 0.15 A of zero / between 0.25 and 0.35 A, medians [mA]:
 

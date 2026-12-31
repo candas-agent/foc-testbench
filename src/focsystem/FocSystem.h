@@ -8,6 +8,9 @@
 //             foc.begin();                           // false: refused, foc.problem says why, the motor stays off
 //   loop():   foc.run();                             // loopFOC() and move(), only once started
 //
+// With a board that is known (Esc1Board.h), FocSystem foc(motor, board, Serial) takes its driver and its current sense, and
+// measures the supply voltage instead of believing the program.
+//
 // The parts stay public: the program can still call them directly, and nothing here can prevent it.
 #pragma once
 #include <SimpleFOC.h>
@@ -17,9 +20,19 @@ enum FocProblem : uint8_t {
   foc_not_started,        // begin() was not called
   // refused before anything is powered
   foc_bad_pole_pairs, foc_bad_supply, foc_bad_limit, foc_bad_align_voltage, foc_sensor_start_missing, foc_sensor_missing,
-  foc_current_sense_missing, foc_resistance_missing, foc_too_few_currents,
+  foc_current_sense_missing, foc_resistance_missing, foc_too_few_currents, foc_supply_out_of_range,
   // a part did not start
   foc_driver_failed, foc_current_sense_failed, foc_motor_failed, foc_alignment_failed,
+};
+
+// What a board knows, so that the program does not have to say it
+class FocBoard {
+ public:
+  float supply_min = 0, supply_max = 0;  // [V], out of these the motor is not started
+  virtual BLDCDriver& boardDriver() = 0;
+  virtual LowsideCurrentSense& boardCurrentSense() = 0;
+  virtual float currentGain() = 0;       // [A/V]
+  virtual float supplyVoltage() = 0;     // [V], measured now; also right while the motor runs
 };
 
 class FocSystem {
@@ -29,6 +42,7 @@ class FocSystem {
   FocSystem(BLDCMotor& m, BLDCDriver& d, Print& print) : motor(&m), driver(&d), out(&print) { m.linkDriver(&d); }
   FocSystem(StepperMotor& m, StepperDriver& d, Print& print) : motor(&m), driver(&d), out(&print) { m.linkDriver(&d); }
   FocSystem(HybridStepperMotor& m, BLDCDriver& d, Print& print) : motor(&m), driver(&d), out(&print), hybrid(&m) { m.linkDriver(&d); }
+  FocSystem(BLDCMotor& m, FocBoard& b, Print& print) : FocSystem(m, b.boardDriver(), print) { board = &b; current_sense = &b.boardCurrentSense(); }
 
   void linkSensor(Sensor& s, void (*start)()) { sensor = &s; start_sensor = start; }
   void linkCurrentSense(CurrentSense& c) { current_sense = &c; }
@@ -36,6 +50,7 @@ class FocSystem {
   bool begin() {
     motor->useMonitoring(*out);  // the library says nothing at all without it
     motor->linkSensor(sensor);
+    if (board) applyBoard();
     problem = checkSettings();
     if (!problem) {
       sayWhatWillChange();
@@ -57,6 +72,10 @@ class FocSystem {
       told = true;
       return;
     }
+    if (board && driver->voltage_power_supply != supply) {
+      driver->voltage_power_supply = supply;
+      say(F("driver.voltage_power_supply was changed: the measured one is put back"));
+    }
     if (settingsChanged() && !followSettings()) return;
     motor->loopFOC();
     motor->move();
@@ -75,6 +94,7 @@ class FocSystem {
       case foc_current_sense_missing: return F("this torque controller needs a current sense");
       case foc_resistance_missing: return F("estimated_current needs the phase resistance");
       case foc_too_few_currents: return F("current sense: two phases at least");
+      case foc_supply_out_of_range: return F("supply voltage out of the range of the board");
       case foc_driver_failed: return F("driver.init() failed");
       case foc_current_sense_failed: return F("current_sense.init() failed");
       case foc_motor_failed: return F("motor.init() failed");
@@ -91,6 +111,8 @@ class FocSystem {
   Sensor* sensor = nullptr;
   void (*start_sensor)() = nullptr;
   CurrentSense* current_sense = nullptr;
+  FocBoard* board = nullptr;
+  float supply = 0;  // measured on the board
   bool check_pole_pairs = false, told = false;
   // the settings the library copies into its controllers, as they were at the last run()
   float voltage_limit = 0, current_limit = 0, velocity_limit = 0;
@@ -102,6 +124,24 @@ class FocSystem {
   void say(const __FlashStringHelper* message) {
     out->print(F("FOC: "));
     out->println(message);
+  }
+
+  // The board knows better than the program: the supply is the measured one. A gain close to the board's is a calibration, and kept
+  void applyBoard() {
+    supply = board->supplyVoltage();
+    out->print(F("FOC: supply measured [V]: "));
+    out->println(supply);
+    float& said = driver->voltage_power_supply;
+    if (said != DEF_POWER_SUPPLY && !(fabsf(said - supply) <= 0.1f * supply)) say(F("warning: driver.voltage_power_supply is not the measured one, replaced"));
+    said = supply;
+    const float gain = board->currentGain();
+    bool replaced = false;
+    for (float* g : {&current_sense->gain_a, &current_sense->gain_b, &current_sense->gain_c}) {
+      if (fabsf(*g / gain - 1) <= 0.2f) continue;
+      *g = gain;
+      replaced = true;
+    }
+    if (replaced) say(F("warning: a current gain is far from the one of the board, replaced"));
   }
 
   FocProblem checkMode() {
@@ -121,6 +161,7 @@ class FocSystem {
 
   FocProblem checkSettings() {
     if (motor->pole_pairs < 1) return foc_bad_pole_pairs;
+    if (board && !(supply >= board->supply_min && supply <= board->supply_max)) return foc_supply_out_of_range;
     if (!above0(driver->voltage_power_supply)) return foc_bad_supply;
     if (!limitsOk()) return foc_bad_limit;
     if (sensor && !start_sensor) return foc_sensor_start_missing;
