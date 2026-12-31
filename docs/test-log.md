@@ -7429,3 +7429,10 @@ Repetitions in the compiled code (clang, Cortex-M3, -Os): longest repeated seque
 now one function, and one product less in `findPeriods`: 20955 -> 20815 bytes, output still identical on the 11 measurements. The automatic
 outliner of LLVM, which moves every repeated sequence into a function, would only take 1.3 % more. The bulk is not repetition: about 780 calls
 for the floating point operations (no FPU on the F103).
+Real builds, F103: 67224 -> 67204 (prefix of the texts) -> 67168 bytes (speed of a block).
+
+Double arithmetic (Candas' idea). `build.yml` now lists which functions of the firmware use `double`, `logf` or `malloc` (calls found in the
+disassembled program). Neither the measurement nor its test program uses `double`; the only user is `Sensor::getPreciseAngle()` of the library, which
+nobody calls, in the library or in the drivers, but which is virtual, so always linked. Without the word `virtual` (trial, Arduino-FOC branch
+claude/project-thread-05r2np), the same F103 program goes from 67784 to 65776 bytes: **2008 bytes less**, for every SimpleFOC program on a chip that
+has no hardware for doubles. A sensor class of a user that overrides it would no longer be called through `Sensor*`. Build 52972352971, compiled only.
