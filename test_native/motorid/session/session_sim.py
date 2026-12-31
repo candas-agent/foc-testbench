@@ -42,6 +42,7 @@ BASE_PHOQUE2 = dict(PHOQUE2, **B5065, th0=1, tsim=75)
 E = lambda **env: dict(env=env)
 CASES_PHOQUE2 = dict({"start %.1f" % x: dict(th0=x) for x in (0, .8, 1.6, 2.4, 3.2, 4)}, **{
     "no encoder": E(NO_ENCODER=1),
+    "full speed: PC silent": dict(silent=12.8), "full speed: supply off": F((12.8, "!battery_open=1")), "full speed: gate driver fault": E(DRIVER_FAULT=15.8),
     "stop: PC silent while turning": dict(silent=8.5), "stop: X while turning": F((8.5, "X")), "stop: supply off while turning": F((8.5, "!battery_open=1")),
     "stop: supply 24 V": dict(vbus=24), "stop: supply 9 V": dict(vbus=9), "stop: motor blocked": dict(ts=5, tc=5),
     "stop: current V dead": dict(pin_cs_b=99), "stop: current V inverted": dict(cs_inv_b=1), "stop: V and W swapped": dict(pin_cs_b=16, pin_cs_c=15),
