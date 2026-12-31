@@ -7214,3 +7214,36 @@ Submodule `ext/arduino-foc-sim`: 6cf74fa -> b6a4e05 (Arduino-FOC-sim dev). Same 
 1 to 2.5 % above the values of 2026-12-30 (pk-pk up to 7 %) with the same currents: the script that found the start of the PWM period was not kept, the model's own is used here.
 
 Off by default: it does not explain the low speed gaps to the board (2026-12-30). Not replayed: `dt_shape.py` (experimental library build), the bench session rehearsals, 32-bit builds.
+
+## 2026-12-31: current ripple left once every fix is in, source by source (simulation only, asked by Candas, no issue)
+Last step of the 2026-12-29 entry "each improvement added" (per leg values, gains, hall table, zero before the start with the low sides on). Each defect of the model made ideal one at a time, then left alone on an ideal board.
+`circuit=1`, 12 ordinary boards x 2 seeds, 2 rad/s, 24/24 runs completed in every case; foc-testbench 764b293 or later main, Arduino-FOC-sim b6a4e05, library 195329a + patches/deadtime-per-leg.patch. Medians. Current = true dq current, harmonics 1-8 [mA];
+slow speed = harmonics 1-12 of the electrical turn, all speed = sd [mrad/s]; sound = A-weighted torque.
+
+| | current | slow speed | all speed | sound |
+|---|---|---|---|---|
+| every fix in | 20.5 | 15 | 45 | 0 dB |
+| legs ideal (no loss left to correct) | 12.5 | 11 | 44 | +2 |
+| halls ideal | 17.1 | 12 | 43 | 0 |
+| legs and halls ideal | 8.0 | 9 | 43 | +2 |
+| legs, halls, edge jitter and reading noise ideal | 5.1 | 2 | 25 | -36 |
+| no reading noise | 20.5 | 12 | 31 | -20 |
+| noise / sqrt 2 (2 samples, independent noise) | 21.0 | 13 | 38 | -3 |
+| noise / sqrt 10 | 20.4 | 12 | 33 | -9 |
+| 62.5 us loop | 21.6 | 16 | 34 | -7 |
+| no once per turn bump | 21.0 | 15 | 36 | 0 |
+| gains, sensor zeros, back-EMF shape, Ld = Lq, edge jitter: each ideal | 19.6-20.9 | 14-15 | 41-45 | 0 / +0.6 |
+| alone on an ideal board: legs / halls / back-EMF shape / noise / jitter / anything else | 16.3 / 8.1 / 5.0 / 4.7 / 2.9 / <= 0.3 | | | |
+| **velocity from the measured sector widths (`SV2`)** | 17.1 | 12 | 43 | 0 |
+| **loss curve measured per leg (`all_curve`) instead of the formula** | 13.1 | 12 | 44 | 0 |
+| **both** | **10.2** | **8** | 43 | 0 |
+| added: sensor zero 10 mA off / A, B gains 4 % apart / wheel torque 4.9 mNm at 2x | 29.9 / 21.8 / 19.8 | 38 / 15 / 17 | 56 / 44 / 45 | 0 |
+
+- **Two sources make the pattern: the shape of the leg loss (3rd harmonic, 13.6 mA: the loss differs between the two current signs, the formula is symmetric) and the halls.** The hall table is right (the exact table changes nothing, 3 boards); the
+  speed comes from HallSensor, which counts 60 deg for every sector (`SV0`). `SV2` uses the widths of the table.
+- Paired with "every fix in": curve better on 24/24, SV2 20/24, both 24/24. The curve was judged not worth it on 29/12 (10-15 %) because the sensor zeros hid it; with perfect zeros that entry already had 25 -> 16.
+- **Reading noise does not make the current pattern, it makes the speed wander and the hiss.** 2 samples: all speed better on 24/24, current on 9/24. Upper bound: on the GD32 board part of the noise is common to two readings close together (#106).
+- Check, 8 boards: ngspice leg table 2 rad/s 20.2 -> SV2 17.8, curve 16.1, both 12.0, noise / sqrt 2 21.1; `circuit=1` 5 rad/s 24.9 -> 24.1, 21.2, 18.2, 27.4. At 5 rad/s legs alone ideal is worse (34.4): the leg error and the 6th harmonic of the back-EMF partly cancel.
+- `SV3` (average of 6 sectors) doubles the speed wander: no.
+- Limits: model only, assumed defects. An ideal board gives 0.2 mA, so nothing is unexplained in the model; it cannot show a source it does not contain. On the board ~8 mA of 6th harmonic had no cause (29/12), and the true current while turning was never recorded for long enough.
+  Scripts and raw results: project folder ondulation-historique/reste.
