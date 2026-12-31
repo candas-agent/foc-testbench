@@ -1,38 +1,25 @@
 // Bench session of Candas1/simplefoc-work#139: the motor measured by MotorCharacteriser on a real board, then the values used.
-// The same file runs on the board (main.cpp) and on the simulated board (test_native/motorid/session). Before it: motor, driver,
-// current_sense, sensor objects, and busVolts(), hallState(), useHalls().
+// The same file runs on the boards (esc1.h, phoque2.h) and on the simulated ones (test_native/motorid/session). Before it: motor, driver,
+// current_sense objects, the limits of the board (limits_*.h), and busVolts(), sensorSeen(), useSensor(), boardFault(), boardCommand().
 //
 // Nothing moves before "GO". Then the steps follow each other, each one only if the one before succeeded. The motor is stopped,
 // and stays off until a new "GO", by: "X", no "." from the PC for 0.5 s, the current, the bus voltage, the speed, a step too long.
-// Two parts cannot be stopped on the way, their current is limited by the voltage alone: ALIGN_VOLTS / resistance (see limits()).
+// Two parts cannot be stopped on the way, their current is limited by the voltage alone: ALIGN_VOLTS / resistance (see limits_*.h).
 #pragma once
 #include "utilities/motorcharacteriser/MotorCharacteriser.h"
 
-// ---- Limits, written in the go question ----
-const float LIMIT_AMPS = 5;        // of the motor. The measurement uses 60 % of it
-const float LOW_LIMIT_AMPS = 4;    // of the third measurement: R must not depend on the current
-const float CUT_AMPS = 6.5f;       // speed control: any phase above it, motor off (the measurement cuts by itself at its limit)
-const float SPEED_AMPS = 2;        // speed control. The wheel braked at speed sends its energy to the supply, see BUS_HIGH
-const float ALIGN_VOLTS = .8f;     // held rotor: (0.8 - 0.28 lost in the dead time) / 0.166 ohm = 3.1 A
-const float MAX_SPEED = 15;        // [rad/s], 140 rpm
-const float BUS_MIN = 11, BUS_MAX_START = 13, BUS_LOW = 10, BUS_HIGH = 18;  // [V]
 const float HEARTBEAT = .5f;       // [s]
-const float HALLS_BANDWIDTH = 3;    // [Hz], of the calculated speed gains
-const float PAUSE = 1.5f;          // [s], motor off before each step: the wheel stops, it must not turn when the measurement starts
-const int PERIODS = 3;             // PWM periods per step: 120 us at 25 kHz
-
-// what the wheel must give, wide: outside, something is wrong (wiring, supply, current gain) and nothing else is tried
-const float R_LOW = .10f, R_HIGH = .25f, KV_LOW = 14, KV_HIGH = 21;
+const float PAUSE = 1.5f;          // [s], motor off before each step: the motor stops, it must not turn when the measurement starts
 
 enum Task : uint8_t { IDLE, CHECK, ZERO, MEASURE_1, MEASURE_2, MEASURE_LOW, OLD_MEASURE, ALIGN_HALLS, MEASURE_HALLS, SLOW_PLAIN,
-                      SLOW_COMPENSATED, SPEED, FINISHED };
+                      SLOW_COMPENSATED, SPEED, LINK_ENCODER, MEASURE_ENCODER_1, MEASURE_ENCODER_2, FINISHED };
 const char* const NAMES[] = {"idle", "check", "zero", "measure1", "measure2", "measure_low", "old_measure", "align_halls", "measure_halls",
-                             "slow_plain", "slow_compensated", "speed", "finished"};
-const float LONGEST[] = {0, 5, 5, 70, 70, 70, 35, 25, 70, 14, 14, 14, 0};  // [s], pause included
+                             "slow_plain", "slow_compensated", "speed", "link_encoder", "measure_encoder1", "measure_encoder2", "finished"};
+const float LONGEST[] = {0, 5, 5, 70, 70, 70, 35, 25, 70, 14, 14, 14, 5, 70, 70, 0};  // [s], pause included
 
 MotorCharacteriser meter(motor);
 Task task = IDLE;
-bool halls = false, begun = false;
+bool sensor_seen = false, begun = false;
 uint32_t task_from_ms, last_beat_ms;
 uint32_t work_sum, work_max, late, steps;   // time of the calculation of a step [us]
 float bus_low, bus_high, peak_amps;
@@ -42,6 +29,13 @@ Mean mean_a, mean_b, mean_c, mean_bus, mean_q, mean_d, mean_speed;
 float goal, top_speed, settled_ms;
 
 void value(const char* name, float x, int digits = 5) { Serial.print(' '); Serial.print(name); Serial.print('='); Serial.print(x, digits); }
+
+// the board may measure two phases only: the third is minus their sum
+PhaseCurrent_s phaseCurrents() {
+  PhaseCurrent_s now = current_sense.getPhaseCurrents();
+  if (!_isset(current_sense.pinA)) now.a = -now.b - now.c;
+  return now;
+}
 
 void motorOff() { motor.target = 0; motor.disable(); }
 
@@ -68,7 +62,8 @@ void done() { motorOff(); Serial.print("DONE "); Serial.print(NAMES[task]); }
 void timing() { value("us", steps ? (float)work_sum / steps : 0, 1); value("us_max", work_max, 0); value("late", late, 0); value("bus_low", bus_low, 2); value("bus_high", bus_high, 2); value("peak", peak_amps, 2); }
 
 Task following(Task now) {
-  if (now == OLD_MEASURE && !halls) return FINISHED;
+  if (now == MEASURE_LOW && !LIBRARY_STEPS) return sensor_seen ? LINK_ENCODER : FINISHED;
+  if (now == SPEED || (now == OLD_MEASURE && !sensor_seen)) return FINISHED;
   return (Task)(now + 1);
 }
 void nextTask() {
@@ -94,14 +89,14 @@ void measure(float limit) {
   done();
   value("R", meter.phase_resistance); value("R_margin", meter.phase_resistance_margin); value("Ld", meter.axis_inductance.d * 1e3f); value("Ld_margin", meter.axis_inductance_margin.d * 1e3f);
   value("Lq", meter.axis_inductance.q * 1e3f); value("Lq_margin", meter.axis_inductance_margin.q * 1e3f); value("KV", motor.KV_rating, 3);
-  value("KV_margin", meter.flux_linkage_margin / meter.flux_linkage * motor.KV_rating, 3); value("J", meter.inertia, 6); value("J_margin", meter.inertia_margin, 6);
+  value("KV_margin", meter.flux_linkage_margin / meter.flux_linkage * motor.KV_rating, 3); value("J", meter.inertia, 8); value("J_margin", meter.inertia_margin, 8);
   value("dry", meter.dry_friction, 4); value("dry_margin", meter.dry_friction_margin, 4); value("viscous", meter.viscous_friction, 5); value("viscous_margin", meter.viscous_friction_margin, 5);
   value("dead", meter.deadtime_voltage, 4); value("knee", meter.deadtime_threshold, 3); value("seconds", meter.seconds, 2); value("tries", meter.tries, 0);
   if (_isset(meter.zero_shift)) { value("zero_deg", meter.zero_shift * 57.29578f, 2); value("sensor_us", meter.sensor_lag * 1e6f, 0); }
   timing();
   if (!(meter.phase_resistance > R_LOW && meter.phase_resistance < R_HIGH && motor.KV_rating > KV_LOW && motor.KV_rating < KV_HIGH)) {
     Serial.println();
-    return stopAll("values_far_from_this_wheel");
+    return stopAll("values_far_from_this_motor");
   }
   motor.inertia = meter.inertia;
   nextTask();
@@ -119,7 +114,7 @@ void startSpeedControl(bool compensated) {
   motor.deadtime_compensation = compensated ? meter.deadtime_voltage : 0;
   motor.deadtime_comp_threshold = meter.deadtime_threshold;
   // the Halls give one angle per 4 degrees of the wheel: at 2 rad/s, 28 times per second. The gains must stay far below that
-  motor.tuneVelocityController(HALLS_BANDWIDTH);
+  motor.tuneVelocityController(SENSOR_BANDWIDTH);
   motor.target = 0;
   motor.enable();
 }
@@ -169,8 +164,8 @@ void work() {
     case CHECK:  // motor off
       mean_bus.add(busVolts());
       if (t < 1) return;
-      halls = hallState() != 0 && hallState() != 7;  // not wired: the pull-ups give 7
-      Serial.print("DONE check"); value("bus", mean_bus.mean(), 2); value("halls", halls, 0);
+      sensor_seen = sensorSeen();
+      Serial.print("DONE check"); value("bus", mean_bus.mean(), 2); value("sensor", sensor_seen, 0);
       if (mean_bus.mean() < BUS_MIN || mean_bus.mean() > BUS_MAX_START) { Serial.println(); return stopAll("supply_not_12V"); }
       // the measurement follows the real supply voltage
       motor.driver->voltage_power_supply = mean_bus.mean();
@@ -178,7 +173,7 @@ void work() {
 
     case ZERO: {  // outputs on, no voltage: no current expected
       if (!begun) { begun = true; motor.enable(); motor.setPhaseVoltage(0, 0, 0); }
-      const PhaseCurrent_s now = current_sense.getPhaseCurrents();
+      const PhaseCurrent_s now = phaseCurrents();
       if (t > .3f) { mean_a.add(now.a); mean_b.add(now.b); mean_c.add(now.c); }
       if (t < 1.5f) return;
       done();
@@ -193,14 +188,22 @@ void work() {
     case MEASURE_LOW: return measure(LOW_LIMIT_AMPS);
 
     case ALIGN_HALLS: {  // blocking: initFOC() of the library, current limited by ALIGN_VOLTS alone
-      useHalls();
+      useSensor();
       motor.enable();
       const int found = motor.initFOC();
       if (!found) return stopAll("alignment");
       done(); value("zero", motor.zero_electric_angle, 4); value("direction", motor.sensor_direction, 0);
       return nextTask();
     }
-    case MEASURE_HALLS: return measure(LIMIT_AMPS);
+    case LINK_ENCODER: {  // zero and direction already known: nothing moves
+      useSensor();
+      if (!motor.initFOC()) return stopAll("alignment");
+      done(); value("zero", motor.zero_electric_angle, 4); value("direction", motor.sensor_direction, 0);
+      return nextTask();
+    }
+    case MEASURE_HALLS:
+    case MEASURE_ENCODER_1:
+    case MEASURE_ENCODER_2: return measure(LIMIT_AMPS);
     case SLOW_PLAIN: return slowTurn(false);
     case SLOW_COMPENSATED: return slowTurn(true);
     case SPEED: return speedStep();
@@ -219,18 +222,35 @@ void work() {
 
 bool blocking() { return task == ALIGN_HALLS || task == OLD_MEASURE; }
 
+// over 10 ms, for the speed limit. Not getVelocity(): it keeps its own times, and the measurement uses it
+float encoderSpeed() {
+  static uint32_t from_us = 0;
+  static float angle_before = 0, speed = 0;
+  const float seconds = (_micros() - from_us) * 1e-6f;
+  if (seconds < .01f) return speed;
+  const bool first = seconds > .02f;  // of the step. The sensor was not read while the motor was off: its last angle is old
+  if (first) motor.sensor->update();
+  const float angle = motor.sensor->getAngle();
+  speed = first ? 0 : (angle - angle_before) / seconds;
+  angle_before = angle;
+  from_us = _micros();
+  return speed;
+}
+
 void protect() {
   if (task == IDLE) return;
   const float bus = busVolts();
   bus_low = min(bus_low, bus); bus_high = max(bus_high, bus);
+  if (boardFault()) return stopAll("driver_fault");
   if (motor.enabled) {
-    const PhaseCurrent_s now = current_sense.getPhaseCurrents();
+    const PhaseCurrent_s now = phaseCurrents();
     const float amps = max(fabsf(now.a), max(fabsf(now.b), fabsf(now.c)));
     peak_amps = max(peak_amps, amps);
     if (amps > CUT_AMPS) return stopAll("current");
     if (bus > BUS_HIGH) return stopAll("bus_too_high");
     if (bus < BUS_LOW) return stopAll("bus_too_low");
-    if (motor.sensor && task >= SLOW_PLAIN && fabsf(motor.shaft_velocity) > MAX_SPEED) return stopAll("speed");
+    const float speed = task >= MEASURE_ENCODER_1 ? encoderSpeed() : task >= SLOW_PLAIN ? motor.shaft_velocity : 0;
+    if (motor.sensor && fabsf(speed) > MAX_SPEED) return stopAll("speed");
   }
   if (millis() - last_beat_ms > HEARTBEAT * 1000) return stopAll("no_heartbeat");
   if (millis() - task_from_ms > LONGEST[task] * 1000) return stopAll("too_long");
@@ -247,8 +267,9 @@ void readPC() {
     if (c != '\n') { if (length < sizeof word - 1) word[length++] = c; continue; }
     word[length] = 0; length = 0;
     if (!strcmp(word, "GO") && task == IDLE) startTask(CHECK);
+    if (task == IDLE) boardCommand(word);
     if (!strcmp(word, "?")) {
-      Serial.print("SESSION 1 task="); Serial.print(NAMES[task]); value("bus", busVolts(), 2); value("hall_state", hallState(), 0); value("enabled", motor.enabled, 0);
+      Serial.print("SESSION 2 board="); Serial.print(BOARD); Serial.print(" task="); Serial.print(NAMES[task]); value("bus", busVolts(), 2); value("sensor", sensorSeen(), 0); value("enabled", motor.enabled, 0);
       value("limit", LIMIT_AMPS, 1); value("cut", CUT_AMPS, 1); value("align", ALIGN_VOLTS, 2); value("bus_high_limit", BUS_HIGH, 1); Serial.println();
     }
   }

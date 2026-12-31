@@ -8,8 +8,11 @@ void doA() { sensor.handleA(); }
 void doB() { sensor.handleB(); }
 void doC() { sensor.handleC(); }
 float busVolts() { return _readADCVoltageLowSide(A3, current_sense.params) * 10; }
-int hallState() { return digitalRead(2) | digitalRead(3) << 1 | digitalRead(4) << 2; }
-void useHalls() {
+// not wired: the pins all read the same
+bool sensorSeen() { return digitalRead(2) != digitalRead(3) || digitalRead(3) != digitalRead(4); }
+bool boardFault() { return false; }
+void boardCommand(const char*) {}
+void useSensor() {
   sensor.init();
   sensor.enableInterrupts(doA, doB, doC);
   motor.linkSensor(&sensor);
@@ -18,6 +21,7 @@ void useHalls() {
   motor.zero_electric_angle = NOT_SET;
   motor.torque_controller = TorqueControlType::voltage;
 }
+#include "../../../src/motorsession/limits_esc1.h"
 #include "../../../src/motorsession/session.h"
 
 void setup() {

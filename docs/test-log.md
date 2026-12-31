@@ -7504,6 +7504,17 @@ exchanged, gains inverted, noise, 6PWM, trapezoid), 89 cases on the simulated ST
 three phase driver). Compile workflows of the library: same result as before the change on every board (ESP32: 2 of 4 fail, Teensy fails, as before).
 Not run on a board.
 
+## 2026-12-31 - Bench session of the Phoque2 and the 5065 prepared (Candas1/simplefoc-work#139)
+
+Simulated and compiled only, nothing flashed. docs/motor-session.md: the motor measured without sensor then with the SC60228, limit 10 A. The steps of the ESC1 session
+(`src/motorsession/session.h`) now serve both boards; pins and limits are in one file per board. Env `phoque2_motorsession` (build 53025274649, 96.8 KB of flash, 9.2 KB of RAM),
+Arduino-FOC 2d71039 (27268f7 + the sampling time of 479ff25), drivers 1b1b5cd; `esc1_motorsession` 80.9 KB.
+
+- Phoque2: 31 cases, 14 to the end within 2 % (friction 13 %), 17 faults stopped with the motor off. The bell reaches 175 rad/s.
+- `motor.voltage_limit` of 1, 1.5 or 2 V to turn slower: refused; 3 V: measured at the second try, 76 rad/s, but 8.0 A and 15.7 V on the bus. Left at 12 V.
+- Found on the way: a speed cut computed from the first encoder angle after a pause stopped good sessions (the angle was old). Fixed, replayed.
+- ESC1: the 24 cases give the same lines as before the change (calculation times and the added decimals of the inertia left out).
+
 ## 2026-12-31 - virtual bench: angle tracking filter behind the observer and on the halls, no board
 
 Filter of Jarzebowicz, Cisek, Opalinski (doi 10.5755/j01.eie.22.5.16341): a second order loop that follows an angle and gives a smooth
