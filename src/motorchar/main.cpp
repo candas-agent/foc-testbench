@@ -5,9 +5,15 @@
 #include "utilities/motorcharacteriser/MotorCharacteriser.h"
 
 volatile bool never = false;
+#ifdef MOTORCHAR_STEPPER
+StepperMotor motor = StepperMotor(50);
+StepperDriver4PWM driver = StepperDriver4PWM(PA8, PA9, PA10, PA11, PB12);
+InlineCurrentSense current_sense = InlineCurrentSense(0.01f, 50.0f, PA0, PA1);
+#else
 BLDCMotor motor = BLDCMotor(15);
 BLDCDriver3PWM driver = BLDCDriver3PWM(PA8, PA9, PA10, PB12);
 LowsideCurrentSense current_sense = LowsideCurrentSense(0.01f, 20.0f, PA0, PA1);
+#endif
 HallSensor sensor = HallSensor(PB6, PB7, PB8, 15);
 #ifndef MOTORCHAR_OFF
 MotorCharacteriser meter(motor);

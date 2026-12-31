@@ -3,6 +3,7 @@
   motors   the motors on the shelf, each kind of sensor, 3PWM: all measured, within the goal of own_motors.py
   six      the same with a 6PWM driver and three current sensors
   faults   every fault of one_object_faults.py: the answer written in check_faults.txt (--write makes it again), and the highest real current
+  stepper  a NEMA17 on two H-bridges and on a three phase driver: healthy within the goal, and its faults (check_faults_stepper.txt)
   random   motors never adjusted for: number measured, errors
   copies   library/, library/deadtime/ and the drivers repository (commit pinned in platformio.ini) hold the same code
 python3 test_native/motorid/library/check.py <part> --lib ../Arduino-FOC [--sim ../arduino-foc-sim] [--drivers ../Arduino-FOC-drivers]"""
@@ -14,7 +15,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-p.add_argument("part", choices=("motors", "six", "faults", "random", "copies"))
+p.add_argument("part", choices=("motors", "six", "faults", "stepper", "random", "copies"))
 p.add_argument("--lib")
 p.add_argument("--sim", default=os.path.join(HERE, "../../../ext/arduino-foc-sim"))
 p.add_argument("--drivers")
@@ -29,24 +30,19 @@ def tool(name, *options):
     return r
 
 
-if a.part in ("motors", "six"):
-    # the current sensors of the ESC1 are too coarse for the GM5208 at 1 A: this pair is not a goal
-    for boards, motors in (("ESC1", "=wheel;=5065;=6354;=YT2804"), ("fine", "=GM5208;=YT2804")):
-        r = tool("own_motors.py", "--boards", boards, "--motors", motors, "--starts", "1", "--kinds", "1,4" if a.part == "six" else "0,1,2,3,4,6", *(["--six"] if a.part == "six" else []))
-        if r.returncode or "within the goal" not in r.stdout:
-            bad.append("a motor refused or outside the goal, " + boards)
-elif a.part == "faults":
-    r = tool("one_object_faults.py", "--starts", "1", "--kinds", "0,1,4")
+def compare(outputs, file, limit, allowed):
+    """The answer to each fault against the file, and the highest real current [A]"""
     now, most = {}, 0
-    for ln in r.stdout.splitlines():
-        m = re.match(r"(.{56}) (.{9}) (.*?) 1 +peak .* ([\d.]+) A after", ln)
-        if m:
-            wrong = re.findall(r"(\w+) [+-]\d+ %", ln.split("WRONG")[1]) if "WRONG" in ln else []
-            answer = re.sub(r" [\d.]+(?=,|$)", "", m[3])  # without the ratios of the doubts
-            now["%s | %s" % (m[1].strip(), m[2].strip())] = answer + ("; wrong: " + " ".join(wrong) if wrong else "")
-            if "program late" not in ln:  # nothing can react then
-                most = max(most, float(m[4]))
-    path = os.path.join(HERE, "check_faults.txt")
+    for where, text in outputs.items():
+        for ln in text.splitlines():
+            m = re.match(r"(.{56}) (.{9}) (.*?) 1 +peak .* ([\d.]+) A after", ln)
+            if m:
+                wrong = re.findall(r"(\w+) [+-]\d+ %", ln.split("WRONG")[1]) if "WRONG" in ln else []
+                answer = re.sub(r" [\d.]+(?=,|$)", "", m[3])  # without the ratios of the doubts
+                now["%s%s | %s" % (where, m[1].strip(), m[2].strip())] = answer + ("; wrong: " + " ".join(wrong) if wrong else "")
+                if "program late" not in ln:  # nothing can react then
+                    most = max(most, float(m[4]))
+    path = os.path.join(HERE, file)
     if a.write:
         with open(path, "w") as f:
             f.writelines("%s | %s\n" % x for x in now.items())
@@ -55,9 +51,27 @@ elif a.part == "faults":
     for k in sorted(set(told) | set(now)):
         if told.get(k) != now.get(k):
             bad.append("%s: %s, expected %s" % (k, now.get(k), told.get(k)))
-    print("highest real current after a fault: %.1f A for a limit of 5 A" % most)
-    if most > 15:
-        bad.append("real current of %.1f A after a fault (15 allowed)" % most)
+    print("highest real current after a fault: %.1f A for a limit of %g A" % (most, limit))
+    if most > allowed:
+        bad.append("real current of %.1f A after a fault (%g allowed)" % (most, allowed))
+
+
+if a.part in ("motors", "six"):
+    # the current sensors of the ESC1 are too coarse for the GM5208 at 1 A: this pair is not a goal
+    for boards, motors in (("ESC1", "=wheel;=5065;=6354;=YT2804"), ("fine", "=GM5208;=YT2804")):
+        r = tool("own_motors.py", "--boards", boards, "--motors", motors, "--starts", "1", "--kinds", "1,4" if a.part == "six" else "0,1,2,3,4,6", *(["--six"] if a.part == "six" else []))
+        if r.returncode or "within the goal" not in r.stdout:
+            bad.append("a motor refused or outside the goal, " + boards)
+elif a.part == "faults":
+    r = tool("one_object_faults.py", "--starts", "1", "--kinds", "0,1,4")
+    compare({"": r.stdout}, "check_faults.txt", 5, 15)
+elif a.part == "stepper":
+    runs = {w: (["--hybrid"] if w == "hybrid" else []) for w in ("bridges", "hybrid")}
+    for w, option in runs.items():
+        r = tool("own_motors.py", "--boards", "fine", "--motors", "=NEMA17;=NEMA17, 12 V", "--starts", "1", "--kinds", "1,2,4", *option)
+        if r.returncode or "within the goal" not in r.stdout:
+            bad.append("the stepper motor refused or outside the goal, " + w)
+    compare({w + ", ": tool("one_object_faults.py", "--starts", "1", "--kinds", "1,4", "--stepper", w).stdout for w in runs}, "check_faults_stepper.txt", 1.7, 5.1)
 elif a.part == "random":
     r = tool("one_object_random.py", "--motors", "700,724", "--kinds", "1,4", "--periods", "2")
     LIMITS = dict(R=.8, Lq=5, Ld=3, KV=2.5, J=4)  # [%], 9 motors of 10

@@ -37,7 +37,9 @@ class MotorCharacteriser {
     SENSOR_DIFFERS
   } why = OK;
 
-  explicit MotorCharacteriser(BLDCMotor& motor) : motor(motor) {}
+  explicit MotorCharacteriser(BLDCMotor& motor) : motor(motor), kind(THREE_PHASES) {}
+  explicit MotorCharacteriser(StepperMotor& motor) : motor(motor), kind(TWO_COILS) {}        // two H-bridges
+  explicit MotorCharacteriser(HybridStepperMotor& motor) : motor(motor), kind(SHARED_LEG) {}  // stepper, three phase driver
 
   /**
    * The whole measurement, blocking.
@@ -64,14 +66,14 @@ class MotorCharacteriser {
   void print() const;
 
   // ---- Results ----
-  float R = 0;           //!< phase resistance [ohm]
+  float R = 0;           //!< resistance of a phase, or of a coil of a stepper motor [ohm]
   float Ld = 0;          //!< inductance along the magnets [H]
   float Lq = 0;          //!< inductance across the magnets [H]
   float flux = 0;        //!< flux linkage of the magnets [Wb]. KV is in motor.KV_rating
   float inertia = 0;     //!< [kg.m2]
   float dry = 0;         //!< dry friction [N.m]
   float viscous = 0;     //!< viscous friction [N.m.s/rad]
-  float dead_volts = 0;  //!< voltage that each phase loses in the dead time at high current [V]
+  float dead_volts = 0;  //!< voltage that each leg of the driver loses in the dead time at high current [V]
   float knee = 0;        //!< phase current at which half of dead_volts is lost [A]
 
   // The real value is within the margin about 9 times out of 10. The margins come from the spread between parts of the
@@ -174,6 +176,10 @@ class MotorCharacteriser {
   int fastestPeriods();
   void apply(const Command& command);
   inline void updateEdgeRipple();
+  static ABCurrent_s fromCoils(float a, float b);
+  FOCDriver* linkedDriver() const;
+  float pace() const { return kind == THREE_PHASES ? 1 : .5f; }
+  float fluxPerKV() const;
   ABVoltage_s deadTimeLoss(const ABCurrent_s& current) const;
   static Direction direction(float angle);
   static float length(float a, float b);
@@ -185,7 +191,9 @@ class MotorCharacteriser {
   }
 
   // ---- State of the whole measurement ----
-  BLDCMotor& motor;
+  FOCMotor& motor;
+  const enum Kind : uint8_t { THREE_PHASES, TWO_COILS, SHARED_LEG } kind;
+  FOCDriver* driver = nullptr;
   PIDController saved_pid_d{0, 0, 0, 0, 0}, saved_pid_q{0, 0, 0, 0, 0};  // current loop of the program, given back
   float saved_filter_d, saved_filter_q, saved_compensation;                                  // at the end
   float current_max;                                                     // above it: stop [A]
