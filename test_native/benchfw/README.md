@@ -46,6 +46,12 @@ diode (`qboot`), R 0.172 Ohm, and the measured back-EMF shape of the motor (`h5`
 and see whether its result depends on the shape of the dead-time loss. The unequal dead
 times are seen on the board's phase currents (Candas1/simplefoc-work#77), not measured on the gates yet (Candas1/simplefoc-work#138).
 
+`eddy=1` / `eddy=2` (F103, ESC1, `phoque2-wheel`; off by default): eddy currents of the 6427 wheel, values from the LCR meter with the
+wheel locked. `eddy=1`: one part per axis (already the default of the ESC1). `eddy=2`: two parts; the fast one gives the peak of the
+phase current after each PWM edge seen on the board. Use it to study the current within the PWM period; it changes neither the
+speed ripple, nor the static vectors, nor the measured R (docs/test-log.md, 2026-12-30). It sets `Ld`, `Lq`, `ed`, `eq`, `fe`, `feq` and, with
+2, `ed2`, `eq2`, `fe2`, `feq2`; each key can also be given alone, on every board, and wins over `eddy`.
+
 The library generic code is the same for both envs (test/gd32-deadtime = feat/deadtime-compensation + the GD32
 driver, which the simulation replaces): one checkout builds both.
 
