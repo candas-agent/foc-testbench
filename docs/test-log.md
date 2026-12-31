@@ -7364,3 +7364,4 @@ MotorCharacteriser takes a `StepperMotor` (two H-bridges) or a `HybridStepperMot
 - Three phase motors: `check.py motors, six, faults, random` as before, digit for digit on the motors compared with the old version.
 - Library: `initFOC()` refuses 100 pole pairs (it wants 1/101 of a turn, the motor makes 1/100 less what friction holds back); `motor.sensor_direction` given skips it.
 - Not modelled: energy sent back to the supply by a stepper, Ld different from Lq, ripple of the coil currents (averaged in the dead time only).
+- Size (build 52954233558): added by the measurement on the F103 19.2 kB of flash, 2.1 kB of RAM (68844 against 49644 bytes); 17.8 kB before the stepper motors (67472, build 52936077099): +1.4 kB, also for a three phase motor. The goal was +0.3 kB: missed, left so (program removed once the values are copied). G431: 17.9 kB, 17.9 with a StepperMotor.
