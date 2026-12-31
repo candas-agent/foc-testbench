@@ -7348,4 +7348,4 @@ Bench: selfcal `loss=1`, compensate_all.py case `all_board`. Wheel with the corr
 - The result depends a lot on the measurements below 0.1 A. Taking two legs side by side as sharing the current in equal halves, with currents down to 0.06 A: 16 mA. Leaving out every measurement with a leg under 0.08 A: 20-23 mA, worse than nothing.
   Kept: real current of each leg, 2.12 A added, 0.09 A only through two legs (0.045 A in a leg does not follow the formula). To be checked again on a real board before trusting it.
 - The voltage error at 0.38 A does not predict the ripple (56 mV in the bad variant, but 35 mV for the good PC fit and 24 mV for a mediocre one): judge on the wheel.
-- F103 (env `motorid_cost_loss_f103`, compiled only): about 1.7 KB of flash and 0.9 KB of RAM during the test (first build; RAM by count for the final version). Calculation time not measured: needs a board, USB only (`loss_cost` in cost_main.cpp).
+- F103 (env `motorid_cost_loss_f103`, compiled only): 2.1 KB of flash (without the math functions shared with motor_id) and 0.9 KB of RAM during the test. Calculation time not measured: needs a board, USB only (`loss_cost` in cost_main.cpp).
