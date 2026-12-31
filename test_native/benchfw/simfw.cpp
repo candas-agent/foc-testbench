@@ -240,8 +240,7 @@ void loop();
 // d / q positions (#125, 2026-12-21 evening), 100 Hz / 1 kHz / 10 kHz: Ld 0.357 / 0.347 / 0.302 mH, Lq 0.513 / 0.423 /
 // 0.353 mH. One branch per axis, exact on these 3 points: Ld 0.357 mH, ed 0.162, fe 2170 Hz; Lq 0.515 mH, eq 0.317,
 // feq 880 Hz. (Afternoon, wheel free, extrema by hand: ed 0.165 / 2 kHz, eq 0.283 / 1 kHz, Lq 0.495.)
-// Not modelled: the large ESR at 10 kHz (9.5 / 12.4 Ohm line to line; needs a second, faster branch, ~20 kHz,
-// with little effect on L below 5 kHz).
+// The large ESR at 10 kHz (9.5 / 12.4 Ohm line to line) needs a second, faster part: eddy=2 below, off by default.
 #define SIM_EDDY 0.162, 0.317, 2170, 880
 // Loop time not measured on this board: estimate for a 170 MHz Cortex-M4F (FPU).
 #define SIM_BOARD "esc1"
@@ -261,6 +260,16 @@ void loop();
 #define SIM_KV 17.17
 // bus capacitance: estimate (small board, ceramics + a small electrolytic), not measured
 #define SIM_CBUS 100e-6
+#endif
+
+// eddy=1, eddy=2 (off by default): eddy currents of the 6427 wheel, from the DE-5000 on the motor alone, wheel locked, at 0.1, 1
+// and 10 kHz (docs/test-log.md 2026-12-21 and 2026-12-30). 1: one part per axis, the values of the ESC1 profile. 2: two parts,
+// the fast one gives the peak of the phase current after each PWM edge seen on the board (rms within the PWM period at
+// 5 rad/s: board 32.8 mA, model 20.4 without, 33.5 with). No effect on the speed ripple, the static vectors or R.
+#if !defined(BOARD_SIM) && !defined(BOARD_GD32F130_SPLIT) && (!defined(BOARD_PHOQUE2) || defined(PHOQUE_MOTOR_6427))
+#define SIM_EDDY1 {"Ld", 0.357e-3}, {"Lq", 0.515e-3}, {"ed", 0.162}, {"eq", 0.317}, {"fe", 2170}, {"feq", 880}
+#define SIM_EDDY2 {"Ld", 0.357e-3}, {"Lq", 0.557e-3}, {"ed", 0.038}, {"eq", 0.234}, {"fe", 628}, {"feq", 101}, \
+                  {"ed2", 0.468}, {"eq2", 0.354}, {"fe2", 17330}, {"feq2", 13935}
 #endif
 
 #ifndef SIM_R
@@ -344,7 +353,9 @@ static Cfg cfg = {
     // series resistance of the bus capacitor [Ohm] (electrolytic: tens of mOhm, not measured on our boards; 0: none)
     {"esr", 0},
     // saturation (flux drop at isat), back-EMF harmonics 5 and 7, current sense settling time constant [s]
-    {"lsat", 0}, {"isat", 10}, {"ed", sim_eddy[0]}, {"eq", sim_eddy[1]}, {"fe", sim_eddy[2]}, {"feq", sim_eddy[3]}, {"h5", 0}, {"h7", 0}, {"tset", 0},
+    {"lsat", 0}, {"isat", 10}, {"ed", sim_eddy[0]}, {"eq", sim_eddy[1]}, {"fe", sim_eddy[2]}, {"feq", sim_eddy[3]},
+    // eddy=1 / eddy=2: measured values of the 6427 wheel (SIM_EDDY1 / SIM_EDDY2 above); ed2 ... feq2: the second, fast part
+    {"eddy", 0}, {"ed2", 0}, {"eq2", 0}, {"fe2", 15000}, {"feq2", 0}, {"h5", 0}, {"h7", 0}, {"tset", 0},
     // per board leg (channel A, B, C of the board, also with SIM_SWAP_PHASE_AB): extra dead time [s] and edge shift
     // [s per period, + = less high side time] (plant.h dta..dsc; Candas1/simplefoc-work#99)
     {"dta", 0}, {"dtb", 0}, {"dtc", 0}, {"dsa", 0}, {"dsb", 0}, {"dsc", 0},
@@ -748,7 +759,7 @@ static double* plantParam(const std::string& k) {
       {"cog2", &P.cog2}, {"ncog2", &P.ncog2}, {"cogph2", &P.cogph2}, {"cog3", &P.cog3}, {"ncog3", &P.ncog3}, {"cogph3", &P.cogph3},
       {"offa", &P.offa}, {"offb", &P.offb}, {"gaina", &P.gaina}, {"gainb", &P.gainb}, {"hoff", &P.hoff},
       {"hea", &P.hea}, {"heb", &P.heb}, {"hec", &P.hec}, {"hda", &P.hda}, {"hdb", &P.hdb}, {"hdc", &P.hdc}, {"hhyst", &P.hhyst}, {"hjit", &P.hjit}, {"cbus", &P.cbus}, {"rsup", &P.rsup},
-      {"isink", &P.isink}, {"isrc", &P.isrc}, {"esr", &P.esr}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"ed", &P.ed}, {"eq", &P.eq}, {"fe", &P.fe}, {"feq", &P.feq}, {"h5", &P.h5}, {"h7", &P.h7},
+      {"isink", &P.isink}, {"isrc", &P.isrc}, {"esr", &P.esr}, {"lsat", &P.lsat}, {"isat", &P.isat}, {"ed", &P.ed}, {"eq", &P.eq}, {"fe", &P.fe}, {"feq", &P.feq}, {"ed2", &P.ed2}, {"eq2", &P.eq2}, {"fe2", &P.fe2}, {"feq2", &P.feq2}, {"h5", &P.h5}, {"h7", &P.h7},
       {"tset", &P.tset}, {"adc_sp", &P.adc_sp}, {"adc_tsamp", &P.adc_tsamp}, {"adc_tconv", &P.adc_tconv},
       {"adc_tau", &P.adc_tau}, {"adc_ring", &P.adc_ring}, {"adc_ring_t", &P.adc_ring_t}, {"adc_rail", &P.adc_rail}};
   // per leg values by board channel: board channel x drives plant phase sim_ph[x]
@@ -800,7 +811,7 @@ static void startFirmware() {
   PlantParams pp;
   pp.R = cfg["R"]; pp.Ld = cfg["Ld"]; pp.Lq = cfg["Lq"]; pp.kv = cfg["kv"]; pp.rds = cfg["rds"]; pp.tsw = cfg["tsw"]; pp.tasym = cfg["tasym"]; pp.qboot = cfg["qboot"]; pp.coss = cfg["coss"]; pp.vf = cfg["vf"]; pp.vbus = cfg["vbus"];
   pp.cbus = cfg["cbus"]; pp.rsup = cfg["rsup"]; pp.isink = cfg["isink"]; pp.isrc = cfg["isrc"]; pp.esr = cfg["esr"]; pp.adc_shunt = cfg["adc_shunt"] != 0;
-  pp.lsat = cfg["lsat"]; pp.isat = cfg["isat"]; pp.ed = cfg["ed"]; pp.eq = cfg["eq"]; pp.fe = cfg["fe"]; pp.feq = cfg["feq"]; pp.h5 = cfg["h5"]; pp.h7 = cfg["h7"]; pp.tset = cfg["tset"];
+  pp.lsat = cfg["lsat"]; pp.isat = cfg["isat"]; pp.ed = cfg["ed"]; pp.eq = cfg["eq"]; pp.fe = cfg["fe"]; pp.feq = cfg["feq"]; pp.ed2 = cfg["ed2"]; pp.eq2 = cfg["eq2"]; pp.fe2 = cfg["fe2"]; pp.feq2 = cfg["feq2"]; pp.h5 = cfg["h5"]; pp.h7 = cfg["h7"]; pp.tset = cfg["tset"];
   pp.adc_sp = cfg["adc_sp"]; pp.adc_tsamp = cfg["adc_tsamp"]; pp.adc_tconv = cfg["adc_tconv"]; pp.adc_tau = cfg["adc_tau"];
   pp.adc_ring = cfg["adc_ring"]; pp.adc_ring_t = cfg["adc_ring_t"];
   pp.noise = cfg["noise"]; pp.seed = (uint32_t)cfg["seed"]; pp.J = cfg["J"]; pp.B = cfg["B"]; pp.tc = cfg["tc"]; pp.ts = cfg["ts"]; pp.vs = cfg["vs"];
@@ -1030,6 +1041,15 @@ int main(int argc, char** argv) {
     for (auto& kv : Cfg{SIM_CIRCUIT}) cfg[kv.first] = kv.second;  // before the other arguments: they win
 #else
     fprintf(stderr, "circuit=1: F103 board only\n"); return 2;
+#endif
+  }
+  for (int i = 1; i < argc; i++) if (!strncmp(argv[i], "eddy=", 5) && atof(argv[i] + 5) != 0) {  // same order as circuit
+#ifdef SIM_EDDY2
+    const double n = atof(argv[i] + 5);
+    if (n != 1 && n != 2) { fprintf(stderr, "eddy=1 or eddy=2\n"); return 2; }
+    for (auto& kv : n == 2 ? Cfg{SIM_EDDY2} : Cfg{SIM_EDDY1}) cfg[kv.first] = kv.second;
+#else
+    fprintf(stderr, "eddy: boards with the 6427 wheel only (f103, esc1, phoque2-wheel)\n"); return 2;
 #endif
   }
   for (int i = 1; i < argc; i++) {
