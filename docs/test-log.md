@@ -7188,3 +7188,29 @@ Motors and sensors that Candas owns: GM5208-12 with AS5048A, MKS YT2804 with AS5
 - Projecting the current on the estimated rotor angle instead of the back-EMF angle: worse, not kept.
 - Not tried: any real board, steppers (three-phase motors only).
 - Size (build 52931196853): F103 67068 bytes with `print()`, 65992 without, 60432 with SIMPLEFOC_DISABLE_DEBUG (the only one for a 64 KB chip); G431 68204; bench session 80156 bytes on the ESC1. About 1.2 KB more than before.
+
+## 2026-12-31: #146 virtual bench on the simulator with the two-part eddy currents, before / after (no board, asked by Candas)
+
+Submodule `ext/arduino-foc-sim`: 6cf74fa -> b6a4e05 (Arduino-FOC-sim dev). Same firmware, libraries (d0f4aa3, 5cfdabf, ae7b3ad, d0f4aa3 + b691018) and seeds, 64-bit builds.
+
+**Option off: not one digit changes.** Compared byte for byte, before against after:
+- 10 board builds (gd32f130, esc1, f103 cal / combo / dev, 3 simulated boards, phoque2, phoque2-wheel) x 5 scenarios (speed with reversal and coast, torque, open loop, locked
+  rotor, load + bus drop + stuck hall) x 2 seeds, and 10 runs with `circuit=1`, saturation, `esr`, one-part eddy currents, `adc_shunt`: 110 of 110 (console and 1 ms trace);
+- `fuzz_campaign` seeds 0-99 (4 with an anomaly, the same); hall_faults, startup_hall, startup_load, saturation, vbus_sag, abrupt;
+- motorid: bench, legs, selfcal, inputs (19 cases), openloop (16 cases); benchsim default and `compare`;
+- the motor measurement class in the library (`one_object.py`, halls and encoder, 2 PWM periods per step, 2 starts).
+- About 1.4 x faster (processor time of the 110 runs: 202 -> 142 s).
+
+**Option on**: new keys `ed2`, `eq2`, `fe2`, `feq2`, and `eddy=2`, which sets the measured values of the 6427 wheel (`eddy=1`: one part, the ESC1 values). Against the local copy of 2026-12-30
+(patches in project files `foucault-6427`): phase currents identical to the last bit, off, with one and with two parts. Rms / pk-pk of the phase current within the PWM period, `f103_cal`, mA:
+
+| | 5 rad/s | 11 rad/s |
+|---|---|---|
+| board (2026-12-17) | 32.8 / 129 | 57.1 / 200 |
+| no eddy currents | 20.8 / 72 | 41.6 / 145 |
+| `eddy=1` | 25.4 / 88 | 50.8 / 177 |
+| `eddy=2` | 34.3 / 126 | 67.3 / 236 |
+
+1 to 2.5 % above the values of 2026-12-30 (pk-pk up to 7 %) with the same currents: the script that found the start of the PWM period was not kept, the model's own is used here.
+
+Off by default: it does not explain the low speed gaps to the board (2026-12-30). Not replayed: `dt_shape.py` (experimental library build), the bench session rehearsals, 32-bit builds.
