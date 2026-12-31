@@ -7258,3 +7258,41 @@ slow speed = harmonics 1-12 of the electrical turn, all speed = sd [mrad/s]; sou
 - `SV3` (average of 6 sectors) doubles the speed wander: no.
 - Limits: model only, assumed defects. An ideal board gives 0.2 mA, so nothing is unexplained in the model; it cannot show a source it does not contain. On the board ~8 mA of 6th harmonic had no cause (29/12), and the true current while turning was never recorded for long enough.
   Scripts and raw results: project folder ondulation-historique/reste.
+
+## 2026-12-31: Candas1/simplefoc-work#147 one object that starts every part of a SimpleFOC motor, on top of the library (simulation only, asked by Candas)
+`src/focsystem/FocSystem.h`, library dev ae7b3ad unchanged, Arduino-FOC-sim b6a4e05; `test_native/focsystem/run.py [--boards]`. 24 mistakes, each with the plain library and with the object. No real board, calculation time not measured.
+
+- **It can be added on top.** Right program with and without the object: identical to the bit (gimbal + magnetic sensor, hub wheel + halls, stepper, hybrid stepper; STM32F103 and G431 simulated with their own low-side code).
+- Size, with the object against the same program without (build 52944269725): F103 72432 / 70408 bytes of flash (+2.0 kB, +2.9 %), G431 78272 / 76136 (+2.1 kB, +2.8 %), +52 bytes of RAM, messages included.
+- The library prints a warning or an error for 9 of the 24, only with `motor.useMonitoring()`; without it, for none.
+
+| mistake | plain library: what the motor does | said (monitoring on) | object |
+|---|---|---|---|
+| `driver.init()` missing | does not turn; STM32 simulated: program stops (access to address 0) | yes (generic board) | cannot be written |
+| `current_sense.init()` before `driver.init()` | generic board: nothing; STM32 simulated, low side: program stops (access to address 0) | no | cannot be written |
+| `motor.init()` before `driver.init()` | does not turn | yes | cannot be written |
+| `current_sense.linkDriver()` missing | does not turn | yes | cannot be written |
+| `current_sense.init()` missing | does not turn | yes | cannot be written |
+| hybrid: `current_sense.linkDriver()` after `motor.linkCurrentSense()` | the current sense forgets the hybrid motor, start refused | yes, misleading | cannot be written |
+| `linkCurrentSense()` missing, foc_current | does not turn, "Ready" printed | yes | refused, nothing powered |
+| one current pin only | turns, 1.6 A instead of 0 | no | refused, nothing powered |
+| `sensor.init()` missing (SPI) | STM32 simulated: program stops | no | refused, nothing powered |
+| `linkSensor()` missing | does not turn | yes | refused, nothing powered |
+| estimated_current without the resistance | does not turn | no | refused, nothing powered |
+| `initFOC()` missing (`begin()` for the object) | held at 1.2 A, does not turn | no | stays off, message |
+| `motor.enable()` after a failed alignment | held at 1.2 A, does not turn | the failure only | stays off |
+| running: `motor.voltage_limit` 6 -> 1 V | ignored, 30 rad/s | no | applied, 15.8 rad/s |
+| running: torque mode that cannot run (#117) | last voltage held, 0.3 A | no | motor off, message |
+| running: `MLU-1` (negative limit) | turns backwards, -16 rad/s for +30 | no | last limit kept, message |
+| `motor.voltage_limit` above the driver's | reduced by the library, harmless | no | warning only |
+| own `PID_current_q.limit` before `init()` | replaced by motor.voltage_limit | no | warning only |
+| magnets given as pole pairs | blocked, 1.1 A | yes | warning only: this check of the library has false alarms (#126, #127) |
+| alignment voltage 3 V on 0.155 ohm | 18.7 A | no | current printed before (19.4 A), only if the resistance is given |
+| 12 pole pairs for 11 | blocked, 1.1 A | no (inside the tolerance) | **missed** |
+| supply set after the start | motor limited, 20 rad/s for 25 | no | **missed** (right when set before `begin()`) |
+| supply given twice too high | half the voltage | no | **missed**: needs a measured supply |
+| current gain 3 times too low | 7.0 A for a limit of 3 A | no | **missed**: needs an outside reference |
+
+- Needs a change of the library: a common `init()` for the sensors (each class has its own, so the program must give a function); refusing a wrong value when it is written (the object sees it at the next `run()`); the reason of a failed alignment (0 or 1 today,
+  the text goes to the serial port only); parts that cannot be called around the object. `linkCurrentSense()` is not virtual: through a `FOCMotor*` a hybrid motor is forgotten, the object keeps the right type.
+- A limit of 0 is accepted: it is a way to stop the motor.
