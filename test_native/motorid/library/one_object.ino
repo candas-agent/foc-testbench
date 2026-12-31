@@ -1,5 +1,5 @@
 // MotorCharacteriser (trial, Candas1/simplefoc-work#139): the setup() of a usual SimpleFOC program, then one line.
-// -DSENSOR_KIND 0 Halls, 1 encoder, 2 magnetic SPI, 3 magnetic I2C, 4 no sensor; -DPERIODS PWM periods per step; -DBLOCKING: run() instead of step() in loop(); -DSIX: 6PWM driver and three current sensors, as the B-G431B-ESC1
+// -DSENSOR_KIND 0 Halls, 1 encoder, 2 magnetic SPI, 3 magnetic I2C, 4 no sensor; -DPERIODS PWM periods per step; -DBLOCKING: run() instead of step() in loop(); -DMOTOR_KIND 0 three phases, 1 stepper on two H-bridges (4PWM, inline sense), 2 stepper on a three phase driver; -DSIX: 6PWM driver and three current sensors, as the B-G431B-ESC1
 #ifndef PERIODS
 #define PERIODS 1
 #endif
@@ -8,7 +8,14 @@
 // the simulated motor of the run (PC only): pole pairs, supply, current limit, alignment voltage
 static float given(const char* name, float usual) { const char* v = getenv(name); return v ? atof(v) : usual; }
 const int POLE_PAIRS = given("PP", 15); const float SUPPLY = given("SUPPLY", 26), LIMIT = given("LIMIT", 5), ALIGN = given("ALIGN", 1);
-BLDCMotor motor = BLDCMotor(POLE_PAIRS, given("GIVEN_R", NOT_SET), given("GIVEN_KV", NOT_SET));
+#if MOTOR_KIND == 1
+using Motor = StepperMotor;
+#elif MOTOR_KIND == 2
+using Motor = HybridStepperMotor;
+#else
+using Motor = BLDCMotor;
+#endif
+Motor motor = Motor(POLE_PAIRS, given("GIVEN_R", NOT_SET), given("GIVEN_KV", NOT_SET));
 #ifdef FAULTS
 #include "faults.h"
 #else
@@ -63,6 +70,8 @@ void setup() {
 #ifdef FAULTS
   current_sense.skip_align = given("SKIP", 0) > 0;
 #endif
+  // initFOC() wants to see 1/101 of a turn: refused with 100 pole pairs, which turn by 1/100 less what the friction holds back. The direction given skips it
+  if (POLE_PAIRS >= 100) motor.sensor_direction = SENSOR_KIND == 1 ? Direction::CCW : Direction::CW;
   for (int n = given("DRAW", 0); n > 0; n--) current_sense.getPhaseCurrents();  // other values of the noise, on the simulator
   motor.initFOC();
   if (given("SPIN", 0) != 0) {  // the rotor already turns when the measurement starts

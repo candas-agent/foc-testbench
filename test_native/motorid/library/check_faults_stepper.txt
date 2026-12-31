@@ -1,0 +1,176 @@
+bridges, healthy | encoder | ok
+bridges, healthy | no sensor | ok
+bridges, healthy, no check by initFOC | encoder | ok
+bridges, healthy, no check by initFOC | no sensor | ok
+bridges, current sensors inverted, no check by initFOC | encoder | sense wrong
+bridges, current sensors inverted, no check by initFOC | no sensor | sense wrong
+bridges, current sensor A dead, from power up | encoder | not ready
+bridges, current sensor A dead, from power up | no sensor | not ready
+bridges, current sensor B dead, from power up | encoder | not ready
+bridges, current sensor B dead, from power up | no sensor | not ready
+bridges, both current sensors dead, from power up | encoder | not ready
+bridges, both current sensors dead, from power up | no sensor | not ready
+bridges, phase A open, from power up | encoder | not ready
+bridges, phase A open, from power up | no sensor | not ready
+bridges, phase B open, from power up | encoder | not ready
+bridges, phase B open, from power up | no sensor | not ready
+bridges, phase A open, from power up, no check by initFOC | encoder | not ready
+bridges, phase A open, from power up, no check by initFOC | no sensor | sense wrong
+bridges, phase B open, from power up, no check by initFOC | encoder | not ready
+bridges, phase B open, from power up, no check by initFOC | no sensor | sense wrong
+bridges, current sensor A dead, while held | encoder | sense wrong
+bridges, current sensor A dead, while held | no sensor | sense wrong
+bridges, current sensor B dead, while held | encoder | sense wrong
+bridges, current sensor B dead, while held | no sensor | sense wrong
+bridges, both current sensors dead, while held | encoder | sense wrong
+bridges, both current sensors dead, while held | no sensor | sense wrong
+bridges, phase A open, while held | encoder | sense wrong
+bridges, phase A open, while held | no sensor | sense wrong
+bridges, phase B open, while held | encoder | sense wrong
+bridges, phase B open, while held | no sensor | sense wrong
+bridges, current sensor A dead, while turning | encoder | sense wrong
+bridges, current sensor A dead, while turning | no sensor | sense wrong
+bridges, current sensor B dead, while turning | encoder | sense wrong
+bridges, current sensor B dead, while turning | no sensor | sense wrong
+bridges, both current sensors dead, while turning | encoder | no current
+bridges, both current sensors dead, while turning | no sensor | no current
+bridges, phase A open, while turning | encoder | sense wrong
+bridges, phase A open, while turning | no sensor | sense wrong
+bridges, phase B open, while turning | encoder | sense wrong
+bridges, phase B open, while turning | no sensor | sense wrong
+bridges, sensor A reads 20 % low | encoder | ok; wrong: R Lq Ld J
+bridges, sensor A reads 20 % low | no sensor | ok; wrong: R Lq Ld J friction
+bridges, sensor A reads 5 % low | encoder | ok; wrong: J
+bridges, sensor A reads 5 % low | no sensor | ok; wrong: J
+bridges, both sensors read 20 % low | encoder | ok; wrong: R Lq Ld J friction
+bridges, both sensors read 20 % low | no sensor | ok; wrong: R Lq Ld J friction
+bridges, sensor A shifts by 0.3 A while turning | encoder | ok; wrong: KV J friction
+bridges, sensor A shifts by 0.3 A while turning | no sensor | ok; wrong: KV friction
+bridges, wheel held | encoder | not ready
+bridges, wheel held | no sensor | not followed
+bridges, angle sensor frozen from power up | encoder | not ready
+bridges, angle sensor frozen while turning | encoder | not followed
+bridges, angle sensor frozen while held | encoder | sensor differs
+bridges, encoder mounted the other way | encoder | ok
+bridges, R and KV given, healthy | encoder | ok
+bridges, R and KV given, healthy | no sensor | ok
+bridges, supply 20 V, told 24 | encoder | ok; wrong: R Lq Ld KV J friction
+bridges, supply 20 V, told 24 | no sensor | ok; wrong: R Lq Ld KV J friction
+bridges, supply 30 V, told 24 | encoder | ok; wrong: R Lq Ld KV J friction
+bridges, supply 30 V, told 24 | no sensor | ok; wrong: R Lq Ld KV J friction
+bridges, supply falls to 18 V while turning | encoder | halves differ
+bridges, supply falls to 18 V while turning | no sensor | ok; wrong: KV J friction
+bridges, 49 pole pairs told, 50 real | encoder | sensor differs
+bridges, 49 pole pairs told, 50 real | no sensor | ok; wrong: KV J
+bridges, 100 pole pairs told, 50 real | encoder | sensor differs
+bridges, 100 pole pairs told, 50 real | no sensor | ok; wrong: KV J friction
+bridges, 25 pole pairs told, 50 real | encoder | sensor differs
+bridges, 25 pole pairs told, 50 real | no sensor | ok; wrong: KV J friction
+bridges, rotor already turning, 2 rad/s | encoder | ok
+bridges, rotor already turning, 2 rad/s | no sensor | ok
+bridges, rotor already turning, 10 rad/s | encoder | ok
+bridges, rotor already turning, 10 rad/s | no sensor | ok
+bridges, heavy rotor already turning, 10 rad/s | encoder | ok; wrong: friction
+bridges, heavy rotor already turning, 10 rad/s | no sensor | ok; wrong: friction
+bridges, rotor stopped while turning | encoder | not followed
+bridges, rotor stopped while turning | no sensor | not followed
+bridges, extra load 0.01 N.m while turning | encoder | ok; wrong: friction
+bridges, extra load 0.01 N.m while turning | no sensor | ok; wrong: friction
+bridges, program late once by 5 ms while turning | encoder | ok
+bridges, program late once by 5 ms while turning | no sensor | ok
+bridges, coil B +0.3 ohm | encoder | sense wrong
+bridges, coil B +0.3 ohm | no sensor | ok; wrong: R friction
+bridges, R and KV given, supply 20 V, told 24 | encoder | ok, CHECK supply; wrong: R Lq Ld KV J friction
+bridges, R and KV given, supply 20 V, told 24 | no sensor | ok, CHECK supply; wrong: R Lq Ld KV J friction
+bridges, R and KV given, both sensors read 30 % high | encoder | ok, CHECK current; wrong: R Lq Ld J friction
+bridges, R and KV given, both sensors read 30 % high | no sensor | ok, CHECK current; wrong: R Lq Ld J friction
+bridges, R and KV given, 25 pole pairs told, 50 real | encoder | sensor differs
+bridges, R and KV given, 25 pole pairs told, 50 real | no sensor | ok, CHECK supply; wrong: KV J friction
+hybrid, healthy | encoder | ok
+hybrid, healthy | no sensor | ok
+hybrid, healthy, no check by initFOC | encoder | ok
+hybrid, healthy, no check by initFOC | no sensor | ok
+hybrid, current sensors inverted, no check by initFOC | encoder | sense wrong
+hybrid, current sensors inverted, no check by initFOC | no sensor | sense wrong
+hybrid, current sensor A dead, from power up | encoder | not ready
+hybrid, current sensor A dead, from power up | no sensor | not ready
+hybrid, current sensor B dead, from power up | encoder | not ready
+hybrid, current sensor B dead, from power up | no sensor | not ready
+hybrid, both current sensors dead, from power up | encoder | not ready
+hybrid, both current sensors dead, from power up | no sensor | not ready
+hybrid, phase A open, from power up | encoder | sense wrong
+hybrid, phase A open, from power up | no sensor | sense wrong
+hybrid, phase B open, from power up | encoder | sense wrong
+hybrid, phase B open, from power up | no sensor | sense wrong
+hybrid, phase A open, from power up, no check by initFOC | encoder | sense wrong
+hybrid, phase A open, from power up, no check by initFOC | no sensor | sense wrong
+hybrid, phase B open, from power up, no check by initFOC | encoder | sense wrong
+hybrid, phase B open, from power up, no check by initFOC | no sensor | sense wrong
+hybrid, current sensor A dead, while held | encoder | sense wrong
+hybrid, current sensor A dead, while held | no sensor | sense wrong
+hybrid, current sensor B dead, while held | encoder | sense wrong
+hybrid, current sensor B dead, while held | no sensor | sense wrong
+hybrid, both current sensors dead, while held | encoder | no current
+hybrid, both current sensors dead, while held | no sensor | no current
+hybrid, phase A open, while held | encoder | sense wrong
+hybrid, phase A open, while held | no sensor | sense wrong
+hybrid, phase B open, while held | encoder | sense wrong
+hybrid, phase B open, while held | no sensor | sense wrong
+hybrid, current sensor A dead, while turning | encoder | sense wrong
+hybrid, current sensor A dead, while turning | no sensor | sense wrong
+hybrid, current sensor B dead, while turning | encoder | sense wrong
+hybrid, current sensor B dead, while turning | no sensor | sense wrong
+hybrid, both current sensors dead, while turning | encoder | no current
+hybrid, both current sensors dead, while turning | no sensor | no current
+hybrid, phase A open, while turning | encoder | halves differ
+hybrid, phase A open, while turning | no sensor | sense wrong
+hybrid, phase B open, while turning | encoder | halves differ
+hybrid, phase B open, while turning | no sensor | sense wrong
+hybrid, sensor A reads 20 % low | encoder | ok; wrong: R Lq Ld J friction
+hybrid, sensor A reads 20 % low | no sensor | ok; wrong: R Lq Ld J friction
+hybrid, sensor A reads 5 % low | encoder | ok; wrong: J
+hybrid, sensor A reads 5 % low | no sensor | ok; wrong: J
+hybrid, both sensors read 20 % low | encoder | ok; wrong: R Lq Ld J friction
+hybrid, both sensors read 20 % low | no sensor | ok; wrong: R Lq Ld J friction
+hybrid, sensor A shifts by 0.3 A while turning | encoder | halves differ
+hybrid, sensor A shifts by 0.3 A while turning | no sensor | ok; wrong: KV J friction
+hybrid, wheel held | encoder | not ready
+hybrid, wheel held | no sensor | not followed
+hybrid, angle sensor frozen from power up | encoder | not ready
+hybrid, angle sensor frozen while turning | encoder | sensor differs
+hybrid, angle sensor frozen while held | encoder | sensor differs
+hybrid, encoder mounted the other way | encoder | ok
+hybrid, R and KV given, healthy | encoder | ok
+hybrid, R and KV given, healthy | no sensor | ok
+hybrid, supply 20 V, told 24 | encoder | ok; wrong: R Lq Ld KV J friction
+hybrid, supply 20 V, told 24 | no sensor | ok; wrong: R Lq Ld KV J friction
+hybrid, supply 30 V, told 24 | encoder | ok; wrong: R Lq Ld KV J friction
+hybrid, supply 30 V, told 24 | no sensor | ok; wrong: R Lq Ld KV J friction
+hybrid, supply falls to 18 V while turning | encoder | halves differ
+hybrid, supply falls to 18 V while turning | no sensor | ok; wrong: KV J friction
+hybrid, 49 pole pairs told, 50 real | encoder | sensor differs
+hybrid, 49 pole pairs told, 50 real | no sensor | ok; wrong: KV J
+hybrid, 100 pole pairs told, 50 real | encoder | sensor differs
+hybrid, 100 pole pairs told, 50 real | no sensor | ok; wrong: KV J friction
+hybrid, 25 pole pairs told, 50 real | encoder | sensor differs
+hybrid, 25 pole pairs told, 50 real | no sensor | ok; wrong: KV J friction
+hybrid, rotor already turning, 2 rad/s | encoder | ok
+hybrid, rotor already turning, 2 rad/s | no sensor | ok
+hybrid, rotor already turning, 10 rad/s | encoder | ok
+hybrid, rotor already turning, 10 rad/s | no sensor | ok
+hybrid, heavy rotor already turning, 10 rad/s | encoder | ok
+hybrid, heavy rotor already turning, 10 rad/s | no sensor | ok
+hybrid, rotor stopped while turning | encoder | not followed
+hybrid, rotor stopped while turning | no sensor | not followed
+hybrid, extra load 0.01 N.m while turning | encoder | ok; wrong: friction
+hybrid, extra load 0.01 N.m while turning | no sensor | ok; wrong: friction
+hybrid, program late once by 5 ms while turning | encoder | ok
+hybrid, program late once by 5 ms while turning | no sensor | ok
+hybrid, coil B +0.3 ohm | encoder | ok; wrong: R
+hybrid, coil B +0.3 ohm | no sensor | ok; wrong: R
+hybrid, R and KV given, supply 20 V, told 24 | encoder | ok, CHECK supply; wrong: R Lq Ld KV J friction
+hybrid, R and KV given, supply 20 V, told 24 | no sensor | ok, CHECK supply; wrong: R Lq Ld KV J friction
+hybrid, R and KV given, both sensors read 30 % high | encoder | ok, CHECK current; wrong: R Lq Ld J friction
+hybrid, R and KV given, both sensors read 30 % high | no sensor | ok, CHECK current; wrong: R Lq Ld J friction
+hybrid, R and KV given, 25 pole pairs told, 50 real | encoder | sensor differs
+hybrid, R and KV given, 25 pole pairs told, 50 real | no sensor | ok, CHECK supply; wrong: KV J friction

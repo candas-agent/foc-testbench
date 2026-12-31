@@ -8,6 +8,7 @@ sensor. One line per case: values found and gap to the simulated motor.
 """
 import argparse
 import csv
+import math
 import os
 import subprocess
 import sys
@@ -22,6 +23,14 @@ HUB = dict(WIRES, pp=15, R=.155, L=.4e-3, kv=17.17, J=5.8e-3, tc=.17, B=3e-3, vb
 BOARD = dict(HUB, R=.19, Ld=.358e-3, Lq=.43e-3, rds=.008, J=.0057, tc=.177, B=.00289, cog=.004, ncog=1, hea=.5, heb=-.4, hec=-.4, hjit=1,
              td=.625e-6, tsw=.2e-6, cs_noise=.063)
 GIMBAL = dict(WIRES, pp=11, R=5.0, L=2e-3, kv=100, J=1e-4, tc=.002, B=1e-5, vbus=12)
+
+
+# 17HS4401, stepper motor (data sheet: 1.7 A, 1.5 ohm, 2.8 mH at 1 kHz, 0.40 N.m with both coils at 1.7 A, 54 g.cm2, detent torque 0.022 N.m at most); friction estimated.
+# kv: definition of SimpleFOC for a stepper motor. Alone (bare shaft), then with a load
+def nema(kt=.166, **more):
+    return dict(dict(stepper=1, pp=50, vbus=24, R=1.5, Ld=2.8e-3, Lq=2.8e-3, kt=kt, kv=60 / (2 * math.pi * math.sqrt(2) * kt), det=.022, J=5.4e-6, tc=.004, B=1e-5, td=.5e-6, cog=0, ncog=0), **more)
+
+
 LOOP, SMALL = dict(STEP_IN_LOOP=1), dict(POLE_PAIRS=11, SUPPLY=12, CURRENT="0.3f")  # one step per loop(), locked to the PWM; else run()
 CASES = [("hub, perfect board", LOOP, HUB), ("board", LOOP, BOARD)] + \
     [("board, no cogging, start %d" % a, LOOP, dict(BOARD, cog=0, th0=a)) for a in (3, 8, 14, 19)] + [

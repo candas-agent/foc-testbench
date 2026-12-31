@@ -14,13 +14,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [motors, six, faults, random, copies]
+        part: [motors, six, faults, stepper, random, copies]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with: { repository: candas-agent/Arduino-FOC, ref: "27268f77ec0808133c098756946d2fc6f428c331", path: ext/lib }
       - uses: actions/checkout@v4
-        with: { repository: candas-agent/Arduino-FOC-sim, ref: b6a4e058945d1a4f1dcf3d4a362a982a8a236ac6, path: ext/sim }
+        with: { repository: candas-agent/Arduino-FOC-sim, ref: 809a25bae4ecab6fdb095cdeba213a08a10876b3, path: ext/sim }
       - name: Drivers repository at the commit of platformio.ini
         run: |
           c=$(sed -n '/^\[motorchar_common\]/,/^\[env/s/.*Arduino-FOC-drivers.git#//p' platformio.ini | head -1)

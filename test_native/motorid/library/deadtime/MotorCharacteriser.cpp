@@ -23,6 +23,9 @@
  *
  *   inertia x acceleration = 3/2 pole_pairs (flux iq + (Ld - Lq) id iq) - dry - viscous x speed          (2)
  *
+ * A stepper motor has two coils, already along alpha and beta: 1 instead of 3/2. Only that, the loss in the dead time, the
+ * voltage available and the definition of KV are different.
+ *
  * With the rotor held there is no back-EMF: (1) gives R, L and the loss. Turning, they are known: (1) gives the
  * back-EMF, so the flux and where the rotor is, and (2) gives the rest.
  *
@@ -34,6 +37,8 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 // Part of the current limit used for the test: leaves room for the overshoots
+static constexpr float COILS_ANGLE = _PI_2 / 2;    // stepper motors: of alpha, from the first coil, see fromCoils()
+static constexpr float _SQRT1_2 = .70710678f;
 static constexpr float TEST_PART = .6f;
 
 // Rotor held
@@ -46,6 +51,7 @@ static constexpr float HOLD_TIME = .2f;            // [s]
 static constexpr float LEVEL_TIME = .06f;          // one voltage level, read in its second half [s]
 static constexpr float PULSE_TIME_D = .0025f;      // half a pulse along the magnets [s]
 static constexpr float PULSE_TIME_Q = .00125f;     // across: shorter, this one shakes the rotor [s]
+static constexpr float PULSE_PART = .25f;          // height of a pulse, part of the voltage that holds the rotor
 static constexpr int HALF_PULSES = 168;            // on each axis
 static constexpr int HALF_PULSES_UNUSED = 8;       // the first ones: the current is not periodic yet
 static constexpr float USUAL_NOISE = .025f;        // noise / test current. Above it all the stages last longer,
@@ -75,8 +81,13 @@ static constexpr int SLOPE = 3;    // a speed is the slope over 2 x 3 blocks
 // ---------------------------------------------------------------------------------------------------------------------
 
 bool MotorCharacteriser::run(float limit, int periods) {
+  driver = linkedDriver();
+  if (!driver || !motor.current_sense) {
+    why = NOT_READY;
+    return false;
+  }
   if (periods < 1) periods = fastestPeriods();
-  const float step_us = periods * 1e6f / motor.driver->pwm_frequency;
+  const float step_us = periods * 1e6f / driver->pwm_frequency;
   start(step_us * 1e-6f, limit);
   uint32_t next_step = _micros();
   float fraction = 0;  // part of a microsecond kept for the next step
@@ -103,12 +114,13 @@ void MotorCharacteriser::start(float step_seconds, float limit) {
   weaker = ramp_waits = 0;
   launch_part = 1;
   longer = false;
-  if (!motor.current_sense || !motor.driver || motor.motor_status != FOCMotorStatus::motor_ready) {
+  driver = linkedDriver();
+  if (!motor.current_sense || !driver || motor.motor_status != FOCMotorStatus::motor_ready) {
     why = NOT_READY;
     at = REFUSED;
     return;
   }
-  steps_per_block = max(4, (int)(BLOCK_TIME / step_time + .5f));
+  steps_per_block = max(4, (int)(pace() * BLOCK_TIME / step_time + .5f));
   block_time = steps_per_block * step_time;
   with_sensor = motor.sensor != nullptr && _isset(motor.zero_electric_angle);
 
@@ -151,6 +163,7 @@ bool MotorCharacteriser::step() {
   // 1. the reading
   Reading reading;
   reading.now = motor.current_sense->getABCurrents(motor.current_sense->getPhaseCurrents());
+  if (kind != THREE_PHASES) reading.now = fromCoils(reading.now.alpha, reading.now.beta);
   reading.time = step_count * step_time;
   step_count++;
   seconds += step_time;
@@ -281,7 +294,7 @@ void MotorCharacteriser::rest(const ABCurrent_s& raw) {
     }
     // small current for these sensors: longer, for the noise to cancel
     patience = _constrain(current_noise / (USUAL_NOISE * test_current), 1.f, MOST_PATIENCE);
-    steps_per_block = max(4, (int)(_sqrt(patience) * BLOCK_TIME / step_time + .5f));
+    steps_per_block = max(4, (int)(_sqrt(patience) * pace() * BLOCK_TIME / step_time + .5f));
     block_time = steps_per_block * step_time;
     last_current = steady_current = {0, 0};
     rotor_placed = false;
@@ -297,7 +310,7 @@ void MotorCharacteriser::startRest() {
 }
 
 __attribute__((noinline)) void MotorCharacteriser::startRamp() {
-  held_voltage = FIRST_VOLTAGE * motor.driver->voltage_power_supply;
+  held_voltage = FIRST_VOLTAGE * driver->voltage_power_supply;
   next(RAMP);
 }
 
@@ -413,6 +426,9 @@ bool MotorCharacteriser::levels(const Reading& reading, Command& command) {
 // Phase A carries all the current, B and C half of it back. Each phase loses dead_volts x i / (|i| + knee), about
 // dead_volts (1 - knee / |i|) when i is large. Seen along phase A:
 //   voltage = R i + 4/3 dead_volts (1 - 3/2 knee / i),   so x0 = 4/3 dead_volts and x2 = 2 dead_volts knee.
+// Stepper motor, see fromCoils(): each coil carries i / sqrt(2).
+//   two H-bridges, one leg of each switches:   voltage = R i + sqrt(2) dead_volts (1 - sqrt(2) knee / i)
+//   shared leg, which carries sqrt(2) i:       voltage = R i + 2 sqrt(2) dead_volts (1 - 1.06 knee / i)
 bool MotorCharacteriser::solveResistance() {
   float all[4][4], x[3];
   for (int a = 0; a < 16; a++) {
@@ -421,8 +437,9 @@ bool MotorCharacteriser::solveResistance() {
   }
   if (!solveLevels(all, x)) return false;
   R = x[1];
-  dead_volts = .75f * x[0];
-  knee = x[0] > 0 ? max(.003f * test_current, x[2] / x[0] / 1.5f) : test_current;
+  static const float one_leg[3] = {.75f, _SQRT1_2, _SQRT1_2 / 2}, knee_seen[3] = {1.5f, _SQRT2, 1.06f};
+  dead_volts = one_leg[kind] * x[0];
+  knee = x[0] > 0 ? max(.003f * test_current, x[2] / x[0] / knee_seen[kind]) : test_current;
 
   // margin: the same without one of the four parts, each in turn
   float without[LEVEL_PARTS], mean = 0, spread = 0;
@@ -452,7 +469,7 @@ bool MotorCharacteriser::solveLevels(const float (&sums)[4][4], float (&x)[3]) {
 }
 
 int MotorCharacteriser::stepsOfHalfPulse(int axis) const {
-  return max(5, (int)(pulse_part * (axis ? PULSE_TIME_Q : PULSE_TIME_D) / step_time + .5f));
+  return max(5, (int)(pulse_part * (axis ? pace() * PULSE_TIME_Q : PULSE_TIME_D) / step_time + .5f));
 }
 
 // PULSES: the voltage goes up and down a little around its steady value, and the current follows at a rate that depends
@@ -506,7 +523,7 @@ bool MotorCharacteriser::pulses(const Reading& reading, Command& command) {
     }
   }
 
-  const float swing = .25f * R * test_current;
+  const float swing = PULSE_PART * R * test_current;
   const int side = pulse & 1 ? 1 : -1;
   command.d = axis ? held_voltage : held_voltage - 1.5f * swing + swing * side;
   command.q = axis ? swing * side : 0;
@@ -589,7 +606,7 @@ void MotorCharacteriser::launch() {
   blocks = good_blocks = bad_blocks = 0;
   if (with_sensor) {
     motor.sensor->update();
-    sensor_angle = motor.electricalAngle();
+    sensor_angle = motor.electricalAngle() - (kind == THREE_PHASES ? 0 : COILS_ANGLE);
   }
   // the errors of (1) that look like a back-EMF: rest of the dead time, resistance, offset, noise through L di/dt
   emf_visible = 3 * (.05f * dead_volts + .02f * R * test_current + .03f + 1.4f * Lq * current_noise / block_time);
@@ -603,9 +620,10 @@ void MotorCharacteriser::launch() {
   current_level_max = launch_part * test_current;
   emf_per_speed = emf_forward = emf_forward_angle = 0;
   voltage_size = time_not_following = 0;
-  voltage_room = min(motor.voltage_limit, motor.driver->voltage_limit / 2);
+  // a coil between two legs has the whole supply on each side of 0
+  voltage_room = min(motor.voltage_limit, kind == TWO_COILS ? driver->voltage_limit : driver->voltage_limit / 2);
   emf_limit = highestEmf();
-  emf_target = min(emf_limit, .12f * motor.driver->voltage_power_supply);
+  emf_target = min(emf_limit, .12f * driver->voltage_power_supply);
 
   // sums
   steps_in_block = 0;
@@ -667,7 +685,10 @@ bool MotorCharacteriser::turn(const Reading& reading) {
   Command command;
   command.d = motor.PID_current_d(wanted.d - current.d);
   command.q = motor.PID_current_q(wanted.q - current.q);
-  const bool pushes_hard = length(command.d, command.q) > 2 * (R * test_current + 1.5f * dead_volts) + emf_visible;
+  float usual = 2 * (R * test_current + 1.5f * dead_volts) + emf_visible;
+  // a stepper motor has a large back-EMF for its resistance, and changes speed fast: what is given in advance is late
+  if (kind != THREE_PHASES) usual += .4f * min(emf_forward, emf_limit);
+  const bool pushes_hard = length(command.d, command.q) > usual;
   const float inductance_speed = (Ld + Lq) / 2 * vector_speed;
   command.d -= inductance_speed * wanted.q;
   command.q += inductance_speed * wanted.d;
@@ -740,7 +761,7 @@ DQCurrent_s MotorCharacteriser::wantedCurrent() {
 // Least squares over the test, solved in finish(). The speed is divided by 256 to keep the sums of similar sizes.
 void MotorCharacteriser::readSensor() {
   motor.sensor->update();
-  sensor_angle = motor.electricalAngle();
+  sensor_angle = motor.electricalAngle() - (kind == THREE_PHASES ? 0 : COILS_ANGLE);
   if (following && blocks * block_time > SETTLING_TIME && emf_forward > 1.5f * emf_visible) {
     // rotor_angle: middle of the block in progress
     const float error =
@@ -839,6 +860,10 @@ void MotorCharacteriser::waitForEmf(float emf_size, float emf_angle) {
   const bool clear = emf_size > emf_visible && angle_error_squared < .05f && max(rotor_speed, emf_speed) > 0 && agrees;
   good_blocks = clear ? good_blocks + 1 : 0;
 
+  // the current rises until the rotor starts: enough, if it then speeds up fast
+  if (kind != THREE_PHASES && with_sensor)
+    current_level_max = rotor_speed > 50 ? current_level : launch_part * test_current;
+
   if (good_blocks > (with_sensor ? 3 : 20)) {
     following = true;
     rotor_angle = emf_angle;
@@ -853,7 +878,7 @@ void MotorCharacteriser::waitForEmf(float emf_size, float emf_angle) {
       id_wanted = current_level * dir.cosine;
       iq_wanted = current_level * dir.sine;
       // gently at first: how fast an ampere accelerates this rotor is not known. chooseDirection() raises it if it is slow
-      current_level = current_level_max = FOLLOW_PART * current_level;
+      current_level = current_level_max = (kind == THREE_PHASES ? FOLLOW_PART : .15f) * current_level;
     }
     push_direction = 1;
     emf_target = min(emf_limit, max(emf_target, 1.5f * emf_size));
@@ -878,17 +903,25 @@ void MotorCharacteriser::chooseDirection(const ABCurrent_s& mean_current, float 
     launchAgain();
     return;
   }
+  // stopped in the detent torque of a stepper motor: a new launch, with all the current
+  if (kind != THREE_PHASES && by_sensor && fabsf(rotor_speed) < 5 && (blocks - reversal_block) * block_time > .3f) {
+    launch_part = 1;
+    launchAgain();
+    return;
+  }
   const DQCurrent_s current = motor.current_sense->getDQCurrents(mean_current, _normalizeAngle(emf_angle));
   const float time = blocks * block_time, time_same_way = (blocks - reversal_block) * block_time;
   if (time > SETTLING_TIME) saveBlock(current, emf_size, emf_angle);
 
   emf_limit = highestEmf();  // less current leaves more voltage for the speed
   // Light rotor: each run must last long enough to be followed. First more speed (below), then less current
-  const float emf_change = emf_per_speed * fabsf(rotor_accel) * SWING_TIME;
-  if (blocks > 8 && emf_change > emf_limit) current_level_max = max(.15f * test_current, .95f * current_level_max);
+  const float swing_time = pace() * SWING_TIME, less = kind == THREE_PHASES ? .95f : .85f;
+  const float emf_change = emf_per_speed * fabsf(rotor_accel) * swing_time;
+  if (blocks > 8 && emf_change > emf_limit)
+    current_level_max = max((kind == THREE_PHASES ? .15f : .03f) * test_current, less * current_level_max);
   // but enough to beat the friction: more again if the rotor no longer speeds up
   const float most = launch_part * test_current;
-  const bool barely_speeds_up = emf_per_speed * rotor_accel * SWING_TIME < .3f * emf_limit;
+  const bool barely_speeds_up = emf_per_speed * rotor_accel * swing_time < .3f * emf_limit;
   if (push_direction > 0 && time_same_way > .01f && barely_speeds_up)
     current_level_max = min(most, 1.05f * current_level_max);
 
@@ -896,7 +929,7 @@ void MotorCharacteriser::chooseDirection(const ABCurrent_s& mean_current, float 
   const float soon = emf_size * max(0.f, 1 + rotor_accel * .011f / max(rotor_speed, 1.f));
   const float speed_limit = min(MAX_SPEED, .35f / step_time);
   if (push_direction > 0 && (soon > emf_limit || voltage_size > .8f * voltage_room || rotor_speed > speed_limit ||
-                             (soon > emf_target && time_same_way > 5 * SWING_TIME))) {
+                             (soon > emf_target && time_same_way > 5 * swing_time))) {
     push_direction = -1;
     reversals++;
     reversal_block = blocks;
@@ -1059,7 +1092,8 @@ bool MotorCharacteriser::fitMotion(int from, int to, float (&result)[4], int wit
 
   // the torque is known now: the columns iq and id iq become one, the torque. 5 unknowns are left:
   // 1 / inertia, then dry friction, viscous friction, cosine and sine, all four divided by the inertia
-  const float per_iq = 1.5f * motor.pole_pairs * measured_flux, per_idiq = 1.5f * motor.pole_pairs * (Ld - Lq);
+  const float phases = kind == THREE_PHASES ? 1.5f : 1;  // half of their number
+  const float per_iq = phases * motor.pole_pairs * measured_flux, per_idiq = phases * motor.pole_pairs * (Ld - Lq);
   float g[UNKNOWNS - 1][UNKNOWNS - 1], x[5];
   const auto torque = [&](int q) { return per_iq * m[0][q] + per_idiq * m[1][q]; };
   g[0][0] = per_iq * per_iq * m[0][0] + 2 * per_iq * per_idiq * m[0][1] + per_idiq * per_idiq * m[1][1];
@@ -1086,6 +1120,11 @@ bool MotorCharacteriser::finish() {
   if (with_sensor) {
     const float travel = motor.sensor_direction * (motor.sensor->getAngle() - sensor_start);
     if (fabsf(turned_in_all - motor.pole_pairs * travel) > max(4.f, .4f / motor.pole_pairs * turned_in_all)) {
+      // stepper motor: the rotor can stop for a moment in its detent torque, and the back-EMF is lost: once more
+      if (kind != THREE_PHASES && !longer) {
+        longer = true;
+        return launchAgain();
+      }
       pole_pairs_seen = turned_in_all / travel;
       return stop(SENSOR_DIFFERS);
     }
@@ -1110,7 +1149,12 @@ bool MotorCharacteriser::finish() {
   // During the pulses across the magnets, the rotor trembled a little. Its back-EMF helped the current to rise, as if
   // the inductance were smaller: known now that flux and inertia are
   const float pulse_time = stepsOfHalfPulse(1) * step_time, pole_flux = motor.pole_pairs * flux;
-  Lq += pole_flux * pole_flux / inertia * pulse_time * pulse_time / 12;
+  float freed = 1;
+  if (kind != THREE_PHASES) {  // small pulses against the friction of a small motor: the rotor may not move at all
+    const float most_torque = pole_flux * PULSE_PART * R * test_current * pulse_time / (2 * Lq);
+    freed = _constrain(1 - 2 * dry / most_torque, 0.f, 1.f);
+  }
+  Lq += freed * pole_flux * pole_flux / inertia * pulse_time * pulse_time / 12;
   motor.axis_inductance.q = Lq;
   motor.phase_inductance = (Ld + Lq) / 2;
 
@@ -1123,7 +1167,8 @@ bool MotorCharacteriser::finish() {
   // under 2 degrees, the zero of initFOC() stays
   if (_isset(zero_shift) && fabsf(zero_shift) > .035f)
     motor.zero_electric_angle = _normalizeAngle(motor.zero_electric_angle + zero_shift);
-  motor.KV_rating = 60 / (_2PI * _SQRT3 * flux * motor.pole_pairs);
+  // SimpleFOC: KV is for the voltage between two wires of a three phase motor, and sqrt(2) x that of a coil for a stepper
+  motor.KV_rating = 60 / (_2PI * (kind == THREE_PHASES ? _SQRT3 : _SQRT2) * flux * motor.pole_pairs);
   // All the results follow the supply voltage and the current sensors: only values known from elsewhere can tell that
   // one of them is wrong. The voltage changes KV; the voltage and the current change R
   if (_isset(given_KV) && given_KV > 0) {
@@ -1174,9 +1219,18 @@ bool MotorCharacteriser::addMargins(const float (&all)[4]) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 __attribute__((noinline)) void MotorCharacteriser::apply(const Command& command) {
-  motor.setPhaseVoltage(command.q, command.d, command.angle);
+  motor.setPhaseVoltage(command.q, command.d, kind == THREE_PHASES ? command.angle : _normalizeAngle(command.angle + COILS_ANGLE));
   voltage_before = voltage_sent;
-  voltage_sent = {motor.Ualpha, motor.Ubeta};
+  if (kind == SHARED_LEG) {  // this motor class does not keep the voltages of its coils
+    const HybridStepperMotor& hybrid = static_cast<HybridStepperMotor&>(motor);
+    const ABCurrent_s sent = fromCoils(hybrid.Ua - hybrid.Uc, hybrid.Ub - hybrid.Uc);
+    voltage_sent = {sent.alpha, sent.beta};
+  } else if (kind == TWO_COILS) {
+    const ABCurrent_s sent = fromCoils(motor.Ualpha, motor.Ubeta);
+    voltage_sent = {sent.alpha, sent.beta};
+  } else {
+    voltage_sent = {motor.Ualpha, motor.Ubeta};
+  }
   if (at == TURN) updateEdgeRipple();
 }
 
@@ -1184,13 +1238,23 @@ __attribute__((noinline)) void MotorCharacteriser::apply(const Command& command)
 // instants: a little above the mean current at one, a little below at the other (edge_ripple). The part common to the
 // three phases does nothing to the motor.
 __attribute__((noinline)) ABVoltage_s MotorCharacteriser::deadTimeLoss(const ABCurrent_s& current) const {
-  const float beta_part = _SQRT3_2 * current.beta;
-  const float mean[3] = {current.alpha, beta_part - current.alpha / 2, -beta_part - current.alpha / 2};
+  float mean[3];
+  if (kind == THREE_PHASES) {
+    const float beta_part = _SQRT3_2 * current.beta;
+    mean[0] = current.alpha, mean[1] = beta_part - current.alpha / 2, mean[2] = -beta_part - current.alpha / 2;
+  } else {  // the leg of each coil, and the shared one if there is one, which carries both currents back
+    mean[0] = (current.alpha - current.beta) * _SQRT1_2, mean[1] = (current.alpha + current.beta) * _SQRT1_2;
+    mean[2] = kind == SHARED_LEG ? -mean[0] - mean[1] : 0;
+  }
   float lost[3];
   for (int p = 0; p < 3; p++) {
     const float low = mean[p] - edge_ripple[p], high = mean[p] + edge_ripple[p];
     lost[p] = .5f * dead_volts *
               (low / max(fabsf(low) + knee, dead_ripple) + high / max(fabsf(high) + knee, dead_ripple));
+  }
+  if (kind != THREE_PHASES) {
+    const ABCurrent_s both = fromCoils(lost[0] - lost[2], lost[1] - lost[2]);
+    return {both.alpha, both.beta};
   }
   return {(2 * lost[0] - lost[1] - lost[2]) / 3, (lost[1] - lost[2]) * _1_SQRT3};
 }
@@ -1200,17 +1264,52 @@ __attribute__((noinline)) ABVoltage_s MotorCharacteriser::deadTimeLoss(const ABC
 //   (time that x is high - mean of the times that the three phases are high - what the mean voltage gives) x supply / L.
 // Small on a wheel, as large as the current itself with 20 uH: the dead time then takes much less.
 void MotorCharacteriser::updateEdgeRipple() {
-  const float supply = motor.driver->voltage_power_supply;
-  const float duty[3] = {motor.Ua / supply, motor.Ub / supply, motor.Uc / supply};
+  const float supply = driver->voltage_power_supply;
+  if (kind == TWO_COILS) {  // one leg switches: the coil sees a pulse of the supply voltage, duty x period long
+    dead_ripple = dead_volts / (driver->pwm_frequency * (Ld + Lq));
+    for (int p = 0; p < 2; p++) {
+      const float duty = fabsf(p ? motor.Ubeta : motor.Ualpha) / supply;
+      edge_ripple[p] = max(0.f, supply * duty * (1 - duty) / (driver->pwm_frequency * (Ld + Lq)) - .75f * dead_ripple);
+    }
+    return;
+  }
+  if (kind == SHARED_LEG) {  // coil A between legs 0 and 2, coil B between legs 1 and 2
+    const HybridStepperMotor& hybrid = static_cast<HybridStepperMotor&>(motor);
+    const float duty[3] = {hybrid.Ua / supply, hybrid.Ub / supply, hybrid.Uc / supply};
+    dead_ripple = dead_volts / (driver->pwm_frequency * (Ld + Lq));
+    const float scale = supply / (driver->pwm_frequency * (Ld + Lq));
+    const auto moved = [&](int p, int q) { return duty[p] - min(duty[p], duty[q]) - duty[p] * (duty[p] - duty[q]); };
+    edge_ripple[0] = scale * moved(0, 2);
+    edge_ripple[1] = scale * moved(1, 2);
+    edge_ripple[2] = scale * (moved(2, 0) + moved(2, 1));
+    for (float& ripple : edge_ripple) ripple = max(0.f, ripple - .75f * dead_ripple);
+    return;
+  }
+  const BLDCMotor& three = static_cast<BLDCMotor&>(motor);
+  const float duty[3] = {three.Ua / supply, three.Ub / supply, three.Uc / supply};
   const float mean = (duty[0] + duty[1] + duty[2]) / 3;
   // the current also moves during the dead time itself, and stops at 0 there: a phase near 0 loses only a part
-  dead_ripple = dead_volts / (1.5f * motor.driver->pwm_frequency * (Ld + Lq));
-  const float scale = supply / (motor.driver->pwm_frequency * (Ld + Lq));
+  dead_ripple = dead_volts / (1.5f * driver->pwm_frequency * (Ld + Lq));
+  const float scale = supply / (driver->pwm_frequency * (Ld + Lq));
   for (int p = 0; p < 3; p++) {
     float together = 0;
     for (float other : duty) together += min(duty[p], other) / 3;
     edge_ripple[p] = max(0.f, scale * (duty[p] - together - duty[p] * (duty[p] - mean)) - .75f * dead_ripple);
   }
+}
+
+// Stepper motors: alpha and beta are turned by 45 degrees from the two coils. So the vector that holds the rotor, along
+// alpha, puts the same current in both. Along one coil, the pulses across it would pass through 0 A in the other one, where
+// the loss in the dead time is not known well.
+__attribute__((noinline)) ABCurrent_s MotorCharacteriser::fromCoils(float a, float b) {
+  return {(a + b) * _SQRT1_2, (b - a) * _SQRT1_2};
+}
+
+// The driver is in each motor class, not in the common one.
+FOCDriver* MotorCharacteriser::linkedDriver() const {
+  if (kind == THREE_PHASES) return static_cast<BLDCMotor&>(motor).driver;
+  if (kind == TWO_COILS) return static_cast<StepperMotor&>(motor).driver;
+  return static_cast<HybridStepperMotor&>(motor).driver;
 }
 
 __attribute__((noinline)) MotorCharacteriser::Direction MotorCharacteriser::direction(float angle) {
@@ -1267,7 +1366,7 @@ int MotorCharacteriser::fastestPeriods() {
   }
   motor.PID_current_d.reset();
   motor.PID_current_q.reset();
-  return _constrain((int)((_micros() - from) / 32 * 2.f * motor.driver->pwm_frequency * 1e-6f) + 1, 1, 8);
+  return _constrain((int)((_micros() - from) / 32 * 2.f * driver->pwm_frequency * 1e-6f) + 1, 1, 8);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

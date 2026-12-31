@@ -7332,3 +7332,14 @@ Follows "loss of a leg with one shape per current sign". `circuit=1`, 4 boards, 
 
 - The loss turns over by ~0.4 V in ~0.2 A: the shape there sets what is left; the faster loop helps only once the shape is right. The board measures the curve with 24-26 mV of error below 0.2 A (3-13 above).
 - To do on the next F103 board (motor, go needed): loss curve with more points below 0.2 A. Scripts: project folder ondulation-historique/reste (left4.py).
+
+## 2026-12-31: #139 the motor measurement on stepper motors, NEMA17 17HS4401 (simulation only, asked by Candas)
+MotorCharacteriser takes a `StepperMotor` (two H-bridges) or a `HybridStepperMotor` (three phase driver). Drivers 61962ba, simulator PR 96 (dead time of the stepper model), library 27268f7. Data sheet: 1.7 A, 1.5 ohm, 2.8 mH, 54 g.cm2, 50 pole pairs; friction estimated.
+
+- NEMA17, 24 V, sense 0.5 V/A, 125 us, encoder / SPI / I2C / no sensor, both wirings: about 5 s, R 0.1 %, Ld 1, Lq 3, KV 0.5, J 3, friction 7 %. 12 V on a three phase driver: KV +2 % (detent torque at low speed). ESC1 sense (0.027 V/A), bare: friction up to 37 % wrong; with a load fine. 250 us: bare refused, loaded fine. Limit of 1 A: 1 start of 3 refused for some sensors.
+- 49 random steppers never used before (`own_motors.py --random 100,149`), encoder / none: 47 / 47 measured on H-bridges, 48 / 47 on a three phase driver. 9 of 10 within R 0.1, Ld 0.5, Lq 2.5, KV 0.5, J 1.9 %, friction 22 % (H-bridges) and 5 %. Large friction errors: motors with almost none. Refused: three very light rotors.
+- Faults (`one_object_faults.py --stepper`, answers in check_faults_stepper.txt): dead or inverted sensor, open coil, stopped rotor, frozen angle sensor refused. Moment of the dead sensor moved from 3.9 to 4.6 s: 7.5 A at worst for a limit of 1.7 A (over 2.2 A for 20 ms), 67 ms at 3.8 A. Not seen: 20 % on a current sensor, supply voltage, extra load, pole pairs without sensor, +0.3 ohm on a coil (KV and R given: doubt on supply or gain, as before); supply that falls while turning, without sensor.
+- The tool now says when a fault came too late or when the "rotor already turning" did not turn: both would have passed as a good answer.
+- Three phase motors: `check.py motors, six, faults, random` as before, digit for digit on the motors compared with the old version.
+- Library: `initFOC()` refuses 100 pole pairs (it wants 1/101 of a turn, the motor makes 1/100 less what friction holds back); `motor.sensor_direction` given skips it.
+- Not modelled: energy sent back to the supply by a stepper, Ld different from Lq, ripple of the coil currents (averaged in the dead time only).
