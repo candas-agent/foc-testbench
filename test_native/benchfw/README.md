@@ -190,6 +190,9 @@ library patch patches/deadtime-per-leg.patch, second power stage patches/plant-l
 observer drives), `SE<a>,<b>,<c>` then `ST1` (hall table = ideal grid + these errors), `DL` / `DS<a>,<b>,<c>` (loss and offset of each leg [mV]);
 key `calc_us`: calculation time between the reading of the currents and the PWM write.
 
+`./tracking_filter.py halls|observer`: speed control with the velocity (and the angle) given by an angle tracking filter, on the halls
+(`SV7`, `SQ<bandwidth>,<damping>`) or behind the MXLEMMING observer (`DO3`, `DQ<bandwidth>,<damping>`), against the other estimates.
+
 `./start_zero.py`: zero of the current sensors measured again before each start (firmware command `XZS`, Candas1/simplefoc-work#98), on the boards of
 compensate_all.py: error left per duration and method (`left`), ripple with and without (`run`, `table`), wheel turned by hand meanwhile (`push`).
 
