@@ -1,5 +1,5 @@
 // MotorCharacteriser (trial, Candas1/simplefoc-work#139): the setup() of a usual SimpleFOC program, then one line.
-// -DSENSOR_KIND 0 Halls, 1 encoder, 2 magnetic SPI, 3 magnetic I2C, 4 no sensor; -DPERIODS PWM periods per step; -DBLOCKING: run() instead of step() in loop()
+// -DSENSOR_KIND 0 Halls, 1 encoder, 2 magnetic SPI, 3 magnetic I2C, 4 no sensor; -DPERIODS PWM periods per step; -DBLOCKING: run() instead of step() in loop(); -DSIX: 6PWM driver and three current sensors, as the B-G431B-ESC1
 #ifndef PERIODS
 #define PERIODS 1
 #endif
@@ -8,7 +8,7 @@
 // the simulated motor of the run (PC only): pole pairs, supply, current limit, alignment voltage
 static float given(const char* name, float usual) { const char* v = getenv(name); return v ? atof(v) : usual; }
 const int POLE_PAIRS = given("PP", 15); const float SUPPLY = given("SUPPLY", 26), LIMIT = given("LIMIT", 5), ALIGN = given("ALIGN", 1);
-BLDCMotor motor = BLDCMotor(POLE_PAIRS);
+BLDCMotor motor = BLDCMotor(POLE_PAIRS, given("GIVEN_R", NOT_SET), given("GIVEN_KV", NOT_SET));
 #ifdef FAULTS
 #include "faults.h"
 #else
@@ -64,13 +64,17 @@ void setup() {
   current_sense.skip_align = given("SKIP", 0) > 0;
 #endif
   for (int n = given("DRAW", 0); n > 0; n--) current_sense.getPhaseCurrents();  // other values of the noise, on the simulator
-  motor.initFOC(); started = millis() / 1000.0f;
+  motor.initFOC();
   if (given("SPIN", 0) != 0) {  // the rotor already turns when the measurement starts
-    const auto mode = motor.controller; const float most = motor.voltage_limit;
-    motor.controller = MotionControlType::velocity_openloop; motor.voltage_limit = 1.5f * ALIGN; motor.enable();
-    for (const uint32_t from = millis(); millis() - from < 2000;) { motor.loopFOC(); motor.move(given("SPIN", 0) * min(1.f, (millis() - from) / 1500.0f)); delayMicroseconds(100); }
-    motor.disable(); motor.controller = mode; motor.voltage_limit = most;
+    motor.enable(); float angle = 0;
+    for (const uint32_t from = millis(); millis() - from < 2500;) {
+      const float speed = given("SPIN", 0) * min(1.f, (millis() - from) / 2000.0f);
+      angle = _normalizeAngle(angle + speed * POLE_PAIRS * 1e-4f);
+      motor.setPhaseVoltage(ALIGN + speed * POLE_PAIRS * given("SPIN_FLUX", .037f), 0, angle); delayMicroseconds(100);
+    }
+    motor.disable(); _delay(20);
   }
+  started = millis() / 1000.0f;
 #ifdef BLOCKING
   meter.run();
 #else
@@ -85,7 +89,8 @@ void loop() {
   if (meter.step() || said) return;
   said = true;
   const float x[] = {(float)meter.why, meter.R, meter.Lq * 1000, meter.Ld * 1000, motor.KV_rating, meter.inertia, meter.dry, meter.viscous, meter.dead_volts, meter.knee, meter.held_seconds, meter.seconds, (float)meter.tries, _isset(meter.zero_shift) ? meter.zero_shift * 57.29578f : 0, started,
-    meter.R_margin, meter.Lq_margin * 1000, meter.Ld_margin * 1000, meter.flux_margin / meter.flux * motor.KV_rating, meter.inertia_margin, meter.dry_margin, meter.viscous_margin, meter.delay, (float)sizeof meter};
+    meter.R_margin, meter.Lq_margin * 1000, meter.Ld_margin * 1000, meter.flux_margin / meter.flux * motor.KV_rating, meter.inertia_margin, meter.dry_margin, meter.viscous_margin, meter.delay, (float)sizeof meter, meter.supply_scale, meter.sense_scale};
+  SimpleFOCDebug::enable(&Serial); meter.print();
   Serial.print("result"); for (float v : x) { Serial.print(" "); Serial.print(v, 10); } Serial.println();
 #if defined(CHECK_ZERO) && SENSOR_KIND < 4
   // is the zero right? the wheel is turned slowly by more than one turn; the simulator knows the real angle at each of these times

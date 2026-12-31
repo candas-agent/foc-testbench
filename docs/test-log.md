@@ -7182,12 +7182,23 @@ Motors and sensors that Candas owns: GM5208-12 with AS5048A, MKS YT2804 with AS5
 - 62.5 and 250 us, gimbals: within the goal (friction 9.6 % at 250 us).
 - Random motors, encoder, 500-599: 98 measured; 9 of 10 within R .4, Ld 1.3, Lq 1.8, KV 1.1, inertia 1.7, friction 5.2 % (7.4 before). 700-749, never used: Halls 46, encoder 48, SPI 47, none 48 of 50; inertia 2.4, friction 8.7 %, worst 11 and 72 % (none).
 - Low resistance, 20 A, 200-248: encoder 48, none 46 of 49 (100 of 100 with an encoder before); inductances better (Ld 0.7 % instead of 4.5), friction worse for 9 of 10 (23 % instead of 14) and better at worst (25 instead of 55 on 24 motors): coasting without current does not help there. Not corrected.
-- Wrong settings: 14, 16 and 7 pole pairs told for 15, or a frozen sensor: refused with an encoder (new reason, `pole_pairs_seen`); not visible with Halls or without sensor. Rotor turning at 2 or 10 rad/s at the start: the measurement waits, values right. Supply voltage, current gain, extra load: still not seen.
+- Wrong settings: 14, 16 and 7 pole pairs told for 15, or a frozen sensor: refused with an encoder (new reason, `pole_pairs_seen`); not visible with Halls or without sensor. Rotor turning at the start: the case tried here did NOT turn the rotor (void, see the next entry). Supply voltage, current gain, extra load: still not seen.
 - 49 faults, 3 kinds of sensor: every other answer as before. Current sensor dead while turning, 8 moments: 10.5 A at worst, over 6.5 A for 4 ms. Program held up 5 ms: 27 A for 4 ms (23 before).
 - Bench session replayed: 24 cases of 24 as expected, bus 13.4 V when healthy.
 - Projecting the current on the estimated rotor angle instead of the back-EMF angle: worse, not kept.
 - Not tried: any real board, steppers (three-phase motors only).
 - Size (build 52931196853): F103 67068 bytes with `print()`, 65992 without, 60432 with SIMPLEFOC_DISABLE_DEBUG (the only one for a 64 KB chip); G431 68204; bench session 80156 bytes on the ESC1. About 1.2 KB more than before.
+
+## 2026-12-31: #139 rotor turning at the start, wrong supply or current gain, 6PWM, automatic check (simulation only, asked by Candas)
+Drivers 5b55ce3. Nothing flashed.
+- **Correction**: the "rotor already turning" case of the entry above never turned the rotor (velocity_openloop moved nothing there). Now a voltage vector really turns it at 2 to 20 rad/s before the start (wheel, and three times its inertia), speeds checked on the trace.
+  - The waiting works: 16 starts of 16 right. Without it, about half refused or wrong (friction -23 to +22 %, Ld -16 %, inertia -6 %).
+  - NEW DEFECT found and fixed: the driver short-circuits a fast rotor during the first pause, 23 A real at 20 rad/s for a limit of 5 A (34 ms over 6.5 A), no stop. Now the driver goes off above the limit and tries again 0.4 s later: 5.6 A at most.
+- Wrong supply voltage or current gain: not measurable by the board alone (everything scales). If the program gave KV and R (BLDCMotor(pp, R, KV)), compared at the end: `supply_scale`, `sense_scale`, and a line CHECK in print() over 12 and 15 %. 22 V for 26 told: 0.84; 36 V: 1.38; sensors 20 % low: 0.80, 30 % high: 1.30; 7 pole pairs for 15 without encoder: 2.14. No false alarm with values given 8 % off. A warning, not a refusal.
+- 6PWM with three current sensors, wheel, 5065, 6354, GM5208, YT2804: same precision as 3PWM with two (R within 1.7 %), GM5208 on the ESC1 sense at 1 A as before (inertia -8, friction 12 %).
+- Automatic check: `test_native/motorid/library/check.py`, workflow motor-measurement, on every change of the measurement: motors on the shelf, 6PWM, faults (answers in check_faults.txt, highest real current), random motors, same code in the drivers repository. Defects put on purpose: inertia 6 % wrong, dead time 30 % wrong, sensor check removed, no wait for the rotor: all four seen. Not seen: the old current level without sensor (FOLLOW_PART 1), harmless on these motors since the speed limit was corrected.
+- Bench session replayed: 24 cases of 24 as expected.
+- Size (build 52936077099): F103 67472 bytes with `print()`, 66192 without, 60632 with SIMPLEFOC_DISABLE_DEBUG; G431 68636; bench session on the ESC1 80376. Workflow motor-measurement: five parts green (run 52936074844).
 
 ## 2026-12-31: #146 virtual bench on the simulator with the two-part eddy currents, before / after (no board, asked by Candas)
 

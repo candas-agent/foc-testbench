@@ -22,6 +22,7 @@ p.add_argument("--periods", default="2")
 p.add_argument("--starts", type=int, default=4)
 p.add_argument("--amps", type=float, default=0, help="current limit instead of the one of the motor")
 p.add_argument("--set", default="", help="simulator settings changed, e.g. cog=0,td=0")
+p.add_argument("--six", action="store_true", help="6PWM driver and three current sensors, as the B-G431B-ESC1")
 p.add_argument("--show", action="store_true")
 a = p.parse_args()
 sys.path.insert(0, os.path.join(os.path.abspath(a.sim), "suite"))
@@ -68,6 +69,10 @@ def run(job):
             c.pop(q)
     c.update(KIND[k][1])
     c.update({q.split("=")[0]: float(q.split("=")[1]) for q in a.set.split(",") if q})
+    if a.six:
+        for q in ("pin_en", "pin_en_a", "pin_en_b", "pin_en_c"):
+            c.pop(q, None)
+        c.update(pin_ah=9, pin_al=5, pin_bh=6, pin_bl=7, pin_ch=10, pin_cl=11, pin_cs_a=14, pin_cs_b=15, pin_cs_c=16)
     env = dict(PP=int(m["pp"]), SUPPLY=m["vbus"], LIMIT=amps, MVA=1000 * c["cs_gain"], SKIP=1, PPR=int(c.get("ppr", 0)) or 2048, DRAW=37 * start, ALIGN=min(.45 * m["vbus"], (c["R"] + c["rds"]) * amps * .6 + c["vbus"] * .018))
     d = tempfile.mkdtemp(dir=tmp)
     with open(d + "/c.cfg", "w") as f:
@@ -101,7 +106,7 @@ names = [n for n in MOTORS if any(n == q[1:] if q[0] == "=" else n.startswith(q)
 kinds, steps = [list(map(int, q.split(","))) for q in (a.kinds, a.periods)]
 for k in sorted({1 if k > 4 else k for k in kinds}):
     for n in steps:
-        err = build.build_example(os.path.abspath(a.lib), os.path.join(base.HERE, "one_object.ino"), objs, "%s/k%d_%d" % (tmp, k, n), defines=dict(SENSOR_KIND=k, PERIODS=n, FAULTS=1))
+        err = build.build_example(os.path.abspath(a.lib), os.path.join(base.HERE, "one_object.ino"), objs, "%s/k%d_%d" % (tmp, k, n), defines=dict(SENSOR_KIND=k, PERIODS=n, FAULTS=1, **(dict(SIX=1) if a.six else {})))
         if err:
             sys.exit(err[:3000])
 # the 5065 needs more current than the fine sensor reads, the ESC1 is made for it
@@ -129,3 +134,4 @@ for i, (n, b, k, q) in enumerate(groups):
         for s, o in enumerate(part):
             print("      start %d %-13s tries %d  %s dead %.3f knee %.3f" % (s, WHY[int(o[0][0])], o[0][12], " ".join("%+.1f" % g for g in o[1]), o[0][8], o[0][9]))
 print("%d groups of %d within the goal for every start" % (good, total))
+sys.exit(good < total)

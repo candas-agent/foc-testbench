@@ -1,0 +1,28 @@
+name: motor-measurement
+# MotorCharacteriser (Candas1/simplefoc-work#139) replayed on the simulated board: test_native/motorid/library/check.py
+# Simulation only. Library: trial branch with the accurate _sqrt (Arduino-FOC PR 19); simulator: dev
+on:
+  workflow_dispatch:
+  push:
+    paths: ["test_native/motorid/library/**", ".github/workflows/motor-measurement.yml"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [motors, six, faults, random, copies]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: candas-agent/Arduino-FOC, ref: "27268f77ec0808133c098756946d2fc6f428c331", path: ext/lib }
+      - uses: actions/checkout@v4
+        with: { repository: candas-agent/Arduino-FOC-sim, ref: b6a4e058945d1a4f1dcf3d4a362a982a8a236ac6, path: ext/sim }
+      - name: Drivers repository at the commit of platformio.ini
+        run: |
+          c=$(sed -n '/^\[motorchar_common\]/,/^\[env/s/.*Arduino-FOC-drivers.git#//p' platformio.ini | head -1)
+          git init -q ext/drivers && git -C ext/drivers fetch -q --depth=1 https://github.com/candas-agent/Arduino-FOC-drivers "$c" && git -C ext/drivers checkout -q FETCH_HEAD
+      - run: python3 test_native/motorid/library/check.py ${{ matrix.part }} --lib ext/lib --sim ext/sim --drivers ext/drivers

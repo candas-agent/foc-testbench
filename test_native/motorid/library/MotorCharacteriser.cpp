@@ -59,6 +59,9 @@ static constexpr float SENSOR_SPEED_GAIN = .6f;  // smoothing of the speed given
 static constexpr float SWING_TIME = .04f;        // a run up or down must last longer to be followed [s]
 static constexpr float SETTLING_TIME = .06f;     // after the launch: the back-EMF is weak, not used [s]
 static constexpr float MAX_SPEED = 2400;         // of the test, electrical [rad/s]
+static constexpr float SUPPLY_DOUBT = .12f;      // data sheets are often 5 to 10 % off
+static constexpr float SENSE_DOUBT = .15f;       // the resistance changes by 0.4 % per degree, and wires add to it
+static constexpr float REST_LIMIT = 6;          // for the rotor to stop before the measurement [s]
 static constexpr float FREE_TIME = .3f;          // slowing down without current, at most [s]
 static constexpr float FOLLOW_PART = .4f;        // of the current, when the rotor starts to be followed without sensor
 static constexpr uint8_t MAX_LAUNCHES = 7;
@@ -109,6 +112,10 @@ void MotorCharacteriser::start(float step_seconds, float limit) {
   block_time = steps_per_block * step_time;
   with_sensor = motor.sensor != nullptr && _isset(motor.zero_electric_angle);
 
+  given_R = motor.phase_resistance;
+  given_KV = motor.KV_rating;
+  supply_scale = sense_scale = NOT_SET;
+
   // the measurement uses the current loop of the motor object with its own gains: keep those of the program
   saved_pid_d = motor.PID_current_d;
   saved_pid_q = motor.PID_current_q;
@@ -127,11 +134,14 @@ bool MotorCharacteriser::step() {
   if (at == COAST) {  // the driver is off and the rotor may still turn fast: longer pause at each try
     step_count++;
     seconds += step_time;
-    if (step_count * step_time > .4f * (tries + ramp_waits)) {
+    if (step_count * step_time > .4f * max(1, tries + ramp_waits)) {
       motor.enable();
       motor.setPhaseVoltage(0, 0, 0);
       voltage_sent = voltage_before = last_current = {0, 0};
-      startRamp();
+      if (tries)
+        startRamp();
+      else
+        startRest();
     }
     return true;
   }
@@ -143,6 +153,13 @@ bool MotorCharacteriser::step() {
   step_count++;
   seconds += step_time;
   if (at == REST) {
+    if (length(reading.now.alpha, reading.now.beta) > current_max) {
+      // a rotor that turns fast is short-circuited by the driver: let it slow down alone
+      if (seconds > REST_LIMIT) return stop(ROTOR_TURNS);
+      motor.disable();
+      next(COAST);
+      return true;
+    }
     rest(reading.now);
     return at < DONE;
   }
@@ -252,7 +269,7 @@ void MotorCharacteriser::rest(const ABCurrent_s& raw) {
     const float moves = rest_moves / step_count - current_offset.alpha * current_offset.alpha -
                         current_offset.beta * current_offset.beta;
     if (moves > .0004f * test_current * test_current) {
-      if (seconds > 6) {
+      if (seconds > REST_LIMIT) {
         stop(ROTOR_TURNS);
         return;
       }
@@ -1104,6 +1121,12 @@ bool MotorCharacteriser::finish() {
   if (_isset(zero_shift) && fabsf(zero_shift) > .035f)
     motor.zero_electric_angle = _normalizeAngle(motor.zero_electric_angle + zero_shift);
   motor.KV_rating = 60 / (_2PI * _SQRT3 * flux * motor.pole_pairs);
+  // All the results follow the supply voltage and the current sensors: only values known from elsewhere can tell that
+  // one of them is wrong. The voltage changes KV; the voltage and the current change R
+  if (_isset(given_KV) && given_KV > 0) {
+    supply_scale = motor.KV_rating / given_KV;
+    if (_isset(given_R) && given_R > 0) sense_scale = given_R / (R * supply_scale);
+  }
   restoreMotor();
   at = DONE;
   return true;
@@ -1293,6 +1316,10 @@ void MotorCharacteriser::print() const {
   printLine(F("CHAR: Ld [uH]: "), Ld, Ld_margin, 1e6f);
   printLine(F("CHAR: Lq [uH]: "), Lq, Lq_margin, 1e6f);
   printLine(F("CHAR: KV [rpm/V]: "), motor.KV_rating, flux_margin / flux * motor.KV_rating, 1);
+  if (_isset(supply_scale) && fabsf(supply_scale - 1) > SUPPLY_DOUBT)
+    SimpleFOCDebug::println(F("CHAR: CHECK supply voltage, pole pairs: KV / given = "), supply_scale);
+  else if (_isset(sense_scale) && fabsf(sense_scale - 1) > SENSE_DOUBT)
+    SimpleFOCDebug::println(F("CHAR: CHECK current sense gain: read / real = "), sense_scale);
   printLine(F("CHAR: Inertia [mg.m2]: "), inertia, inertia_margin, 1e6f);
   printLine(F("CHAR: Dry friction [mN.m]: "), dry, dry_margin, 1e3f);
   printLine(F("CHAR: Viscous friction [uN.m.s]: "), viscous, viscous_margin, 1e6f);

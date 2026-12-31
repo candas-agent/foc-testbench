@@ -83,6 +83,9 @@ class MotorCharacteriser {
   float sensor_lag = 0;        //!< the angle sensor is this late, compared with the current readings [s]
   float zero_shift = NOT_SET;  //!< error of the zero found by initFOC() [rad, electrical]
   float pole_pairs_seen = 0;   //!< with SENSOR_DIFFERS: turns of the back-EMF for one turn of the sensor
+  // Only if the program gave KV_rating (and phase_resistance) before the measurement; otherwise NOT_SET
+  float supply_scale = NOT_SET;  //!< real supply voltage / voltage_power_supply, if the KV given is right
+  float sense_scale = NOT_SET;   //!< current read / real current, if the resistance and the KV given are right
   float seconds = 0;           //!< duration of the measurement [s]
   float held_seconds = 0;      //!< part of it with the rotor held [s]
   uint8_t tries = 0;           //!< number of times the rotor was launched
@@ -186,6 +189,7 @@ class MotorCharacteriser {
   PIDController saved_pid_d{0, 0, 0, 0, 0}, saved_pid_q{0, 0, 0, 0, 0};  // current loop of the program, given back
   float saved_filter_d, saved_filter_q;                                  // at the end
   float current_max;                                                     // above it: stop [A]
+  float given_R, given_KV;                                               // by the program: NOT_SET if unknown
   float test_current;                                                    // [A]
   float rest_moves;                                                      // of the readings at rest, without their noise [A2]
   float current_noise;                                                   // standard deviation of a reading [A]
