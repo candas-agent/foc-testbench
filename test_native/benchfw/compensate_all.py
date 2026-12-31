@@ -12,7 +12,8 @@ bench firmware runs on the same board with the MEASURED values.
 
 Remaining cases (2026-12-29): start.py for the start from standstill without halls. Other bus voltages: --vbus V (true voltage of
 the runs) --vmeas V (during the self measurement) --vfw V (what the firmware assumes, default vbus) --scale (formula and leg
-values x vbus / vmeas). Case all_curve: the whole loss curve of each leg, measured by the board (selfcal curve=); true_curve:
+values x vbus / vmeas). Case all_sign (2026-12-31): one loss shape per current sign, fitted on that curve (sign_fit), and the
+speed from the measured sector widths (SV2); all_sign5: only 5 of the 11 currents. Case all_curve: the whole loss curve of each leg, measured by the board (selfcal curve=); true_curve:
 the exact curve and the exact gains (stage cir).
 
 Tests: a speed [rad/s], on the halls (ripple of the true current and of the speed, audible torque); still: resistance
@@ -36,7 +37,7 @@ STAGE = {"cir": dict(keys=dict(R=.172, tsw=.34e-6, tasym=.305e-6, coss=2.8e-9, q
          "ng": dict(keys=dict(R=.155, tsw=-.625e-6, tasym=0, coss=0, qboot=0, vf=.8), best=(.4502, .1203))}
 LADDER = (2, 1.5, 1, .8, .65, .5, .4, .3)
 VTS = 26 * 16000                       # [V per s of dead time]
-CASES = ["none", "gains", "formula", "halls", "lpf1", "all", "all_lpf1", "all_noleg", "all_nohall", "true", "all_shift"]   # on request: all_curve, true_curve
+CASES = ["none", "gains", "formula", "halls", "lpf1", "all", "all_lpf1", "all_noleg", "all_nohall", "true", "all_shift"]   # on request: all_curve, true_curve, all_sign, all_sign5
 
 
 def board(n):
@@ -114,6 +115,18 @@ def measure(n, a, raw):
     return m
 
 
+def sign_fit(curve, js=range(11)):
+    """loss of leg x = U_x i / (i + i1) for i > 0, r U_x i / (|i| + i2) for i < 0, + shift_x: i1 i2, then U, r U, shift of each leg [A, V] (command DG).
+    js: which of the 11 currents (0: 3 A, 10: 0.09 A). The smallest one has to be there: without it the fit goes wrong."""
+    from scipy.optimize import least_squares
+    t = np.array(curve)[sorted([*js, *(21 - j for j in js)])]; I = t[:, 0]; w = np.where(abs(I) <= 1.3, 1, .3)
+
+    def res(q):
+        s = np.where(I > 0, 1, q[2]) * I / (abs(I) + np.where(I > 0, q[0], q[1])); return np.concatenate([w * (q[3 + x] * s + q[6 + x] - t[:, 1 + x]) for x in range(3)])
+    q = least_squares(res, [.03, .16, 1] + [.4] * 3 + [0] * 3, x_scale=[.05] * 3 + [.4] * 3 + [.05] * 3, bounds=([.001, .001, .5] + [0] * 3 + [-1] * 3, [1, 1, 2] + [2] * 3 + [1] * 3)).x
+    return np.r_[q[:2], np.array([[q[3 + x], q[3 + x] * q[2], q[6 + x] - q[6:].mean()] for x in range(3)]).ravel()]
+
+
 def setup(case, n, a, m, mraw):
     """(true gains left after the correction, firmware commands)"""
     q = a.vbus / a.vmeas if a.scale else 1; b = board(n); g = b["g"].copy()
@@ -141,6 +154,8 @@ def setup(case, n, a, m, mraw):
             I = np.r_[-3, -2.2, -1.6, -1.2, -.8, -.6, -.45, np.arange(-.35, .36, .025), .45, .6, .8, 1.2, 1.6, 2.2, 3]; g = np.ones(2)
             t = np.c_[I, np.array([loss(a.stage, I, b["dt"][x], a.legtab, a.vmeas) + b["ds"][x] * a.vmeas * 16000 for x in range(3)]).T]
         c.append(("curve", np.c_[t[:, 0], (t[:, 1:] - t[:, 1:].mean()) * q]))
+    if case in ("all_sign", "all_sign5"):
+        v = sign_fit(m["curve"], (3, 5, 7, 9, 10) if case == "all_sign5" else range(11)); v[2:] *= q; c += [("curve", v), "SV2"]
     if "lpf1" in case:
         c.append("XL0.001")
     return g, know + c
@@ -153,7 +168,7 @@ def fw(n, a, g, script, seed, d):
     script = list(script)
     for i, x in enumerate(script):
         if isinstance(x, tuple):           # file in the folder of the run: the command line of the firmware is short
-            np.savetxt(os.path.join(d, "c"), x[1]); script[i] = "DFc"
+            np.savetxt(os.path.join(d, "c"), x[1]); script[i] = "DGc" if np.size(x[1]) == 11 else "DFc"
     if a.vfw != 26:
         script.insert(1, f"DV{a.vfw:g}")
     s = os.path.join(d, "s.txt"); open(s, "w").write("\n".join(script) + "\nquit\n")
@@ -263,7 +278,7 @@ def table(a):
                 R = [x for x in S if x.get("test") == t and x["board"] in B]
                 col = ["R", "over", "under", "settle"] if t == "still" else ["floor"] if t == "obs" else ["cur", "cur28", "curall", "spd", "spdsd", "A"]
                 print(f"{t:>6s}      " + "".join(f"{c:>17s}" for c in col))
-                for c in CASES + ["all_curve", "true_curve"]:
+                for c in CASES + ["all_curve", "true_curve", "all_sign", "all_sign5"]:
                     r = [x for x in R if x["case"] == c]
                     if r:
                         good = [x for x in r if "bad" not in x]; s = ""
@@ -287,5 +302,5 @@ if __name__ == "__main__":
     t = s.add_parser("table"); t.add_argument("files", nargs="+"); t.add_argument("--legtab")
     a = p.parse_args()
     if a.cmd == "run":
-        a.vfw, a.curve, a.root = a.vfw or a.vbus, "all_curve" in a.cases, os.path.abspath(a.root)
+        a.vfw, a.curve, a.root = a.vfw or a.vbus, bool({"all_curve", "all_sign", "all_sign5"} & set(a.cases)), os.path.abspath(a.root)
     run(a) if a.cmd == "run" else table(a)
