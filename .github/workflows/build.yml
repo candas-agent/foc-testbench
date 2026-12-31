@@ -36,13 +36,12 @@ jobs:
           bin=$(dirname "$(find ~/.platformio/packages -name arm-none-eabi-nm | head -1)")
           find .pio/build/${{ matrix.env }}/src -name '*.o' -exec "$bin/arm-none-eabi-size" {} +
           "$bin/arm-none-eabi-nm" --size-sort -S -r -t d .pio/build/${{ matrix.env }}/firmware.elf | head -80
-      - name: Who brings the functions of the C library (floating point in double, logarithm, malloc...)
+      - name: Which functions use floating point in double, logf or malloc
         run: |
-          map=.pio/build/${{ matrix.env }}/firmware.map
-          if [ -f "$map" ]; then
-            sed -n '/^Archive member included/,/^\(Allocating\|Discarded\|Memory\)/p' "$map" | sed 's#[^ ]*/##g' | grep -A1 'lib\(gcc\|c\|m\|c_nano\|g_nano\)\.a' | head -200
-            sed -n '/^Cross Reference Table/,$p' "$map" | sed 's#[^ ]*/##g' | grep -A12 -E '^(__aeabi_(dadd|dsub|dmul|ddiv|f2d|d2f|i2d)|logf|malloc|fmodf) ' | head -150
-          fi
+          bin=$(dirname "$(find ~/.platformio/packages -name arm-none-eabi-nm | head -1)")
+          "$bin/arm-none-eabi-objdump" -d -C .pio/build/${{ matrix.env }}/firmware.elf | awk '
+            /^[0-9a-f]+ </ { f = $0; sub(/^[0-9a-f]+ </, "", f); sub(/>:$/, "", f) }
+            /\tbl?(\.w)?\t.*<(__(aeabi_)?(d(add|sub|mul|div|cmp[a-z]*|2[a-z]+|rsub)|f2d|u?i2d|u?l2d|(add|sub|mul|div)df3)|(__ieee754_)?logf?|_?malloc(_r)?)>/ { t = $0; sub(/.*</, "", t); sub(/>.*/, "", t); print t "  <-  " f }' | sort | uniq -c
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.env }}
