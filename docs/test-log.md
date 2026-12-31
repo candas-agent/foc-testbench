@@ -7317,3 +7317,18 @@ Median true current ripple, harmonics 1-8 [mA], all runs completed:
 - Needs a change of the library: a common `init()` for the sensors (each class has its own, so the program must give a function); refusing a wrong value when it is written (the object sees it at the next `run()`); the reason of a failed alignment (0 or 1 today,
   the text goes to the serial port only); parts that cannot be called around the object. `linkCurrentSense()` is not virtual: through a `FOCMotor*` a hybrid motor is forgotten, the object keeps the right type.
 - A limit of 0 is accepted: it is a way to stop the motor.
+
+## 2026-12-31: what is left of the current ripple near zero current (simulation only, seen by Candas in the video, no issue)
+Follows "loss of a leg with one shape per current sign". `circuit=1`, 4 boards, 2 rad/s, all runs completed. Error of the phase currents A and B against the ideal sine, averaged over the turns, rms within 0.15 A of zero / between 0.25 and 0.35 A, medians [mA]:
+
+| | near zero | far |
+|---|---|---|
+| all fixes up to 29/12 | 24.6 | 12.5 |
+| + one shape per sign + `SV2` | 14.0 | 7.7 |
+| exact loss curve + `SV2` | 10.0 | 6.7 |
+| one shape per sign + `SV2`, 62.5 us loop | 14.7 | 7.4 |
+| exact curve + `SV2`, 62.5 us loop | 7.6 | 5.8 |
+| no loss in the legs, `SV2` | 7.7 | 6.7 |
+
+- The loss turns over by ~0.4 V in ~0.2 A: the shape there sets what is left; the faster loop helps only once the shape is right. The board measures the curve with 24-26 mV of error below 0.2 A (3-13 above).
+- To do on the next F103 board (motor, go needed): loss curve with more points below 0.2 A. Scripts: project folder ondulation-historique/reste (left4.py).
