@@ -120,7 +120,37 @@ float openloop_voltage = OPENLOOP_VOLTAGE;
 int equal_amplitude = 0;
 int observer_on = OBSERVER_DEFAULT_ON;
 #ifdef BENCH_SIMULATOR
+#include "tracking_filter.h"
 static bool obs_drive = false;  // DO2 (virtual bench): the observer is the motor's sensor
+// DO3 (virtual bench): as DO2 through the angle tracking filter (DQ<bw>,<zeta>), which gives the angle and the velocity
+class TrackedObserver : public Sensor {
+  public:
+    TrackingFilter trk;
+    void update() override {
+      observer.update();
+      long now = _micros();
+      float dt = (now - _us) * 1e-6f;
+      _us = now;
+      if (dt <= 0 || dt > 0.05f) dt = 0;
+      float before = trk.th;
+      if (_first) { trk.reset(observer.electrical_angle, motor.shaft_velocity * motor.pole_pairs); before = trk.th; _el = before; _first = false; }
+      else trk.update(observer.electrical_angle, dt);
+      _el += TrackingFilter::wrap(trk.th - before);
+      const float turn = _2PI * motor.pole_pairs;
+      while (_el >= turn) { _el -= turn; full_rotations++; }
+      while (_el < 0) { _el += turn; full_rotations--; }
+      angle_prev = _el / motor.pole_pairs;
+      angle_prev_ts = now;
+    }
+    float getVelocity() override { return trk.w / motor.pole_pairs; }
+    void restart() { _first = true; }
+  protected:
+    float getSensorAngle() override { return angle_prev; }
+    float _el = 0;
+    long _us = 0;
+    bool _first = true;
+};
+static TrackedObserver tracked_observer;
 static bool hall_err_table = false;
 static float hall_err[3] = {0, 0, 0};  // SE (virtual bench): placement error of the halls A, B, C [deg el.]
 #endif
@@ -562,9 +592,10 @@ static void doDeadtime(char* cmd) {
 #ifndef OBSERVER_LINKED  // linked: it is the motor's sensor, always on
       if (hasArg(cmd + 1)) observer_on = atoi(cmd + 1) ? 1 : 0;
 #ifdef BENCH_SIMULATOR
-      if (atoi(cmd + 1) == 2) {  // from a turning wheel: the observer takes over from the halls (back: reset)
+      if (atoi(cmd + 1) >= 2) {  // from a turning wheel: the observer takes over from the halls (back: reset)
         obs_drive = true;
-        motor.linkSensor(&observer);
+        tracked_observer.restart();
+        motor.linkSensor(atoi(cmd + 1) == 3 ? (Sensor*)&tracked_observer : (Sensor*)&observer);
         motor.zero_electric_angle = 0;
         motor.sensor_direction = Direction::CW;
       }
@@ -572,6 +603,15 @@ static void doDeadtime(char* cmd) {
 #endif
       bench_io.println(observer_on);
       break;
+#ifdef BENCH_SIMULATOR
+    case 'Q': {  // DQ<bw>,<zeta>,<k_w>: angle tracking filter of the observer (DO3)
+      const char* c = strchr(cmd, ',');
+      tracked_observer.trk.bw = (float)atof(cmd + 1);
+      if (c) { tracked_observer.trk.zeta = (float)atof(c + 1); c = strchr(c + 1, ','); }
+      if (c) tracked_observer.trk.k_w = (float)atof(c + 1);
+      break;
+    }
+#endif
 #ifdef BENCH_LEG_COMP  // library with patches/deadtime-per-leg.patch: DL / DS<a>,<b>,<c> [mV]
     case 'V':  // DV<V>: supply voltage that the firmware assumes (battery trials)
       if (hasArg(cmd + 1)) driver.voltage_power_supply = bench_supply_v = (float)atof(cmd + 1);
@@ -768,6 +808,15 @@ static void doSensor(char* cmd) {
     bench_io.print(F(" d walk ")); bench_io.print(hall_table.kf_sd, 3);
     bench_io.print(F(", last gains ")); bench_io.print(hall_table.kf_k1, 3); bench_io.print(' ');
     bench_io.println(hall_table.kf_k2, 5);
+    return;
+  }
+#endif
+#if defined(BENCH_SIMULATOR) && defined(BENCH_HALL_TABLE_LOWER)
+  if (cmd[0] == 'Q' && hasArg(cmd + 1)) {  // SQ<bw>,<zeta>,<angle too 0/1>: angle tracking filter (SV7..9)
+    const char* c = cmd;
+    hall_table.trk.bw = (float)atof(c + 1); c = strchr(c + 1, ',');
+    if (c) { hall_table.trk.zeta = (float)atof(c + 1); c = strchr(c + 1, ','); }
+    if (c) hall_table.trk_angle = atoi(c + 1) != 0;
     return;
   }
 #endif

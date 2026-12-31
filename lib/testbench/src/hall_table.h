@@ -11,6 +11,9 @@
  * plain hall sensor (its sector count runs this way relative to the rotor).
  */
 #include <SimpleFOC.h>
+#ifdef BENCH_SIMULATOR
+#include "tracking_filter.h"
+#endif
 
 // HallSensor keeps the transition timestamp protected (only SmoothingSensor is a friend): expose it for the test
 class HallSensorTs : public HallSensor {
@@ -50,6 +53,12 @@ class HallTableSensor : public Sensor {
     // corrected at each edge from the measured mean velocity over the sector
     // 6: Kalman filter on (velocity, disturbance) updated at the edges, see kalman()
     uint8_t vel_mode = 0;
+#ifdef BENCH_SIMULATOR
+    // 7..9: angle tracking filter (tracking_filter.h) fed with: 7 the middle of the sector (60 deg steps), 8 the edges
+    // alone (free run in between), 9 the angle prolonged since the last edge. Settings: SQ<bw>,<zeta>,<angle too>
+    TrackingFilter trk;
+    bool trk_angle = false;            // the angle of the filter drives the motor too (else only its velocity)
+#endif
     float kf_sth = 0.035f;             // [rad el.] edge angle error (sd)
     float kf_sa = 20.0f;               // [rad/s^1.5 el.] acceleration noise density
     float kf_sd = 0.3f;                // [A/s^0.5] disturbance random walk
@@ -68,6 +77,9 @@ class HallTableSensor : public Sensor {
   protected:
     void observe(bool edge, float th_edge, float t_since_edge, float t_prev_sector);
     void kalman(bool edge, float t_prev_sector);
+#ifdef BENCH_SIMULATOR
+    void track(bool edge, float th_edge, float t_prev_sector, float el);
+#endif
     float _kf_w = 0, _kf_d = 0, _kf_u1 = 0, _kf_u2 = 0, _kf_t = 0, _kf_p11 = 1e4f, _kf_p12 = 0, _kf_p22 = 1.0f, _kf_int = 0, _kf_wout = 0;
     long _obs_us = 0, _obs_start_us = 0;
     float _obs_out = 0;               // output (electrical rad/s)

@@ -7503,3 +7503,42 @@ Simulator (dev 3df6a6f), before and after identical on every printed number: 424
 exchanged, gains inverted, noise, 6PWM, trapezoid), 89 cases on the simulated STM32, 6 end-to-end runs (hub, Nema 17 on two bridges and on a
 three phase driver). Compile workflows of the library: same result as before the change on every board (ESP32: 2 of 4 fail, Teensy fails, as before).
 Not run on a board.
+
+## 2026-12-31 - virtual bench: angle tracking filter behind the observer and on the halls, no board
+
+Filter of Jarzebowicz, Cisek, Opalinski (doi 10.5755/j01.eie.22.5.16341): a second order loop that follows an angle and gives a smooth
+angle and a velocity, without lag at constant speed (`lib/testbench/src/tracking_filter.h`, simulator builds only: SV7-9 + `SQ`, `DO3` + `DQ`).
+Model of the F103 6427 board, Arduino-FOC 5cfdabf, drivers 1f67e02, tool `test_native/benchfw/tracking_filter.py`. No issue. Model only.
+
+**Velocity from the halls** (input: the 60 deg steps; damping 1). sd of the true speed [rad/s], mean of 2 directions x 2 seeds; in
+brackets the share of the time stopped:
+
+| target, PI | SmoothingSensor Tf 10 ms | SV2 | SV5 | filter 30 rad/s | filter 50 rad/s |
+|---|---|---|---|---|---|
+| 0.5 rad/s, 0.2/0.3 | 0.270 (11 %) | 0.220 (7 %) | 0.332 (39 %) | 0.161 (0) | 0.179 (2 %) |
+| 0.5 rad/s, 0.4/1 | 0.423 (29 %) | 0.518 (52 %) | 0.352 (58 %) | 0.129 (0) | 0.213 (0) |
+| 1 rad/s, 0.2/0.3 | 0.191 | 0.165 | 0.106 | 0.103 | 0.081 |
+| 1 rad/s, 0.4/1 | 0.662 (16 %) | 0.454 (2 %) | 0.423 (20 %) | 0.090 (0) | 0.111 (0) |
+| 1 rad/s, 0.6/3 | 0.716 (18 %) | 0.849 (34 %) | 0.655 (47 %) | 0.151 (0) | 0.173 (0) |
+| 2 rad/s, 0.4/1 | 0.122 | 0.112 | 0.069 | 0.063 | 0.067 |
+| 2 rad/s, 0.6/3 | 1.402 (18 %) | 0.343 | 0.081 | 0.149 | 0.095 |
+| 5 rad/s, 0.4/1 (1 seed) | 0.041 | 0.038 | 0.052 | 0.041 | 0.037 |
+
+- Gain at 0.5-1 rad/s, none from 5 rad/s. Same at 1 and 2 rad/s, 0.4/1, with exact halls and with `circuit=1`.
+- Price: more current ripple than the soft filters when the bandwidth goes up (2 rad/s 0.4/1: iq sd 0.080 A at 50 rad/s, 0.055
+  SmoothingSensor, 0.038 at 30 rad/s). 30 rad/s is unstable with PI 0.6/3 from 5 rad/s (sd 1.1 at 5, 5.2 at 15). The wheel still
+  stops at the 0.3 Nm load step at 0.5-1 rad/s, whatever the estimate.
+- The damping of the paper (two equal gains = 0.5) is worse than 1, and fed with the angle prolonged between the edges the filter
+  is worse than on the raw steps.
+- At 15 rad/s, 0.4/1 and 0.6/3, SmoothingSensor / SV2 were cut by the overcurrent protection at the start in one direction or both
+  (step of the target); SV5 and the filter not.
+
+**Behind the MXLEMMING observer** (it drives the motor): angle ripple [deg el. sd], PI 0.6/3, observer Tf 20 ms / filter 50 rad/s damping 1:
+8.0 / 9.1 at 5 rad/s, 4.6 / 0.7 at 10, 2.1 / 0.5 at 20; true speed sd 0.35 / 0.37, 0.12 / 0.04, 0.05 / 0.05; drop at the load step (0.5 Nm)
+1.7 / 2.8, 2.0 / 3.1, 2.1 / 3.2 rad/s. With PI 0.6/3 at 5 and 20 rad/s some runs, with and without the filter, end with a protection cut. It does not remove the constant angle error (dead time, R). On fast motors (Arduino-FOC-sim, `drivers_top_speed`, wheel,
+outrunner, drone, both ways, also with noise and 5 % gain error) the observer alone is already at 0.1-1.7 deg sd: nothing to gain, and a
+bandwidth of 0.1-0.2 x the electrical speed loses the rotor of the drone motor while it speeds up.
+
+**Halls that fail while turning** (Python model of the end-to-end tests, 3 A, speed held by the load), torque kept with 1 / 2 halls cut:
+interpolated halls 48 / -8 % at 10 rad/s, -10 / -90 % at 30; filter 50 rad/s on the steps 94 / 91 % and 99 / 98 %; hand-written estimator and
+observer alone 100 %. At 2 rad/s the filter does not help (50 / -19 %; hand-written estimator 95 / 81 %).

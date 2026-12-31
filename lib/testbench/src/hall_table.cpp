@@ -71,6 +71,12 @@ void HallTableSensor::update() {
     float adv = _constrain(vel_el * dt, -w, w);
     el = (vel_el > 0) ? _lower_cont + adv : _lower_cont + w + adv;  // entry edge + advance
   }
+#ifdef BENCH_SIMULATOR
+  if (vel_mode >= 7) {
+    track(edge, th_edge, t_prev, vel_mode == 7 ? _lower_cont + 0.5f * w : el);
+    if (trk_angle) el += TrackingFilter::wrap(trk.th - el);
+  }
+#endif
   last_el = el;
   float mech = el / _motor.pole_pairs;
   full_rotations = (int32_t)floorf(mech / _2PI);
@@ -95,6 +101,9 @@ float HallTableSensor::getVelocity() {
     case 2: return decay(_v1) / pp;                         // V2: last sector, measured width + decay
     case 3: return decay(_v6) / pp;                         // V3: 6 sector average + decay
     case 5: case 6: return _obs_out / pp;                   // V5: observer, V6: Kalman filter
+#ifdef BENCH_SIMULATOR
+    case 7: case 8: case 9: return _obs_out / pp;           // V7..9: angle tracking filter
+#endif
     case 4: {                                               // V4: V3 below 2.5 rad/s, HallSensor above 4
       float v = decay(_v6) / pp;
       float a = _constrain((fabsf(v) - 2.5f) / 1.5f, 0.0f, 1.0f);
@@ -103,6 +112,31 @@ float HallTableSensor::getVelocity() {
     default: return vh;
   }
 }
+
+#ifdef BENCH_SIMULATOR
+void HallTableSensor::track(bool edge, float th_edge, float t_prev_sector, float el) {
+  long now = _micros();
+  float dt = (_obs_us == 0) ? 0.0f : (now - _obs_us) * 1e-6f;
+  _obs_us = now;
+  if (dt < 0 || dt > 0.05f) dt = 0;
+  if (!_motor.enabled) { trk.reset(el); _obs_out = 0; return; }
+  if (vel_mode == 8) {
+    trk.predict(dt);
+    if (edge && t_prev_sector > 0) {
+      float late = (now - _hall.lastTransitionUs()) * 1e-6f;
+      trk.correct(TrackingFilter::wrap(th_edge + trk.w * late - trk.th), t_prev_sector);
+    }
+    // a stopped rotor gives no edge: never faster than the sector width / time since the last one
+    if (_last_state >= 1 && _prev_edge_us != 0) {
+      float t = (now - _prev_edge_us) * 1e-6f;
+      if (t > 0) { float bound = _width[_last_state] / t; trk.w = _constrain(trk.w, -bound, bound); }
+    }
+  } else {
+    trk.update(el, dt);
+  }
+  _obs_out = trk.w;
+}
+#endif
 
 // Observer (SV5): between edges the velocity follows the model, J dw/dt = kt (i - d), per electrical rad
 // b = pp kt / J, i = current setpoint, d = everything else (friction, load, torque ripple of the current errors)
