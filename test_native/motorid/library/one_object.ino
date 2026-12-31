@@ -22,7 +22,7 @@ void doA() { if (!FROZEN) sensor.handleA(); }
 void doB() { if (!FROZEN) sensor.handleB(); }
 void doC() { if (!FROZEN) sensor.handleC(); }
 #elif SENSOR_KIND == 1
-Encoder sensor = Encoder(2, 3, 2048);
+Encoder sensor = Encoder(2, 3, given("PPR", 2048));
 void doA() { if (!FROZEN) sensor.handleA(); }
 void doB() { if (!FROZEN) sensor.handleB(); }
 #elif SENSOR_KIND == 2
@@ -63,7 +63,14 @@ void setup() {
 #ifdef FAULTS
   current_sense.skip_align = given("SKIP", 0) > 0;
 #endif
+  for (int n = given("DRAW", 0); n > 0; n--) current_sense.getPhaseCurrents();  // other values of the noise, on the simulator
   motor.initFOC(); started = millis() / 1000.0f;
+  if (given("SPIN", 0) != 0) {  // the rotor already turns when the measurement starts
+    const auto mode = motor.controller; const float most = motor.voltage_limit;
+    motor.controller = MotionControlType::velocity_openloop; motor.voltage_limit = 1.5f * ALIGN; motor.enable();
+    for (const uint32_t from = millis(); millis() - from < 2000;) { motor.loopFOC(); motor.move(given("SPIN", 0) * min(1.f, (millis() - from) / 1500.0f)); delayMicroseconds(100); }
+    motor.disable(); motor.controller = mode; motor.voltage_limit = most;
+  }
 #ifdef BLOCKING
   meter.run();
 #else

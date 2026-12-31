@@ -11,7 +11,7 @@
  *   motor.init();
  *   motor.initFOC();
  *   MotorCharacteriser meter(motor);
- *   if (meter.run()) motor.tuneCurrentController(200);   // about 5 s
+ *   if (meter.run()) motor.tuneCurrentController(200);   // 5 to 20 s
  *   meter.print();
  *
  * README.md, next to this file: what it needs, what it does with each setting, what a refusal means, its limits.
@@ -32,7 +32,9 @@ class MotorCharacteriser {
     NOT_FOLLOWED,
     HALVES_DIFFER,
     TOO_SLOW,
-    SENSE_WRONG
+    SENSE_WRONG,
+    ROTOR_TURNS,
+    SENSOR_DIFFERS
   } why = OK;
 
   explicit MotorCharacteriser(BLDCMotor& motor) : motor(motor) {}
@@ -80,6 +82,7 @@ class MotorCharacteriser {
   float delay = 0;             //!< steps between a new voltage and the reading that shows it, less one
   float sensor_lag = 0;        //!< the angle sensor is this late, compared with the current readings [s]
   float zero_shift = NOT_SET;  //!< error of the zero found by initFOC() [rad, electrical]
+  float pole_pairs_seen = 0;   //!< with SENSOR_DIFFERS: turns of the back-EMF for one turn of the sensor
   float seconds = 0;           //!< duration of the measurement [s]
   float held_seconds = 0;      //!< part of it with the rotor held [s]
   uint8_t tries = 0;           //!< number of times the rotor was launched
@@ -144,6 +147,7 @@ class MotorCharacteriser {
   inline void trackRotor(const ABCurrent_s& mean_current, float emf_size, float emf_angle, bool by_sensor);
   inline void waitForEmf(float emf_size, float emf_angle);
   inline void chooseDirection(const ABCurrent_s& mean_current, float emf_size, float emf_angle, bool by_sensor);
+  float highestEmf() const;
   inline void updateFeedForward(float emf_size);
   inline void updateVector();
   inline DQCurrent_s wantedCurrent();
@@ -158,6 +162,7 @@ class MotorCharacteriser {
 
   // ---- Tools ----
   void next(Step stage);
+  void startRest();
   void startRamp();
   bool stop(Why cause);
   bool launchWeaker(Why cause);
@@ -182,11 +187,13 @@ class MotorCharacteriser {
   float saved_filter_d, saved_filter_q;                                  // at the end
   float current_max;                                                     // above it: stop [A]
   float test_current;                                                    // [A]
+  float rest_moves;                                                      // of the readings at rest, without their noise [A2]
   float current_noise;                                                   // standard deviation of a reading [A]
   float step_time;                                                       // [s]
   long step_count;                                                       // in this stage
   bool with_sensor;
   uint8_t ramp_waits;                                          // longer and longer pauses before the ramp
+  ABCurrent_s steady_current;              // readings smoothed over 5 ms
   ABCurrent_s current_offset, last_current;                    // [A]
   ABVoltage_s voltage_sent = {0, 0}, voltage_before = {0, 0};  // the last two [V]
 
@@ -237,12 +244,16 @@ class MotorCharacteriser {
   float emf_forward, emf_forward_angle;    // back-EMF given in advance to the current loop
   float voltage_room, voltage_size;        // available, used [V]
   float launch_part;                       // of the test current: less after an overcurrent, more if stuck
+  float patience;                          // the stages last this many times longer, because of the noise
+  float pulse_part;                        // length of the voltage pulses, part of the usual one
   bool longer;                             // turning test done again, for longer
   float time_not_following;                // the current does not go where it is asked [s]
   uint8_t weaker;                          // launches with less current after an overcurrent, three at most
 
   // ---- Rotor turning: sums ----
   long rows;
+  float turned_in_all;  // by the back-EMF, electrical [rad]
+  float sensor_start;   // [rad], mechanical
   float mechanical_angle, last_row_angle, last_saliency_angle;
   int bin, windows_per_bin;
   float zero_first, zero_sums[5][5];  // error of the sensor, see readSensor()

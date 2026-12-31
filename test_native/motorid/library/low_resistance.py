@@ -33,7 +33,7 @@ if failed:
     sys.exit(str(failed))
 ints = lambda s: list(map(int, s.split(",")))  # noqa: E731
 NAMES = ("R", "Lq", "Ld", "KV", "J")
-WHY = ("measured", "not ready", "overcurrent", "no current", "bad fit", "not followed", "halves differ", "too slow", "sense wrong")
+WHY = ("measured", "not ready", "overcurrent", "no current", "bad fit", "not followed", "halves differ", "too slow", "sense wrong", "rotor turns", "sensor differs")
 KIND = {0: ("Halls", {}), 1: ("encoder", dict(pin_enc_a=2, pin_enc_b=3, ppr=2048)), 2: ("SPI", dict(mag_ecc=.0175)), 4: ("no sensor", {})}
 # LCR, back-EMF and coast of the bench motor (docs/test-log.md, 2026-12-21 and after); cogging measured on the Phoque2
 B5065 = dict(pp=7, vbus=12, R=.031, Ld=11e-6, Lq=16.5e-6, rds=.002, kv=294, J=8.2e-5, tc=.0162, B=2e-5, cog=.014, ncog=14)

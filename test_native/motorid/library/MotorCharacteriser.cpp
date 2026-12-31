@@ -48,6 +48,8 @@ static constexpr float PULSE_TIME_D = .0025f;      // half a pulse along the mag
 static constexpr float PULSE_TIME_Q = .00125f;     // across: shorter, this one shakes the rotor [s]
 static constexpr int HALF_PULSES = 168;            // on each axis
 static constexpr int HALF_PULSES_UNUSED = 8;       // the first ones: the current is not periodic yet
+static constexpr float USUAL_NOISE = .025f;        // noise / test current. Above it all the stages last longer,
+static constexpr float MOST_PATIENCE = 4;          // up to this many times
 
 // Rotor turning
 static constexpr float BLOCK_TIME = .001f;       // the back-EMF is averaged over blocks of about this [s]
@@ -57,6 +59,8 @@ static constexpr float SENSOR_SPEED_GAIN = .6f;  // smoothing of the speed given
 static constexpr float SWING_TIME = .04f;        // a run up or down must last longer to be followed [s]
 static constexpr float SETTLING_TIME = .06f;     // after the launch: the back-EMF is weak, not used [s]
 static constexpr float MAX_SPEED = 2400;         // of the test, electrical [rad/s]
+static constexpr float FREE_TIME = .3f;          // slowing down without current, at most [s]
+static constexpr float FOLLOW_PART = .4f;        // of the current, when the rotor starts to be followed without sensor
 static constexpr uint8_t MAX_LAUNCHES = 7;
 
 // Windows of the least squares, in blocks
@@ -114,7 +118,7 @@ void MotorCharacteriser::start(float step_seconds, float limit) {
   motor.enable();
   motor.setPhaseVoltage(0, 0, 0);
   voltage_sent = voltage_before = {0, 0};
-  next(REST);
+  startRest();
 }
 
 bool MotorCharacteriser::step() {
@@ -140,11 +144,16 @@ bool MotorCharacteriser::step() {
   seconds += step_time;
   if (at == REST) {
     rest(reading.now);
-    return true;
+    return at < DONE;
   }
   reading.now.alpha -= current_offset.alpha;
   reading.now.beta -= current_offset.beta;
   reading.size_squared = reading.now.alpha * reading.now.alpha + reading.now.beta * reading.now.beta;
+
+  // the same without most of the noise, for the checks
+  const float share = min(1.f, step_time / .005f);
+  steady_current.alpha += share * (reading.now.alpha - steady_current.alpha);
+  steady_current.beta += share * (reading.now.beta - steady_current.beta);
 
   // 2. too much current: stop, or start again more gently
   if (reading.size_squared > current_max * current_max) {
@@ -179,12 +188,12 @@ bool MotorCharacteriser::step() {
       command.d = held_voltage;
       if (reading.time <= (tries ? .5f : .15f)) break;
       // a sensor that died meanwhile: with the current loop it would be dangerous
-      if (reading.now.alpha < max(.5f * test_current, .9f * _sqrt(reading.size_squared))) {
+      if (steady_current.alpha < max(.5f * test_current, .9f * length(steady_current.alpha, steady_current.beta))) {
         if (reading.time < 2) break;
         return stop(SENSE_WRONG);
       }
       // launched before: the same voltage must still give the same current, else the supply changed
-      const float expected = R * reading.now.alpha + deadTimeLoss(reading.now).alpha;
+      const float expected = R * steady_current.alpha + deadTimeLoss(steady_current).alpha;
       if (tries && fabsf(expected - held_voltage) > .12f * held_voltage) {
         if (reading.time < 2) break;
         return stop(HALVES_DIFFER);
@@ -227,17 +236,44 @@ void MotorCharacteriser::restoreMotor() {
 void MotorCharacteriser::rest(const ABCurrent_s& raw) {
   current_offset.alpha += raw.alpha;
   current_offset.beta += raw.beta;
-  if (step_count > 1) current_noise += (raw.alpha - last_current.alpha) * (raw.alpha - last_current.alpha);
+  if (step_count > 1) {
+    const float a = raw.alpha - last_current.alpha, b = raw.beta - last_current.beta;
+    current_noise += a * a;
+    rest_moves -= .6f * (a * a + b * b);  // .5 takes out the noise, a little more to be sure
+  }
+  rest_moves += raw.alpha * raw.alpha + raw.beta * raw.beta;
   last_current = raw;
   if ((step_count - 1) * step_time > REST_TIME) {
     current_offset.alpha /= step_count;
     current_offset.beta /= step_count;
     current_noise = _sqrt(current_noise / (2 * step_count));
-    last_current = {0, 0};
+    // A rotor that turns makes a current through the driver: the readings move more than their noise. It brakes the
+    // rotor too, so the same once more, until it stopped
+    const float moves = rest_moves / step_count - current_offset.alpha * current_offset.alpha -
+                        current_offset.beta * current_offset.beta;
+    if (moves > .0004f * test_current * test_current) {
+      if (seconds > 6) {
+        stop(ROTOR_TURNS);
+        return;
+      }
+      startRest();
+      return;
+    }
+    // small current for these sensors: longer, for the noise to cancel
+    patience = _constrain(current_noise / (USUAL_NOISE * test_current), 1.f, MOST_PATIENCE);
+    steps_per_block = max(4, (int)(_sqrt(patience) * BLOCK_TIME / step_time + .5f));
+    block_time = steps_per_block * step_time;
+    last_current = steady_current = {0, 0};
     rotor_placed = false;
     low_voltage = 0;  // not known yet
     startRamp();
   }
+}
+
+void MotorCharacteriser::startRest() {
+  current_offset = {0, 0};
+  current_noise = rest_moves = 0;
+  next(REST);
 }
 
 __attribute__((noinline)) void MotorCharacteriser::startRamp() {
@@ -283,7 +319,7 @@ bool MotorCharacteriser::hold(const Reading& reading, Command& command) {
   // (looked at before the way down below: small currents are full of noise)
   const bool way_down = rotor_placed && !tries && low_voltage > 0;
   if (rotor_placed && !way_down &&
-      reading.now.alpha < .92f * _sqrt(reading.size_squared)) {
+      steady_current.alpha < .92f * length(steady_current.alpha, steady_current.beta)) {
     if (tries && reading.time < 2) return true;  // launched before, it may swing for longer
     return stop(SENSE_WRONG);
   }
@@ -323,12 +359,13 @@ void MotorCharacteriser::damp(const Reading& reading, Command& command) {
 // the sums of solveResistance(). Down then up, so that a slow change (heating) does not look like a resistance.
 bool MotorCharacteriser::levels(const Reading& reading, Command& command) {
   static const uint8_t height[12] = {15, 11, 8, 5, 2, 0, 0, 2, 5, 8, 11, 15};  // 0: low_voltage, 15: held_voltage
-  const int steps = (int)(LEVEL_TIME / step_time);
+  const int steps = (int)(patience * LEVEL_TIME / step_time);
   const int level = (int)((step_count - 1) / steps), step_in_level = (int)((step_count - 1) % steps);
   if (level >= 24) {
     if (!solveResistance()) return stop(BAD_FIT);
     memset(&work, 0, sizeof work);
     axis = 0;
+    pulse_part = 1;
     next(PULSES);
     command.d = held_voltage - .4f * R * test_current;
     return true;
@@ -395,29 +432,39 @@ bool MotorCharacteriser::solveLevels(const float (&sums)[4][4], float (&x)[3]) {
 }
 
 int MotorCharacteriser::stepsOfHalfPulse(int axis) const {
-  return max(axis ? 5 : 8, (int)((axis ? PULSE_TIME_Q : PULSE_TIME_D) / step_time + .5f));
+  return max(5, (int)(pulse_part * (axis ? PULSE_TIME_Q : PULSE_TIME_D) / step_time + .5f));
 }
 
 // PULSES: the voltage goes up and down a little around its steady value, and the current follows at a rate that depends
 // on the inductance. Along the magnets (axis 0), then across (axis 1), always with the steady current that holds the
 // rotor.
 bool MotorCharacteriser::pulses(const Reading& reading, Command& command) {
-  const int half = stepsOfHalfPulse(axis);
+  const int half = stepsOfHalfPulse(axis), half_pulses = (int)(patience / pulse_part * HALF_PULSES);
   const int pulse = (int)((step_count - 1) / half);
-  if (pulse >= HALF_PULSES) {
+  if (pulse >= half_pulses) {
     step_count = 0;
+    command.d = held_voltage;
     if (axis) {
-      if (!solveInductance()) return stop(BAD_FIT);
+      // Small L / R: the current was steady most of the time, and that time only adds the errors of R and of the dead
+      // time. Once more, with pulses of about 1.5 L / R
+      const bool solved = solveInductance();
+      const float part = solved ? 1.5f * motor.phase_inductance / R / PULSE_TIME_D : .3f;
+      if (pulse_part == 1 && part < .6f) {
+        pulse_part = max(.2f, part);
+        memset(&work, 0, sizeof work);
+        axis = 0;
+        return true;
+      }
+      if (!solved) return stop(BAD_FIT);
       next(STILL);
     }
     axis++;
-    command.d = held_voltage;
     return true;
   }
 
   // the reading shows the voltage of the step before: half a pulse that this reading ends
   const int seen = step_count < 2 ? 0 : (int)((step_count - 2) / half);
-  const int used = seen % HALF_PULSES - HALF_PULSES_UNUSED;
+  const int used = seen % half_pulses - HALF_PULSES_UNUSED;
   if (used >= 0) {
     const float sign = seen & 1 ? 1 : -1;  // up and down are added, so what is constant cancels
     const ABVoltage_s lost = deadTimeLoss(reading.middle);
@@ -428,7 +475,7 @@ bool MotorCharacteriser::pulses(const Reading& reading, Command& command) {
     const float voltage_change = sign * (sent - before);
     const float current_change =
         sign * (axis ? reading.now.beta - last_current.beta : reading.now.alpha - last_current.alpha);
-    float* sums = work.pulse[axis][used * PULSE_PARTS / (HALF_PULSES - HALF_PULSES_UNUSED)];
+    float* sums = work.pulse[axis][used * PULSE_PARTS / (half_pulses - HALF_PULSES_UNUSED)];
     sums[0] += on_inductance;  // over the whole pulse
     sums[1] += voltage_change;
     sums[2] += current_change;
@@ -537,8 +584,7 @@ void MotorCharacteriser::launch() {
   emf_per_speed = emf_forward = emf_forward_angle = 0;
   voltage_size = time_not_following = 0;
   voltage_room = min(motor.voltage_limit, motor.driver->voltage_limit / 2);
-  emf_limit = max(1.5f * emf_visible,
-                  .65f * min(motor.voltage_limit, motor.driver->voltage_limit / 2) - R * test_current - dead_volts);
+  emf_limit = highestEmf();
   emf_target = min(emf_limit, .12f * motor.driver->voltage_power_supply);
 
   // sums
@@ -660,6 +706,8 @@ DQCurrent_s MotorCharacteriser::wantedCurrent() {
   if (push_direction < 0) {
     iq_part = min(iq_part, .65f * R * current_level / max(emf_forward, emf_visible));
     id_part = max(id_part, .9f * (1 - iq_part * iq_part));
+    // every other time, no current at all: only the friction slows the rotor, and no error of the torque hides it
+    if (reversals % 2 == 0 && (blocks - reversal_block) * block_time < FREE_TIME) iq_part = id_part = 0;
   }
   id_wanted += _constrain(id_part * current_level - id_wanted, -most_change, most_change);
   const float iq_level = push_direction * iq_part * current_level;
@@ -784,6 +832,8 @@ void MotorCharacteriser::waitForEmf(float emf_size, float emf_angle) {
       const Direction dir = direction(lead_angle);
       id_wanted = current_level * dir.cosine;
       iq_wanted = current_level * dir.sine;
+      // gently at first: how fast an ampere accelerates this rotor is not known. chooseDirection() raises it if it is slow
+      current_level = current_level_max = FOLLOW_PART * current_level;
     }
     push_direction = 1;
     emf_target = min(emf_limit, max(emf_target, 1.5f * emf_size));
@@ -812,6 +862,7 @@ void MotorCharacteriser::chooseDirection(const ABCurrent_s& mean_current, float 
   const float time = blocks * block_time, time_same_way = (blocks - reversal_block) * block_time;
   if (time > SETTLING_TIME) saveBlock(current, emf_size, emf_angle);
 
+  emf_limit = highestEmf();  // less current leaves more voltage for the speed
   // Light rotor: each run must last long enough to be followed. First more speed (below), then less current
   const float emf_change = emf_per_speed * fabsf(rotor_accel) * SWING_TIME;
   if (blocks > 8 && emf_change > emf_limit) current_level_max = max(.15f * test_current, .95f * current_level_max);
@@ -835,12 +886,17 @@ void MotorCharacteriser::chooseDirection(const ABCurrent_s& mean_current, float 
     reversal_block = blocks;
   }
 
-  if ((reversals >= 3 && push_direction > 0 && time > (longer ? 4 : .8f)) || time > 6) {
+  if ((reversals >= 3 && push_direction > 0 && time > min(4.f, patience * (longer ? 4 : .8f))) || time > 6) {
     if (reversals)
       finish();
     else
       launchAgain();
   }
+}
+
+// Back-EMF that the supply still allows, once the resistance and the dead time have taken their part.
+float MotorCharacteriser::highestEmf() const {
+  return max(1.5f * emf_visible, .65f * voltage_room - R * current_level_max - dead_volts);
 }
 
 // Back-EMF given in advance to the current loop. A smoothed value: the one of the last block, fed back block by block,
@@ -873,6 +929,11 @@ void MotorCharacteriser::saveBlock(const DQCurrent_s& current, float emf_size, f
   const float expected = rotor_speed * block_time;
   const float turned = rows ? expected + wrap(emf_angle - last_row_angle - expected) : 0;
   last_row_angle = emf_angle;
+  if (!rows) {
+    turned_in_all = 0;
+    if (with_sensor) sensor_start = motor.sensor->getAngle();
+  }
+  turned_in_all += turned;
   mechanical_angle = fmodf(mechanical_angle + turned / motor.pole_pairs, _2PI);
   row = {current.d, current.q, emf_size, turned, mechanical_angle};
   rows++;
@@ -935,8 +996,11 @@ void MotorCharacteriser::addWindow() {
   const Row& end = ago(SLOPE + 1);
   // Two speeds, whose noises have nothing in common: the square of a single one would add its noise to the sum, and the
   // flux would come out too small
-  sums.emf_speed += (end.emf - (Ld - Lq) * end.id * speed_end) * speed_start;
-  sums.speed_squared += speed_end * speed_start;
+  // Not without current: what the dead time takes is not known well enough there
+  if (length(end.id, end.iq) > .1f * test_current) {
+    sums.emf_speed += (end.emf - (Ld - Lq) * end.id * speed_end) * speed_start;
+    sums.speed_squared += speed_end * speed_start;
+  }
   if (++sums.windows >= windows_per_bin) bin++;
 }
 
@@ -998,6 +1062,15 @@ bool MotorCharacteriser::finish() {
   // nothing in the sums shows it
   if (fabsf((_micros() - turn_start_us) * 1e-6f / (seconds - turn_start_seconds) - 1) > .01f) return stop(TOO_SLOW);
 
+  // The same number of turns for the sensor and for the back-EMF? Halls cannot tell: they count the pole pairs too
+  if (with_sensor) {
+    const float travel = motor.sensor_direction * (motor.sensor->getAngle() - sensor_start);
+    if (fabsf(turned_in_all - motor.pole_pairs * travel) > max(4.f, .4f / motor.pole_pairs * turned_in_all)) {
+      pole_pairs_seen = turned_in_all / travel;
+      return stop(SENSOR_DIFFERS);
+    }
+  }
+
   if (work.bins[bin < BINS ? bin : BINS - 1].windows > 0 && bin < BINS) bin++;
   float all[4], first[4], second[4];
   bool sure = fitMotion(0, bin, all) && fitMotion(0, bin / 2, first) && fitMotion(bin / 2, bin, second);
@@ -1005,7 +1078,9 @@ bool MotorCharacteriser::finish() {
   const Why cause = sure ? HALVES_DIFFER : BAD_FIT;
   // The flux is seen at once: if it differs, something changed (supply), and a longer test would hide it
   const bool changed = sure && fabsf(first[0] / second[0] - 1) > .025f;
-  sure = sure && fabsf(first[1] / second[1] - 1) < .08f && inertia_margin < (longer ? .12f : .06f) * inertia;
+  // the two halves tell something about the error too
+  if (sure) inertia_margin = max(inertia_margin, .5f * fabsf(first[1] - second[1]));
+  sure = sure && fabsf(first[1] / second[1] - 1) < .08f * _sqrt(patience) && inertia_margin < (longer ? .12f : .06f) * inertia;
   if (!sure || changed) {
     if (longer || changed) return stop(cause);
     longer = true;  // not sure enough: once more, for 4 s
@@ -1190,6 +1265,10 @@ const char* MotorCharacteriser::reason() const {
       return "step() came too late: more PWM periods per step";
     case SENSE_WRONG:
       return "current not where the voltage puts it: check the current sensors";
+    case ROTOR_TURNS:
+      return "the rotor was already turning";
+    case SENSOR_DIFFERS:
+      return "the angle sensor did not turn as the motor: number of pole pairs, or sensor stuck";
   }
   return "";
 }

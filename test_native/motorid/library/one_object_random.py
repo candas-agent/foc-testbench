@@ -42,7 +42,7 @@ def motor(n):
     kt = lg(.015, .5)
     full = kt * amps
     c.update(kv=60 / (2 * math.pi) / math.sqrt(3) / (kt / 1.5), J=full / lg(100, 3000), tc=full * lg(.03, .3), B=full * lg(1e-5, 3e-3), cog=full * .08 * r.random(), ncog=1,
-             cs_noise=amps * .015, th0=6.28 * r.random(), seed=n + 1, loop_us=62.5 * a.periods, tsim=60)
+             cs_noise=amps * .015, cbus=470e-6, isink=0, rsup=.1, th0=6.28 * r.random(), seed=n + 1, loop_us=62.5 * a.periods, tsim=60)
     env = dict(PP=c["pp"], SUPPLY=c["vbus"], LIMIT=amps / .6, ALIGN=c["R"] * amps + c["vbus"] * .018)
     return c, amps, env
 
@@ -63,8 +63,9 @@ def run(job):
         line = next((ln.split()[1:] for ln in f if ln.startswith("result")), None)
     x = [float(q) for q in line] if line else [-1.]
     true = (c["R"] + c["rds"], c["Lq"] * 1e3, c["Ld"] * 1e3, c["kv"], c["J"], c["tc"], c["B"])
+    bus = max((float(q.split(",")[1]) for q in list(open(d + "/power.csv"))[1:]), default=0) / c["vbus"] if os.path.exists(d + "/power.csv") else 0
     subprocess.run(["rm", "-rf", d])
-    return n, k, x, true, r.stderr[-100:]
+    return n, k, x, true, bus
 
 
 for k in map(int, a.kinds.split(",")):
@@ -72,8 +73,9 @@ for k in map(int, a.kinds.split(",")):
     if err:
         sys.exit(err[:3000])
 first, last = map(int, a.motors.split(","))
+NUM = range(first, last)
 with ThreadPoolExecutor(os.cpu_count()) as ex:
-    out = list(ex.map(run, [(n, k) for k in map(int, a.kinds.split(",")) for n in range(first, last)]))
+    out = list(ex.map(run, [(n, k) for k in map(int, a.kinds.split(",")) for n in NUM]))
 for k in map(int, a.kinds.split(",")):
     part = [q for q in out if q[1] == k]
     ok = [q for q in part if q[2][0] == 0]
@@ -88,7 +90,8 @@ for k in map(int, a.kinds.split(",")):
         print("  %-8s error median %.2f, 90 %% %.2f, max %.1f %%   margin median %.2f %%, holds %d of %d, error / margin 95 %% %.1f" % (name, gap[len(gap) // 2], gap[int(.9 * len(gap))], gap[-1], size[len(size) // 2], sum(z < 1 for z in ratio), len(ratio), ratio[int(.95 * len(ratio))]))
     gap = sorted(abs(100 * ((q[2][6] + q[2][7] * w) / (q[3][5] + q[3][6] * w) - 1)) for q in ok for w in (.2 * motor(q[0])[0]["kv"] * motor(q[0])[0]["vbus"] * math.pi / 30,))
     print("  friction in all, at 20 %% of the speed without load: error median %.1f, 90 %% %.1f, max %.1f %%" % (gap[len(gap) // 2], gap[int(.9 * len(gap))], gap[-1]))
+    rise = sorted(q[4] for q in part); print("  bus / supply: median %.2f, 90 %% %.2f, max %.2f" % (rise[len(rise) // 2], rise[int(.9 * len(rise))], rise[-1]))
     if a.show:
         for q in part:
             c, amps, _ = motor(q[0])
-            print("   %3d code %d tries %d time %.1f peak | " % (q[0], q[2][0], q[2][12] if len(q[2]) > 12 else -1, q[2][11] if len(q[2]) > 11 else -1), " ".join("%s %+.1f" % (NAMES[v], 100 * (q[2][v + 1] / q[3][v] - 1)) for v in range(7)) if q[2][0] == 0 else "", "| pp %d R %.3f tau %.1f ms V %.0f" % (c["pp"], c["R"], 1e3 * c["Lq"] / c["R"], c["vbus"]), flush=True)
+            print("   %3d code %d tries %d time %.1f peak | " % (q[0], q[2][0], q[2][12] if len(q[2]) > 12 else -1, q[2][11] if len(q[2]) > 11 else -1), " ".join("%s %+.1f" % (NAMES[v], 100 * (q[2][v + 1] / q[3][v] - 1)) for v in range(7)) if q[2][0] == 0 else "", "| bus x%.2f pp %d R %.3f tau %.1f ms V %.0f" % (q[4], c["pp"], c["R"], 1e3 * c["Lq"] / c["R"], c["vbus"]), flush=True)

@@ -19,5 +19,5 @@ struct FaultyDriver : BLDCDriver3PWM {
   void setPwm(float a, float b, float c) override { if (CONTACT_B > 0 && faulty()) b -= CONTACT_B * current_b; BLDCDriver3PWM::setPwm(a, b, c); }
 };
 FaultyDriver driver = FaultyDriver(9, 5, 6, 8);
-FaultySense current_sense = FaultySense(100.0f, A0, A2);
+FaultySense current_sense = FaultySense(given("MVA", 100), A0, A2);
 static void open_phase() { if (motor.enabled) driver.open(); }
