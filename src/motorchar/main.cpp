@@ -14,7 +14,13 @@ BLDCMotor motor = BLDCMotor(15);
 BLDCDriver3PWM driver = BLDCDriver3PWM(PA8, PA9, PA10, PB12);
 LowsideCurrentSense current_sense = LowsideCurrentSense(0.01f, 20.0f, PA0, PA1);
 #endif
+#if defined(TRIAL_I2C)
+MagneticSensorI2C sensor = MagneticSensorI2C(AS5600_I2C);
+#elif defined(TRIAL_SPI)
+MagneticSensorSPI sensor = MagneticSensorSPI(AS5048_SPI, PB6);
+#else
 HallSensor sensor = HallSensor(PB6, PB7, PB8, 15);
+#endif
 #ifndef MOTORCHAR_OFF
 MotorCharacteriser meter(motor);
 #endif
