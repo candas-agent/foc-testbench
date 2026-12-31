@@ -1090,23 +1090,28 @@ void MotorCharacteriser::saveBlock(const DQCurrent_s& current, float emf_size, f
   if (rows >= WINDOW + 2 * SLOPE + 3) addWindow();
 }
 
+// The block that ended n blocks ago.
+const MotorCharacteriser::Block_s& MotorCharacteriser::getBlock(long n) const {
+  return history[(rows - 1 - n) % HISTORY];
+}
+
+// Speed n blocks ago: slope of the angle, least squares over 2 x SLOPE blocks. 28 = sum of h^2, h from -3 to 3.
+__attribute__((noinline)) float MotorCharacteriser::getBlockSpeed(long n) const {
+  float sum = 0, after = 0, before = 0;
+  for (int h = 1; h <= SLOPE; h++) {
+    after += getBlock(n - h).turned;
+    before += getBlock(n + h - 1).turned;
+    sum += h * (after + before);
+  }
+  return sum / (28 * block_time);
+}
+
 // (2), integrated over a window of 12 blocks: no acceleration to calculate, only the change of speed. One row of the
 // least squares, divided by the pole pairs and with unknowns that fitMotion() turns into inertia and friction:
 //   change of speed = a x sum(iq) + b x sum(id iq) - c x time - d x angle turned + e x sum(cos) + f x sum(sin)
 // cos and sin of the mechanical angle: a torque that comes back once per turn (cogging, wheel not balanced).
 void MotorCharacteriser::addWindow() {
-  auto ago = [&](long n) -> const Block_s& { return history[(rows - 1 - n) % HISTORY]; };  // n blocks ago
-  // speed n blocks ago: slope of the angle, least squares over 2 x SLOPE blocks. 28 = sum of h^2, h from -3 to 3
-  auto speed = [&](long n) {
-    float sum = 0, after = 0, before = 0;
-    for (int h = 1; h <= SLOPE; h++) {
-      after += ago(n - h).turned;
-      before += ago(n + h - 1).turned;
-      sum += h * (after + before);
-    }
-    return sum / (28 * block_time);
-  };
-  const float speed_end = speed(SLOPE + 1), speed_start = speed(SLOPE + 1 + WINDOW);
+  const float speed_end = getBlockSpeed(SLOPE + 1), speed_start = getBlockSpeed(SLOPE + 1 + WINDOW);
   float x[UNKNOWNS] = {0, 0, WINDOW * block_time, 0, 0, 0, (speed_end - speed_start) / motor.pole_pairs};
 
   // The two slopes smooth the speed. The sums must be smoothed the same way, so the weights of the blocks fall by steps
@@ -1114,12 +1119,12 @@ void MotorCharacteriser::addWindow() {
   static const uint8_t edge[5] = {3, 8, 14, 20, 25};  // of 28
   float turned = 0;
   for (int h = 0; h < WINDOW + 5; h++) {
-    const Block_s& row = ago(SLOPE - 1 + h);
+    const Block_s& row = getBlock(SLOPE - 1 + h);
     const int from_edge = min(h, WINDOW + 4 - h);
     const float weight = from_edge < 5 ? edge[from_edge] * block_time / 28 : block_time;
     x[0] += row.iq * weight;
     x[1] += row.id * row.iq * weight;
-    turned += (row.turned + ago(SLOPE - 2 + h).turned) / 2 * weight / block_time;
+    turned += (row.turned + getBlock(SLOPE - 2 + h).turned) / 2 * weight / block_time;
     const SinCos_s dir = getSinCos(row.mechanical);
     x[4] += dir.cosine * weight;
     x[5] += dir.sine * weight;
@@ -1133,7 +1138,7 @@ void MotorCharacteriser::addWindow() {
     for (int q = p; q < UNKNOWNS; q++) sums.products[n++] += x[p] * x[q];
 
   // flux: back-EMF = speed x (flux + (Ld - Lq) id)
-  const Block_s& end = ago(SLOPE + 1);
+  const Block_s& end = getBlock(SLOPE + 1);
   // Two speeds, whose noises have nothing in common: the square of a single one would add its noise to the sum, and the
   // flux would come out too small
   // Not without current: what the dead time takes is not known well enough there
@@ -1428,12 +1433,13 @@ __attribute__((noinline)) bool MotorCharacteriser::solveEquations(float* m, int 
 int MotorCharacteriser::findPeriods() {
   const uint32_t from = _micros();
   for (int n = 0; n < 32; n++) {
-    const DQCurrent_s current = motor.current_sense->getFOCCurrents(n * .1f);
+    const float angle = n * .1f;
+    const DQCurrent_s current = motor.current_sense->getFOCCurrents(angle);
     if (motor.sensor) motor.sensor->update();
     motor.PID_current_d(current.d);
     motor.PID_current_q(current.q);
     getDeadtimeLoss({current.d, current.q});
-    motor.setPhaseVoltage(0, 0, n * .1f);
+    motor.setPhaseVoltage(0, 0, angle);
   }
   motor.PID_current_d.reset();
   motor.PID_current_q.reset();

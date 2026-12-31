@@ -7413,7 +7413,7 @@ by a few tenths of a percent (friction: a few percent), as they do with the old 
 
 ## 2026-12-31 - Motor measurement: names as in SimpleFOC (Candas1/simplefoc-work#139)
 
-Drivers 934815a. Names only, taken from the library: a quantity that exists in `FOCMotor` has the same name (`phase_resistance`,
+Drivers 1b1b5cd. Names only, taken from the library: a quantity that exists in `FOCMotor` has the same name (`phase_resistance`,
 `axis_inductance.d`), functions are verbs in camelCase, variables snake_case, `_prev` for the value before, `_s` for the structs.
 Own struct `Direction` renamed: the library has an enum of that name. Simulation, 11 measurements (wheel, 5065, YT2804 with Halls,
 encoder, no sensor; Nema 17 with encoder, no sensor): output identical to the character before and after.
@@ -7424,3 +7424,8 @@ its end, not a word repeated in the middle. Cut into shared pieces [bytes, clang
 causes said in two or three words -236 more (less clear, not done).
 
 The bench session firmware (`esc1_motorsession`) now uses this version too; replayed in full on the simulator.
+
+Repetitions in the compiled code (clang, Cortex-M3, -Os): longest repeated sequence = the speed of a block, inlined twice in `addWindow`;
+now one function, and one product less in `findPeriods`: 20955 -> 20815 bytes, output still identical on the 11 measurements. The automatic
+outliner of LLVM, which moves every repeated sequence into a function, would only take 1.3 % more. The bulk is not repetition: about 780 calls
+for the floating point operations (no FPU on the F103).

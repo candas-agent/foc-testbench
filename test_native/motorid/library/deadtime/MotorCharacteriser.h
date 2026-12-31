@@ -177,6 +177,8 @@ class MotorCharacteriser {
   inline DQCurrent_s updateCurrentTarget();
   inline void readSensor();
   inline void saveBlock(const DQCurrent_s& current, float emf_size, float emf_angle);
+  inline const Block_s& getBlock(long n) const;
+  float getBlockSpeed(long n) const;
   inline void addWindow();
   inline void mergeBins();
   bool fitMotion(int from, int to, float (&result)[4], int without = -1) const;
