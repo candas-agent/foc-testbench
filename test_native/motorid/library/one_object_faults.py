@@ -23,8 +23,8 @@ a = p.parse_args()
 sys.path.insert(0, os.path.join(os.path.abspath(a.sim), "suite"))
 import build  # noqa: E402
 KIND = {0: ("Halls", {}), 1: ("encoder", dict(pin_enc_a=2, pin_enc_b=3, ppr=2048)), 4: ("no sensor", {})}
-WHY = "ok,not ready,overcurrent,no current,bad fit,not followed,halves differ,too slow,sense wrong".split(",")
-HELD, TURN = 1.7, 4.2      # seconds after the start: in the voltage levels; while turning
+WHY = "ok,not ready,overcurrent,no current,bad fit,not followed,halves differ,too slow,sense wrong,rotor turns,sensor differs".split(",")
+HELD, TURN = 1.7, float(os.environ.get('TURN', 4.2))      # seconds after the start: in the voltage levels; while turning
 B = base.BOARD
 # name, environment of the sketch, settings of the model, lines at a time
 CASES = [("healthy", {}, {}, []), ("healthy, no check by initFOC", dict(SKIP=1), {}, []), ("current sensors inverted, no check by initFOC", dict(SKIP=1, GAIN_A=-1, GAIN_B=-1), {}, [])]
@@ -35,7 +35,7 @@ for when, t in (("from power up", -1), ("from power up, no check by initFOC", -1
 CASES += [("sensor A reads 20 % low", dict(GAIN_A=.8), {}, []), ("sensor A reads 5 % low", dict(GAIN_A=.95), {}, []), ("both sensors read 20 % low", dict(GAIN_A=.8, GAIN_B=.8), {}, []),
           ("sensor A shifts by 0.3 A while turning", dict(OFFSET_A=.3, FROM=TURN), {}, []), ("bad contact, B +0.1 ohm", dict(CONTACT_B=.1), {}, []),
           ("supply 22 V, told 26", {}, dict(vbus=22), []), ("supply 36 V, told 26", {}, dict(vbus=36), []), ("supply falls to 18 V while turning", {}, {}, [(TURN, "!vbus=18")]),
-          ("14 pole pairs told, 15 real", dict(PP=14), {}, []), ("motor wires A and B swapped", {}, dict(wire_a=1, wire_b=0), []), ("wheel held", {}, dict(tc=50, ts=50), []),
+          ("14 pole pairs told, 15 real", dict(PP=14), {}, []), ("rotor already turning, 2 rad/s", dict(SPIN=2), {}, []), ("rotor already turning, 10 rad/s", dict(SPIN=10), {}, []), ("16 pole pairs told, 15 real", dict(PP=16), {}, []), ("7 pole pairs told, 15 real", dict(PP=7), {}, []), ("motor wires A and B swapped", {}, dict(wire_a=1, wire_b=0), []), ("wheel held", {}, dict(tc=50, ts=50), []),
           ("wheel stopped while turning", {}, {}, [(TURN, "!load=30")]), ("extra load 0.3 N.m while turning", {}, {}, [(TURN, "!load=0.3")]),
           ("angle sensor frozen from power up", dict(FREEZE=1), {}, []), ("angle sensor frozen while turning", dict(FREEZE=1, FROM=TURN), {}, []), ("angle sensor frozen while held", dict(FREEZE=1, FROM=HELD), {}, []),
           ("Hall A cut", {}, {}, [(0, "!hall_open=a")]), ("Hall A cut while turning", {}, {}, [(TURN, "!hall_open=a")]), ("Halls A and B swapped", {}, dict(hall_swap0=1), []), ("encoder mounted the other way", {}, dict(sensor_rev=1), []),
