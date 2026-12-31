@@ -7436,3 +7436,30 @@ disassembled program). Neither the measurement nor its test program uses `double
 nobody calls, in the library or in the drivers, but which is virtual, so always linked. Without the word `virtual` (trial, Arduino-FOC branch
 claude/project-thread-05r2np), the same F103 program goes from 67784 to 65776 bytes: **2008 bytes less**, for every SimpleFOC program on a chip that
 has no hardware for doubles. A sensor class of a user that overrides it would no longer be called through `Sensor*`. Build 52972352971, compiled only.
+
+## 2026-12-31 - What a SimpleFOC program contains without using it (Candas1/simplefoc-work#139, #42)
+
+Compiled only, nothing run. Program `motorchar_off_f103` (three phase motor, 3PWM, low-side sense, Halls, no measurement), SimpleFOC dev ae7b3ad.
+All symbols and calls read in the disassembled program (temporary step of build.yml), then each part removed in a trial build. Trial
+envs `strip_*`, commits on branch claude/project-thread-05r2np, builds 52985435388, 52985744219, 52986068666.
+
+| Flash [bytes] | core 2.12 | core main d6e6a0a (after 3.1.0, has PR 3117) |
+|---|---|---|
+| whole program | 49644 | 50064 |
+| without `MagneticSensorI2C.cpp` (Wire + the I2C of the HAL) | 44704 (-4940) | |
+| without `MagneticSensorSPI.cpp` too | 44376 (-5268) | **41220 (-8844)** |
+| current sense alignment of the steppers and hybrids removed, alone | 47704 (-1940) | |
+| I2C, SPI, alignments, and `getPreciseAngle()` not virtual | 40428 (-9216) | |
+| the same with `SIMPLEFOC_DISABLE_DEBUG` | 35264 (-14380) | |
+
+G431: 51952, without I2C 47296 (-4656), without all four 42908 (-9044).
+
+- Cause of the I2C: SimpleFOC has `"libArchive": false`, so each of its files is linked; the I2C sensor refers to `Wire`, a global object, whose
+  constructor and interrupts are then kept.
+- The next core alone brings nothing to a SimpleFOC program for that reason (50064). Its lazy linking works only once nobody refers to `Wire`: then
+  41220 against 44376 with 2.12. Core just before PR 3117 (77b4c91): 51600; 3117 itself: 49976 (52044 with `-Wl,-u,_write`, not needed here).
+- `lib_archive = yes`: 38220 bytes but **wrong program**: `_configure3PWM`, `_writeDutyCycle3PWM`, `_configureADCLowSide` and `_driverSyncLowSide` are
+  the generic ones, not the STM32 ones, without any error message. Do not use.
+- `characteriseMotor()` + `logf` are really used here (`tuneCurrentController()` calls them).
+- Leaving out the two sensor files needs no change of the library: `env.AddBuildMiddleware(lambda node: None, "*MagneticSensorI2C.cpp")` in a
+  script, as scripts/skip_hwencoder.py does.
