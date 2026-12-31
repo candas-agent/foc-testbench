@@ -48,7 +48,7 @@ void loop() {
     return;
   }
   if (meter.step()) return;
-  if (meter.why || t > -1) { Serial.print("result "); Serial.println((int)meter.why ? (int)meter.why : 99); exit(0); }
+  if (meter.refusal_cause || t > -1) { Serial.print("result "); Serial.println((int)meter.refusal_cause ? (int)meter.refusal_cause : 99); exit(0); }
   stage = 1;
   motor.torque_controller = TorqueControlType::foc_current; motor.controller = MotionControlType::velocity;
   motor.tuneCurrentController(given("CBW", 200)); motor.LPF_velocity.Tf = given("TF", .005f);

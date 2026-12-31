@@ -7410,3 +7410,10 @@ by a few tenths of a percent (friction: a few percent), as they do with the old 
   another reason, or another list of wrong values). The old code with the same tiny change gives 7 to 11 changes. Accepted.
 - Nema 17, healthy, three phase driver: outside the goal in 1 of 4 replays with the old code, 2 of 4 with the new one.
   Too few to tell a difference; the check itself passes.
+
+## 2026-12-31 - Motor measurement: names as in SimpleFOC (Candas1/simplefoc-work#139)
+
+Drivers a593dae. Names only, taken from the library: a quantity that exists in `FOCMotor` has the same name (`phase_resistance`,
+`axis_inductance.d`), functions are verbs in camelCase, variables snake_case, `_prev` for the value before, `_s` for the structs.
+Own struct `Direction` renamed: the library has an enum of that name. Simulation, 11 measurements (wheel, 5065, YT2804 with Halls,
+encoder, no sensor; Nema 17 with encoder, no sensor): output identical to the character before and after.
