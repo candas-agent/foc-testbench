@@ -31,6 +31,8 @@ jobs:
           restore-keys: pio-${{ runner.os }}-
       - run: pip install platformio
       - run: pio run -e ${{ matrix.env }}
+      - run: ~/.platformio/packages/toolchain-*/bin/*-size -A .pio/build/${{ matrix.env }}/firmware.elf || true
+      - run: ls -l .pio/build/${{ matrix.env }}/*.bin .pio/build/${{ matrix.env }}/*.hex; grep version ~/.platformio/packages/*/package.json | grep -v "\^"
       - name: Size of our own files and of the largest symbols
         run: |
           bin=$(dirname "$(find ~/.platformio/packages -name arm-none-eabi-nm | head -1)")
