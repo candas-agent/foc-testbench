@@ -7566,3 +7566,95 @@ Builds only, nothing ran on a board.
 | `f303build_include` | dev ae7b3ad, `-include stm32yyxx_ll_adc.h` | compiles: only the header of ST is missing |
 
 Runs: 53120876295 (GD32), 53127497261 (F303).
+
+## 2027-01-01: the fixes of January 2027 on both boards, USB only, and the time of each one (simplefoc-work#151)
+
+ESC1 (STM32G431, 170 MHz, bus 3.9 V) and GD32F103 3946 (64 MHz, bus 1.9 V): supply off, no motor, no motor command. Library dev ae7b3ad against all the fixes
+(candas-agent/Arduino-FOC e8f5f66, drivers 1ddafe3, branches test/all-fixes-2027-01). Builds 53155009544 (027c080), 53158769027 (ad0d8b9) and 53164297678 (9a64197) for the low side
+part of the 3946. `fixcheck_*_all27`, `fixcheck2_*_all27`: the programs of 2026-12-26 and 2026-12-29 (dev not run again, same commit). `fixcheck3_*` (src/fixcheck3): the
+fixes they do not cover, and the time of each function. Times of one fix: `_v1` to `_v11` = dev + a few fixes that touch different functions
+(candas-agent/Arduino-FOC claude/project-thread-l4kv70, list in platformio.ini). Tool: tools/fixcheck_batch.py.
+
+**New defects seen on a board** (fixcheck3), dev -> all the fixes:
+
+| Fix | Check | dev | with the fixes |
+|---|---|---|---|
+| fix/stm32-inline-resolution | in-line sensor after `analogReadResolution(12)`: current read / real | 4.00 on both boards | 1.00 |
+| fix/stm32-regular-read-after-analogread | `_readRegularADCVoltage()` after an `analogRead()` | -1 V (failed) on both | right |
+| fix/commander-run-stall | questions without a pause for 1.5 s: longest `run()` | 1529 ms on both | 29 ms |
+| fix/stm32-lost-adc-start | low side sensing, timer without repetition counter, duty cycles written at any instant: readings of the wrong side, of 20000 | ESC1 9917 | 0 |
+| PR 594 (fix/f1-adc-interrupt) | same timers on the F103: ADC interrupts per second | 0, the current never changes | 99600 |
+| fix/stm32-prefer-timer-with-repetition | 3946, timer chosen for PC6 to PC8 | TIM3 | TIM8 |
+| low side sensing with the motor on TIM8 | 3946: `init()` | fails | works, one conversion per period, ADC2 |
+| PA0 as an ADC pin | 3946: channel asked | the program stops | channel 0 |
+| STM32HWEncoder, 80000 counts per turn on a 16-bit timer | 3946 | accepted, wraps at 14464 | refused |
+| example, I2C clock | clock set before / after `init()` (example of dev / corrected) | 100 kHz | 400 kHz |
+
+- ESC1, no duty cycle written: the side read is fixed at start-up by chance: right in dev and 9 variants, wrong 20000 times of 20000 in `_v4` and `_v10`, which
+  do not touch this code. All right with the fix (`_v5`, all).
+- With `SIMPLEFOC_STM32_ADC_INTERRUPT` (`_irq`): dev is wrong one reading in two (ESC1), all the fixes 0.
+- **3946, not judged: does the reading stay on the right side of the period?** Three series, no valid fake sensor. Changing the channel of the injected group at each slope
+  (pin at 0 V / internal reference) gives 20000 wrong of 20000 in every version, all the fixes included, but started by software the result follows neither
+  the channel just written (116 of 200) nor the one before (114 of 199): the check proves nothing. Driving PA4 by its own output: the ADC reads 0 V (build 53158769027,
+  ad0d8b9). So fix/stm32-lost-adc-start is shown on the ESC1 only; on an F103 it needs a real signal on a sense pin (docs/bench-todo.md). The firmwares of that
+  build and of the two others print these two lines as BAD, the code now as info.
+
+**Earlier programs with all the fixes**: fixcheck ESC1 34 of 34, 3946 33 of 34 (the PWM sensor check that comes from the test, see 2026-12-26). fixcheck2: 42 ok, 6 BAD
+on both. Of the lines "not fixed" on 2026-12-29, now right: torque at rest after `MFR`, `MFR` that fails, open loop then position, reading that fails at power-up, 21st
+command, observer (KV given after the constructor, 90 degrees between two calls, drift 5.7 deg -> 0), halls after a real wait of 36 min; `MST` without a sensor answers 0
+without using the address 0 (its BAD line is printed in all cases). The 6 left:
+- `dc_current`, q from 0.02 to -0.02 A: jump 2.0 A. The fix is an alternative that is not in the branch (fork jp8llr, `_v11` for its time).
+- PID and filter after one NaN (2 lines): no change decided. Offsets: 0.05 ADC step, no fix.
+- steps, interrupt at both edges: the check uses the library as the old example did; only the example is corrected.
+- PWM sensor by interrupt at rest: 0.05 rad/s (ESC1), 0.87 (3946), 1.87 and 10.8 in dev.
+
+**Time of each fix**, cycles added to dev in the functions it touches (mean of 256 calls). Noise (functions not touched): 3946 about 10 cycles; ESC1 up to about 75, and
+`move()` in open loop takes two values 300 apart with the place of the code. "~0": below the noise.
+
+| Fix | Function (dev: 3946 / ESC1) | 3946 | ESC1 |
+|---|---|---|---|
+| sensor-failed-first-read | `Sensor::update()` (316 / 134) | +131 | +10 |
+| phases-on-after-trapezoid | `loopFOC()` voltage, 3PWM with 3 enable pins (2834 / 2190) | +445 | +433 |
+| same, driver without enable pins | `setPhaseVoltage()` SVPWM (1658 / 292) | +21 | +30 |
+| PR 580 | trapezoid 120, not centred (840 / 258) | +231 | +34 |
+| PR 580 | trapezoid 120, centred (931 / 258) | +10 | +8 |
+| sqrt-accuracy | `_sqrt()` (59 / 18) | +211 | +11 |
+| same | `loopFOC()` dc_current (7048 / 4126) | +159 | ~0 |
+| measured phases (fork hri29i) | `getABCurrents()`, 3 sensors (571 / 82) | -179 | +3 |
+| same, 2 sensors | (284 / 56) | -50 | +17 |
+| PR 472, steppers only | `LowsideCurrentSense::getPhaseCurrents()` (867 / 442) | +333 | not a stepper: ~0 |
+| PR 594 | ADC interrupt, both sides of the period (3946) | 0 -> 135 each | |
+| stm32-lost-adc-start | ADC interrupt (135 / 515) | +2 | -55 |
+| hall-missed-interrupt | interrupt of an edge (232 / 612) | +76 | +83 |
+| hall-invalid-state | same | +4 | +14 |
+| hall-velocity-decay, PR 469 | `HallSensor::getVelocity()` (693 / 162) | +6, -2 | +6, +1 |
+| stm32-inline-resolution | in-line sensor, 2 readings (9590 / 54379) | -72 | -235 |
+| stm32-regular-read-after-analogread | `_readRegularADCVoltage()` (4026 / 1678) | +10 | ~0 |
+| monitor-filters | `monitor()`, one current (5794 / 3419) | -1424 | -554 |
+| PR 608 | `LowPassFilter` (730 / 164) | +6 | +5 |
+| PR 524 / PR 583 | `_sin()` (157 / 44) / `_atan2()` (907 / 64) | +2 / -36 | 0 / +1 |
+| commander-run-stall | `run()`, nothing received (185 / 183) | +5 | +2 |
+| PR 591 | I2C sensor, without the transfer (550 / 338) | +5 | +5 |
+| trapezoid sector (ib9yex), PR 609 | trapezoid (931 / 258) | +5, -3 | ~0 |
+| sw6pwm-lowside-off | software 6PWM `setPwm()` (3248, 3946) | 0 | not measured |
+| dc-current-angle-zero, feed forward (hve3oc), open loop back-emf (9km4oo), torque mode that cannot run (tw03o4), PR 578, 579, 581 | | ~0 | ~0 |
+| alternative: dc_current on iq (jp8llr) | `loopFOC()` dc_current (7048 / 4126) | -165 | -62 |
+| drivers: mxlemming-large-steps, mxlemming-drift, PR 109 | observer `update()` (3973 / 1398) | 0, 0, +66 | ~0, ~0, ~0 |
+| drivers: smoothing-sensor-float | `update()` (1200 / 346) | +39 | -17 |
+
+**All the fixes together**:
+
+| | 3946 dev | all | ESC1 dev | all |
+|---|---|---|---|---|
+| `loopFOC()` + `move()`, foc_current, velocity | 11768 (184 us) | +0 | 5993 (35.3 us) | +135 (+2.3 %, 0.8 us) |
+| `loopFOC()` voltage | 2903 | +160 (+5.5 %, 2.5 us) | 2208 | +95 (+4.3 %) |
+| `loopFOC()` dc_current | 7048 | +152 (+2.2 %) | 4126 | +166 (+4.0 %) |
+| `loopFOC()` foc_current | 8819 | -8 | 4384 | +109 (+2.5 %) |
+| `loopFOC()` estimated_current | 4414 | +154 (+3.5 %) | 2942 | +106 (+3.6 %) |
+| `loopFOC()` voltage, 3 enable pins | 2834 | +585 (+21 %, 9.1 us) | 2190 | +456 (+21 %, 2.7 us) |
+
+- The only large cost: phases-on-after-trapezoid writes the three enable pins at each loop, on 3PWM drivers that have them. A cheaper form is worth a look before its PR.
+- The Commander, PWM sensor, calibration and limit fixes act in a command, a reading of the sensor or the calibration: not timed one by one; their sum is in "all".
+- Not judged here. At the bench with a motor: docs/bench-todo.md "Known library bugs, with a real motor". No such chip here: STM32 L4, F7, H7, AVR, ESP32;
+  fix/stm32-no-trigger-timer has no visible effect on F1 and G4.
+- Left on the boards: 3946 `fixcheck3_f103_all`, ESC1 `fixcheck2_esc1_all27` (no motor console: flash before any session).

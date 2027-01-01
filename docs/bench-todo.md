@@ -51,4 +51,6 @@ dev against the fix, low limits, the overcurrent cut on. Simulate the whole sequ
 - `Trapezoid_150`: current for the same torque. Current sensors A and B swapped in the firmware: alignment, then current control at a low limit.
 - `monitor()` and `feed_forward_current` with a current control: voltage and current with and without.
 - Needs a stepper motor and its driver: sensors swapped, low side sensing, hybrid alignment and voltage limit.
+- F103 with the motor on a timer without repetition counter (TIM2 to TIM5), no power needed: a real signal on a sense pin (wire from a timer output, low
+  around the top of the count), to see that low side sensing keeps the right side while the duty cycles are written (test log, 2027-01-01: no answer on USB alone).
 Not to be done with power: software 6PWM with a phase off (both transistors may be on).
