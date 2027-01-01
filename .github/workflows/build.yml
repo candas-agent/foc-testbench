@@ -36,6 +36,7 @@ jobs:
           PLATFORMIO_BUILD_CACHE_DIR: ${{ contains(matrix.env, ' ') && '/tmp/pio-objects' || '' }}
       - name: Firmwares to keep
         id: keep
+        if: ${{ !cancelled() }}  # one environment that does not build: the others are kept
         run: |
           set -- ${{ matrix.env }}
           [ $# = 1 ] && echo "name=$1" >> $GITHUB_OUTPUT || echo "name=$1_and_$(($# - 1))_more" >> $GITHUB_OUTPUT
@@ -54,6 +55,7 @@ jobs:
             /^[0-9a-f]+ </ { f = $0; sub(/^[0-9a-f]+ </, "", f); sub(/>:$/, "", f) }
             /\tbl?(\.w)?\t.*<(__(aeabi_)?(d(add|sub|mul|div|cmp[a-z]*|2[a-z]+|rsub)|f2d|u?i2d|u?l2d|(add|sub|mul|div)df3)|(__ieee754_)?logf?|_?malloc(_r)?)>/ { t = $0; sub(/.*</, "", t); sub(/>.*/, "", t); print t "  <-  " f }' | sort | uniq -c
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: ${{ steps.keep.outputs.name }}
           path: ${{ steps.keep.outputs.paths }}
