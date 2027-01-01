@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sudo -E sh
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh; echo "$PWD/bin" >> $GITHUB_PATH; export PATH=$PWD/bin:$PATH
           U=https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json
           arduino-cli core update-index --additional-urls $U
           (arduino-cli core install STMicroelectronics:stm32@2.7.1 --additional-urls $U; arduino-cli core install arduino:avr) > /tmp/i.log 2>&1 || tail -5 /tmp/i.log
