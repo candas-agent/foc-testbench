@@ -7702,7 +7702,7 @@ Start, 3 rad/s, slowed down in 2 s, 8 s at the speed; error p95 [deg el.], runs 
 | our measurement, `circuit=1` | 3, 2/2 | 10, 4/4 | 16, 4/4 | 18, 4/4 | - |
 | our measurement + constants, default | - | 13, 4/4 | 3/4 | 0/4 | - |
 
-- On the default stage our measurement misses the loss at low current (0.4 A while turning) by about 10 %: threshold 0.009 A too sharp; 0.1 A forced with the same U is as far on the other side and no better (0.5 rad/s: 1/4). Low current plateaus are what is missing in it.
+- **Wrong, corrected in the last entry of the day (low-current levels): the default-stage values were measured on a stage with a perfect step dead time (`coss` 0) and used on one with a rounded loss (`coss` 3 nF).** On the default stage our measurement misses the loss at low current (0.4 A while turning) by about 10 %: threshold 0.009 A too sharp; 0.1 A forced with the same U is as far on the other side and no better (0.5 rad/s: 1/4). Low current plateaus are what is missing in it.
 - Learned at standstill, conditions changed (1 and 0.5 rad/s): KV given 5 % wrong either way, held (6 to 15 deg); sensor zeros moved by 20 mA, held (9 to 21). Load of 0.3 Nm from the start: 2 runs of 4, not studied (the loaded rotor does not align well on the vector).
 - Limits: 1 to 2 seeds, one motor, a wheel; no board; the rotor moves during the learning (it snaps to each direction). Scripts: project files `arbres-sindy/observateur/`.
 
@@ -7716,3 +7716,22 @@ Same model, start and values (learned at standstill, no constants) as the evenin
 | in both (counted twice) | 125, lost | 125, lost | 125, lost |
 
 Held 2/2 at 0.5 and 0.4 on both stages (seed 1). So with a compensated PWM the observer needs no change: its `Ualpha` / `Ubeta` are what the motor gets. The values still have to be right, above all at low current. Script: project files `arbres-sindy/observateur/c9.py`.
+
+## 2027-01-01 (late night): #139 low-current levels in MotorCharacteriser: tried, not kept (simulation only, asked by Candas)
+- **Correction of the evening entry**: "our measurement misses the loss by 10 % at low current, default stage" came from the test. The values were measured on the model with `coss` 0 (perfect step) and used on the bench firmware's model with `coss` 3 nF. Measured on the same stage, the present class gives U 0.363 V, a 0.046 A (`circuit=1`: 0.411 / 0.093), and that is enough.
+- Trial: 4 lower voltages (down to 30 % of the lowest level), down and up, after the present 24 levels; R kept from those, U and a fitted by least squares on all of them. About 0.5 s longer. Gives 0.381 / 0.098 (default), 0.397 / 0.081 (`circuit=1`).
+
+No sensor, formula in the PWM with these values, aligned start, seeds 1 and 2, both directions; error p95 of the two directions [deg el.], directions held:
+
+| stage, measurement | 1 rad/s | 0.5 | 0.4 |
+|---|---|---|---|
+| default, present class | 15 / 16, 2/2 | 29 / 28, 2/2 | 30 / 30, 2/2 |
+| default, low levels | 8 / 9, 2/2 | 18 / 17, 2/2 | 22 / 22, 2/2 |
+| `circuit=1`, present class | 13 / 13, 2/2 | 27 / 26, 2/2 | 1/2 |
+| `circuit=1`, low levels | 13 / 13, 2/2 | 26 / 25, 2/2 | 1/2 |
+
+- Same lowest speed with and without; the error drops on one stage only.
+- Other motors: the six motors pass (`check.py motors`). 100 random motors with `coss` 3 nF, no sensor, before -> after: dry friction median error 3.2 -> 2.8 %, inside its stated margin 90 of 98 -> 85 of 97; friction at 20 % speed median 0.8 -> 1.2 %; R, L, KV, J about the same. With `coss` 0 no clear change either.
+- Worse: NEMA17 hybrid at 12 V goes past the KV goal (+2.1 %, angle sensor). `check.py faults` and `stepper` differ from the expected list (the turning part starts about 0.5 s later, so the timed faults fall elsewhere; with the time moved, 9 differences are left, mostly another error name), not sorted out since the change is dropped.
+- **Decision**: not worth 0.5 s, more flash and new fault references. The present class is unchanged. Patch: project files `arbres-sindy/observateur/low_current_levels_not_kept.patch`. Left: the formula in the PWM with the measured values on the real board (#7).
+- Limits: two simulated stages, one wheel for the speed test; no board; flash size not measured.
