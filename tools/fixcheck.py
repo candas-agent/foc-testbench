@@ -31,6 +31,8 @@ def by_swd(elf, probe, last, wait):
                 text = bytes(t.read_memory_block8(syms["fixcheck_log"][0], n)).decode(errors="replace")
                 if not last or "\n" + last in text:
                     return text
+                if text.rstrip().endswith("the program stops here)"):  # a defect of the library can stop it: 5 s for what follows
+                    end = min(end, time.time() + 5)
             time.sleep(1)
         n = t.read32(syms["fixcheck_len"][0])
         if 0 < n <= syms["fixcheck_log"][1]:

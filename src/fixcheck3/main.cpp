@@ -250,8 +250,9 @@ static uint32_t rnd(uint32_t n) { seed = seed * 1664525u + 1013904223u; return (
 static volatile uint8_t at_top = 0, at_bottom = 1;  // is the sensor high?
 static uint32_t ram_vectors[N_VECTORS] __attribute__((aligned(512)));
 static void sensor(bool high) {
-#if F103  // the first injected conversion reads the internal reference (1.2 V) in place of its pin
-  ADC1->JSQR = (ADC1->JSQR & ~ADC_JSQR_JSQ3) | ((high ? 17u : 2u) << ADC_JSQR_JSQ3_Pos);
+#if F103  // PA4 (buzzer transistor, main supply off) is driven by its own output while the ADC reads it. Not by changing the channel of
+          // the injected group between two conversions: on the GD32F103 the reading was then always the one of the other side
+  GPIOA->BSRR = high ? GPIO_BSRR_BS4 : GPIO_BSRR_BR4;
 #else     // the DAC, through OPAMP1, on PA2
   DAC3->DHR12R1 = high ? 3103 : 0;
 #endif
@@ -262,8 +263,8 @@ static void slope() {
 }
 static void startSignal() {
 #if F103
-  ADC1->CR2 |= ADC_CR2_TSVREFE;
-  ADC1->SMPR1 = (ADC1->SMPR1 & ~ADC_SMPR1_SMP17) | (6u << ADC_SMPR1_SMP17_Pos);  // 71.5 cycles: 6.7 us
+  GPIOA->BSRR = GPIO_BSRR_BR4;
+  GPIOA->CRL = (GPIOA->CRL & ~(0xFu << 16)) | (0x2u << 16);  // push-pull output, 2 MHz
 #else
   RCC->AHB2ENR |= RCC_AHB2ENR_DAC3EN;
   RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
@@ -286,14 +287,14 @@ static void startSignal() {
   NVIC_EnableIRQ(MOTOR_TIM_IRQ);
 }
 static void stopSignal() {
-  NVIC_DisableIRQ(MOTOR_TIM_IRQ); MOTOR_TIM->DIER &= ~(TIM_DIER_CC1IE | TIM_DIER_CC4IE); NVIC_DisableIRQ(ADC1_2_IRQn); MOTOR_TIM->CR1 &= ~TIM_CR1_CEN;
+  NVIC_DisableIRQ(MOTOR_TIM_IRQ); sensor(false); MOTOR_TIM->DIER &= ~(TIM_DIER_CC1IE | TIM_DIER_CC4IE); NVIC_DisableIRQ(ADC1_2_IRQn); MOTOR_TIM->CR1 &= ~TIM_CR1_CEN;
 }
 
 #if F103
 static StepperDriver2PWM low_drv(PB8, PB11, PB9, PB11);  // TIM4 channels 3 and 4
-static LowsideCurrentSense low_cs(1.0f, 1.0f, PA2, PA3);
+static LowsideCurrentSense low_cs(1.0f, 1.0f, PA4, PA3);
 static void duty(float v) { low_drv.setPwm(v, 12 - v); }
-static bool high() { return low_cs.getPhaseCurrents().a > 0.4f; }
+static bool high() { return low_cs.getPhaseCurrents().a > 1.5f; }
 #else
 static BLDCDriver3PWM low_drv(PA0, PA1, PA2);
 static LowsideCurrentSense low_cs(1.0f, 1.0f, PA0, PA1, PA2);
@@ -449,7 +450,9 @@ static void checksTim8() {
   }
   d.disable(); TIM8->BDTR &= ~TIM_BDTR_MOE; TIM8->CR1 &= ~TIM_CR1_CEN;
 }
+extern int numTimersUsed, numMotorsUsed;  // of the library
 static void timesSix() {
+  numTimersUsed = numMotorsUsed = 0;  // the motors of the checks above are stopped: their timers are free again
   static BLDCDriver6PWM d(PA8, PA9, PC6, PC7, PB8, PB9);
   d.voltage_power_supply = 12; d.pwm_frequency = 16000; d.dead_zone = 0.01335f;
   if (!d.init()) { logp.println("info software 6PWM: init() failed"); return; }
