@@ -2,7 +2,7 @@
 #include <SimpleFOC.h>
 
 StepperMotor motor(50);
-StepperDriver4PWM driver(PWM_A, PWM_B, PWM_C, PWM_D, ENABLE);
+StepperDriver4PWM driver(PWM_A, PWM_B, PWM_C, PWM_D, ENABLE_PIN);
 MagneticSensorI2C sensor(AS5600_I2C);
 
 void setup() {

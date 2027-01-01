@@ -2,7 +2,7 @@
 #include <SimpleFOC.h>
 
 HybridStepperMotor motor(50);
-BLDCDriver3PWM driver(PWM_A, PWM_B, PWM_C, ENABLE);
+BLDCDriver3PWM driver(PWM_A, PWM_B, PWM_C, ENABLE_PIN);
 MagneticSensorSPI sensor(AS5147_SPI, SENSOR_CS);
 
 void setup() {

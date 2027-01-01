@@ -2,7 +2,7 @@
 #include <SimpleFOC.h>
 
 BLDCMotor motor(7);
-BLDCDriver3PWM driver(PWM_A, PWM_B, PWM_C, ENABLE);
+BLDCDriver3PWM driver(PWM_A, PWM_B, PWM_C, ENABLE_PIN);
 Encoder encoder(ENC_A, ENC_B, 2048);
 Commander command(Serial);
 

@@ -2,7 +2,7 @@
 #include <SimpleFOC.h>
 
 BLDCMotor motor(7);
-BLDCDriver3PWM driver(PWM_A, PWM_B, PWM_C, ENABLE);
+BLDCDriver3PWM driver(PWM_A, PWM_B, PWM_C, ENABLE_PIN);
 
 void setup() {
   driver.voltage_power_supply = 12;

@@ -2,7 +2,7 @@
 #include <SimpleFOC.h>
 
 BLDCMotor motor(15);
-BLDCDriver3PWM driver(PWM_A, PWM_B, PWM_C, ENABLE);
+BLDCDriver3PWM driver(PWM_A, PWM_B, PWM_C, ENABLE_PIN);
 HallSensor sensor(HALL_A, HALL_B, HALL_C, 15);
 InlineCurrentSense current_sense(0.01f, 50.0f, CURRENT_A, CURRENT_B);
 Commander command(Serial);
