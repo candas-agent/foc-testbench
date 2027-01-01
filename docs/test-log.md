@@ -7653,7 +7653,7 @@ without using the address 0 (its BAD line is printed in all cases). The 6 left:
 | `loopFOC()` estimated_current | 4414 | +154 (+3.5 %) | 2942 | +106 (+3.6 %) |
 | `loopFOC()` voltage, 3 enable pins | 2834 | +585 (+21 %, 9.1 us) | 2190 | +456 (+21 %, 2.7 us) |
 
-- The only large cost: phases-on-after-trapezoid writes the three enable pins at each loop, on 3PWM drivers that have them. A cheaper form is worth a look before its PR.
+- The only large cost: phases-on-after-trapezoid writes the three enable pins at each loop, on 3PWM drivers that have them. A cheaper form was written the same day: next entry.
 - The Commander, PWM sensor, calibration and limit fixes act in a command, a reading of the sensor or the calibration: not timed one by one; their sum is in "all".
 - Not judged here. At the bench with a motor: docs/bench-todo.md "Known library bugs, with a real motor". No such chip here: STM32 L4, F7, H7, AVR, ESP32;
   fix/stm32-no-trigger-timer has no visible effect on F1 and G4.
@@ -7735,3 +7735,26 @@ No sensor, formula in the PWM with these values, aligned start, seeds 1 and 2, b
 - Worse: NEMA17 hybrid at 12 V goes past the KV goal (+2.1 %, angle sensor). `check.py faults` and `stepper` differ from the expected list (the turning part starts about 0.5 s later, so the timed faults fall elsewhere; with the time moved, 9 differences are left, mostly another error name), not sorted out since the change is dropped.
 - **Decision**: not worth 0.5 s, more flash and new fault references. The present class is unchanged. Patch: project files `arbres-sindy/observateur/low_current_levels_not_kept.patch`. Left: the formula in the PWM with the measured values on the real board (#7).
 - Limits: two simulated stages, one wheel for the speed test; no board; flash size not measured.
+
+## 2027-01-01, evening: the final common branch of the fixes, timed again (simplefoc-work#151)
+
+Same boards and rules as above (USB only, no motor). Library 4f470fa (test/all-fixes-2027-01, drivers 1ddafe3) in place of e8f5f66: phases-on-after-trapezoid writes the enable
+pins only after a trapezoidal modulation, stm32h7-end-of-sequence also covers G4 and L4, avr-powtwo, commander-reinit-jolt and PR 472 changed. `_v12` = dev + the new
+phases-on-after-trapezoid. foc-testbench ddba1e3, build 53212806512; dev is the reading of the afternoon (same commit of the library).
+
+| Cycles added to dev | 3946 dev | first form | now | ESC1 dev | first form | now |
+|---|---|---|---|---|---|---|
+| phases-on-after-trapezoid: `loopFOC()` voltage, 3 enable pins | 2834 | +445 | **+7** | 2190 | +433 | **+52** (noise: +52 without the pins too) |
+| same fix: `setPhaseVoltage()` SVPWM | 1658 | +21 | +7 | 292 | +30 | +16 |
+| all the fixes: `loopFOC()` voltage, 3 enable pins | 2834 | +585 | +147 (+5.2 %) | 2190 | +456 | +70 (+3.2 %) |
+| all: `loopFOC()` voltage | 2903 | +160 | +146 (+5.0 %) | 2208 | +95 | +63 (+2.9 %) |
+| all: `loopFOC()` dc_current | 7048 | +152 | +131 (+1.9 %) | 4126 | +166 | +115 (+2.8 %) |
+| all: `loopFOC()` foc_current | 8819 | -8 | -26 | 4384 | +109 | +48 (+1.1 %) |
+| all: `loopFOC()` + `move()`, foc_current, velocity | 11768 | +0 | -14 (-0.1 %) | 5993 | +135 | +73 (+1.2 %, 0.4 us) |
+| all: ADC interrupt of the low side sensing | no interrupt | 137 | not read | 515 | -133 | -4 |
+| all: SPI sensor, without the transfer | 866 | +120 | +132 | 746 | +1 | +56 |
+
+- Checks, all the fixes: fixcheck3 ESC1 12 of 12, 3946 14 of 14 (the side of the period still not judged there, see above), fixcheck 34 and 33 of 34, fixcheck2 42 ok and the
+  same 6 BAD on both (up to TOTAL, without the 36 min wait). Nothing lost by the changes.
+- hall-velocity-decay is not in the branch (owner's choice pending); it changed after its time was measured (`_v6`).
+- Left on the boards: `fixcheck2_f103_all27`, `fixcheck2_esc1_all27` (no motor console: flash before any session).
