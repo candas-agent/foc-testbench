@@ -26,6 +26,7 @@ One line per tool. Check here before doing a multi-step procedure by hand; add a
 - `loopcost.py`: F103, envs loopcost_*, no peripheral: time of loopFOC / move of several versions of SimpleFOC (real library classes, registers replaced by RAM), and their compare values against the first version.
 - `dtcost_read.py`: F103 / ESC1, envs dtcost_*: time of setPhaseVoltage() with the dead-time compensation off and on, linear ramp against U * i / (|i| + a). No peripheral.
 - `pwmcost.py`: F103 / ESC1, envs pwmcost_*: time from the phase voltages to the compare registers (register pointers, period kept, integers) against the library. No pin on the timer.
+- `pr_rules.py`: automatic part of the review rules of a SimpleFOC change (Candas1/simplefoc-work#152), git only: commits, conflicts, spaces, constants without `f`, same line left elsewhere. `--own` for our branches.
 - `git_prune.py`: removes the bench computer's worktrees and local branches whose work is all on origin/main (clean, unchanged for 12 h; never main, bench/*, backup/*). `--dry-run` to only list. Run at the start of each session (CLAUDE.md).
 
 ## Equivalence ("same behaviour" checks)
