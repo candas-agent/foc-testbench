@@ -251,42 +251,20 @@ static volatile uint8_t at_top = 0, at_bottom = 1;  // is the sensor high?
 static uint32_t ram_vectors[N_VECTORS] __attribute__((aligned(512)));
 static void sensor(bool high) {
 #if F103  // the first injected conversion reads the internal reference (1.2 V) in place of its pin. Not with an output driving the pin:
-          // the ADC of the GD32F103 then reads 0 V
+          // the ADC of the GD32F103 then reads 0 V. Good for a constant level only: a change at each slope gives no clear answer (test log)
   ADC1->JSQR = (ADC1->JSQR & ~ADC_JSQR_JSQ3) | ((high ? 17u : 2u) << ADC_JSQR_JSQ3_Pos);
 #else     // the DAC, through OPAMP1, on PA2
   DAC3->DHR12R1 = high ? 3103 : 0;
 #endif
 }
-static bool late = false;  // F103: a new channel is used one conversion later (measured by channelDelay())
 static void slope() {
   MOTOR_TIM->SR = F103 ? ~TIM_SR_CC1IF : ~TIM_SR_CC4IF;
-  sensor(((MOTOR_TIM->CR1 & TIM_CR1_DIR) != 0) != late ? at_bottom : at_top);  // DIR 1: counts down
+  sensor(MOTOR_TIM->CR1 & TIM_CR1_DIR ? at_bottom : at_top);  // DIR 1: counts down
 }
-#if F103
-static void channelDelay() {  // timer stopped, conversions started by software: does the result follow the channel just written?
-  NVIC_DisableIRQ(ADC1_2_IRQn); MOTOR_TIM->CR1 &= ~TIM_CR1_CEN; delay(1);
-  const uint32_t cr2 = ADC1->CR2;
-  ADC1->CR2 = cr2 | ADC_CR2_JEXTSEL | ADC_CR2_JEXTTRIG;
-  int now = 0, before = 0; bool was = false;
-  for (int k = 0; k < 200; k++) {
-    const bool h = rnd(2); sensor(h); delayMicroseconds(5);
-    ADC1->SR = ~ADC_SR_JEOC; ADC1->CR2 |= ADC_CR2_JSWSTART;
-    for (const uint32_t t = micros(); !(ADC1->SR & ADC_SR_JEOC) && micros() - t < 100;) {}
-    const bool read = ADC1->JDR1 > 500;  // 0.4 V
-    now += read == h; before += k && read == was; was = h;
-  }
-  late = before > now;
-  info("channel written before a conversion: results of 200 that follow it", now);
-  info("channel written before a conversion: results of 199 that follow the one written before", before);
-  sensor(false); ADC1->CR2 = cr2; ADC1->SR = ~ADC_SR_JEOC; NVIC_ClearPendingIRQ(ADC1_2_IRQn);
-  MOTOR_TIM->CR1 |= TIM_CR1_CEN; NVIC_EnableIRQ(ADC1_2_IRQn);
-}
-#endif
 static void startSignal() {
 #if F103
   ADC1->CR2 |= ADC_CR2_TSVREFE;
   ADC1->SMPR1 = (ADC1->SMPR1 & ~ADC_SMPR1_SMP17) | (6u << ADC_SMPR1_SMP17_Pos);  // 71.5 cycles: 6.7 us
-  channelDelay();
 #else
   RCC->AHB2ENR |= RCC_AHB2ENR_DAC3EN;
   RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
@@ -353,7 +331,8 @@ static void checksLowSide() {
       const bool h = high(); wrong += h; flips += h != was; was = h;
       if (way) { for (volatile uint32_t k = rnd(300); k; k = k - 1) {} duty(5 + (i % 3)); }
     }
-    check(way ? "low side sensing, duty cycles written at any instant: wrong readings of 20000" : "low side sensing, no duty cycle written: wrong readings of 20000", wrong, 0, 0);
+    if (F103) info(way ? "low side sensing, duty cycles written at any instant (no valid fake sensor on this board): readings of 20000 that are high" : "low side sensing, no duty cycle written (no valid fake sensor on this board): readings of 20000 that are high", wrong);
+    else check(way ? "low side sensing, duty cycles written at any instant: wrong readings of 20000" : "low side sensing, no duty cycle written: wrong readings of 20000", wrong, 0, 0);
     if (way) info("  changes of side", flips);
   }
   adc_irqs = adc_irq_cycles = 0; delay(200);
