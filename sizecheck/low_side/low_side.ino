@@ -1,37 +1,31 @@
-#include <Arduino.h>
-// Hall sensors and the control of the current, two amplifiers in the wires of the motor, commands on the serial port
+// as a hoverboard: 6 PWM, Hall sensors, the current measured under the low transistors
 #include <SimpleFOC.h>
 
 BLDCMotor motor(15);
-BLDCDriver3PWM driver(PWM_A, PWM_B, PWM_C, ENABLE);
+BLDCDriver6PWM driver(PA8, PB13, PA9, PB14, PA10, PB15);
 HallSensor sensor(HALL_A, HALL_B, HALL_C, 15);
-InlineCurrentSense current_sense(0.01f, 50.0f, CURRENT_A, CURRENT_B);
-Commander command(Serial);
+LowsideCurrentSense current_sense(0.01f, 50.0f, CURRENT_A, CURRENT_B);
 
 void doA() { sensor.handleA(); }
 void doB() { sensor.handleB(); }
 void doC() { sensor.handleC(); }
-void onMotor(char* cmd) { command.motor(&motor, cmd); }
 
 void setup() {
-  Serial.begin(115200);
   sensor.init();
   sensor.enableInterrupts(doA, doB, doC);
   motor.linkSensor(&sensor);
   driver.init();
   motor.linkDriver(&driver);
   current_sense.linkDriver(&driver);
-  motor.controller = MotionControlType::velocity;
+  motor.controller = MotionControlType::torque;
   motor.torque_controller = TorqueControlType::foc_current;
   motor.init();
   current_sense.init();
   motor.linkCurrentSense(&current_sense);
   motor.initFOC();
-  command.add('M', onMotor, "motor");
 }
 
 void loop() {
   motor.loopFOC();
-  motor.move();
-  command.run();
+  motor.move(1);
 }

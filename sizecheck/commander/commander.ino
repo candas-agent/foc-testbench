@@ -1,4 +1,3 @@
-#include <Arduino.h>
 // a position with an encoder, commands on the serial port
 #include <SimpleFOC.h>
 

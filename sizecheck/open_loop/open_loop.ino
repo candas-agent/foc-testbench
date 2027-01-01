@@ -1,4 +1,3 @@
-#include <Arduino.h>
 // the smallest program: a motor without sensor
 #include <SimpleFOC.h>
 

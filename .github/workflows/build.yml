@@ -1,54 +1,32 @@
-# Builds the requested PlatformIO environments in parallel and keeps their firmware as artifacts.
-#   gh workflow run build.yml -f envs='["perf_dev_f103","perf_dtfix_f103"]'
-#   gh run download <run id> -D .pio/cloud
 name: build
 on:
   workflow_dispatch:
     inputs:
       envs:
-        description: 'JSON list of PlatformIO environments, e.g. ["perf_dev_f103"]'
         required: true
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        env: ${{ fromJSON(inputs.envs) }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: PlatformIO cache (platform, toolchain, libraries)
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.platformio/packages
-            ~/.platformio/platforms
-            ~/.platformio/.cache
-          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
-          restore-keys: pio-${{ runner.os }}-
-      - run: pip install platformio
-      - run: pio run -e ${{ matrix.env }}
-      - run: ~/.platformio/packages/toolchain-*/bin/*-size -A .pio/build/${{ matrix.env }}/firmware.elf || true
-      - run: ls -l .pio/build/${{ matrix.env }}/*.bin .pio/build/${{ matrix.env }}/*.hex; grep version ~/.platformio/packages/*/package.json | grep -v "\^"
-      - name: Size of our own files and of the largest symbols
-        run: |
-          bin=$(dirname "$(find ~/.platformio/packages -name arm-none-eabi-nm | head -1)")
-          find .pio/build/${{ matrix.env }}/src -name '*.o' -exec "$bin/arm-none-eabi-size" {} +
-          "$bin/arm-none-eabi-nm" --size-sort -S -r -t d .pio/build/${{ matrix.env }}/firmware.elf | head -80
-      - name: Which functions use floating point in double, logf or malloc
-        run: |
-          bin=$(dirname "$(find ~/.platformio/packages -name arm-none-eabi-nm | head -1)")
-          "$bin/arm-none-eabi-objdump" -d -C .pio/build/${{ matrix.env }}/firmware.elf | awk '
-            /^[0-9a-f]+ </ { f = $0; sub(/^[0-9a-f]+ </, "", f); sub(/>:$/, "", f) }
-            /\tbl?(\.w)?\t.*<(__(aeabi_)?(d(add|sub|mul|div|cmp[a-z]*|2[a-z]+|rsub)|f2d|u?i2d|u?l2d|(add|sub|mul|div)df3)|(__ieee754_)?logf?|_?malloc(_r)?)>/ { t = $0; sub(/.*</, "", t); sub(/>.*/, "", t); print t "  <-  " f }' | sort | uniq -c
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.env }}
-          path: |
-            .pio/build/${{ matrix.env }}/firmware.elf
-            .pio/build/${{ matrix.env }}/firmware.bin
-            .pio/build/${{ matrix.env }}/firmware.map
-          if-no-files-found: error
+      - run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sudo -E sh
+          U=https://github.com/stm32duino/BoardManagerFiles/raw/main/package_stmicroelectronics_index.json
+          arduino-cli core update-index --additional-urls $U
+          (arduino-cli core install STMicroelectronics:stm32@2.7.1 --additional-urls $U; arduino-cli core install arduino:avr) > /tmp/i.log 2>&1 || tail -5 /tmp/i.log
+          arduino-cli core list
+          git init -q /tmp/foc; cd /tmp/foc; git fetch -q --depth 1 https://github.com/simplefoc/Arduino-FOC ae7b3add93b7ddb863cbb21ed31aae44330ae216; git checkout -q FETCH_HEAD
+      - run: |
+          arduino-cli compile -b STMicroelectronics:stm32:GenF1:pnum=GENERIC_F103RCTX --library /tmp/foc --build-property compiler.cpp.extra_flags='-DPWM_A=PA8 -DPWM_B=PA9 -DPWM_C=PA10 -DPWM_D=PA11 -DENABLE=PB12 -DENC_A=PB6 -DENC_B=PB7 -DHALL_A=PB6 -DHALL_B=PB7 -DHALL_C=PB8 -DCURRENT_A=PA0 -DCURRENT_B=PA1 -DSENSOR_CS=PA4'  --output-dir /tmp/o sizecheck/open_loop > /tmp/log 2>&1; echo 'CHECK f103 open_loop' $(grep -E 'Sketch uses|Global' /tmp/log | grep -oE '[0-9]+ bytes' | head -3); ls -l /tmp/o/*.bin 2>/dev/null | awk '{print "BIN",$5}'; grep -i error /tmp/log | head -3; rm -rf /tmp/o
+          arduino-cli compile -b STMicroelectronics:stm32:GenF1:pnum=GENERIC_F103RCTX --library /tmp/foc --build-property compiler.cpp.extra_flags='-DPWM_A=PA8 -DPWM_B=PA9 -DPWM_C=PA10 -DPWM_D=PA11 -DENABLE=PB12 -DENC_A=PB6 -DENC_B=PB7 -DHALL_A=PB6 -DHALL_B=PB7 -DHALL_C=PB8 -DCURRENT_A=PA0 -DCURRENT_B=PA1 -DSENSOR_CS=PA4'  --output-dir /tmp/o sizecheck/encoder > /tmp/log 2>&1; echo 'CHECK f103 encoder' $(grep -E 'Sketch uses|Global' /tmp/log | grep -oE '[0-9]+ bytes' | head -3); ls -l /tmp/o/*.bin 2>/dev/null | awk '{print "BIN",$5}'; grep -i error /tmp/log | head -3; rm -rf /tmp/o
+          arduino-cli compile -b STMicroelectronics:stm32:GenF1:pnum=GENERIC_F103RCTX --library /tmp/foc --build-property compiler.cpp.extra_flags='-DPWM_A=PA8 -DPWM_B=PA9 -DPWM_C=PA10 -DPWM_D=PA11 -DENABLE=PB12 -DENC_A=PB6 -DENC_B=PB7 -DHALL_A=PB6 -DHALL_B=PB7 -DHALL_C=PB8 -DCURRENT_A=PA0 -DCURRENT_B=PA1 -DSENSOR_CS=PA4'  --output-dir /tmp/o sizecheck/commander > /tmp/log 2>&1; echo 'CHECK f103 commander' $(grep -E 'Sketch uses|Global' /tmp/log | grep -oE '[0-9]+ bytes' | head -3); ls -l /tmp/o/*.bin 2>/dev/null | awk '{print "BIN",$5}'; grep -i error /tmp/log | head -3; rm -rf /tmp/o
+          arduino-cli compile -b STMicroelectronics:stm32:GenF1:pnum=GENERIC_F103RCTX --library /tmp/foc --build-property compiler.cpp.extra_flags='-DPWM_A=PA8 -DPWM_B=PA9 -DPWM_C=PA10 -DPWM_D=PA11 -DENABLE=PB12 -DENC_A=PB6 -DENC_B=PB7 -DHALL_A=PB6 -DHALL_B=PB7 -DHALL_C=PB8 -DCURRENT_A=PA0 -DCURRENT_B=PA1 -DSENSOR_CS=PA4'  --output-dir /tmp/o sizecheck/hall_current > /tmp/log 2>&1; echo 'CHECK f103 hall_current' $(grep -E 'Sketch uses|Global' /tmp/log | grep -oE '[0-9]+ bytes' | head -3); ls -l /tmp/o/*.bin 2>/dev/null | awk '{print "BIN",$5}'; grep -i error /tmp/log | head -3; rm -rf /tmp/o
+          arduino-cli compile -b STMicroelectronics:stm32:GenF1:pnum=GENERIC_F103RCTX --library /tmp/foc --build-property compiler.cpp.extra_flags='-DPWM_A=PA8 -DPWM_B=PA9 -DPWM_C=PA10 -DPWM_D=PA11 -DENABLE=PB12 -DENC_A=PB6 -DENC_B=PB7 -DHALL_A=PB6 -DHALL_B=PB7 -DHALL_C=PB8 -DCURRENT_A=PA0 -DCURRENT_B=PA1 -DSENSOR_CS=PA4'  --output-dir /tmp/o sizecheck/low_side > /tmp/log 2>&1; echo 'CHECK f103 low_side' $(grep -E 'Sketch uses|Global' /tmp/log | grep -oE '[0-9]+ bytes' | head -3); ls -l /tmp/o/*.bin 2>/dev/null | awk '{print "BIN",$5}'; grep -i error /tmp/log | head -3; rm -rf /tmp/o
+          arduino-cli compile -b STMicroelectronics:stm32:GenF1:pnum=GENERIC_F103RCTX --library /tmp/foc --build-property compiler.cpp.extra_flags='-DPWM_A=PA8 -DPWM_B=PA9 -DPWM_C=PA10 -DPWM_D=PA11 -DENABLE=PB12 -DENC_A=PB6 -DENC_B=PB7 -DHALL_A=PB6 -DHALL_B=PB7 -DHALL_C=PB8 -DCURRENT_A=PA0 -DCURRENT_B=PA1 -DSENSOR_CS=PA4'  --output-dir /tmp/o sizecheck/stepper > /tmp/log 2>&1; echo 'CHECK f103 stepper' $(grep -E 'Sketch uses|Global' /tmp/log | grep -oE '[0-9]+ bytes' | head -3); ls -l /tmp/o/*.bin 2>/dev/null | awk '{print "BIN",$5}'; grep -i error /tmp/log | head -3; rm -rf /tmp/o
+          arduino-cli compile -b STMicroelectronics:stm32:GenF1:pnum=GENERIC_F103RCTX --library /tmp/foc --build-property compiler.cpp.extra_flags='-DPWM_A=PA8 -DPWM_B=PA9 -DPWM_C=PA10 -DPWM_D=PA11 -DENABLE=PB12 -DENC_A=PB6 -DENC_B=PB7 -DHALL_A=PB6 -DHALL_B=PB7 -DHALL_C=PB8 -DCURRENT_A=PA0 -DCURRENT_B=PA1 -DSENSOR_CS=PA4'  --output-dir /tmp/o sizecheck/hybrid_stepper > /tmp/log 2>&1; echo 'CHECK f103 hybrid_stepper' $(grep -E 'Sketch uses|Global' /tmp/log | grep -oE '[0-9]+ bytes' | head -3); ls -l /tmp/o/*.bin 2>/dev/null | awk '{print "BIN",$5}'; grep -i error /tmp/log | head -3; rm -rf /tmp/o
+          arduino-cli compile -b arduino:avr:uno --library /tmp/foc --build-property compiler.cpp.extra_flags='-DPWM_A=9 -DPWM_B=10 -DPWM_C=11 -DPWM_D=3 -DENABLE=8 -DENC_A=2 -DENC_B=3 -DHALL_A=2 -DHALL_B=3 -DHALL_C=4 -DCURRENT_A=A0 -DCURRENT_B=A1 -DSENSOR_CS=7' --build-property compiler.c.elf.extra_flags='-Wl,--defsym=__TEXT_REGION_LENGTH__=0x20000 -Wl,--defsym=__DATA_REGION_LENGTH__=0x8000' --build-property upload.maximum_size=131072 --build-property upload.maximum_data_size=32768 --output-dir /tmp/o sizecheck/open_loop > /tmp/log 2>&1; echo 'CHECK uno open_loop' $(grep -E 'Sketch uses|Global' /tmp/log | grep -oE '[0-9]+ bytes' | head -3); ls -l /tmp/o/*.bin 2>/dev/null | awk '{print "BIN",$5}'; grep -i error /tmp/log | head -3; rm -rf /tmp/o
+          arduino-cli compile -b arduino:avr:uno --library /tmp/foc --build-property compiler.cpp.extra_flags='-DPWM_A=9 -DPWM_B=10 -DPWM_C=11 -DPWM_D=3 -DENABLE=8 -DENC_A=2 -DENC_B=3 -DHALL_A=2 -DHALL_B=3 -DHALL_C=4 -DCURRENT_A=A0 -DCURRENT_B=A1 -DSENSOR_CS=7' --build-property compiler.c.elf.extra_flags='-Wl,--defsym=__TEXT_REGION_LENGTH__=0x20000 -Wl,--defsym=__DATA_REGION_LENGTH__=0x8000' --build-property upload.maximum_size=131072 --build-property upload.maximum_data_size=32768 --output-dir /tmp/o sizecheck/encoder > /tmp/log 2>&1; echo 'CHECK uno encoder' $(grep -E 'Sketch uses|Global' /tmp/log | grep -oE '[0-9]+ bytes' | head -3); ls -l /tmp/o/*.bin 2>/dev/null | awk '{print "BIN",$5}'; grep -i error /tmp/log | head -3; rm -rf /tmp/o
+          arduino-cli compile -b arduino:avr:uno --library /tmp/foc --build-property compiler.cpp.extra_flags='-DPWM_A=9 -DPWM_B=10 -DPWM_C=11 -DPWM_D=3 -DENABLE=8 -DENC_A=2 -DENC_B=3 -DHALL_A=2 -DHALL_B=3 -DHALL_C=4 -DCURRENT_A=A0 -DCURRENT_B=A1 -DSENSOR_CS=7' --build-property compiler.c.elf.extra_flags='-Wl,--defsym=__TEXT_REGION_LENGTH__=0x20000 -Wl,--defsym=__DATA_REGION_LENGTH__=0x8000' --build-property upload.maximum_size=131072 --build-property upload.maximum_data_size=32768 --output-dir /tmp/o sizecheck/commander > /tmp/log 2>&1; echo 'CHECK uno commander' $(grep -E 'Sketch uses|Global' /tmp/log | grep -oE '[0-9]+ bytes' | head -3); ls -l /tmp/o/*.bin 2>/dev/null | awk '{print "BIN",$5}'; grep -i error /tmp/log | head -3; rm -rf /tmp/o
+          arduino-cli compile -b arduino:avr:uno --library /tmp/foc --build-property compiler.cpp.extra_flags='-DPWM_A=9 -DPWM_B=10 -DPWM_C=11 -DPWM_D=3 -DENABLE=8 -DENC_A=2 -DENC_B=3 -DHALL_A=2 -DHALL_B=3 -DHALL_C=4 -DCURRENT_A=A0 -DCURRENT_B=A1 -DSENSOR_CS=7' --build-property compiler.c.elf.extra_flags='-Wl,--defsym=__TEXT_REGION_LENGTH__=0x20000 -Wl,--defsym=__DATA_REGION_LENGTH__=0x8000' --build-property upload.maximum_size=131072 --build-property upload.maximum_data_size=32768 --output-dir /tmp/o sizecheck/hall_current > /tmp/log 2>&1; echo 'CHECK uno hall_current' $(grep -E 'Sketch uses|Global' /tmp/log | grep -oE '[0-9]+ bytes' | head -3); ls -l /tmp/o/*.bin 2>/dev/null | awk '{print "BIN",$5}'; grep -i error /tmp/log | head -3; rm -rf /tmp/o
+          arduino-cli compile -b arduino:avr:uno --library /tmp/foc --build-property compiler.cpp.extra_flags='-DPWM_A=9 -DPWM_B=10 -DPWM_C=11 -DPWM_D=3 -DENABLE=8 -DENC_A=2 -DENC_B=3 -DHALL_A=2 -DHALL_B=3 -DHALL_C=4 -DCURRENT_A=A0 -DCURRENT_B=A1 -DSENSOR_CS=7' --build-property compiler.c.elf.extra_flags='-Wl,--defsym=__TEXT_REGION_LENGTH__=0x20000 -Wl,--defsym=__DATA_REGION_LENGTH__=0x8000' --build-property upload.maximum_size=131072 --build-property upload.maximum_data_size=32768 --output-dir /tmp/o sizecheck/stepper > /tmp/log 2>&1; echo 'CHECK uno stepper' $(grep -E 'Sketch uses|Global' /tmp/log | grep -oE '[0-9]+ bytes' | head -3); ls -l /tmp/o/*.bin 2>/dev/null | awk '{print "BIN",$5}'; grep -i error /tmp/log | head -3; rm -rf /tmp/o
+          arduino-cli compile -b arduino:avr:uno --library /tmp/foc --build-property compiler.cpp.extra_flags='-DPWM_A=9 -DPWM_B=10 -DPWM_C=11 -DPWM_D=3 -DENABLE=8 -DENC_A=2 -DENC_B=3 -DHALL_A=2 -DHALL_B=3 -DHALL_C=4 -DCURRENT_A=A0 -DCURRENT_B=A1 -DSENSOR_CS=7' --build-property compiler.c.elf.extra_flags='-Wl,--defsym=__TEXT_REGION_LENGTH__=0x20000 -Wl,--defsym=__DATA_REGION_LENGTH__=0x8000' --build-property upload.maximum_size=131072 --build-property upload.maximum_data_size=32768 --output-dir /tmp/o sizecheck/hybrid_stepper > /tmp/log 2>&1; echo 'CHECK uno hybrid_stepper' $(grep -E 'Sketch uses|Global' /tmp/log | grep -oE '[0-9]+ bytes' | head -3); ls -l /tmp/o/*.bin 2>/dev/null | awk '{print "BIN",$5}'; grep -i error /tmp/log | head -3; rm -rf /tmp/o

@@ -1,10 +1,9 @@
-#include <Arduino.h>
-// a stepper motor with a magnetic sensor on the I2C bus
+// a stepper motor on a driver of three half bridges, with a magnetic sensor on the SPI bus
 #include <SimpleFOC.h>
 
-StepperMotor motor(50);
-StepperDriver4PWM driver(PWM_A, PWM_B, PWM_C, PWM_D, ENABLE);
-MagneticSensorI2C sensor(AS5600_I2C);
+HybridStepperMotor motor(50);
+BLDCDriver3PWM driver(PWM_A, PWM_B, PWM_C, ENABLE);
+MagneticSensorSPI sensor(AS5147_SPI, SENSOR_CS);
 
 void setup() {
   sensor.init();
