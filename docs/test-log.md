@@ -7705,3 +7705,14 @@ Start, 3 rad/s, slowed down in 2 s, 8 s at the speed; error p95 [deg el.], runs 
 - On the default stage our measurement misses the loss at low current (0.4 A while turning) by about 10 %: threshold 0.009 A too sharp; 0.1 A forced with the same U is as far on the other side and no better (0.5 rad/s: 1/4). Low current plateaus are what is missing in it.
 - Learned at standstill, conditions changed (1 and 0.5 rad/s): KV given 5 % wrong either way, held (6 to 15 deg); sensor zeros moved by 20 mA, held (9 to 21). Load of 0.3 Nm from the start: 2 runs of 4, not studied (the loaded rotor does not align well on the vector).
 - Limits: 1 to 2 seeds, one motor, a wheel; no board; the rotor moves during the learning (it snaps to each direction). Scripts: project files `arbres-sindy/observateur/`.
+
+## 2027-01-01 (night): #139 #7 dead-time loss corrected in the PWM or in the observer: same result (simulation only, asked by Candas)
+Same model, start and values (learned at standstill, no constants) as the evening entry. Library 195329a: formula `U i/(|i|+a)` in `setPhaseVoltage`, on the current setpoints; observer unchanged, except R (the fitted one). Error p95 [deg el.], both directions, both stages:
+
+| | 1 rad/s | 0.5 | 0.4 |
+|---|---|---|---|
+| in the observer | 8 | 15-16 | 20-23 |
+| in the PWM | 8-9 | 16-18 | 19-21 |
+| in both (counted twice) | 125, lost | 125, lost | 125, lost |
+
+Held 2/2 at 0.5 and 0.4 on both stages (seed 1). So with a compensated PWM the observer needs no change: its `Ualpha` / `Ubeta` are what the motor gets. The values still have to be right, above all at low current. Script: project files `arbres-sindy/observateur/c9.py`.
