@@ -7658,3 +7658,27 @@ without using the address 0 (its BAD line is printed in all cases). The 6 left:
 - Not judged here. At the bench with a motor: docs/bench-todo.md "Known library bugs, with a real motor". No such chip here: STM32 L4, F7, H7, AVR, ESP32;
   fix/stm32-no-trigger-timer has no visible effect on F1 and G4.
 - Left on the boards: 3946 `fixcheck3_f103_all`, ESC1 `fixcheck2_esc1_all27` (no motor console: flash before any session).
+
+## 2027-01-01: #139 SINDy on the equation of the sensorless observer: which terms are missing (simulation only, asked by Candas)
+F103 6427 model (foc-testbench 2019452), both power stages (default / `circuit=1`), Arduino-FOC 195329a, drivers 1f67e02 + scratch patch of the MXLEMMING observer. No compensation in the motor voltage unless written. Loop 500 us.
+Method: each observer update logged while the halls drive (24 s per direction, 0.8 to 5 rad/s, loads 0 / 0.3 / 0.6 Nm); sparse regression of the change of the rotor flux over 24 loops on 26 candidate terms.
+- **Found**: voltage, resistance, inductance, and the loss of each leg `U i / (|i| + a)`: the loss alone divides the unexplained flux by 4.6 / 2.0. Then, much smaller, a constant voltage per axis (sensor zeros, unequal edges) and on `circuit=1` a term in |i| per phase. Ld - Lq and the back-EMF harmonics bring nothing.
+- **Learned from the hall edges only** (1 deg jitter, placement errors up to 1.5 deg added, time stamp of the edge known, KV not given): KV 17.07 / 17.19 (true 17.17), R 0.194 / 0.191, U 0.372 / 0.394 V, a 0.06 A, constants -3 to -11 mV.
+
+Observer driving the motor (taken over from the halls at 3 rad/s, slowed down in 2 s, then 8 s): error p95 [deg el.], runs held / runs, default / `circuit=1`, forward, 2 seeds:
+
+| rad/s | 2 | 1 | 0.5 | 0.3 |
+|---|---|---|---|---|
+| library observer, true R and KV | 44 / 45, held | 171, 0/2 both | 0/2 both | 0/2 both |
+| known formula in the motor voltage | - | 12 / 6, held | 0/2, 12 held | 0/2, 1/2 |
+| known loss formula in the observer only | - | 13 / 7, held | 0/2, 18 held | 0/2 both |
+| learned from the halls, without the constants | - | 12 / 14, held | 21 held, 1/2 | 35 held, 0/2 |
+| **learned from the halls, all terms** | 3 / 5, held | 5 / 7, held | 10 / 13, held | 13 held, 1/2 |
+| learned from the true position (bound) | - | 4 / 7, held | 7 / 10, held | 8 / 15, held |
+
+- Library observer: 1.5 rad/s already lost (0/4 both). 5 rad/s: 17 / 19 -> 3 / 3 deg; 10 rad/s: 6 / 7 -> 5 / 5.
+- All terms, another seed, both directions: 0.5 held 4/4; 0.4: 3/4; 0.3: 3/4.
+- Values kept, conditions changed (1 and 0.5 rad/s, both directions): load 0.3 Nm with a 2 A limit held (3 to 17 deg); R +15 % held (6 to 15); sensor zeros moved by 20 mA each: 1 rad/s held (13 / 17), 0.5: 3/4; bus 22 V instead of 26 without telling: held but 15 to 43 deg, and 5 to 13 when voltage and loss follow the measured bus. With the 1.1 A limit the 0.3 Nm load loses 2 of 8 runs (`circuit=1`; the limit is about the current needed).
+- Other correction of the flux length (circle, pull towards the circle with 3 gains): no consistent gain over the library's clamp.
+- Start from standstill at 3 rad/s, 4 rotor angles: starts with and without the terms (8/8 each).
+- Limits: the model's own loss is close to the formula; short runs, 1 to 2 seeds per cell; "known formula" on the default stage uses D 0.367 / 0.1 (characterisation values), not a fit for this shape; no calculation time; no board. Scripts: project files `arbres-sindy/observateur/`.
