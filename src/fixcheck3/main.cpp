@@ -250,21 +250,43 @@ static uint32_t rnd(uint32_t n) { seed = seed * 1664525u + 1013904223u; return (
 static volatile uint8_t at_top = 0, at_bottom = 1;  // is the sensor high?
 static uint32_t ram_vectors[N_VECTORS] __attribute__((aligned(512)));
 static void sensor(bool high) {
-#if F103  // PA4 (buzzer transistor, main supply off) is driven by its own output while the ADC reads it. Not by changing the channel of
-          // the injected group between two conversions: on the GD32F103 the reading was then always the one of the other side
-  GPIOA->BSRR = high ? GPIO_BSRR_BS4 : GPIO_BSRR_BR4;
+#if F103  // the first injected conversion reads the internal reference (1.2 V) in place of its pin. Not with an output driving the pin:
+          // the ADC of the GD32F103 then reads 0 V
+  ADC1->JSQR = (ADC1->JSQR & ~ADC_JSQR_JSQ3) | ((high ? 17u : 2u) << ADC_JSQR_JSQ3_Pos);
 #else     // the DAC, through OPAMP1, on PA2
   DAC3->DHR12R1 = high ? 3103 : 0;
 #endif
 }
+static bool late = false;  // F103: a new channel is used one conversion later (measured by channelDelay())
 static void slope() {
   MOTOR_TIM->SR = F103 ? ~TIM_SR_CC1IF : ~TIM_SR_CC4IF;
-  sensor(MOTOR_TIM->CR1 & TIM_CR1_DIR ? at_bottom : at_top);  // DIR 1: counts down
+  sensor(((MOTOR_TIM->CR1 & TIM_CR1_DIR) != 0) != late ? at_bottom : at_top);  // DIR 1: counts down
 }
+#if F103
+static void channelDelay() {  // timer stopped, conversions started by software: does the result follow the channel just written?
+  NVIC_DisableIRQ(ADC1_2_IRQn); MOTOR_TIM->CR1 &= ~TIM_CR1_CEN; delay(1);
+  const uint32_t cr2 = ADC1->CR2;
+  ADC1->CR2 = cr2 | ADC_CR2_JEXTSEL | ADC_CR2_JEXTTRIG;
+  int now = 0, before = 0; bool was = false;
+  for (int k = 0; k < 200; k++) {
+    const bool h = rnd(2); sensor(h); delayMicroseconds(5);
+    ADC1->SR = ~ADC_SR_JEOC; ADC1->CR2 |= ADC_CR2_JSWSTART;
+    for (const uint32_t t = micros(); !(ADC1->SR & ADC_SR_JEOC) && micros() - t < 100;) {}
+    const bool read = ADC1->JDR1 > 500;  // 0.4 V
+    now += read == h; before += k && read == was; was = h;
+  }
+  late = before > now;
+  info("channel written before a conversion: results of 200 that follow it", now);
+  info("channel written before a conversion: results of 199 that follow the one written before", before);
+  sensor(false); ADC1->CR2 = cr2; ADC1->SR = ~ADC_SR_JEOC; NVIC_ClearPendingIRQ(ADC1_2_IRQn);
+  MOTOR_TIM->CR1 |= TIM_CR1_CEN; NVIC_EnableIRQ(ADC1_2_IRQn);
+}
+#endif
 static void startSignal() {
 #if F103
-  GPIOA->BSRR = GPIO_BSRR_BR4;
-  GPIOA->CRL = (GPIOA->CRL & ~(0xFu << 16)) | (0x2u << 16);  // push-pull output, 2 MHz
+  ADC1->CR2 |= ADC_CR2_TSVREFE;
+  ADC1->SMPR1 = (ADC1->SMPR1 & ~ADC_SMPR1_SMP17) | (6u << ADC_SMPR1_SMP17_Pos);  // 71.5 cycles: 6.7 us
+  channelDelay();
 #else
   RCC->AHB2ENR |= RCC_AHB2ENR_DAC3EN;
   RCC->APB2ENR |= RCC_APB2ENR_SYSCFGEN;
@@ -292,9 +314,9 @@ static void stopSignal() {
 
 #if F103
 static StepperDriver2PWM low_drv(PB8, PB11, PB9, PB11);  // TIM4 channels 3 and 4
-static LowsideCurrentSense low_cs(1.0f, 1.0f, PA4, PA3);
+static LowsideCurrentSense low_cs(1.0f, 1.0f, PA2, PA3);
 static void duty(float v) { low_drv.setPwm(v, 12 - v); }
-static bool high() { return low_cs.getPhaseCurrents().a > 1.5f; }
+static bool high() { return low_cs.getPhaseCurrents().a > 0.4f; }
 #else
 static BLDCDriver3PWM low_drv(PA0, PA1, PA2);
 static LowsideCurrentSense low_cs(1.0f, 1.0f, PA0, PA1, PA2);
