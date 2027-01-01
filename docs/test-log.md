@@ -7553,3 +7553,16 @@ bandwidth of 0.1-0.2 x the electrical speed loses the rotor of the drone motor w
 **Halls that fail while turning** (Python model of the end-to-end tests, 3 A, speed held by the load), torque kept with 1 / 2 halls cut:
 interpolated halls 48 / -8 % at 10 rad/s, -10 / -90 % at 30; filter 50 rad/s on the steps 94 / 91 % and 99 / 98 %; hand-written estimator and
 observer alone 100 %. At 2 rad/s the filter does not help (50 / -19 %; hand-written estimator 95 / 81 %).
+
+## 2027-01-01 - Do these programs compile? GD32 Arduino core and STM32F303 (Candas1/simplefoc-work#150)
+
+Builds only, nothing ran on a board.
+
+| env | library | result |
+|---|---|---|
+| `gd32core_pwmsensor` | dev-gd32 26ac645e, `MagneticSensorPWM` | does not link: `undefined reference to pulseIn` (declared and defined differently by the core) |
+| `f303build_v240` | 2.4.0 | does not compile: `LL_ADC_INJ_IsTriggerSourceSWStart` not declared (`stm32_adc_utils.cpp`) |
+| `f303build_dev` | dev ae7b3ad | the same |
+| `f303build_include` | dev ae7b3ad, `-include stm32yyxx_ll_adc.h` | compiles: only the header of ST is missing |
+
+Runs: 53120876295 (GD32), 53127497261 (F303).
