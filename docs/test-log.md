@@ -7680,5 +7680,28 @@ Observer driving the motor (taken over from the halls at 3 rad/s, slowed down in
 - All terms, another seed, both directions: 0.5 held 4/4; 0.4: 3/4; 0.3: 3/4.
 - Values kept, conditions changed (1 and 0.5 rad/s, both directions): load 0.3 Nm with a 2 A limit held (3 to 17 deg); R +15 % held (6 to 15); sensor zeros moved by 20 mA each: 1 rad/s held (13 / 17), 0.5: 3/4; bus 22 V instead of 26 without telling: held but 15 to 43 deg, and 5 to 13 when voltage and loss follow the measured bus. With the 1.1 A limit the 0.3 Nm load loses 2 of 8 runs (`circuit=1`; the limit is about the current needed).
 - Other correction of the flux length (circle, pull towards the circle with 3 gains): no consistent gain over the library's clamp.
-- Start from standstill at 3 rad/s, 4 rotor angles: starts with and without the terms (8/8 each).
+- Start from standstill at 3 rad/s, 4 rotor angles: starts with and without the terms (8/8 each). **Corrected the same evening: forward only. Backward, the observer with the terms can stall at standstill, see the next entry.**
 - Limits: the model's own loss is close to the formula; short runs, 1 to 2 seeds per cell; "known formula" on the default stage uses D 0.367 / 0.1 (characterisation values), not a fit for this shape; no calculation time; no board. Scripts: project files `arbres-sindy/observateur/`.
+
+## 2027-01-01 (evening): #139 the terms of the observer learned without any position sensor (simulation only, asked by Candas)
+Same model, two power stages (default / `circuit=1`) and scratch observer as the entry above. No hall used, in learning or running.
+- **Learned at standstill**: voltage vectors on 12 directions, 6 voltages each (0.07 to 3.1 A), 44 s; fit of `u = R i + U i/(|i|+a) + constants` on the mean of each plateau. R 0.173 / 0.153, U 0.435 / 0.496 V, a 0.13 / 0.18 A, constants -7 to -9 mV. R, U and a trade with each other; the sum is right in the range measured. L and the flux come from elsewhere (the library values here).
+- **Starting**: with the terms, the observer started from standstill with an unknown flux stalls in 5 of 16 runs (the error that made the library observer drift until it moved is gone; same with the values learned from the halls). Cure tried: hold a vector 1 s, set the flux on its direction, then close the loop. All runs below start that way.
+- **Our own measurement** (MotorCharacteriser without sensor, 5.2 s, same two stages): R 0.198 / 0.180, KV 17.14 / 17.09, U 0.364 / 0.411 V, a 0.009 / 0.093 A.
+
+Start, 3 rad/s, slowed down in 2 s, 8 s at the speed; error p95 [deg el.], runs held / runs, both directions, 1 seed (2 for the measurement):
+
+| rad/s | 5 | 1 | 0.5 | 0.4 | 0.3 |
+|---|---|---|---|---|---|
+| library observer, default | 18, 2/2 | 0/2 | - | - | - |
+| library observer, `circuit=1` | 19, 2/2 | 0/2 | - | - | - |
+| learned at standstill, default | 2, 2/2 | 6, 2/2 | 14, 2/2 | 18, 2/2 | 0/2 |
+| learned at standstill, `circuit=1` | 2, 2/2 | 7, 2/2 | 15, 2/2 | 19, 2/2 | 1/2 |
+| same without the constants, default / `circuit=1` | - | - | 16 / 16, 2/2 each | 21 / 22, 2/2 each | 0/2 each |
+| our measurement, default | 6, 2/2 | 21, 4/4 | 1/4 | 0/4 | - |
+| our measurement, `circuit=1` | 3, 2/2 | 10, 4/4 | 16, 4/4 | 18, 4/4 | - |
+| our measurement + constants, default | - | 13, 4/4 | 3/4 | 0/4 | - |
+
+- On the default stage our measurement misses the loss at low current (0.4 A while turning) by about 10 %: threshold 0.009 A too sharp; 0.1 A forced with the same U is as far on the other side and no better (0.5 rad/s: 1/4). Low current plateaus are what is missing in it.
+- Learned at standstill, conditions changed (1 and 0.5 rad/s): KV given 5 % wrong either way, held (6 to 15 deg); sensor zeros moved by 20 mA, held (9 to 21). Load of 0.3 Nm from the start: 2 runs of 4, not studied (the loaded rotor does not align well on the vector).
+- Limits: 1 to 2 seeds, one motor, a wheel; no board; the rotor moves during the learning (it snaps to each direction). Scripts: project files `arbres-sindy/observateur/`.
