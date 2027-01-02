@@ -7770,3 +7770,30 @@ Simulation and builds only, nothing flashed. Fork candas-agent/ArduinoCore-GD32,
 - 41 scenarios with a motor, `core-fixes`: the same two out of limits as on 01/01 (encoder 2048 ppr at high speed, hall wire cut). One more known `getDCCurrent()` case, gimbal
   with smoothed halls in `dc_current`, mean speed 0.21 off for 0.15: chance, with five small changes of start or inertia it fails 3 times out of 5 with each core.
 - `gd32f130` did not build any more on main: `src/coggingsize` was in the default sources. Taken out.
+
+## 2027-01-02: predictive (deadbeat) current control against the PI (simulation only, asked by Candas)
+
+`test_native/predictive`, library dev ae7b3add, model of Arduino-FOC-sim. Current step 0 -> 3 A (wheel 6427) or 0 -> 10 A (5065), mean of 6 starts, at standstill / close to
+the top speed (30 and 250 rad/s, driven). Each control at its best setting: shortest time to stay within 10 %, overshoot at most 10 %. Times in us.
+
+| Time to stay within 10 % | PI 100 / 300 Hz | PI | PI + feed forward | same + angle, no filter | predictive |
+|---|---|---|---|---|---|
+| 5065, loop 80 us, dead time compensated | 859 / 1039 | 259 / 279 | 259 / 239 | 159 / 159 | **79 / 79** |
+| 5065, 80 us, not compensated (dev) | 1466 / 1532 | 199 / 199 | 199 / 186 | 159 / 159 | 219 / 139 |
+| 5065, loop 40 us, compensated | 919 / 1079 | 199 / 199 | 199 / 179 | 119 / 119 | **39 / 79** |
+| wheel F103, loop 500 us, compensated | 2343 / 10239 | overshoot 19-24 % | 1853 / 1635 | 1207 / 1197 | **822 / 635** |
+| wheel F103, 500 us, not compensated (dev) | 5385 / 6041 | 3457 / 1312 | 3228 / 1249 | 3124 / 2041 | 2447 / 2332 |
+| wheel, loop 62.5 us, compensated | 770 / 1239 | 312 / 312 | 437 / 374 | 187 / 249 | 124 / 249 |
+
+- Without the estimator, 10 to 20 % of the current is missing when the dead time is not compensated.
+- d current disturbed by the step, 5065 at 250 rad/s: PI 4.4 A, feed forward 2.0, angle too 2.5, predictive 1.0.
+- Noise of the real current: 1.2 to 3.5 x that of the PI (wheel 62.5 us: 17 -> 48 mA; 5065 80 us: 10 -> 16 mA).
+- L believed 20 % too high: overshoot 18-22 % at standstill (PI + feed forward 7-13 %); 30 %: 27-32 % (9-15 %); 50 %: 46-52 % (12-22 %), and the wheel no longer settles; 120 %:
+  the two fast loops oscillate for good. L too low: only slower. R within 50 %: up to 15 % overshoot, or slow. Flux +-10 %: nothing, the estimator takes it.
+- Loop NOT locked to the PWM (the usual loop()), almost as fast as it: 71 us for 62.5, 47 us for 40: the predictive control OSCILLATES (wheel 0.7 A rms, 5065 10 A rms), the PI
+  does not. Fixed by removing only 60 % of the error at each period; it is then no faster than the PI at its best (5065 217 us).
+- Speed, load step at 10 rad/s (wheel, halls) and 100 rad/s (5065, encoder 4096), same velocity PI: dip 2.06-2.34 rad/s and 7.9-8.2 rad/s, the predictive control in the
+  middle. Velocity PI chosen for each: wheel 1.70 (PI 100 Hz: 1.71), 5065 2.86 (PI 300 Hz: 2.59). No gain: the velocity loop is far slower than any of them.
+- Cost: counted by hand, not measured: about 130 additions and multiplications, 8 divisions and 3 sine/cosine against 50, 4 and 1; roughly +100 us on the F103 (no FPU), 1 to 2 us on the G431.
+- **Reading**: the gain is real but small against a well set PI, and most of it comes from simpler things: a higher bandwidth, feed forward, the angle of the voltage.
+- Not done: magnetic saturation (L falls with the current, same effect as L believed too high), real boards.

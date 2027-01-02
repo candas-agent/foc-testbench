@@ -21,3 +21,4 @@ test_native/nan56/nan_test
 test_native/nan56/nan_test_fix
 src/eferucost/eferu/
 src/serialcost/pinned/
+test_native/predictive/predictive
