@@ -834,11 +834,11 @@ static void doSensor(char* cmd) {
   }
 #endif
 #ifdef BENCH_HALL_FUSION
-  if (cmd[0] == 'F' && hasArg(cmd + 1)) {  // SF<index>,<value>: HallFusionSensor, 0 bandwidth, 1 limit of the voltage error, 2 pull time, 3 learning time
+  if (cmd[0] == 'F' && hasArg(cmd + 1)) {  // SF<index>,<value>: HallFusionSensor, 0 pull time, 1 learning time
     const char* c = strchr(cmd, ',');
-    float* const setting[] = {&fusion.bandwidth, &fusion.voltage_error_max, &fusion.pull_time, &fusion.learning_time};
+    float* const setting[] = {&fusion.pull_time, &fusion.learning_time};
     const int k = atoi(cmd + 1);
-    if (c && k >= 0 && k < 4) *setting[k] = (float)atof(c + 1);
+    if (c && k >= 0 && k < 2) *setting[k] = (float)atof(c + 1);
     return;
   }
 #endif
