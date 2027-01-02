@@ -7871,3 +7871,24 @@ C, default settings (pull 20 ms, learning 0.5 s, bandwidth 200 rad/s):
   at 0.5 rad/s with the soft PI.
 - Compiles for the F103 and the G431 (envs hallfusion_*, build only), with the observer: +2236 B of flash and +164 B of RAM against `HallSensor` alone on the F103, +2160 B and +164 B on the G431.
 - Not done: real board, calculation time, a hall wire cut.
+
+### The simplest version that works (same day, 500bce1, kept)
+
+Each part of version C removed in turn, 2 directions, 1 seed, 0.5 / 1 / 2 rad/s, PI 0.4/1:
+
+| removed | sd of the true speed | consequence |
+|---|---|---|
+| nothing | 0.030 / 0.022 / 0.020 | |
+| own velocity filter (the one of the motor is used, default 5 ms) | 0.029 / 0.021 / 0.018 | none: removed |
+| learning of the drift | 0.030 / 0.026 / 0.023 | mean speed 33 / 16 / 8 % high |
+| limit to the hall sector | 0.028 / 0.022 / 0.020 | 1 run of 2 cut by the protection at 10 rad/s |
+| all three and velocity from the pulled angle (the pull alone, as MESC), motor filter 30 ms | 0.229 / 0.096 / 0.045 | 1 run of 2 cut at 10 rad/s |
+
+Kept: pull, learning, limit. Also removed: limit of the learned value, checks of the motor values, and the learned voltage error became a drift in rad/s (same thing, one sine / cosine less). 51 lines of code
+instead of 70, settings: pull time and learning time only. Full checks redone, 2 seeds:
+
+- 0.3 / 0.5 / 1 / 2 / 5 / 10 rad/s: 0.039 / 0.028 / 0.019 / 0.017 / 0.019 / 0.018. No dead-time compensation: 0.039 / 0.026 / 0.024 at 0.5 / 1 / 2. Plain dev: 0.113 / 0.099 / 0.072.
+- Stiff PI 1/10: 0.143 / 0.053 / 0.042, a little worse than C (0.133 / 0.037 / 0.029).
+- Start (12 runs each at 1 and 10 rad/s): peak 1.05 and 1.03; reversal 1 and 3 rad/s: 1.05 and 1.02; no cut. Automatic alignment 0.019. Wrong values: 0.017 to 0.037 at 0.5 rad/s, 0.010 to 0.028 at 1.
+- Gimbal 5 / 50 rad/s: 3.3 / 2.9 with the default filter, 2.4 / 2.0 with 1 ms. Drone 10 / 50 / 150: 0.21 / 0.20 / 0.27. Voltage torque mode, PI 0.2/1, 1 / 5 rad/s: 0.031 / 0.032.
+- Size with the observer, against `HallSensor` alone: +1848 B of flash and +148 B of RAM on the F103, +1784 B and +148 B on the G431.
