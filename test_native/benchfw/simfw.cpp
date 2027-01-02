@@ -692,6 +692,8 @@ float _readADCVoltageLowSide(const int pin, const void*) {
 static FILE* g_trace = nullptr;
 static double g_trace_dt = 0, g_trace_next = 0;
 
+// true state for SV10 (lib/testbench/src/hall_angle.h): 0 electrical angle [rad], 1 electrical velocity [rad/s]
+double simTruth(int k) { return k == 0 ? std::fmod(g_plant->th, 2 * M_PI) : g_plant->w * g_plant->P.pp; }
 static void traceRow() {
   double ia, ib, ic;
   g_plant->phaseCurrents(ia, ib, ic);

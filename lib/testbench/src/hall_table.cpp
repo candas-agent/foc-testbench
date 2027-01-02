@@ -72,7 +72,8 @@ void HallTableSensor::update() {
     el = (vel_el > 0) ? _lower_cont + adv : _lower_cont + w + adv;  // entry edge + advance
   }
 #ifdef BENCH_SIMULATOR
-  if (vel_mode >= 7) {
+  if (vel_mode >= 10) el = between(edge, th_edge, _lower_cont, _lower_cont + w, el);
+  else if (vel_mode >= 7) {
     track(edge, th_edge, t_prev, vel_mode == 7 ? _lower_cont + 0.5f * w : el);
     if (trk_angle) el += TrackingFilter::wrap(trk.th - el);
   }
@@ -103,6 +104,7 @@ float HallTableSensor::getVelocity() {
     case 5: case 6: return _obs_out / pp;                   // V5: observer, V6: Kalman filter
 #ifdef BENCH_SIMULATOR
     case 7: case 8: case 9: return _obs_out / pp;           // V7..9: angle tracking filter
+    case 10: case 11: case 12: return _obs_out / pp;        // V10..12: hall_angle.h
 #endif
     case 4: {                                               // V4: V3 below 2.5 rad/s, HallSensor above 4
       float v = decay(_v6) / pp;
@@ -114,6 +116,25 @@ float HallTableSensor::getVelocity() {
 }
 
 #ifdef BENCH_SIMULATOR
+float HallTableSensor::between(bool edge, float th_edge, float lo, float hi, float el) {
+  long now = _micros();
+  float dt = (_obs_us == 0) ? 0.0f : (now - _obs_us) * 1e-6f;
+  _obs_us = now;
+  if (dt < 0 || dt > 0.05f) dt = 0;
+  if (!_motor.enabled) { ang.reset(0.5f * (lo + hi)); _obs_out = 0; return el; }
+  if (vel_mode == 10) {
+    _obs_out = ang.p[HallAngle::USE_W] ? (float)simTruth(1) : decay(_v1);
+    return ang.p[HallAngle::USE_TH] ? el + TrackingFilter::wrap((float)simTruth(0) - el) : el;
+  }
+  if (!_motor.current_sense || dt == 0) return ang.th;
+  const ABCurrent_s i = _motor.current_sense->getABCurrents(_motor.current_sense->getPhaseCurrents());
+  const float late = (now - _hall.lastTransitionUs()) * 1e-6f;
+  if (vel_mode == 11) ang.mechanical(_motor, i, dt, edge, th_edge, late, lo, hi);
+  else ang.flux(_motor, i, dt, edge, th_edge, late, lo, hi);
+  _obs_out = ang.w;
+  return ang.th;
+}
+
 void HallTableSensor::track(bool edge, float th_edge, float t_prev_sector, float el) {
   long now = _micros();
   float dt = (_obs_us == 0) ? 0.0f : (now - _obs_us) * 1e-6f;

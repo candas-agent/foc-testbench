@@ -7797,3 +7797,45 @@ the top speed (30 and 250 rad/s, driven). Each control at its best setting: shor
 - Cost: counted by hand, not measured: about 130 additions and multiplications, 8 divisions and 3 sine/cosine against 50, 4 and 1; roughly +100 us on the F103 (no FPU), 1 to 2 us on the G431.
 - **Reading**: the gain is real but small against a well set PI, and most of it comes from simpler things: a higher bandwidth, feed forward, the angle of the voltage.
 - Not done: magnetic saturation (L falls with the current, same effect as L believed too high), real boards.
+
+## 2027-01-02: angle and velocity between the hall edges (simulation only, Candas1/simplefoc-work#153)
+
+`lib/testbench/src/hall_angle.h` (simulator builds only: SV10 to SV12, parameters `SM<index>,<value>`), tool `test_native/benchfw/hall_angle.py`. Model of the F103 6427 board,
+Arduino-FOC 5cfdabf, drivers 1f67e02, dead-time compensation on (D0.367 DT0.277), velocity loop on foc_current, ideal hall grid in the firmware. Each value: 2 directions x 2 seeds not used
+for the tuning. The velocity filter of the 31/12 test (30 rad/s) is the best of what exists. "true velocity" = the exact velocity of the model with the normal hall angle: the best one can hope for.
+
+**What limits is the velocity, not the angle.** sd of the true speed [rad/s], PI 0.4/1 (in brackets: share of the time stopped):
+
+| target | exact angle, velocity of the halls | exact velocity, angle of the halls | both exact |
+|---|---|---|---|
+| 0.5 rad/s | 0.431 (38 %) | 0.036 | 0.036 |
+| 1 rad/s | 0.513 (2 %) | 0.034 | 0.034 |
+| 2 rad/s | 0.123 | 0.028 | 0.028 |
+
+**Comparison**, sd of the true speed, PI 0.4/1. Mechanical: J, friction and torque constant exact, Kalman correction at the edges. Flux: integral of u - R i - L di/dt, angle corrected and
+voltage error learned at each edge, angle held in the sector of the halls; torque: the iq torque and J also go to the velocity filter:
+
+| target | SmoothingSensor | filter 30 | mechanical | flux + torque | true velocity |
+|---|---|---|---|---|---|
+| 0.3 rad/s | 0.282 (36 %) | 0.212 (15 %) | 0.304 (23 %) | 0.184, worst 0.307 (4 %) | 0.029 |
+| 0.5 rad/s | 0.429 (31 %) | 0.128 | 0.186 (1 %) | 0.046 | 0.029 |
+| 1 rad/s | 0.619 (12 %) | 0.076 | 0.080 | 0.029 | 0.027 |
+| 2 rad/s | 0.087 | 0.053 | 0.055 | 0.030 | 0.024 |
+| 5 rad/s (1 seed; flux 2) | 0.042 | 0.048 | 0.039 | 0.036 | 0.023 |
+| 10 rad/s (1 seed; flux 2) | 0.036 | 0.042 | 0.033 | 0.038 | 0.021 |
+
+Angle error rms at 0.5 / 1 / 2 rad/s [deg el.]: filter 30 16.9 / 6.3 / 2.4, mechanical 10.9 / 3.4 / 2.4, flux + torque 2.8 / 1.6 / 1.5.
+
+- **Stiff PI 1/10** (1 seed): filter 30 unstable (sd 0.61 at 0.5, 0.98 at 1, protection cut at 2 and 5 rad/s); mechanical 0.242 / 0.081 / 0.066 / 0.048 at 0.5 / 1 / 2 / 5; flux + torque
+  0.091 / 0.040 / 0.037 / 0.044. Without the torque term the flux version is as good with the soft PI (0.052 / 0.026 / 0.029 at 0.5 / 1 / 2) but unstable with the stiff one (0.53 at 1 rad/s).
+- **Load step 0.3 Nm**: the wheel still stops for a moment at 0.5 and 1 rad/s with PI 0.4/1, also with the exact velocity (34 % and 12 % of the 1.5 s; flux + torque 50 % and 23 %). PI 1/10:
+  8 % and 3 %. It is a matter of gain, not of the estimate.
+- **Start** at 1 rad/s, 12 runs: peak 1.11 x the target (filter 30: 1.26, mechanical 2.47). **Reversal** 3 to -3: 1.03 (filter 1.45); 1 to -1: 2.26, worse than the filter (1.32).
+- **Wrong values**, flux + torque at 1 rad/s, 0.031 as reference: J x4 0.014, J /2 0.050, R +20 % 0.032, KV -7 % 0.033, friction x2 0.036, zero of the currents moved 30 / -40 mA 0.037,
+  halls placed 5 / -4 deg off 0.036, bus 23 V instead of 26 not read 0.031, second power stage (`circuit=1`) 0.042, loop 700 us 0.033, no dead-time compensation 0.074 (filter 30: 0.098) with
+  the mean speed 12 % low. At 0.5 rad/s all hold, except friction x2 (one direction 0.31). Eddy currents + back-EMF harmonics: no change. Cogging 0.06 Nm at 27 per turn: 0.37 (filter 30: 0.48).
+- **Defect found and fixed on the way**: wheel at rest, a voltage error turned the flux against the limit of the sector and gave a false velocity equal to the target: the wheel stayed stopped
+  (no dead-time compensation, or current zero moved). Held at the limit, the flux now counts as not moving and the voltage error is learned (SM21). Price: 0.3 rad/s is less steady than
+  without it (0.07 -> 0.18).
+- **Mechanical observer: no better than the filter.** At 0.5 rad/s the halls give one edge every 140 ms, the friction stops the wheel in about 16 ms: the model alone cannot see it.
+- Not done: real board, calculation time on the F103 (one atan2 and one sine / cosine pair more per loop, as the MXLEMMING observer), a hall wire cut, a hall edge lost.
