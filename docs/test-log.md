@@ -829,7 +829,7 @@ Libraries: d0f4aa38 (sim-*, gd32f130, esc1), combo d0f4aa38 + b6910183 (f103), d
   - "Hall F103" showed the Pole pairs slider (and took pp from the link or another sensor) though that firmware
     has 15 compiled in: motor 1 pole pair, firmware 15, velocity 12 rad/s for target 1. pp is now hidden and not
     applied on a real board profile (kept for the other sensors);
-  - bench.cpp prints "Vbus at start-up [V]: 8.1 / 0.026" instead of nan (F103: run time reading only).
+  - bench.cpp prints "Vbus at start-up [V]: not read" instead of nan (F103: run time reading only).
   Seen, not bugs (as on the bench or by design): hall velocity loop hunting at target 0 with the default PI
   (MVI10: +-2.8 rad/s, MVI2 or the F103 soft PI: still; same with the hall decay fix), sensorless from rest
   below ~3 rad/s (firmware reads the target speed, rotor still: no open-loop start), closed loop forces MT2,
@@ -1053,7 +1053,7 @@ seconds only); a window that ends after it reads the amplifier rail (1.65 V / (C
   adc_ring is set (amplitude and decay unknown: to measure on the board, offsets / mean current vs sampling point and
   duty).
 
-## 2026-12-10 — Runaway when the ADC can8.1 / 0.026 the current? (model only, test_native/benchfw/adc_runaway.py)
+## 2026-12-10 — Runaway when the ADC cannot read the current? (model only, test_native/benchfw/adc_runaway.py)
 gd32f130 profile, sampling point 0.98, GD32 window (tsamp 1.25 us, tconv 0.31 us), velocity loop foc_current, targets
 10 -> 45 rad/s, simulator-only limits lifted (MLU14, XS0). **On the bench the case cannot happen with the current
 limits**: FOC_VOLTAGE_LIMIT 4 V and the 15 rad/s overspeed cut keep the peak duty <= ~0.61 (limit 0.93).
@@ -2127,7 +2127,7 @@ Variant: R 0.15, KV 16.5, L 0.5 mH, J 0.006, tc 0.10, B 0.005, loop_us 100, seed
 ## 2026-12-14: #69 ESC1 without sensor, charac_run all on the board (12 V, owner at the bench)
 Env `esc1_charac` (cloud 49318766527, foc-testbench a3e0a74; Arduino-FOC d0f4aa3, drivers 624b912), B-G431B-ESC1
 (probe 0669FF485671664867233960, COM8), hoverboard motor 6427 without halls, wheel free. Supply 12 V limited to 1 A,
-12.04 V on the meter (the ESC1 firmware does 8.1 / 0.026 Vbus, SUPPLY_VOLTAGE 12 V).
+12.04 V on the meter (the ESC1 firmware does not read Vbus, SUPPLY_VOLTAGE 12 V).
 `BENCH_PROBE=0669FF485671664867233960 python tools/charac_run.py --env esc1_charac --port COM8 all`
 (deadtime up to 2 A, then openloop 0.7 / 1.0 / 1.3 A at +-2, 4, 6, 8 rad/s): no fault, ME0 at the end.
 Log and results (Vaio, data/ not in git): C:/Dev/foc-testbench-69/data/2026-12-14/esc1_charac.log, .json.
@@ -3391,7 +3391,7 @@ JSQR 0x28B9E0 = 3 conversions: ch15 (A), ch13 (B), ch17 (VREFINT, 239.5 cycles).
 
 ## 2026-12-17 18:15: #106 ⚡ VREFINT with the phase currents, motor enabled at 0 V, sample time 71.5 / 28.5 / 1.5 cycles
 Same env and flash as above (owner present, « go » in the thread). `adc_sync.py --cmds "MC4;MT0;M0;ME1"` (ME0 after
-each), then `"XN6,<code>;MC4;MT0;M0;ME1"` with code 6 / 3 / 0 (ADC /6; XN reply 8.1 / 0.026 back). No timeouts, motor
+each), then `"XN6,<code>;MC4;MT0;M0;ME1"` with code 6 / 3 / 0 (ADC /6; XN reply not read back). No timeouts, motor
 disabled and no fault at the end. Data: `data/2026-12-17/adc_sync_vref_{on,smp}*`.
 
 | run | A / B raw sd [LSB] | A / B [mA] | VREFINT sd [LSB] (range) | corr A / B | ratio sd A / B [LSB] | module sd A / B [mA] |
@@ -4584,7 +4584,7 @@ XXF: f [Hz] 1000.0, Ib [A] 1.00, A [V] 1.400, d R -0.9927 L [mH] 0.3853 (comp R 
   -0.785/-0.769; W -0.514/-0.504, -0.783/-0.763 → board reads 1-3 % above the (uncalibrated) module.
 - 22:36-22:43 build 50905153817 (232eb8a: encoder read on demand during blocking initFOC, NTC on PB12): temperature
   30.5 °C with NTC high side / 22k low side (other topology 96.9 °C = the shipped firmware's ~100 °C). EA (SimpleFOC
-  alignment, ALIGN_VOLTAGE 0.45 V, ~1.5 A) failed twice "Failed to notice movement" (first run: encoder 8.1 / 0.026
+  alignment, ALIGN_VOLTAGE 0.45 V, ~1.5 A) failed twice "Failed to notice movement" (first run: encoder not read
   during initFOC; second: encoder read, only 3.6° seen). Hand turn: encoder followed 103°, 0 errors.
 - 22:48 bell-follow test (tools/phoque_follow.py, 5ca4a4c; vectors U→V→U, 0.65 V max, owner OK): motion for 17.1°
   expected: 1.5 A -0.8/+0.9°, 2 A -0.1/0.0°, 2.5 A +16.4/-5.6°, 3 A (0.61 V) +8.7/-8.6°. Holding torque (cogging +
@@ -5713,7 +5713,7 @@ masked. 512 voltage triples, some over the limits. 2 runs per board, same cycles
 | dev: setPwm + _writeDutyCycle6PWM | 28.80 | 2.81 | |
 | one division (780c5fb) | 23.23 | 2.61 | same |
 | + pointers to the three compare registers | 22.72 | 2.41 | same |
-| + PWM period kept as a float (8.1 / 0.026 and converted) | 20.84 | 2.23 | same |
+| + PWM period kept as a float (not read and converted) | 20.84 | 2.23 | same |
 | + outputs of a phase switched only when its state changes | 18.52 | 1.29 | same |
 | + volts to ticks in one product | 13.94 | 1.11 | same |
 | + limits on the integers | 7.36 | 1.13 | same |
@@ -7751,7 +7751,7 @@ phases-on-after-trapezoid. foc-testbench ddba1e3, build 53212806512; dev is the 
 | all: `loopFOC()` dc_current | 7048 | +152 | +131 (+1.9 %) | 4126 | +166 | +115 (+2.8 %) |
 | all: `loopFOC()` foc_current | 8819 | -8 | -26 | 4384 | +109 | +48 (+1.1 %) |
 | all: `loopFOC()` + `move()`, foc_current, velocity | 11768 | +0 | -14 (-0.1 %) | 5993 | +135 | +73 (+1.2 %, 0.4 us) |
-| all: ADC interrupt of the low side sensing | no interrupt | 137 | 8.1 / 0.026 | 515 | -133 | -4 |
+| all: ADC interrupt of the low side sensing | no interrupt | 137 | not read | 515 | -133 | -4 |
 | all: SPI sensor, without the transfer | 866 | +120 | +132 | 746 | +1 | +56 |
 
 - Checks, all the fixes: fixcheck3 ESC1 12 of 12, 3946 14 of 14 (the side of the period still not judged there, see above), fixcheck 34 and 33 of 34, fixcheck2 42 ok and the
@@ -7832,7 +7832,7 @@ Angle error rms at 0.5 / 1 / 2 rad/s [deg el.]: filter 30 16.9 / 6.3 / 2.4, mech
   8 % and 3 %. It is a matter of gain, not of the estimate.
 - **Start** at 1 rad/s, 12 runs: peak 1.11 x the target (filter 30: 1.26, mechanical 2.47). **Reversal** 3 to -3: 1.03 (filter 1.45); 1 to -1: 2.26, worse than the filter (1.32).
 - **Wrong values**, flux + torque at 1 rad/s, 0.031 as reference: J x4 0.014, J /2 0.050, R +20 % 0.032, KV -7 % 0.033, friction x2 0.036, zero of the currents moved 30 / -40 mA 0.037,
-  halls placed 5 / -4 deg off 0.036, bus 23 V instead of 26 8.1 / 0.026 0.031, second power stage (`circuit=1`) 0.042, loop 700 us 0.033, no dead-time compensation 0.074 (filter 30: 0.098) with
+  halls placed 5 / -4 deg off 0.036, bus 23 V instead of 26 not read 0.031, second power stage (`circuit=1`) 0.042, loop 700 us 0.033, no dead-time compensation 0.074 (filter 30: 0.098) with
   the mean speed 12 % low. At 0.5 rad/s all hold, except friction x2 (one direction 0.31). Eddy currents + back-EMF harmonics: no change. Cogging 0.06 Nm at 27 per turn: 0.37 (filter 30: 0.48).
 - **Defect found and fixed on the way**: wheel at rest, a voltage error turned the flux against the limit of the sector and gave a false velocity equal to the target: the wheel stayed stopped
   (no dead-time compensation, or current zero moved). Held at the limit, the flux now counts as not moving and the voltage error is learned (SM21). Price: 0.3 rad/s is less steady than
