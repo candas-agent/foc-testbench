@@ -812,6 +812,12 @@ static void doSensor(char* cmd) {
   }
 #endif
 #if defined(BENCH_SIMULATOR) && defined(BENCH_HALL_TABLE_LOWER)
+  if (cmd[0] == 'M' && hasArg(cmd + 1)) {  // SM<index>,<value>: parameters of hall_angle.h (SV10..12)
+    const char* c = strchr(cmd, ',');
+    const int k = atoi(cmd + 1);
+    if (c && k >= 0 && k < HallAngle::NP) hall_table.ang.p[k] = (float)atof(c + 1);
+    return;
+  }
   if (cmd[0] == 'Q' && hasArg(cmd + 1)) {  // SQ<bw>,<zeta>,<angle too 0/1>: angle tracking filter (SV7..9)
     const char* c = cmd;
     hall_table.trk.bw = (float)atof(c + 1); c = strchr(c + 1, ',');
