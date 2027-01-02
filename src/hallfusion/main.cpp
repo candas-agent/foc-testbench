@@ -8,18 +8,20 @@
 BLDCMotor motor = BLDCMotor(15, 0.155f, 17.17f, 0.00037f);
 BLDCDriver6PWM driver = BLDCDriver6PWM(PA8, PB13, PA9, PB14, PA10, PB15);
 LowsideCurrentSense current_sense = LowsideCurrentSense(0.01f, 20.0f, PA0, PA1, PA2);
+HallSensor hall = HallSensor(PB6, PB7, PB8, 15);
 #ifdef PLAIN_HALL
-HallSensor sensor = HallSensor(PB6, PB7, PB8, 15);
+HallSensor& sensor = hall;
 #else
-HallFusionSensor sensor = HallFusionSensor(PB6, PB7, PB8, 15, motor);
+MXLEMMINGObserverSensor observer = MXLEMMINGObserverSensor(motor);
+HallFusionSensor sensor = HallFusionSensor(hall, observer, motor);
 #endif
-void doA() { sensor.handleA(); }
-void doB() { sensor.handleB(); }
-void doC() { sensor.handleC(); }
+void doA() { hall.handleA(); }
+void doB() { hall.handleB(); }
+void doC() { hall.handleC(); }
 
 void setup() {
   sensor.init();
-  sensor.enableInterrupts(doA, doB, doC);
+  hall.enableInterrupts(doA, doB, doC);
   motor.linkSensor(&sensor);
   motor.linkDriver(&driver);
   motor.linkCurrentSense(&current_sense);
