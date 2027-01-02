@@ -7912,3 +7912,27 @@ Candas' question: the rotor position is known exactly at a hall edge, correct th
 
 Full checks with 50 ms, 2 seeds: sd 0.028 / 0.024 / 0.020 / 0.018 / 0.019 / 0.018 at 0.3 / 0.5 / 1 / 2 / 5 / 10 rad/s; no dead-time compensation 0.038 / 0.026 / 0.024 at 0.5 / 1 / 2; stiff PI 1/10 0.091 / 0.071 / 0.060
 (20 ms: 0.143 / 0.053 / 0.042); starts, reversals, alignment, wrong values, plain dev, gimbal: as with 20 ms, no cut. Worse: drone at 150 rad/s, 0.49 (20 ms: 0.27).
+
+### Calibrated hall positions (same day, trial on top of df6e67e, not kept)
+
+Candas' question: and with a calibration of the halls? Table of the 6 electrical edges: the pull goes to the real middle of the sector ("table"), plus the angle set to the real edge at each edge ("table + edge"), or
+a table learned by the sensor while turning (at each edge, share of the gap between the observer and the table, mean kept at 0). Halls A / B / C moved in the model by 15 / -12 / -3 or 5 / -4 / -1 deg el., table = these values.
+2 directions, 1 seed, PI 0.4/1, pull 50 ms; angle error rms [deg el.] / sd of the true speed [rad/s]:
+
+| halls | target | no table | table | table + edge | learned (4 s at 5 rad/s before) |
+|---|---|---|---|---|---|
+| 15 / -12 / -3 | 0.5 rad/s | 12.6 / 0.035 | 10.0 / 0.045 | 9.7 / 0.044 | 10.6 / 0.040 |
+| | 1 | 9.2 / 0.027 | 6.1 / 0.028 | 6.0 / 0.027 | 6.3 / 0.028 |
+| | 2 | 6.3 / 0.022 | 3.6 / 0.022 | 3.3 / 0.021 | 3.6 / 0.021 |
+| | 10 | 3.8 / 0.023 | 4.6 / 0.019 | 6.4 / 0.020 | 4.5 / 0.020 |
+| 5 / -4 / -1 | 0.5 | 7.3 / 0.027 | 7.0 / 0.028 | 8.1 / 0.026 | 7.1 / 0.028 |
+| | 1 | 4.3 / 0.022 | 3.9 / 0.022 | 4.8 / 0.021 | 3.9 / 0.023 |
+| | 2 | 2.5 / 0.020 | 2.4 / 0.020 | 2.6 / 0.019 | 2.5 / 0.020 |
+| as on the 6427 model | 1 | 3.6 / 0.020 | | 4.7 / 0.020 (edge alone) | 3.7 / 0.021 |
+
+- **The table helps only with badly placed halls** (about 15 deg): a third to a half less angle error from 1 to 5 rad/s, the speed is no steadier. At 5 deg and below, nothing to gain. The 6427 wheel is within about
+  3 deg (16/12 measurement, where the table made no difference on the board either).
+- **Correction at the edge: still nothing**, even with the exact table; worse at 10 rad/s.
+- **The sensor can learn the table while turning**: after a few seconds at 5 rad/s it does as well as the exact one. At 1 rad/s it is slow (7 to 8 deg instead of 6 after 2 s).
+- About 4 lines for the table, about 10 more to learn it. Not kept in the class; patch in the project files (hall-fusion/table-hall-essai.patch).
+- Not done: table learned in one direction and used in the other, learning at each start, real board.
