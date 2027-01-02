@@ -7892,3 +7892,23 @@ instead of 70, settings: pull time and learning time only. Full checks redone, 2
 - Start (12 runs each at 1 and 10 rad/s): peak 1.05 and 1.03; reversal 1 and 3 rad/s: 1.05 and 1.02; no cut. Automatic alignment 0.019. Wrong values: 0.017 to 0.037 at 0.5 rad/s, 0.010 to 0.028 at 1.
 - Gimbal 5 / 50 rad/s: 3.3 / 2.9 with the default filter, 2.4 / 2.0 with 1 ms. Drone 10 / 50 / 150: 0.21 / 0.20 / 0.27. Voltage torque mode, PI 0.2/1, 1 / 5 rad/s: 0.031 / 0.032.
 - Size with the observer, against `HallSensor` alone: +1848 B of flash and +148 B of RAM on the F103, +1784 B and +148 B on the G431.
+
+### Correction at the hall edges, and the pull time (same day, df6e67e, kept: pull time 50 ms)
+
+Candas' question: the rotor position is known exactly at a hall edge, correct there too? Tried on top of the version above ("edge": 4 lines more, the angle is set to the limit of the sector at each edge).
+2 directions, 1 seed, PI 0.4/1; angle error rms [deg el.] / sd of the true speed [rad/s]:
+
+| pull time | 0.5 rad/s, no edge | 0.5, edge | 1 rad/s, no edge | 1, edge | 10 rad/s, no edge | 10, edge |
+|---|---|---|---|---|---|---|
+| 20 ms | 11.6 / 0.029 | 12.3 / 0.030 | 7.4 / 0.020 | 8.7 / 0.020 | 4.7 / 0.018 | 5.9 / 0.018 |
+| **50 ms** | 6.6 / 0.025 | 7.8 / 0.021 | 3.7 / 0.020 | 4.8 / 0.020 | 4.8 / 0.018 | 6.6 / 0.020 |
+| 100 ms | 4.0 / 0.033 | 5.2 / 0.032 | 2.5 / 0.023 | 3.0 / 0.023 | 4.6 / 0.019 | 6.9 / 0.020 |
+| 200 ms | 3.2 / 0.038 | 3.3 / 0.037 | 2.1 / 0.024 | 2.2 / 0.023 | 4.5 / 0.018 | 7.0 / 0.019 |
+
+- **The edge correction makes the angle no better, a little worse**, and with halls placed 5 / -4 deg off clearly worse (pull 50 ms, 10 rad/s: 7.3 against 4.6 deg): it copies the placement error of each edge,
+  the pull averages it. The angle error at very low speed came from the pull itself, too strong between two edges.
+- Edge correction alone, without the pull: 2.4 / 1.8 deg at 0.5 / 1 rad/s, but the wheel stops at times at 0.3 rad/s (sd 0.14, worst 0.24).
+- 200 ms: wheel stops at times at 0.5 rad/s without dead-time compensation (worst 0.17). 50 ms is the compromise.
+
+Full checks with 50 ms, 2 seeds: sd 0.028 / 0.024 / 0.020 / 0.018 / 0.019 / 0.018 at 0.3 / 0.5 / 1 / 2 / 5 / 10 rad/s; no dead-time compensation 0.038 / 0.026 / 0.024 at 0.5 / 1 / 2; stiff PI 1/10 0.091 / 0.071 / 0.060
+(20 ms: 0.143 / 0.053 / 0.042); starts, reversals, alignment, wrong values, plain dev, gimbal: as with 20 ms, no cut. Worse: drone at 150 rad/s, 0.49 (20 ms: 0.27).

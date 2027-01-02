@@ -10,7 +10,7 @@ run: 2 s to settle after the start, 4 s measured, load step, 1.5 s. Mean over bo
 (worst run), sd of the true iq, angle error [deg el.] rms and 95 %, speed drop at the load step (worst), share of the time under
 10 % of the target before / after the load step, runs stopped by a protection.
 Cases "class": HallFusionSensor of the drivers library (ST6, SF<index>,<value>), to build with the drivers branch that holds it
-(candas-agent/Arduino-FOC-drivers claude/project-thread-v0i15w, 500bce1).
+(candas-agent/Arduino-FOC-drivers claude/project-thread-v0i15w, df6e67e).
 start: from rest at 6 rotor angles, time to reach 80 % of the target and largest speed. reverse: w to -w, the same.
 """
 import argparse
