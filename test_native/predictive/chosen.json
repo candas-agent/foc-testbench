@@ -1,0 +1,202 @@
+{
+ "wheel, F103, 500 us|0|0": {
+  "control": 0,
+  "bw": 220.0,
+  "comp": 0
+ },
+ "wheel, F103, 500 us|0|1": {
+  "control": 1,
+  "bw": 200.0,
+  "comp": 0
+ },
+ "wheel, F103, 500 us|0|2": {
+  "control": 2,
+  "bw": 220.0,
+  "comp": 0
+ },
+ "wheel, F103, 500 us|0|3": {
+  "control": 3,
+  "comp": 0
+ },
+ "wheel, F103, 500 us|0|4": {
+  "control": 4,
+  "share": 1,
+  "learn": 0.3,
+  "comp": 0
+ },
+ "wheel, F103, 500 us|1|0": {
+  "control": 0,
+  "bw": 200.0,
+  "comp": 0.343
+ },
+ "wheel, F103, 500 us|1|1": {
+  "control": 1,
+  "bw": 120.0,
+  "comp": 0.343
+ },
+ "wheel, F103, 500 us|1|2": {
+  "control": 2,
+  "bw": 180.0,
+  "comp": 0.343
+ },
+ "wheel, F103, 500 us|1|3": {
+  "control": 3,
+  "comp": 0.343
+ },
+ "wheel, F103, 500 us|1|4": {
+  "control": 4,
+  "share": 1,
+  "learn": 0.1,
+  "comp": 0.343
+ },
+ "wheel, fast, 62.5 us|0|0": {
+  "control": 0,
+  "bw": 640.0,
+  "comp": 0
+ },
+ "wheel, fast, 62.5 us|0|1": {
+  "control": 1,
+  "bw": 640.0,
+  "comp": 0
+ },
+ "wheel, fast, 62.5 us|0|2": {
+  "control": 2,
+  "bw": 960.0,
+  "comp": 0
+ },
+ "wheel, fast, 62.5 us|0|3": {
+  "control": 3,
+  "comp": 0
+ },
+ "wheel, fast, 62.5 us|0|4": {
+  "control": 4,
+  "share": 1,
+  "learn": 0.05,
+  "comp": 0
+ },
+ "wheel, fast, 62.5 us|1|0": {
+  "control": 0,
+  "bw": 640.0,
+  "comp": 0.343
+ },
+ "wheel, fast, 62.5 us|1|1": {
+  "control": 1,
+  "bw": 480.0,
+  "comp": 0.343
+ },
+ "wheel, fast, 62.5 us|1|2": {
+  "control": 2,
+  "bw": 960.0,
+  "comp": 0.343
+ },
+ "wheel, fast, 62.5 us|1|3": {
+  "control": 3,
+  "comp": 0.343
+ },
+ "wheel, fast, 62.5 us|1|4": {
+  "control": 4,
+  "share": 1,
+  "learn": 0.05,
+  "comp": 0.343
+ },
+ "5065, 80 us|0|0": {
+  "control": 0,
+  "bw": 1125.0,
+  "comp": 0
+ },
+ "5065, 80 us|0|1": {
+  "control": 1,
+  "bw": 1125.0,
+  "comp": 0
+ },
+ "5065, 80 us|0|2": {
+  "control": 2,
+  "bw": 1375.0,
+  "comp": 0
+ },
+ "5065, 80 us|0|3": {
+  "control": 3,
+  "comp": 0
+ },
+ "5065, 80 us|0|4": {
+  "control": 4,
+  "share": 1,
+  "learn": 0.3,
+  "comp": 0
+ },
+ "5065, 80 us|1|0": {
+  "control": 0,
+  "bw": 750.0,
+  "comp": 0.141
+ },
+ "5065, 80 us|1|1": {
+  "control": 1,
+  "bw": 750.0,
+  "comp": 0.141
+ },
+ "5065, 80 us|1|2": {
+  "control": 2,
+  "bw": 1125.0,
+  "comp": 0.141
+ },
+ "5065, 80 us|1|3": {
+  "control": 3,
+  "comp": 0.141
+ },
+ "5065, 80 us|1|4": {
+  "control": 4,
+  "share": 1,
+  "learn": 0.05,
+  "comp": 0.141
+ },
+ "5065, 40 us|0|0": {
+  "control": 0,
+  "bw": 1250.0,
+  "comp": 0
+ },
+ "5065, 40 us|0|1": {
+  "control": 1,
+  "bw": 1250.0,
+  "comp": 0
+ },
+ "5065, 40 us|0|2": {
+  "control": 2,
+  "bw": 1750.0,
+  "comp": 0
+ },
+ "5065, 40 us|0|3": {
+  "control": 3,
+  "comp": 0
+ },
+ "5065, 40 us|0|4": {
+  "control": 4,
+  "share": 1,
+  "learn": 0.05,
+  "comp": 0
+ },
+ "5065, 40 us|1|0": {
+  "control": 0,
+  "bw": 1000.0,
+  "comp": 0.141
+ },
+ "5065, 40 us|1|1": {
+  "control": 1,
+  "bw": 1000.0,
+  "comp": 0.141
+ },
+ "5065, 40 us|1|2": {
+  "control": 2,
+  "bw": 1500.0,
+  "comp": 0.141
+ },
+ "5065, 40 us|1|3": {
+  "control": 3,
+  "comp": 0.141
+ },
+ "5065, 40 us|1|4": {
+  "control": 4,
+  "share": 1,
+  "learn": 0.05,
+  "comp": 0.141
+ }
+}
