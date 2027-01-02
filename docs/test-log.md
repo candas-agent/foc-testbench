@@ -7839,3 +7839,26 @@ Angle error rms at 0.5 / 1 / 2 rad/s [deg el.]: filter 30 16.9 / 6.3 / 2.4, mech
   without it (0.07 -> 0.18).
 - **Mechanical observer: no better than the filter.** At 0.5 rad/s the halls give one edge every 140 ms, the friction stops the wheel in about 16 ms: the model alone cannot see it.
 - Not done: real board, calculation time on the F103 (one atan2 and one sine / cosine pair more per loop, as the MXLEMMING observer), a hall wire cut, a hall edge lost.
+
+## 2027-01-02: hall + flux fusion as a sensor of the drivers library (simulation only, Candas1/simplefoc-work#153)
+
+`HallFusionSensor` (candas-agent/Arduino-FOC-drivers, branch claude/project-thread-v0i15w, 2f37b96): the "flux" version of the entry above, as a class on top of `HallSensor`, no change in Arduino-FOC.
+It takes the motor by reference (voltages, currents, R, L, KV). `hall_angle.py` cases "class" and "class + torque" (inertia given), same model and conditions as above:
+
+| sd of the true speed [rad/s], PI 0.4/1 | 0.3 rad/s | 0.5 | 1 | 2 |
+|---|---|---|---|---|
+| flux + torque of the bench firmware (above) | 0.184 | 0.046 | 0.029 | 0.030 |
+| class, no inertia | 0.127 | 0.053 | 0.030 | 0.028 |
+| class, inertia 0.0057 | 0.153 | 0.048 | 0.032 | 0.029 |
+
+- Same numbers kept. Stiff PI 1/10 with the inertia: 0.084 / 0.041 / 0.036 at 0.5 / 1 / 2; without it 0.18 at 1 rad/s: the inertia is needed for stiff gains only.
+- Start at 1 rad/s (12 runs): peak 1.09, no cut. Reversal 1 to -1: 1.11 without the inertia, 2.22 with it; 3 to -3: 1.03.
+- Automatic alignment from 6 rotor angles, and with halls A and B swapped: 0.028 to 0.031 at 1 rad/s.
+- No dead-time compensation in the PWM: mean speed 10 to 12 % low, sd 0.246 / 0.067 at 0.5 / 1 rad/s; with `deadtime_loss` 0.38 V given to the class: 0.031 / 0.029.
+- Plain Arduino-FOC dev (ae7b3ad), foc_current, `deadtime_loss` 0.38: 0.107 / 0.092 / 0.065 at 0.5 / 1 / 2 rad/s, SmoothingSensor 0.398 / 0.688 / 0.476. Voltage torque mode, 1 rad/s: 0.087,
+  SmoothingSensor better (0.052). Estimated current, 1 rad/s: both bad (0.50, 0.54).
+- Wrong values at 1 rad/s (class + inertia): same as the table above, 0.014 to 0.050. 0.5 rad/s with friction x2: 0.107, worst 0.177.
+- Other motors (plain dev). Gimbal, 2 / 5 / 20 / 50 rad/s: 1.8 / 2.1 / 1.9 / 1.9 with the inertia, SmoothingSensor 17 / 17 / 16 / 2.35; without the inertia 3.4 at 50, worse than
+  SmoothingSensor; angle error about 9 deg. Drone, 10 to 150 rad/s: no clear gain.
+- Compiles for the F103 and the G431 (envs hallfusion_*, build only): +3268 B of flash and +92 B of RAM against `HallSensor` on the F103, +2612 B and +84 B on the G431.
+- Not done: real board, calculation time, a hall wire cut.
