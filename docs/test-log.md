@@ -7758,3 +7758,15 @@ phases-on-after-trapezoid. foc-testbench ddba1e3, build 53212806512; dev is the 
   same 6 BAD on both (up to TOTAL, without the 36 min wait). Nothing lost by the changes.
 - hall-velocity-decay is not in the branch (owner's choice pending); it changed after its time was measured (`_v6`).
 - Left on the boards: `fixcheck2_f103_all27`, `fixcheck2_esc1_all27` (no motor console: flash before any session).
+
+## 2027-01-02: our corrected GD32 Arduino core (Candas1/simplefoc-work#150)
+
+Simulation and builds only, nothing flashed. Fork candas-agent/ArduinoCore-GD32, from the main of CommunityGD32Cores (c6c5e463): `core-fixes` (7d27bf3) =
+`i2c-fixes` (30/11, four I2C corrections) + `fix-pulsein-declaration` (c261cba) + `fix-micros-backwards` (0d5163d, the calculation of lib/testbench/src/gd32_micros.c).
+
+- Builds with it: `gd32corefix_pwmsensor` (F130), `gd32corefix_pwmsensor_f103`, `gd32corefix_f130` (bench firmware, `micros()` of the core). All link.
+- Simulator, library dev-gd32 26ac645e, 19 `gd32_*` cases: 10 pass with the official core, 11 with the pulseIn() correction alone (the readings at 0 stay: `micros()`),
+  13 with `core-fixes`: PWM sensor and AS5600 read right. The other 6 are in the library: zero of the currents one ADC step off (4), in-line sense, 3PWM.
+- 41 scenarios with a motor, `core-fixes`: the same two out of limits as on 01/01 (encoder 2048 ppr at high speed, hall wire cut). One more known `getDCCurrent()` case, gimbal
+  with smoothed halls in `dc_current`, mean speed 0.21 off for 0.15: chance, with five small changes of start or inertia it fails 3 times out of 5 with each core.
+- `gd32f130` did not build any more on main: `src/coggingsize` was in the default sources. Taken out.
