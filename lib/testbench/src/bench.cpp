@@ -85,9 +85,18 @@ static inline void hallLog() {}
 // SP1: HallSensor polled (use_interrupt 0: update() reads the pins once per loopFOC, edge times at the loop that sees
 // them), SP0: interrupts (default, edge times exact). The interrupts stay attached and are ignored while polled.
 static bool hall_poll = false;
-static void hallA() { if (!hall_poll) { hall.handleA(); hallLog(); } }
-static void hallB() { if (!hall_poll) { hall.handleB(); hallLog(); } }
-static void hallC() { if (!hall_poll) { hall.handleC(); hallLog(); } }
+// ST6 (virtual bench): HallFusionSensor of the drivers library (trial branch), on the same hall pins
+#if defined(BENCH_SIMULATOR) && __has_include("encoders/hall_fusion/HallFusionSensor.h")
+#include "encoders/hall_fusion/HallFusionSensor.h"
+#define BENCH_HALL_FUSION
+static HallFusionSensor fusion = HallFusionSensor(HALL_A_PIN, HALL_B_PIN, HALL_C_PIN, POLE_PAIRS, motor);
+#define FUSION_HANDLE(x) fusion.handle##x()
+#else
+#define FUSION_HANDLE(x)
+#endif
+static void hallA() { if (!hall_poll) { hall.handleA(); FUSION_HANDLE(A); hallLog(); } }
+static void hallB() { if (!hall_poll) { hall.handleB(); FUSION_HANDLE(B); hallLog(); } }
+static void hallC() { if (!hall_poll) { hall.handleC(); FUSION_HANDLE(C); hallLog(); } }
 #endif
 int sensor_aligned = 0;
 #ifdef ENCODER_A_PIN
@@ -826,6 +835,15 @@ static void doSensor(char* cmd) {
     return;
   }
 #endif
+#ifdef BENCH_HALL_FUSION
+  if (cmd[0] == 'F' && hasArg(cmd + 1)) {  // SF<index>,<value>: HallFusionSensor, 0 inertia, 1 bandwidth, 2 dead-time loss, 3 its current
+    const char* c = strchr(cmd, ',');
+    float* const setting[] = {&fusion.inertia, &fusion.bandwidth, &fusion.deadtime_loss, &fusion.deadtime_loss_current};
+    const int k = atoi(cmd + 1);
+    if (c && k >= 0 && k < 4) *setting[k] = (float)atof(c + 1);
+    return;
+  }
+#endif
   // ST0 SmoothingSensor, ST5 HallSensor alone (angle in 60 deg electrical steps, plain SimpleFOC): both with the known
   // alignment; ST1..ST4 hall table (boards with a measured table)
   if (cmd[0] == 'T' && hasArg(cmd + 1)) {
@@ -852,6 +870,15 @@ static void doSensor(char* cmd) {
       motor.zero_electric_angle = 0;
       motor.sensor_direction = Direction::CW;
       hall_mode = m;
+    } else
+#endif
+#ifdef BENCH_HALL_FUSION
+    if (m == 6) {
+      fusion.update();
+      motor.linkSensor(&fusion);
+      motor.zero_electric_angle = SENSOR_ZERO_ANGLE;
+      motor.sensor_direction = SENSOR_DIRECTION;
+      hall_mode = 6;
     } else
 #endif
     if (m == 5) {
@@ -2518,6 +2545,11 @@ void bench_setup() {
   hall.init();
 #if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
   recalAt(6);
+#endif
+#ifdef BENCH_HALL_FUSION
+  fusion.init();
+  fusion.use_interrupt = 1;  // called by the interrupts of hall
+  fusion.cpr = 6 * motor.pole_pairs;  // simulated board: pole pairs set after the constructors
 #endif
   hall.enableInterrupts(hallA, hallB, hallC);
 #if defined(BENCH_CS_RECAL_POINTS) && defined(STM32F1xx) && !defined(BENCH_SIMULATOR)
