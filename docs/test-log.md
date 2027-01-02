@@ -7891,4 +7891,4 @@ instead of 70, settings: pull time and learning time only. Full checks redone, 2
 - Stiff PI 1/10: 0.143 / 0.053 / 0.042, a little worse than C (0.133 / 0.037 / 0.029).
 - Start (12 runs each at 1 and 10 rad/s): peak 1.05 and 1.03; reversal 1 and 3 rad/s: 1.05 and 1.02; no cut. Automatic alignment 0.019. Wrong values: 0.017 to 0.037 at 0.5 rad/s, 0.010 to 0.028 at 1.
 - Gimbal 5 / 50 rad/s: 3.3 / 2.9 with the default filter, 2.4 / 2.0 with 1 ms. Drone 10 / 50 / 150: 0.21 / 0.20 / 0.27. Voltage torque mode, PI 0.2/1, 1 / 5 rad/s: 0.031 / 0.032.
-- SIZE_LINE
+- Size with the observer, against `HallSensor` alone: +1848 B of flash and +148 B of RAM on the F103, +1784 B and +148 B on the G431.
