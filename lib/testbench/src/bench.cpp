@@ -85,6 +85,13 @@ static inline void hallLog() {}
 // SP1: HallSensor polled (use_interrupt 0: update() reads the pins once per loopFOC, edge times at the loop that sees
 // them), SP0: interrupts (default, edge times exact). The interrupts stay attached and are ignored while polled.
 static bool hall_poll = false;
+// ST6 (virtual bench): HallFusionSensor of the drivers library (trial branch), on the hall sensor and an observer
+#if defined(BENCH_SIMULATOR) && __has_include("encoders/hall_fusion/HallFusionSensor.h")
+#include "encoders/hall_fusion/HallFusionSensor.h"
+#define BENCH_HALL_FUSION
+static MXLEMMINGObserverSensor fusion_observer = MXLEMMINGObserverSensor(motor);  // its own: SO and XV act on the other one
+static HallFusionSensor fusion = HallFusionSensor(hall, fusion_observer, motor);
+#endif
 static void hallA() { if (!hall_poll) { hall.handleA(); hallLog(); } }
 static void hallB() { if (!hall_poll) { hall.handleB(); hallLog(); } }
 static void hallC() { if (!hall_poll) { hall.handleC(); hallLog(); } }
@@ -826,6 +833,15 @@ static void doSensor(char* cmd) {
     return;
   }
 #endif
+#ifdef BENCH_HALL_FUSION
+  if (cmd[0] == 'F' && hasArg(cmd + 1)) {  // SF<index>,<value>: HallFusionSensor, 0 bandwidth, 1 limit of the voltage error, 2 pull time, 3 learning time
+    const char* c = strchr(cmd, ',');
+    float* const setting[] = {&fusion.bandwidth, &fusion.voltage_error_max, &fusion.pull_time, &fusion.learning_time};
+    const int k = atoi(cmd + 1);
+    if (c && k >= 0 && k < 4) *setting[k] = (float)atof(c + 1);
+    return;
+  }
+#endif
   // ST0 SmoothingSensor, ST5 HallSensor alone (angle in 60 deg electrical steps, plain SimpleFOC): both with the known
   // alignment; ST1..ST4 hall table (boards with a measured table)
   if (cmd[0] == 'T' && hasArg(cmd + 1)) {
@@ -852,6 +868,17 @@ static void doSensor(char* cmd) {
       motor.zero_electric_angle = 0;
       motor.sensor_direction = Direction::CW;
       hall_mode = m;
+    } else
+#endif
+#ifdef BENCH_HALL_FUSION
+    if (m == 6) {
+      // simulated board: KV and pole pairs are set after the constructors
+      fusion_observer.flux_linkage = 60 / (_SQRT3 * _PI * motor.KV_rating * motor.pole_pairs * 2);
+      fusion.update();
+      motor.linkSensor(&fusion);
+      motor.zero_electric_angle = SENSOR_ZERO_ANGLE;
+      motor.sensor_direction = SENSOR_DIRECTION;
+      hall_mode = 6;
     } else
 #endif
     if (m == 5) {

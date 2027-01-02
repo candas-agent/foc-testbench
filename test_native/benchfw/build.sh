@@ -48,7 +48,7 @@ for f in "$S/BLDCMotor.cpp" "$S/common/base_classes/FOCMotor.cpp" "$S/common/bas
   "$S/sensors/Encoder.cpp" \
   "$D/encoders/smoothing/SmoothingSensor.cpp" "$D/encoders/MXLEMMING_observer/MXLEMMINGObserverSensor.cpp" \
   "$T/bench.cpp" "$T/hall_glitch.cpp" "$T/hall_table.cpp" "$T/fastmath.cpp" "$T/small_atof.c" \
-  "$ROOT/src/main.cpp" $M/plant.cpp simfw.cpp $BOARD_SRC; do
+  $(ls $D/encoders/hall_fusion/*.cpp 2>/dev/null) "$ROOT/src/main.cpp" $M/plant.cpp simfw.cpp $BOARD_SRC; do
   o=$OBJ/$(echo "$f" | tr '/.' '__').o
   case "$f" in
     *.c) gcc $ARCH -O2 -ffp-contract=off $DEFS $INC -c "$f" -o "$o" ;;

@@ -9,6 +9,8 @@ angle or velocity would bring, mechanical observer, flux observer corrected by t
 run: 2 s to settle after the start, 4 s measured, load step, 1.5 s. Mean over both directions and the seeds: sd of the true speed
 (worst run), sd of the true iq, angle error [deg el.] rms and 95 %, speed drop at the load step (worst), share of the time under
 10 % of the target before / after the load step, runs stopped by a protection.
+Cases "class": HallFusionSensor of the drivers library (ST6, SF<index>,<value>), to build with the drivers branch that holds it
+(candas-agent/Arduino-FOC-drivers claude/project-thread-v0i15w, 49b4535).
 start: from rest at 6 rotor angles, time to reach 80 % of the target and largest speed. reverse: w to -w, the same.
 """
 import argparse
@@ -24,13 +26,15 @@ COLS = (0, 1, 11, 12, 17, 18, 19)  # t, enabled, velocity, sensor_angle, true_iq
 CASES = {"SmoothingSensor": ["ST0", "MVF0.01"], "SV2": ["SV2", "MVF0.01"], "SV5": ["SV5", "MVF0.01"], "filter 30": ["SV7", "SQ30,1", "MVF0"],
          "filter 50": ["SV7", "SQ50,1", "MVF0"],
          "true angle": ["SV10", "SM1,0", "MVF0.01"], "true velocity": ["SV10", "SM0,0", "MVF0"], "true both": ["SV10", "MVF0"],
-         "mechanical": ["SV11", "MVF0"], "flux": ["SV12", "SM20,0", "SM12,90", "MVF0"], "flux + torque": ["SV12", "MVF0"]}
+         "mechanical": ["SV11", "MVF0"], "flux": ["SV12", "SM20,0", "SM12,90", "MVF0"], "flux + torque": ["SV12", "MVF0"],
+         "class": ["ST6", "MVF0"]}  # HallFusionSensor of the drivers library
 
 
 def sim(o, cmds, tail, w, pi, seed, params):
     fd, tr = tempfile.mkstemp(suffix=".csv")
     os.close(fd)
     sc = ["ME0", "XH0", "XS0", "XT0", "ST2", "MT2", "MC1", "MLC3", "MLU12", "D0.367", "DT0.277", *cmds, *o.all, f"MVP{pi[0]}", f"MVI{pi[1]}", f"M{w}"]
+    sc = [y for x in sc for y in x.split("/")] if any("/" in x for x in cmds) else sc  # "SA/@6": several commands in one
     sc += [x.replace("TRACE", f"trace {tr} 2") for x in tail] + ["trace off", "ME0", "quit"]
     subprocess.run([o.fw, "stamp=0", "echo=0", f"seed={seed}", *params, *o.params], input="\n".join(sc) + "\n", capture_output=True, text=True, check=True)
     r = np.loadtxt(tr, delimiter=",", skiprows=1, usecols=COLS)

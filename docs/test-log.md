@@ -7839,3 +7839,35 @@ Angle error rms at 0.5 / 1 / 2 rad/s [deg el.]: filter 30 16.9 / 6.3 / 2.4, mech
   without it (0.07 -> 0.18).
 - **Mechanical observer: no better than the filter.** At 0.5 rad/s the halls give one edge every 140 ms, the friction stops the wheel in about 16 ms: the model alone cannot see it.
 - Not done: real board, calculation time on the F103 (one atan2 and one sine / cosine pair more per loop, as the MXLEMMING observer), a hall wire cut, a hall edge lost.
+
+## 2027-01-02: hall + flux fusion as a sensor of the drivers library (simulation only, Candas1/simplefoc-work#153)
+
+`HallFusionSensor` (candas-agent/Arduino-FOC-drivers, branch claude/project-thread-v0i15w), same model and conditions as the entry above (`hall_angle.py` case "class"). Three versions, sd of the true speed [rad/s], PI 0.4/1:
+
+| version | 0.3 rad/s | 0.5 | 1 | 2 | lines of code |
+|---|---|---|---|---|---|
+| bench firmware, flux + torque (above) | 0.184 | 0.046 | 0.029 | 0.030 | |
+| A: own flux integral, corrected at each hall edge (2f37b96) | 0.127 | 0.053 | 0.030 | 0.028 | 147 |
+| B: same method on top of the existing HallSensor and MXLEMMINGObserverSensor | 0.133 | 0.059 | 0.032 | 0.024 | 89 |
+| **C: the two existing sensors, flux pulled to the hall sector at each loop (49b4535, kept)** | **0.040** | **0.028** | **0.020** | **0.019** | 70 |
+| exact velocity (above) | 0.029 | 0.029 | 0.027 | 0.024 | |
+
+Where C comes from: the MESC firmware (b28d974, `MESCfoc.c`, `use_hall_start`) mixes the flux of its observer with a flux learned for each hall state, at each PWM period, while the back-EMF is
+under a threshold; above it runs sensorless. The pull alone, tried here with the velocity taken from the pulled angle: 0.10 to 0.35 at 0.5 and 1 rad/s in most settings (at best 0.07 at 1 rad/s). Velocity without the pull, 20 ms:
+0.028 / 0.019 / 0.027 at 0.5 / 1 / 2, but the mean speed 27 / 9 / 1 % high. C adds the learning of the voltage error from the pull (mean speed right) and the limit to the hall sector (without it the lock is lost
+at 10 rad/s in one direction); it keeps the halls at all speeds. Not MESC itself: its idea on our model, loop 505 us.
+
+C, default settings (pull 20 ms, learning 0.5 s, bandwidth 200 rad/s):
+
+- 5 and 10 rad/s: 0.021 / 0.021. Stiff PI 1/10: 0.133 / 0.037 / 0.029 at 0.5 / 1 / 2, without giving the inertia. No inertia, no dead-time value to give.
+- **No dead-time compensation in the PWM**: 0.039 / 0.027 / 0.025 at 0.5 / 1 / 2, mean speed within 1 %.
+- Start at 1 rad/s (12 runs): peak 1.07. Reversal 1 to -1: 1.06, 3 to -3: 1.02. Automatic alignment: 0.020 at 1 rad/s. No cut.
+- Wrong values (J, R, KV, friction, current zero, `circuit=1`, halls, bus, loop 700 us): 0.018 to 0.038 at 0.5 rad/s, 0.010 to 0.029 at 1 rad/s.
+- Plain Arduino-FOC dev (ae7b3ad): 0.113 / 0.102 / 0.078 at 0.5 / 1 / 2, SmoothingSensor 0.400 / 0.681 / 0.507. Voltage torque mode: 1 rad/s 0.039, SmoothingSensor 0.068; 5 rad/s with PI 0.4/1 both cut
+  (overcurrent of the start), with 0.2/1 0.031 and 0.035.
+- Drone, 10 / 50 / 150 rad/s: 0.24 / 0.23 / 0.24, SmoothingSensor 0.36 / 0.29 / 0.28. Gimbal: the default bandwidth is too slow for this light motor (5.1 at 5 rad/s, 5.2 at 50; SmoothingSensor 17 and 2.35);
+  with 1000 rad/s 3.1 and 2.7.
+- Limits: the angle itself is less fine than with A at very low speed (11.6 deg el. rms at 0.5 rad/s, 7.4 at 1), it goes back to the middle of the sector. The 0.3 Nm load step still stops the wheel for a moment
+  at 0.5 rad/s with the soft PI.
+- Compiles for the F103 and the G431 (envs hallfusion_*, build only), with the observer: +2236 B of flash and +164 B of RAM against `HallSensor` alone on the F103, +2160 B and +164 B on the G431.
+- Not done: real board, calculation time, a hall wire cut.
